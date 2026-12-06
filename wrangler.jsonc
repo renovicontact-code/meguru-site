@@ -7,6 +7,8 @@
 
   // 本番用 Worker の名前。テスト環境は自動で「meguru-site-test」になる
   "name": "meguru-site",
+  // 公開先の Cloudflare アカウント（ID は秘密情報ではない）
+  "account_id": "2ecf2735e8081342f7dac12d63f1c725",
   "compatibility_date": "2026-12-01",
 
   "assets": {
@@ -17,12 +19,12 @@
     "not_found_handling": "none"
   },
 
-  // 本番も最初は <名前>.<アカウントのサブドメイン>.workers.dev で確認できるようにしておく。
+  // 本番も最初は https://meguru-site.meguru-salon.workers.dev で確認できるようにしておく。
   // 独自ドメインへ切り替えるときに、ここへ routes（custom_domain: true）を追加する。
   "workers_dev": true,
 
   "env": {
-    // テスト環境: npm run deploy:test で公開 → https://meguru-site-test.<サブドメイン>.workers.dev
+    // テスト環境: npm run deploy:test で公開 → https://meguru-site-test.meguru-salon.workers.dev
     "test": {
       "workers_dev": true
     }
