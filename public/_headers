@@ -1,0 +1,10 @@
+# Cloudflare の静的アセット配信で付けるレスポンスヘッダー（このファイル自体は公開されない）
+
+# workers.dev のテスト用 URL は検索結果に出さない（独自ドメインには適用されない）
+https://:worker.:subdomain.workers.dev/*
+  X-Robots-Tag: noindex
+
+# 共通のセキュリティヘッダー（表示や動作には影響しないもの）
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
