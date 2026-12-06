@@ -1,0 +1,451 @@
+:root {
+  --scene-text: #f0eee6;
+  --scene-forest: #102d1c;
+  --scene-panel: rgba(7, 38, 20, 0.94);
+  --scene-shadow: rgba(7, 24, 14, 0.88);
+  --scene-wish: #f2d28a;
+  color-scheme: dark;
+  font-family: "Palatino Linotype", "Book Antiqua", Palatino, "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+  background: var(--scene-forest);
+}
+
+* { box-sizing: border-box; }
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  color: var(--scene-text);
+  font-size: 16px;
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+a { -webkit-tap-highlight-color: transparent; }
+button { font: inherit; }
+[hidden] { display: none !important; }
+
+/* シーン初期化前は、HTMLの仮の文章や後の場面の画像を描画しない。 */
+html.story-booting { background: #010302; }
+html.story-booting body {
+  visibility: hidden;
+  /* 子画像の visibility: visible を含め、初期化前の描画をまとめて防ぐ。 */
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.scene {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 50% 22%, rgba(76, 107, 68, 0.32), transparent 48%),
+    var(--scene-forest);
+  opacity: 1;
+  transition: opacity 180ms ease-in-out;
+}
+
+.scene[data-leaving="true"] { opacity: 0; }
+
+.home-link {
+  position: absolute;
+  z-index: 8;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--scene-text);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  text-shadow: 0 1px 8px var(--scene-shadow), 0 1px 2px var(--scene-shadow);
+}
+
+.home-link:hover,
+.home-link:focus-visible { color: var(--scene-wish); }
+
+.visual-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: calc((100dvh - 190px) * 0.75);
+  overflow: hidden;
+  background: var(--scene-forest);
+  box-shadow: 0 0 70px rgba(2, 16, 9, 0.36);
+}
+
+.scene-image {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 40%;
+  pointer-events: none;
+  user-select: none;
+  opacity: 1;
+  transition: opacity 180ms ease-in-out;
+}
+
+.visual-stage.is-changing .scene-image { opacity: 0; }
+
+.object-hotspot,
+.desk-glow,
+.book-layer,
+.emblem-cue,
+.page-text {
+  position: absolute;
+  margin: 0;
+}
+
+.object-hotspot {
+  z-index: 4;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.object-hotspot:disabled { pointer-events: none; }
+
+.object-hotspot:focus-visible {
+  outline: 2px solid var(--scene-wish);
+  outline-offset: 4px;
+}
+
+.desk-glow {
+  z-index: 2;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 250, 199, 0.7) 0, rgba(246, 215, 131, 0.3) 35%, transparent 70%);
+  box-shadow: 0 0 28px rgba(250, 224, 146, 0.32);
+  opacity: 0.62;
+  pointer-events: none;
+  animation: desk-glow-pulse 2.2s ease-in-out infinite;
+}
+
+.desk-glow::before {
+  content: "";
+  position: absolute;
+  inset: -45%;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at center, rgba(255, 245, 183, 0.28), transparent 66%);
+}
+
+.desk-glow::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #fff6c7;
+  box-shadow: 0 0 10px #fff3b0, 0 0 28px rgba(255, 236, 159, 0.9), 24px -18px 18px -7px rgba(255, 248, 207, 0.9), -31px 13px 16px -7px rgba(255, 248, 207, 0.82);
+}
+
+.book-layer {
+  z-index: 2;
+  display: block;
+  object-fit: contain;
+  transform: rotate(68deg);
+  transform-origin: center;
+  filter: drop-shadow(0 5px 5px rgba(20, 25, 14, 0.48));
+  pointer-events: none;
+  user-select: none;
+}
+
+.emblem-cue {
+  z-index: 3;
+  border: 1px solid rgba(242, 210, 138, 0.64);
+  box-shadow: 0 0 18px rgba(242, 210, 138, 0.24), inset 0 0 16px rgba(242, 210, 138, 0.12);
+  pointer-events: none;
+  animation: emblem-pulse 1.8s ease-in-out infinite;
+}
+
+.page-text {
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  color: #3d3123;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.story-panel {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 auto;
+  width: min(100%, 760px);
+  min-height: 190px;
+  padding: 10px 18px max(16px, env(safe-area-inset-bottom));
+  background: linear-gradient(90deg, rgba(7, 38, 20, 0.82), var(--scene-panel) 12%, var(--scene-panel) 88%, rgba(7, 38, 20, 0.82));
+}
+
+.narration {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  min-height: 92px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  color: var(--scene-text);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.narration:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.narration:focus-visible {
+  outline: 1px solid var(--scene-wish);
+  outline-offset: 2px;
+}
+
+.narration-text {
+  max-width: 62ch;
+  font-size: clamp(17px, 1.7vw, 21px);
+  font-weight: 400;
+  line-height: 1.8;
+  letter-spacing: 0.035em;
+  white-space: pre-line;
+  text-shadow: 0 1px 8px var(--scene-shadow);
+}
+
+.next-label {
+  padding-bottom: 3px;
+  border-bottom: 1px solid currentColor;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  opacity: 0.72;
+}
+
+.action-button {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  margin: 2px 0 0;
+  padding: 12px 18px;
+  border: 1px solid rgba(242, 210, 138, 0.56);
+  border-radius: 2px;
+  color: var(--scene-wish);
+  background: rgba(242, 210, 138, 0.08);
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background-color 160ms ease-out, color 160ms ease-out;
+  touch-action: manipulation;
+}
+
+.action-button:hover:not(:disabled),
+.action-button:focus-visible {
+  color: #fff4d7;
+  background: rgba(242, 210, 138, 0.15);
+}
+
+.action-button:focus-visible {
+  outline: 2px solid var(--scene-wish);
+  outline-offset: 3px;
+}
+
+.action-button:disabled {
+  cursor: default;
+  opacity: 0.56;
+}
+
+@keyframes desk-glow-pulse {
+  0%, 100% { opacity: 0.5; transform: scale(0.96); }
+  50% { opacity: 0.92; transform: scale(1.04); }
+}
+
+@keyframes emblem-pulse {
+  0%, 100% { opacity: 0.34; }
+  50% { opacity: 0.88; }
+}
+
+@media (max-width: 640px) {
+  .home-link {
+    left: max(12px, env(safe-area-inset-left));
+    font-size: 12px;
+  }
+
+  .story-panel {
+    min-height: 180px;
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .narration {
+    gap: 12px;
+    padding: 10px 12px;
+  }
+
+  .narration-text { font-size: 17px; }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .scene {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .visual-stage {
+    width: calc(100% - 340px);
+    max-width: none;
+    height: 100%;
+  }
+
+  .story-panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    width: 340px;
+    height: 100%;
+    min-height: 0;
+    padding: 54px 12px max(10px, env(safe-area-inset-bottom));
+  }
+
+  .narration {
+    min-height: 0;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+  }
+
+  .narration-text {
+    font-size: 15px;
+    line-height: 1.7;
+  }
+
+  .action-button { min-height: 46px; }
+}
+
+html.motion-reduced .scene,
+html.motion-reduced .scene-image,
+html.motion-reduced .action-button {
+  transition: none;
+}
+
+html.motion-reduced .desk-glow {
+  animation: none;
+  opacity: 0.72;
+  transform: none;
+}
+
+html.motion-reduced .emblem-cue {
+  animation: none;
+  opacity: 0.64;
+}
+
+
+/* AIアシスタントの案内は氷青、エコーのセリフは温かいアイボリーで区別する。 */
+.scene[data-echo-dialogue="true"] .story-panel,
+.scene[data-dragon-dialogue="true"] .story-panel {
+  border-top: 1px solid rgba(208, 164, 92, .86);
+  background: rgba(250, 239, 211, .97);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.72), 0 -8px 26px rgba(67,46,16,.10);
+}
+.scene[data-speaker="ai-assistant"] .story-panel {
+  border-top: 1px solid rgba(127, 201, 222, .86);
+  background: rgba(221, 242, 245, .97);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.72), 0 -8px 26px rgba(13,45,65,.08);
+}
+.scene[data-echo-dialogue="true"] .story-panel .narration-text,
+.scene[data-dragon-dialogue="true"] .story-panel .narration-text {
+  color: #5a3c1f;
+  text-shadow: none;
+}
+.scene[data-speaker="ai-assistant"] .story-panel .narration-text {
+  color: #173b52;
+  text-shadow: none;
+}
+.scene[data-echo-dialogue="true"] .story-panel .speaker,
+.scene[data-dragon-dialogue="true"] .story-panel .speaker,
+.scene[data-echo-dialogue="true"] .story-panel .next-label,
+.scene[data-dragon-dialogue="true"] .story-panel .next-label {
+  color: #8a6434;
+  opacity: .92;
+}
+.scene[data-speaker="ai-assistant"] .story-panel .speaker,
+.scene[data-speaker="ai-assistant"] .story-panel .next-label {
+  color: #2b617a;
+  opacity: .9;
+}
+.scene[data-echo-dialogue="true"] .story-panel .narration:focus-visible,
+.scene[data-dragon-dialogue="true"] .story-panel .narration:focus-visible { outline-color: #8a6434; }
+.scene[data-speaker="ai-assistant"] .story-panel .narration:focus-visible { outline-color: #2b617a; }
+
+/* 「次へ」の表示有無で本文の列幅と改行位置が変わらないよう、領域だけを常に確保する。 */
+.narration .next-label[hidden] {
+  display: inline-block !important;
+  visibility: hidden !important;
+}
+
+
+/* エコーの話者名とセリフ本文は、AIの案内より一回り大きく読みやすくする。 */
+.scene[data-echo-dialogue="true"] .story-panel .speaker,
+.scene[data-dragon-dialogue="true"] .story-panel .speaker {
+  font-size: 22px;
+}
+
+.scene[data-echo-dialogue="true"] .story-panel .narration-text,
+.scene[data-dragon-dialogue="true"] .story-panel .narration-text {
+  font-size: clamp(34px, 3.4vw, 42px);
+  line-height: 1.65;
+}
+
+@media (max-width: 640px) {
+  .scene[data-echo-dialogue="true"] .story-panel .narration-text,
+  .scene[data-dragon-dialogue="true"] .story-panel .narration-text {
+    font-size: 34px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .scene[data-echo-dialogue="true"] .story-panel .narration-text,
+  .scene[data-dragon-dialogue="true"] .story-panel .narration-text {
+    font-size: 30px;
+  }
+}

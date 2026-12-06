@@ -1,0 +1,72 @@
+/* シーン3以降の庭・机を、シーン1・2と同じ全画面表示にする共通レイアウト。 */
+.scene {
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  min-height: 100dvh;
+}
+
+.visual-stage {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  flex: none;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  max-width: none;
+  box-shadow: none;
+}
+
+.scene[data-dragon="true"] .scene-image { object-position: 50% 90%; }
+
+.story-panel {
+  position: absolute;
+  z-index: 10;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  display: block;
+  flex: none;
+  width: min(720px, calc(100% - 20px));
+  height: auto;
+  min-height: 0;
+  max-height: 72dvh;
+  margin: 0;
+  padding: 0 20px max(16px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, transparent, var(--scene-panel) 5%, var(--scene-panel) 95%, transparent);
+  scrollbar-width: thin;
+}
+
+.story-panel .narration {
+  min-height: 104px;
+  margin: 0;
+  padding: 18px 0 15px;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .story-panel {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: min(640px, calc(100% - 32px));
+    max-height: 86dvh;
+    padding: 0 24px max(10px, env(safe-area-inset-bottom));
+  }
+
+  .story-panel .narration {
+    min-height: 78px;
+    padding: 11px 0 10px;
+  }
+}
+
+
+/* タイプライター中は「次へ」の文字だけを隠し、表示後と同じ領域を最初から確保する。
+   これで、完了後の表示有無にかかわらず本文の列幅と改行位置を固定する。 */
+.scene .narration .next-label[hidden],
+.scene[data-typing="true"] .narration .next-label {
+  display: inline-block !important;
+  visibility: hidden !important;
+}

@@ -1,0 +1,622 @@
+(() => {
+  'use strict'
+
+  const SETTINGS_KEY = 'meguru-video-learning-v1'
+  const DEFAULT_VIDEO_URL = 'https://vimeo.com/1201818908/39b40b2d27?share=copy&fl=sv&fe=ci'
+  const SCENE3_STORAGE_KEY = 'meguru-scene3-progress-v1'
+  const SCENE4_STORAGE_KEY = 'meguru-scene4-progress-v1'
+  const ARCHIVE_STORAGE_KEY = 'meguru-echo-archive-v1'
+  const CONTENT_ID = 'ECHO-V1201818908-01'
+  const NEXT_CONTENT_ID = 'ECHO-V1201818908-01-V02'
+  const NEXT_STORY_VIDEO_URL = 'https://vimeo.com/1247914285/12bb5e3da8?share=copy&fl=sv&fe=ci'
+  const empty = document.getElementById('video-empty')
+  const loading = document.getElementById('video-loading')
+  const frame = document.getElementById('vimeo-frame')
+  const original = document.getElementById('vimeo-original')
+  const complete = document.getElementById('complete-learning')
+  const error = document.getElementById('video-learning-error')
+  const playbackControls = document.getElementById('playback-controls')
+  const playToggle = document.getElementById('play-toggle')
+  const videoProgress = document.getElementById('video-progress')
+  const playbackStatus = document.getElementById('playback-status')
+  const videoCover = document.getElementById('video-cover')
+  const PLAYBACK_KEY = 'meguru-video-playback-v1'
+  const chestCeremony = document.getElementById('chest-ceremony')
+  const acquisitionNext = document.getElementById('acquisition-next')
+  const chestCaption = document.getElementById('chest-caption')
+  const chestSkip = document.getElementById('chest-skip')
+  const chestComplete = document.getElementById('chest-complete')
+  let ceremonyActive = false
+  let ceremonyCompleted = false
+  let ceremonyTimers = []
+  let reducedFadeCancel = null
+  let vimeoPlayer = null
+  let sdkLoading = null
+  let activeEmbed = ''
+  let playing = false
+  let resumeSeconds = null
+  let lastPlaybackSave = 0
+
+  function readJson(key) {
+    try { return JSON.parse(localStorage.getItem(key) || '{}') } catch { return {} }
+  }
+
+  const scene3Progress = readJson(SCENE3_STORAGE_KEY)
+  const scene4Progress = readJson(SCENE4_STORAGE_KEY)
+  const requestedMode = new URLSearchParams(window.location.search).get('mode')
+  const automaticMode = scene4Progress.completed === true && scene4Progress.bound === true
+    ? 'loop'
+    : scene3Progress.completed === true && scene3Progress.bound === true && scene4Progress.learningCompleted !== true
+      ? 'next'
+      : 'first'
+  const mode = requestedMode === 'next' && scene3Progress.completed === true && scene3Progress.bound === true
+    ? 'next'
+    : requestedMode === 'loop' && scene4Progress.completed === true && scene4Progress.bound === true
+      ? 'loop'
+      : requestedMode === 'first' ? 'first' : automaticMode
+
+  const allUnlocked = scene4Progress.completed === true && scene4Progress.bound === true
+
+  function learningContentFor(book, videoUrl) {
+    const volume = book.volumes?.find((item) => item.stage === 1)
+    return {
+      ...book,
+      summary: volume?.keyPoint ?? book.summary,
+      body: volume?.body ?? (book.paragraphs || []).join('\n\n'),
+      videoUrl,
+      videoTitle: book.videoTitle || book.title,
+    }
+  }
+
+  function buildEntries() {
+    const api = window.MeguruLearningPages
+    const archive = api.migrateArchive(readJson(ARCHIVE_STORAGE_KEY))
+    const defaultBook = [...(archive.catalogBooks || []), ...(archive.books || [])].find((book) => book.id === CONTENT_ID) || api.cloneDefaultBook()
+    let firstUrl = defaultBook.videoUrl || DEFAULT_VIDEO_URL
+    try {
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null')
+      if (saved && typeof saved.vimeoUrl === 'string' && saved.vimeoUrl.trim()) firstUrl = saved.vimeoUrl.trim()
+    } catch { /* 教材に設定されたURLを使用 */ }
+    const result = [{
+      key: 'scene2', flow: allUnlocked ? 'loop' : 'first', bookId: CONTENT_ID, contentId: CONTENT_ID,
+      title: defaultBook.videoTitle || defaultBook.title,
+      summary: defaultBook.volumes?.find((volume) => volume.stage === 1)?.keyPoint || defaultBook.summary,
+      url: firstUrl,
+      content: learningContentFor(defaultBook, firstUrl),
+      completed: scene3Progress.learningCompleted === true,
+      ownedStage: Number((archive.books || []).find((book) => book.id === CONTENT_ID)?.acquiredStage) || (scene3Progress.learningCompleted === true ? 1 : 0),
+    }]
+    const usedUrls = new Set([firstUrl])
+    if (NEXT_STORY_VIDEO_URL && !usedUrls.has(NEXT_STORY_VIDEO_URL)) {
+      result.push({
+        key: 'scene4', flow: allUnlocked ? 'loop' : 'next', bookId: CONTENT_ID, contentId: NEXT_CONTENT_ID,
+        title: defaultBook.videoTitle || defaultBook.title,
+        summary: defaultBook.volumes?.find((volume) => volume.stage === 1)?.keyPoint || defaultBook.summary,
+        url: NEXT_STORY_VIDEO_URL,
+        content: learningContentFor(defaultBook, NEXT_STORY_VIDEO_URL),
+        completed: scene4Progress.learningCompleted === true,
+        ownedStage: Number((archive.books || []).find((book) => book.id === CONTENT_ID)?.acquiredStage) || (scene4Progress.learningCompleted === true ? 1 : 0),
+      })
+      usedUrls.add(NEXT_STORY_VIDEO_URL)
+    }
+    for (const book of archive.catalogBooks || []) {
+      const url = typeof book.videoUrl === 'string' ? book.videoUrl.trim() : ''
+      if (book.publicationStatus !== 'published' || !url || usedUrls.has(url)) continue
+      const owned = (archive.books || []).find((item) => item.id === book.id)
+      result.push({
+        key: `loop-${book.id}`, flow: 'loop', bookId: book.id, contentId: book.id,
+        title: book.videoTitle || book.title,
+        summary: book.volumes?.find((volume) => volume.stage === 1)?.keyPoint || book.summary,
+        url,
+        content: learningContentFor(book, url),
+        completed: Boolean(owned && Number(owned.acquiredStage) > 0),
+        ownedStage: Number(owned?.acquiredStage) || 0,
+      })
+      usedUrls.add(url)
+    }
+    return window.MeguruVideoLayout?.apply(result, allUnlocked) || result
+  }
+
+  const entries = buildEntries()
+  const customEntries = entries.filter((entry) => entry.flow === 'loop')
+  const desiredKey = mode === 'first'
+    ? 'scene2'
+    : mode === 'next'
+      ? (entries.some((entry) => entry.key === 'scene4') ? 'scene4' : 'scene2')
+      : (customEntries.find((entry) => !entry.completed) || customEntries[0] || entries.find((entry) => entry.key === 'scene4') || entries[0]).key
+  let currentEntry = entries.find((entry) => entry.key === desiredKey) || entries[0]
+  let currentIndex = entries.findIndex((entry) => entry.key === currentEntry.key)
+
+  function storyStorageKey() { return currentEntry.flow === 'next' ? SCENE4_STORAGE_KEY : SCENE3_STORAGE_KEY }
+
+  function openEntry(key) {
+    const index = entries.findIndex((entry) => entry.key === key)
+    if (index < 0) return false
+    if (!allUnlocked && index !== currentIndex) {
+      const message = index > currentIndex ? 'この動画はまだ見れないようだ' : `今回は「${currentEntry.title}」を学習してください`
+      window.dispatchEvent(new CustomEvent('meguru:video-catalog-message', { detail: message }))
+      return false
+    }
+    if (allUnlocked && index !== currentIndex) {
+      currentEntry = entries[index]
+      currentIndex = index
+      window.MeguruVideoCatalog.currentKey = currentEntry.key
+      renderOverview()
+      window.dispatchEvent(new Event('meguru:video-catalog-updated'))
+    }
+    if (currentEntry.flow === 'loop') {
+      window.location.assign(`/learning-loop/index.html?from=garden&book=${encodeURIComponent(currentEntry.bookId)}&content=${encodeURIComponent(currentEntry.contentId)}`)
+      return true
+    }
+    openPlayer()
+    return true
+  }
+
+  window.MeguruVideoCatalog = {
+    entries,
+    currentKey: currentEntry.key,
+    allUnlocked,
+    openEntry,
+    openCurrent: () => openEntry(currentEntry.key),
+    backToCatalog: () => backToCatalog(),
+    markCurrentComplete: () => {
+      currentEntry.completed = true
+      currentEntry.ownedStage = Number(readJson(ARCHIVE_STORAGE_KEY).books?.find((book) => book.id === currentEntry.bookId)?.acquiredStage) || currentEntry.ownedStage || 1
+      window.dispatchEvent(new Event('meguru:video-catalog-updated'))
+    },
+  }
+
+  function configuredUrl() {
+    return currentEntry.url
+  }
+
+  function embedUrl(value) {
+    try {
+      const url = new URL(value)
+      if (url.protocol !== 'https:') return null
+      const host = url.hostname.toLowerCase()
+      const parts = url.pathname.split('/').filter(Boolean)
+      let id = ''
+      let hash = ''
+      if (host === 'player.vimeo.com') {
+        if (parts[0] !== 'video' || !/^\d+$/.test(parts[1] || '')) return null
+        id = parts[1]
+        hash = url.searchParams.get('h')?.trim() || ''
+      } else if (host === 'vimeo.com' || host === 'www.vimeo.com') {
+        const idIndex = parts[0] === 'video' ? 1 : 0
+        id = parts[idIndex] || ''
+        if (!/^\d+$/.test(id)) return null
+        hash = parts[idIndex + 1]?.trim() || url.searchParams.get('h')?.trim() || ''
+      } else {
+        return null
+      }
+      if (hash && !/^[a-z0-9]+$/i.test(hash)) return null
+      const params = new URLSearchParams({
+        playsinline: '1',
+        controls: '0',
+        keyboard: '0',
+        fullscreen: '0',
+        pip: '0',
+      })
+      if (hash) params.set('h', hash)
+      return `https://player.vimeo.com/video/${id}?${params.toString()}`
+    } catch {
+      return null
+    }
+  }
+
+  function readPlayback() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PLAYBACK_KEY) || '{}')
+      return {
+        url: typeof saved.url === 'string' ? saved.url : '',
+        currentTime: Number.isFinite(saved.currentTime) ? Math.max(0, saved.currentTime) : 0,
+        duration: Number.isFinite(saved.duration) ? Math.max(0, saved.duration) : 0,
+        status: saved.status === 'ended' ? 'ended' : 'in-progress',
+      }
+    } catch {
+      return { url: '', currentTime: 0, duration: 0, status: 'in-progress' }
+    }
+  }
+
+  function resumeFor(url) {
+    const saved = readPlayback()
+    if (saved.url !== url || saved.status === 'ended' || saved.currentTime <= 0) return null
+    if (saved.duration > 0 && saved.currentTime >= saved.duration - 0.1) return null
+    return saved
+  }
+
+  function savePlayback(patch) {
+    try {
+      const next = { ...readPlayback(), ...patch, url: configuredUrl(), updatedAt: new Date().toISOString() }
+      localStorage.setItem(PLAYBACK_KEY, JSON.stringify(next))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function formatTime(value) {
+    const seconds = Math.max(0, Math.floor(Number(value) || 0))
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  }
+
+  function updatePlaybackProgress(seconds, duration = 0) {
+    const currentTime = Math.max(0, Number(seconds) || 0)
+    const total = Math.max(0, Number(duration) || 0)
+    videoProgress.max = total || 1
+    videoProgress.value = total ? Math.min(total, currentTime) : 0
+    playbackStatus.textContent = total ? `${formatTime(currentTime)} / ${formatTime(total)}` : '動画の準備をしています…'
+  }
+
+  function resetVimeoPlayer() {
+    activeEmbed = ''
+    playing = false
+    resumeSeconds = null
+    playbackControls.hidden = true
+    playToggle.disabled = true
+    videoCover.hidden = true
+    if (vimeoPlayer && typeof vimeoPlayer.destroy === 'function') {
+      try { vimeoPlayer.destroy().catch(() => {}) } catch { /* 既存の埋め込みはページ側で更新する。 */ }
+    }
+    vimeoPlayer = null
+  }
+
+  function loadVimeoSdk() {
+    if (window.Vimeo?.Player) return Promise.resolve()
+    if (sdkLoading) return sdkLoading
+    sdkLoading = new Promise((resolve, reject) => {
+      const script = document.createElement('script')
+      script.src = 'https://player.vimeo.com/api/player.js'
+      script.async = true
+      script.onload = () => resolve()
+      script.onerror = () => reject(new Error('Vimeo SDK'))
+      document.head.appendChild(script)
+    })
+    return sdkLoading
+  }
+
+  async function setupVimeoPlayer(embed) {
+    if (activeEmbed === embed && vimeoPlayer) return
+    if (vimeoPlayer && typeof vimeoPlayer.destroy === 'function') {
+      try { await vimeoPlayer.destroy() } catch { /* 次の動画を初期化する。 */ }
+      vimeoPlayer = null
+    }
+    activeEmbed = embed
+    playing = false
+    lastPlaybackSave = 0
+    playToggle.disabled = true
+    playbackControls.hidden = false
+    videoCover.hidden = false
+    updatePlaybackProgress(0)
+    try {
+      await loadVimeoSdk()
+      if (activeEmbed !== embed) return
+      const player = new window.Vimeo.Player(frame)
+      vimeoPlayer = player
+      player.on('play', async () => {
+        playing = true
+        videoCover.hidden = true
+        playToggle.textContent = '一時停止'
+        const target = resumeSeconds
+        resumeSeconds = null
+        if (target !== null) {
+          try { await player.setCurrentTime(target) } catch { /* 再生は保存位置へ可能な範囲で移動する。 */ }
+        }
+        savePlayback({ status: 'in-progress' })
+      })
+      player.on('pause', () => {
+        playing = false
+        playToggle.textContent = '再生を再開'
+        player.getCurrentTime().then((seconds) => {
+          updatePlaybackProgress(seconds, readPlayback().duration)
+          savePlayback({ status: 'in-progress', currentTime: seconds })
+        }).catch(() => {})
+      })
+      player.on('timeupdate', ({ seconds, duration }) => {
+        updatePlaybackProgress(seconds, duration)
+        const now = Date.now()
+        if (now - lastPlaybackSave >= 500) {
+          lastPlaybackSave = now
+          savePlayback({ status: 'in-progress', currentTime: seconds, duration })
+        }
+      })
+      player.on('ended', () => {
+        playing = false
+        resumeSeconds = null
+        videoCover.hidden = false
+        playToggle.textContent = 'もう一度再生する'
+        const duration = readPlayback().duration
+        updatePlaybackProgress(duration, duration)
+        savePlayback({ status: 'ended', currentTime: duration })
+        // 最後まで視聴した場合も、完了ボタンと同じ保存・獲得演出へ進める。
+        finishLearning()
+      })
+      await player.ready()
+      if (activeEmbed !== embed) return
+      const resume = resumeFor(configuredUrl())
+      resumeSeconds = resume?.currentTime ?? null
+      playToggle.textContent = resume ? '続きから再生する' : '再生する'
+      updatePlaybackProgress(resume?.currentTime ?? 0, resume?.duration ?? 0)
+      playToggle.disabled = false
+    } catch {
+      if (activeEmbed !== embed) return
+      playing = false
+      playToggle.disabled = true
+      playbackStatus.textContent = 'Vimeoの画面にある再生ボタンも使えます。'
+    }
+  }
+
+  function render() {
+    const url = configuredUrl()
+    const embed = url ? embedUrl(url) : null
+    const ready = Boolean(embed)
+    const content = learningContent()
+    document.getElementById('video-content-title').textContent = content?.title || ''
+    document.querySelectorAll('[data-learning-title]').forEach((element) => { element.textContent = content?.title || '' })
+    document.querySelectorAll('[data-learning-summary]').forEach((element) => { element.textContent = content?.summary || '' })
+    empty.hidden = ready
+    frame.hidden = !ready
+    original.hidden = !ready
+    complete.disabled = !ready
+    error.textContent = ''
+    if (!ready) {
+      loading.hidden = true
+      frame.removeAttribute('src')
+      original.removeAttribute('href')
+      videoCover.hidden = true
+      resetVimeoPlayer()
+      return
+    }
+    original.href = url
+    playbackControls.hidden = false
+    if (frame.getAttribute('src') !== embed) {
+      loading.hidden = false
+      frame.src = embed
+      void setupVimeoPlayer(embed)
+    }
+  }
+
+  function startReducedPageFade() {
+    const elements = ['.opening-book', '.opening-book-aura', '.reveal-light']
+      .map((selector) => chestCeremony.querySelector(selector))
+      .filter(Boolean)
+    if (!elements.length) return null
+    const started = performance.now()
+    let frame = 0
+    let cancelled = false
+    // CSSアニメーションが端末側の静止設定で無効化される環境でも、透明度だけは実際に変化させる。
+    for (const element of elements) {
+      element.style.animation = 'none'
+      element.style.opacity = '0'
+    }
+    const step = (now) => {
+      if (cancelled) return
+      const progress = Math.min(1, Math.max(0, (now - started) / 650))
+      const eased = 1 - Math.pow(1 - progress, 2)
+      for (const element of elements) element.style.opacity = String(eased)
+      if (progress < 1) frame = window.requestAnimationFrame(step)
+    }
+    frame = window.requestAnimationFrame(step)
+    return () => {
+      cancelled = true
+      window.cancelAnimationFrame(frame)
+      for (const element of elements) {
+        element.style.removeProperty('animation')
+        element.style.removeProperty('opacity')
+      }
+    }
+  }
+
+  function stopReducedPageFade() {
+    reducedFadeCancel?.()
+    reducedFadeCancel = null
+  }
+
+  function showChestReward() {
+    if (ceremonyCompleted) return
+    ceremonyCompleted = true
+    stopReducedPageFade()
+    ceremonyTimers.forEach((timer) => window.clearTimeout(timer))
+    chestSkip.hidden = true
+    chestCaption.textContent = ''
+    acquisitionNext.hidden = false
+    chestCeremony.classList.remove('is-preparing', 'is-reduced-ceremony')
+    chestCeremony.classList.add('is-reward-ready')
+    // アニメーションと同じ画面にボタンを追加し、別の獲得画面へは移動しない。
+    chestComplete.focus({ preventScroll: true })
+  }
+
+  async function startCeremony() {
+    if (ceremonyActive || ceremonyCompleted) return
+    ceremonyActive = true
+    const reduced = window.MeguruMotion.reduced()
+    const systemReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    chestCeremony.classList.add('is-preparing')
+    chestCeremony.hidden = false
+    chestCeremony.setAttribute('aria-hidden', 'false')
+    document.getElementById('video-main').inert = true
+    document.querySelector('.video-site-header').inert = true
+    // 画像復号やアニメーションが止まっても、獲得結果へ必ず到達できるようにする。
+    ceremonyTimers.push(window.setTimeout(showChestReward, 6500))
+    try {
+      window.MeguruStory?.activateAudio()
+      window.MeguruStory?.playGlowReveal()
+    } catch {
+      // 音声が使えない環境でも、ページ獲得と次への進行を止めない。
+    }
+    chestCaption.innerHTML = '動画の光から、<span class="learning-page-term">「学びのページ」</span>が浮かび上がります'
+    const image = chestCeremony.querySelector('.opening-book img')
+    const decoded = image && !(image.complete && image.naturalWidth > 0)
+      ? (typeof image.decode === 'function' ? image.decode().catch(() => {}) : new Promise((resolve) => {
+        image.addEventListener('load', resolve, { once: true })
+        image.addEventListener('error', resolve, { once: true })
+      }))
+      : Promise.resolve()
+    await Promise.race([decoded, new Promise((resolve) => window.setTimeout(resolve, 2500))])
+    if (ceremonyCompleted) return
+    if (reduced || systemReduced) {
+      // 静止条件でも獲得を見落とさないよう、移動を伴わない短いフェードだけを再生する。
+      chestCeremony.classList.remove('is-preparing')
+      chestCeremony.classList.add('is-page-emerging', 'is-reduced-ceremony')
+      reducedFadeCancel = startReducedPageFade()
+      ceremonyTimers.push(window.setTimeout(showChestReward, 700))
+      return
+    }
+
+    try {
+      const originElement = document.querySelector('.video-learning-frame')
+      const destinationElement = chestCeremony.querySelector('.opening-book')
+      if (originElement && destinationElement) {
+        const origin = originElement.getBoundingClientRect()
+        const destination = destinationElement.getBoundingClientRect()
+        chestCeremony.style.setProperty('--page-from-x', `${origin.left + origin.width / 2 - (destination.left + destination.width / 2)}px`)
+        chestCeremony.style.setProperty('--page-from-y', `${origin.top + origin.height / 2 - (destination.top + destination.height / 2)}px`)
+      }
+    } catch {
+      // 移動元を計算できない場合は、画面中央から浮かび上がる演出を使用する。
+      chestCeremony.style.setProperty('--page-from-x', '0px')
+      chestCeremony.style.setProperty('--page-from-y', '80px')
+    }
+    chestCeremony.classList.remove('is-preparing')
+    chestCeremony.classList.add('is-page-emerging')
+    ceremonyTimers.push(window.setTimeout(showChestReward, 2800))
+  }
+
+  function learningContent() {
+    const content = currentEntry.content
+    if (!content?.title || !String(content.body || '').trim()) return null
+    return {
+      id: content.id,
+      title: content.title,
+      summary: content.summary || '',
+      body: content.body,
+      videoTitle: content.videoTitle || content.title,
+      videoUrl: configuredUrl(),
+      clozePhrases: content.clozePhrases || content.volumes?.find((volume) => volume.stage === 1)?.clozePhrases,
+    }
+  }
+
+  function finishLearning() {
+    const url = configuredUrl()
+    if (!url || !embedUrl(url)) {
+      render()
+      error.textContent = '先に全体管理でVimeo動画を設定してください。'
+      return
+    }
+    complete.disabled = true
+    error.textContent = ''
+    const storyRaw = localStorage.getItem(storyStorageKey())
+    const archiveRaw = localStorage.getItem(ARCHIVE_STORAGE_KEY)
+    try {
+      const now = new Date().toISOString()
+      const current = JSON.parse(storyRaw || '{}')
+      const content = learningContent()
+      const next = {
+        ...current,
+        version: 1,
+        contentId: currentEntry.contentId,
+        learningCompleted: true,
+        learningCompletedAt: now,
+        ...(currentEntry.flow === 'next' ? {
+          pageReceived: true,
+          pageId: `learning-page-${NEXT_CONTENT_ID}`,
+          pageReceivedAt: now,
+        } : {}),
+      }
+      if (content) next.learningContent = content
+      localStorage.setItem(storyStorageKey(), JSON.stringify(next))
+      const saved = JSON.parse(localStorage.getItem(storyStorageKey()) || '{}')
+      if (saved.learningCompleted !== true || saved.contentId !== currentEntry.contentId) throw new Error('物語の保存確認に失敗')
+
+      const api = window.MeguruLearningPages
+      const archive = api.migrateArchive(JSON.parse(archiveRaw || '{}'))
+      const acquired = api.acquireInitialPage(archive, new Date(now), currentEntry.bookId)
+      if (acquired.error || !acquired.book) throw new Error(acquired.error || '初級ページを保存できません')
+      localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(acquired.state))
+      const savedArchive = api.migrateArchive(JSON.parse(localStorage.getItem(ARCHIVE_STORAGE_KEY) || '{}'))
+      const page = savedArchive.books?.find((book) => book.id === currentEntry.bookId)
+      if (!page || page.acquiredStage < 1 || page.taughtStage < 1 || !page.pageAcquisitions?.some((item) => item.stage === 1) || api.questionsThrough(page, 1).length !== 3) throw new Error('ページの保存確認に失敗')
+    } catch (caught) {
+      try {
+        if (storyRaw === null) localStorage.removeItem(storyStorageKey())
+        else localStorage.setItem(storyStorageKey(), storyRaw)
+        if (archiveRaw === null) localStorage.removeItem(ARCHIVE_STORAGE_KEY)
+        else localStorage.setItem(ARCHIVE_STORAGE_KEY, archiveRaw)
+      } catch { /* 元の表示を維持して再試行できるようにする。 */ }
+      complete.disabled = false
+      error.textContent = caught instanceof Error && caught.message.includes('公開') ? caught.message : '学習完了と初級ページを保存できませんでした。入力や再生位置を変えず、もう一度お試しください。'
+      return
+    }
+    try { localStorage.removeItem(PLAYBACK_KEY) } catch { /* 学習とページの完了保存はすでに確認済み。 */ }
+    complete.textContent = '初級ページを保存しました'
+    window.MeguruVideoCatalog.markCurrentComplete()
+    chestComplete.textContent = currentEntry.flow === 'next' ? 'シーン4へ進む' : 'シーン3へ進む'
+    void startCeremony().catch(() => showChestReward())
+  }
+
+  const lesson = document.getElementById('lesson')
+
+  function renderOverview() {
+    document.querySelectorAll('[data-learning-title]').forEach((element) => { element.textContent = currentEntry.title })
+    document.querySelectorAll('[data-learning-summary]').forEach((element) => { element.textContent = currentEntry.summary })
+    const completed = entries.filter((entry) => entry.completed).length
+    document.getElementById('garden-progress-caption').textContent = `動画 ${currentIndex + 1} / ${entries.length}・${completed}件完了`
+  }
+
+  function openPlayer() {
+    renderOverview()
+    document.body.classList.add('is-video-player-open')
+    lesson.hidden = false
+    render()
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+
+  function backToCatalog() {
+    resetVimeoPlayer()
+    frame.removeAttribute('src')
+    document.body.classList.remove('is-video-player-open')
+    lesson.hidden = true
+    renderOverview()
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+
+  document.getElementById('garden-resume').addEventListener('click', (event) => {
+    event.preventDefault()
+    openEntry(currentEntry.key)
+  })
+  document.getElementById('video-catalog-back').addEventListener('click', (event) => {
+    event.preventDefault()
+    backToCatalog()
+  })
+  document.getElementById('garden-nav-home').addEventListener('click', (event) => {
+    if (document.body.classList.contains('is-video-player-open')) {
+      event.preventDefault()
+      backToCatalog()
+    }
+  })
+
+  chestSkip.addEventListener('click', showChestReward)
+  chestComplete.addEventListener('click', () => window.location.assign(currentEntry.flow === 'next' ? '/meguru/scene4/index.html' : '/meguru/scene3/index.html?from=scene2'))
+  frame.addEventListener('pointerdown', () => { videoCover.hidden = true })
+  frame.addEventListener('load', () => { loading.hidden = true })
+  playToggle.addEventListener('click', async () => {
+    if (!vimeoPlayer) return
+    playToggle.disabled = true
+    error.textContent = ''
+    try {
+      if (playing) await vimeoPlayer.pause()
+      else await vimeoPlayer.play()
+    } catch {
+      error.textContent = '再生できませんでした。Vimeoの画面にある再生ボタンもお試しください。'
+    } finally {
+      playToggle.disabled = false
+    }
+  })
+  complete.addEventListener('click', finishLearning)
+  window.addEventListener('storage', (event) => {
+    if (event.key === SETTINGS_KEY) window.location.reload()
+  })
+  renderOverview()
+  if (window.location.hash === '#lesson') openEntry(currentEntry.key)
+})()

@@ -1,0 +1,74 @@
+/* 日本語のセリフ・テロップ・操作文字を、背景から読み取りやすい太さに統一する。 */
+body :where(p, span, a, button, label, input, textarea, select, small, time, li, dt, dd, blockquote, output, strong, b, th, td, caption, figcaption, legend) {
+  font-weight: 600 !important;
+}
+
+body :where(h1, h2, h3, h4, h5, h6) {
+  font-weight: 700 !important;
+}
+
+
+/* エコー・ドラゴンのセリフは、AIの案内とは異なる温かいアイボリー配色で統一する。 */
+.scene[data-echo-dialogue="true"] .narration-text,
+.scene[data-dragon-dialogue="true"] .narration-text,
+.scene[data-echo-dialogue="true"] .speaker,
+.scene[data-dragon-dialogue="true"] .speaker {
+  color: #5a3c1f;
+}
+
+.scene[data-echo-dialogue="true"] .narration-text,
+.scene[data-dragon-dialogue="true"] .narration-text {
+  text-shadow: none;
+}
+
+
+/* 空のエラー欄は、セリフ枠の不要な空白として残さない。 */
+.story-panel .insight-error:empty {
+  display: none;
+}
+
+
+/* モバイルでは文字に必要な高さだけを残し、エコーの顔と体を隠さない。 */
+@media (max-width: 640px) {
+  .story-panel {
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+
+  .story-panel .narration,
+  main.scene > .narration,
+  .scene3-opening .narration {
+    min-height: 0;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .scene .narration-text,
+  .scene3-opening .narration-text {
+    line-height: 1.65;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .story-panel .narration,
+  main.scene > .narration,
+  .scene3-opening .narration {
+    min-height: 0;
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+
+  .scene .narration-text,
+  .scene3-opening .narration-text {
+    line-height: 1.55;
+  }
+}
+
+
+/* セリフ内の手動改行を強制せず、画面幅に応じて自然に折り返す。 */
+.scene .narration-text,
+.scene3-opening .narration-text {
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}

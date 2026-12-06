@@ -1,0 +1,155 @@
+.book-layer {
+  position: absolute;
+  z-index: 2;
+  display: block;
+  margin: 0;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 18px 20px rgba(9, 25, 15, 0.28));
+}
+
+.memory-line {
+  position: absolute;
+  z-index: 5;
+  top: 9%;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 8px 18px;
+  transform: translateX(-50%);
+  color: #f2d28a;
+  background: linear-gradient(90deg, transparent, rgba(7, 38, 20, 0.62), transparent);
+  font-size: clamp(22px, 4vw, 38px);
+  letter-spacing: 0.08em;
+  line-height: 1.6;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 2px 12px rgba(7, 24, 14, 0.88);
+  pointer-events: none;
+}
+
+.speaker {
+  display: block;
+  margin: 0 14px -4px;
+  color: #f2d28a;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+}
+
+.scene[data-dragon-dialogue="true"] .narration-text { color: #5a3c1f; text-shadow: none; }
+
+.task-title {
+  margin: 0 12px 8px;
+  color: #f2d28a;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.choice-group,
+.final-actions {
+  display: grid;
+  gap: 7px;
+}
+
+.choice-group { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.final-actions { grid-template-columns: minmax(0, 1fr); }
+
+.choice-group .action-button,
+.final-actions .action-button {
+  min-height: 46px;
+  margin: 0;
+  padding: 9px 6px;
+  font-size: 13px;
+  letter-spacing: 0.025em;
+}
+
+.scene[data-dragon="true"] .scene-image { object-position: 50% 75%; }
+
+.scene[data-reaction="stroke"] .dragon-layer {
+  filter: brightness(1.045) drop-shadow(0 18px 20px rgba(9, 25, 15, 0.24));
+}
+
+.scene[data-reaction="voice"] .dragon-layer {
+  transform: none;
+}
+
+.scene[data-stage="s9"] .dragon-layer,
+.scene[data-stage="s10"] .dragon-layer {
+  animation-duration: 4.6s;
+  filter: brightness(1.055) saturate(1.08) drop-shadow(0 18px 20px rgba(9, 25, 15, 0.24));
+}
+
+.scene[data-stage="s10"] .dragon-layer { opacity: 0.96; }
+
+.dragon-recovery-layer {
+  z-index: 3;
+  opacity: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.dragon-recovery-layer.is-recovering { animation: dragon-recovery-dissolve 1600ms ease-in-out both; filter: none; }
+.dragon-layer.is-recovery-leaving { animation: dragon-weak-dissolve 1600ms ease-in-out both; filter: none; }
+.book-layer.is-recovery-book-leaving { animation: dragon-weak-dissolve 1600ms ease-in-out both; filter: none; }
+
+@keyframes dragon-recovery-dissolve {
+  0% { opacity: 0; }
+  45% { opacity: 0.46; }
+  100% { opacity: 1; }
+}
+
+@keyframes dragon-weak-dissolve {
+  0% { opacity: 1; }
+  38% { opacity: 0.84; }
+  100% { opacity: 0; }
+}
+
+html.motion-reduced .dragon-recovery-layer,
+html.motion-reduced .dragon-layer.is-recovery-leaving,
+html.motion-reduced .book-layer.is-recovery-book-leaving { animation: none !important; }
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .choice-group .action-button,
+  .final-actions .action-button {
+    min-height: 40px;
+    font-size: 12px;
+  }
+
+  .speaker { margin-left: 10px; }
+  .task-title { font-size: 12px; }
+}
+
+
+/* ページの光を受けたエコーは、輪郭全体が同じ金色で柔らかく発光する。 */
+.scene[data-stage="s7"] #dragon-glow {
+  z-index: 1;
+  background: radial-gradient(ellipse, rgba(255, 244, 190, .62) 0%, rgba(242, 210, 138, .3) 42%, rgba(242, 210, 138, .08) 62%, transparent 74%);
+  filter: blur(3px);
+  mix-blend-mode: screen;
+  animation: dragon-echo-aura 1.8s ease-in-out infinite;
+}
+.scene[data-stage="s7"] .dragon-layer {
+  animation: dragon-echo-glow 1.8s ease-in-out infinite;
+}
+@keyframes dragon-echo-aura {
+  0%, 100% { opacity: .66; }
+  50% { opacity: 1; }
+}
+@keyframes dragon-echo-glow {
+  0%, 100% {
+    filter: brightness(1.05) drop-shadow(0 0 12px rgba(255, 226, 145, .48)) drop-shadow(0 18px 20px rgba(9, 25, 15, .24));
+  }
+  50% {
+    filter: brightness(1.18) drop-shadow(0 0 26px rgba(255, 226, 145, .82)) drop-shadow(0 18px 20px rgba(9, 25, 15, .24));
+  }
+}
+html.motion-reduced .scene[data-stage="s7"] .dragon-layer {
+  animation: none !important;
+  filter: brightness(1.12) drop-shadow(0 0 22px rgba(255, 226, 145, .72)) drop-shadow(0 18px 20px rgba(9, 25, 15, .24));
+}
+html.motion-reduced .scene[data-stage="s7"] #dragon-glow {
+  animation: none !important;
+  opacity: .86;
+}

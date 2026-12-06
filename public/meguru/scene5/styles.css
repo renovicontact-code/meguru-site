@@ -1,0 +1,182 @@
+.choice-group {
+  max-height: 42dvh;
+  overflow-y: auto;
+}
+
+.choice-group .action-button {
+  text-align: center;
+  white-space: normal;
+}
+
+.choice-group .action-button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.record-note-section {
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(128, 106, 67, 0.38);
+}
+
+.record-note-section h3,
+#review-knowledge h2 {
+  margin: 0 0 10px;
+  color: #2c3628;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+#record-note,
+.review-block {
+  margin: 0;
+  padding: 14px 17px;
+  border-left: 2px solid #a78a51;
+  background: rgba(255, 252, 237, 0.48);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.record-source {
+  display: inline-block;
+  margin-top: 16px;
+  color: #284d36;
+  font-size: 14px;
+  text-underline-offset: 4px;
+}
+
+.record-dialogue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(128, 106, 67, 0.38);
+}
+
+#record-narration-text {
+  font-size: 17px;
+  line-height: 1.85;
+}
+
+.record-dialogue .action-button { min-width: 96px; }
+
+.record-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.record-actions .action-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  text-align: center;
+  font-size: 13px;
+}
+
+.question-kind {
+  display: block;
+  margin-bottom: 12px;
+  color: #806a43;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+
+#question-prompt {
+  margin-bottom: 20px;
+  font-size: clamp(22px, 3vw, 30px);
+  line-height: 1.65;
+}
+
+#answer-input,
+#memo-input {
+  width: 100%;
+  padding: 14px;
+  resize: vertical;
+  border: 1px solid rgba(128, 106, 67, 0.58);
+  border-radius: 0;
+  color: #2c2a22;
+  background: rgba(255, 252, 237, 0.58);
+  font: 16px/1.8 "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+}
+
+.review-block { margin-bottom: 22px; }
+
+#review-knowledge h2 {
+  margin-top: 24px;
+  font-size: 17px;
+}
+
+.rating-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rating-options .action-button {
+  position: static;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.unconnected-note {
+  margin: 20px 0;
+  padding: 14px 16px;
+  border-left: 2px solid #a78a51;
+  background: rgba(255, 252, 237, 0.42);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+@media (max-width: 640px) {
+  .record-actions { grid-template-columns: 1fr; }
+  .record-dialogue { grid-template-columns: 1fr; }
+  .record-dialogue .action-button { width: 100%; }
+  .rating-options { grid-template-columns: 1fr; }
+}
+
+
+.action-button.is-loop-next {
+  position: relative;
+  padding-right: 44px;
+  border-color: rgba(242, 210, 138, 0.64);
+  box-shadow: 0 0 20px rgba(242, 210, 138, 0.16);
+}
+
+.loop-cue {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 24px;
+  height: 24px;
+  transform: translateY(-50%);
+  border: 2px solid #ffe29a;
+  border-radius: 50%;
+  box-shadow: 0 0 12px rgba(255, 226, 154, 0.72);
+  animation: scene5-loop-cue 1.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.loop-cue::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff4c7;
+  box-shadow: 0 0 10px #ffe29a;
+  transform: translate(-50%, -50%);
+}
+
+@keyframes scene5-loop-cue {
+  0%, 100% { opacity: .72; transform: translateY(-50%) scale(.88); }
+  50% { opacity: 1; transform: translateY(-50%) scale(1.12); }
+}
+
+html.motion-reduced .loop-cue { animation: none; }

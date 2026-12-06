@@ -1,0 +1,15 @@
+/* 映像の比率を保ち、縦画面でも左右を切らずに動画全体を表示する。 */
+.dragon-video-transition video,
+.egg-intro-overlay video,
+.egg-intro-poster,
+.farewell-video-overlay video,
+.farewell-video-poster {
+  object-fit: contain;
+  object-position: 50% 50%;
+}
+
+/* 学びのページをエコーへ渡す映像は、余白を作らず画面全体に表示する。 */
+.loop-binding video {
+  object-fit: cover;
+  object-position: 50% 50%;
+}

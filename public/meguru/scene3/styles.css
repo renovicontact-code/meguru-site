@@ -1,0 +1,739 @@
+.page-layer,
+.dragon-layer,
+.dragon-emblem,
+.page-aura,
+.resonance-glow,
+.binding-glow {
+  position: absolute;
+  display: block;
+  margin: 0;
+  pointer-events: none;
+}
+
+.page-layer,
+.dragon-layer,
+.dragon-emblem {
+  object-fit: fill;
+  user-select: none;
+}
+
+.page-layer {
+  z-index: 4;
+  filter: drop-shadow(0 12px 18px rgba(9, 25, 15, 0.28));
+  transform-origin: 50% 50%;
+}
+
+.page-layer.is-floating { animation: page-float 3.2s ease-in-out infinite; }
+
+.page-aura {
+  z-index: 1;
+  background: radial-gradient(ellipse, rgba(242, 210, 138, 0.32), rgba(242, 210, 138, 0.06) 48%, transparent 72%);
+  animation: page-aura 2.4s ease-in-out infinite;
+}
+
+.resonance-glow {
+  z-index: 1;
+  background: radial-gradient(ellipse, rgba(242, 210, 138, 0.5), rgba(242, 210, 138, 0.08) 48%, transparent 72%);
+  animation: resonate 1.8s ease-in-out infinite;
+}
+
+.binding-glow {
+  z-index: 1;
+  background: radial-gradient(ellipse, rgba(255, 239, 184, 0.62), rgba(242, 210, 138, 0.16) 44%, transparent 72%);
+  animation: binding-aura 900ms ease-out both;
+}
+
+.binding-glow.is-closed-book {
+  background: radial-gradient(ellipse, rgba(255, 246, 203, 0.9) 0%, rgba(255, 225, 145, 0.62) 38%, rgba(242, 210, 138, 0.32) 62%, rgba(242, 210, 138, 0.08) 78%, transparent 100%);
+  filter: blur(2px);
+  animation: closed-book-aura 1.45s ease-in-out infinite;
+}
+
+.book-layer[data-pose="reveal"] {
+  transform: none;
+  filter: brightness(1.08) drop-shadow(0 12px 16px rgba(9, 25, 15, 0.3)) drop-shadow(0 0 24px rgba(255, 226, 145, 0.88));
+  animation: closed-book-resonate 1.45s ease-in-out infinite;
+}
+
+.dragon-layer {
+  z-index: 2;
+  transform-origin: 50% 100%;
+  animation: none;
+  filter: drop-shadow(0 18px 20px rgba(9, 25, 15, 0.24));
+}
+
+.dragon-emblem {
+  z-index: 3;
+  opacity: 0.82;
+  filter: drop-shadow(0 1px 1px rgba(255, 244, 213, 0.32));
+}
+
+.dragon-layer.is-arriving {
+  animation: dragon-arrival-dissolve 1250ms 180ms ease-out both;
+}
+
+.dragon-arrival-tap {
+  position: fixed;
+  z-index: 7;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--scene-text);
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.dragon-arrival-tap[hidden] { display: none; }
+.dragon-arrival-tap:disabled { cursor: default; }
+
+.dragon-arrival-tap:focus-visible {
+  outline: 2px solid var(--scene-wish);
+  outline-offset: -5px;
+}
+
+.scene[data-awaiting-dragon="true"] .story-panel {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.scene[data-stage="s6"] .scene-image { object-position: 50% 75%; }
+
+.page-editor {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: max(26px, env(safe-area-inset-top)) 16px max(30px, env(safe-area-inset-bottom));
+  color: #352d21;
+  background: #102d1c;
+  isolation: isolate;
+  font-family: "Palatino Linotype", "Book Antiqua", Palatino, "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+}
+
+.page-editor::before {
+  content: "";
+  position: fixed;
+  inset: -24px;
+  z-index: -1;
+  background: url('/meguru/assets/morning-garden.webp') 50% 40% / cover;
+  filter: blur(5px) brightness(0.54);
+}
+
+.learning-page-document {
+  position: relative;
+  width: min(100%, 760px);
+  margin: 0 auto;
+  padding: 82px 54px 38px;
+  border: 1px solid #b99b61;
+  border-radius: 2px;
+  background:
+    linear-gradient(90deg, rgba(141, 112, 63, 0.08), transparent 12%, transparent 88%, rgba(141, 112, 63, 0.08)),
+    linear-gradient(135deg, #f8efcf, #eee0b8 62%, #ddc99c);
+  box-shadow: 0 24px 80px rgba(3, 17, 9, 0.42);
+}
+
+.document-emblem {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  width: 70px;
+  height: 70px;
+  transform: translateX(-50%);
+  opacity: 0.58;
+}
+
+.document-kicker {
+  display: block;
+  margin-bottom: 14px;
+  color: #806a43;
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  text-align: center;
+}
+
+.learning-page-document h2 {
+  margin: 0 0 24px;
+  color: #2c3628;
+  font-size: clamp(23px, 3.2vw, 34px);
+  font-weight: 500;
+  line-height: 1.55;
+  letter-spacing: 0.035em;
+  text-align: center;
+}
+
+.page-body {
+  padding-top: 22px;
+  border-top: 1px solid rgba(128, 106, 67, 0.38);
+  font-size: 17px;
+  line-height: 2;
+  letter-spacing: 0.025em;
+}
+
+.page-body p { margin: 0 0 1.25em; }
+.page-body p:last-child { margin-bottom: 0; }
+
+.page-author {
+  margin: 26px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid rgba(128, 106, 67, 0.28);
+  color: #6d5c40;
+  font-size: 13px;
+  letter-spacing: 0.035em;
+}
+
+.insight-editor {
+  margin-top: 30px;
+  padding-top: 24px;
+  border-top: 1px solid rgba(128, 106, 67, 0.38);
+}
+
+.editor-narration {
+  margin: 0 0 20px;
+  color: #4a4637;
+  font-size: 17px;
+  line-height: 1.9;
+}
+
+.insight-editor label {
+  display: block;
+  margin-bottom: 6px;
+  color: #2c3628;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+#insight-guide {
+  margin: 0 0 12px;
+  color: #6d5c40;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+#insight-input {
+  display: block;
+  width: 100%;
+  min-height: 104px;
+  padding: 13px 14px;
+  resize: vertical;
+  border: 1px solid rgba(128, 106, 67, 0.58);
+  border-radius: 0;
+  outline: none;
+  color: #2c2a22;
+  background: rgba(255, 252, 237, 0.54);
+  font: 16px/1.8 "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+}
+
+#insight-input:focus {
+  border-color: #806a43;
+  box-shadow: 0 0 0 2px rgba(128, 106, 67, 0.18);
+}
+
+#saved-insight {
+  margin: 14px 0 0;
+  padding: 15px 18px;
+  border-left: 2px solid #a78a51;
+  background: rgba(255, 252, 237, 0.44);
+  font-size: 17px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.insight-error {
+  min-height: 1.6em;
+  margin: 7px 0;
+  color: #8a332b;
+  font-size: 14px;
+}
+
+.learning-page-document .action-button {
+  position: sticky;
+  bottom: 8px;
+  z-index: 2;
+  color: #f2d28a;
+  background: #102d1c;
+  border-color: #806a43;
+  box-shadow: 0 8px 22px rgba(45, 40, 25, 0.22);
+}
+
+.learning-page-document .action-button:hover:not(:disabled),
+.learning-page-document .action-button:focus-visible {
+  color: #fff4d7;
+  background: #1b432c;
+}
+
+@keyframes page-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+
+@keyframes page-aura {
+  0%, 100% { opacity: 0.48; }
+  50% { opacity: 0.82; }
+}
+
+@keyframes resonate {
+  0%, 100% { opacity: 0.26; }
+  50% { opacity: 0.78; }
+}
+
+@keyframes binding-aura {
+  0% { opacity: 0; transform: scale(0.86); }
+  55% { opacity: 0.9; }
+  100% { opacity: 0.44; transform: scale(1); }
+}
+
+@keyframes closed-book-aura {
+  0%, 100% { opacity: 0.48; transform: scale(0.94); }
+  50% { opacity: 0.94; transform: scale(1.06); }
+}
+
+@keyframes closed-book-resonate {
+  0%, 100% { filter: brightness(1.08) drop-shadow(0 12px 16px rgba(9, 25, 15, 0.3)) drop-shadow(0 0 24px rgba(255, 226, 145, 0.78)); }
+  50% { filter: brightness(1.18) drop-shadow(0 12px 16px rgba(9, 25, 15, 0.3)) drop-shadow(0 0 44px rgba(255, 238, 179, 1)); }
+}
+
+@keyframes dragon-breathe {
+  0%, 100% { transform: scaleY(0.992) translateY(2px); }
+  50% { transform: scaleY(1.008) translateY(-2px); }
+}
+
+@keyframes dragon-arrival-dissolve {
+  0% { opacity: 0; transform: scale(0.985); filter: blur(12px) brightness(1.7) drop-shadow(0 0 34px rgba(255, 226, 145, 0.78)); }
+  55% { opacity: 0.72; transform: scale(0.994); filter: blur(4px) brightness(1.2) drop-shadow(0 12px 22px rgba(255, 226, 145, 0.36)); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0) brightness(1) drop-shadow(0 18px 20px rgba(9, 25, 15, 0.24)); }
+}
+
+@media (max-width: 640px) {
+  .page-editor { padding-right: 10px; padding-left: 10px; }
+  .learning-page-document { padding: 72px 22px 28px; }
+  .page-body { font-size: 16px; line-height: 1.95; }
+  .document-emblem { width: 62px; height: 62px; }
+  .page-author { font-size: 12px; }
+}
+
+html.motion-reduced .page-layer,
+html.motion-reduced .page-aura,
+html.motion-reduced .resonance-glow,
+html.motion-reduced .binding-glow,
+html.motion-reduced .book-layer,
+html.motion-reduced .dragon-layer {
+  animation: none !important;
+}
+
+.scene3-opening {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  overflow: hidden;
+  background: #17261c;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.scene3-opening-background {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 35% 50%;
+  user-select: none;
+}
+
+.scene3-opening-monitor {
+  position: absolute;
+  z-index: 1;
+  top: 43%;
+  left: 50%;
+  display: block;
+  width: min(66vw, 650px);
+  height: auto;
+  transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg);
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 20px 40px rgba(64, 175, 224, 0.3));
+  user-select: none;
+  animation: scene3-monitor-digital 1800ms 120ms ease-in-out both;
+}
+
+.scene3-opening-page {
+  position: absolute;
+  z-index: 2;
+  top: 70%;
+  left: 50%;
+  display: block;
+  width: min(30vw, 210px);
+  height: auto;
+  transform: translate(-50%, -100%);
+  transform-origin: 50% 100%;
+  opacity: 0;
+  user-select: none;
+  animation: scene3-page-arrive 1800ms 160ms cubic-bezier(0.2, 0.72, 0.2, 1) both;
+}
+
+.scene3-opening-page.is-glowing {
+  animation: scene3-page-glow 1800ms ease-in-out infinite;
+}
+
+.scene3-opening .narration {
+  position: absolute;
+  z-index: 4;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  left: 50%;
+  width: min(720px, calc(100% - 20px));
+  margin: 0;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, transparent, var(--scene-panel) 5%, var(--scene-panel) 95%, transparent);
+  pointer-events: auto;
+}
+
+.scene3-opening.is-leaving { animation: scene3-opening-leave 400ms ease-in-out both; }
+
+@keyframes scene3-page-arrive {
+  0% { opacity: 0; transform: translate(-50%, -150%) scale(0.72); filter: blur(5px) drop-shadow(0 0 34px rgba(255, 228, 151, 0.82)); }
+  30% { opacity: 1; }
+  100% { opacity: 1; transform: translate(-50%, -100%) scale(1); filter: blur(0) drop-shadow(0 0 24px rgba(255, 228, 151, 0.68)); }
+}
+
+@keyframes scene3-page-glow {
+  0%, 100% { opacity: 1; transform: translate(-50%, -100%) scale(1); filter: brightness(1) drop-shadow(0 0 24px rgba(255, 228, 151, 0.68)); }
+  50% { opacity: 1; transform: translate(-50%, -100%) scale(1.015); filter: brightness(1.12) drop-shadow(0 0 42px rgba(255, 228, 151, 0.94)); }
+}
+
+@keyframes scene3-monitor-digital {
+  0% { opacity: 0; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(0.84) scaleY(0.04); filter: blur(5px) brightness(1.9) drop-shadow(0 0 36px rgba(116, 217, 255, 0.72)); }
+  14% { opacity: 1; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(0.96) scaleY(0.1); filter: blur(2px) brightness(1.65) drop-shadow(0 0 34px rgba(116, 217, 255, 0.7)); }
+  32% { opacity: 1; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(1) scaleY(1); filter: blur(0) brightness(1.2) drop-shadow(0 20px 40px rgba(64, 175, 224, 0.38)); }
+  38% { opacity: 0.8; filter: blur(0) brightness(1.45) drop-shadow(0 20px 40px rgba(64, 175, 224, 0.44)); }
+  48%, 68% { opacity: 1; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scale(1); filter: blur(0) brightness(1) drop-shadow(0 20px 40px rgba(64, 175, 224, 0.3)); }
+  100% { opacity: 0; transform: translate(-50%, -58%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scale(0.92); filter: blur(4px) drop-shadow(0 20px 40px rgba(64, 175, 224, 0.18)); }
+}
+
+@keyframes scene3-opening-leave {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+html.motion-reduced .scene3-opening,
+html.motion-reduced .scene3-opening-monitor,
+html.motion-reduced .scene3-opening-page {
+  animation: none !important;
+}
+
+html.motion-reduced .scene3-opening-page {
+  opacity: 1;
+  transform: translate(-50%, -100%);
+  filter: drop-shadow(0 0 28px rgba(255, 228, 151, 0.82));
+}
+
+.dragon-video-transition {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #07150f;
+  opacity: 1;
+  transition: opacity 240ms ease-out;
+}
+
+.dragon-video-transition.is-finished { opacity: 0; }
+.dragon-video-transition.is-fading-in { animation: dragon-video-fade-in 650ms ease-in-out both; }
+
+@keyframes dragon-video-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+html.motion-reduced .dragon-video-transition { transition: none; }
+html.motion-reduced .dragon-video-transition.is-fading-in { animation: none; }
+
+.dragon-video-transition::before {
+  content: "";
+  position: absolute;
+  inset: -40px;
+  background: url('./assets/dragon-transition-poster.webp') 50% 50% / cover no-repeat;
+  filter: blur(28px) brightness(0.62);
+  transform: scale(1.08);
+}
+
+.book-close-transition::before {
+  background-image: url('./assets/book-close-poster.webp');
+}
+
+.dragon-video-transition video {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
+}
+
+.dragon-video-transition video:focus-visible {
+  outline: 2px solid var(--scene-wish);
+  outline-offset: -4px;
+}
+
+.dragon-video-error {
+  position: absolute;
+  z-index: 2;
+  bottom: max(82px, calc(env(safe-area-inset-bottom) + 82px));
+  left: 50%;
+  display: grid;
+  gap: 10px;
+  width: min(420px, calc(100% - 32px));
+  margin: 0;
+  padding: 14px 16px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(242, 210, 138, 0.5);
+  color: var(--scene-text);
+  background: rgba(7, 38, 20, 0.92);
+  text-align: center;
+}
+
+.dragon-video-error p { margin: 0; font-size: 14px; line-height: 1.65; }
+.dragon-video-error .action-button { position: static; width: 100%; }
+
+.memory-echo {
+  position: fixed;
+  z-index: 45;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(255, 239, 188, 0.22), transparent 32%),
+    linear-gradient(180deg, #183f39 0%, #102f34 52%, #071f26 100%);
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.memory-echo-background {
+  position: absolute;
+  inset: -2%;
+  display: block;
+  width: 104%;
+  height: 104%;
+  object-fit: cover;
+  object-position: 50% 52%;
+  opacity: 0.78;
+  filter: blur(14px) brightness(0.68) saturate(0.72) sepia(0.08);
+  transform: scale(1.04);
+  user-select: none;
+}
+
+.memory-echo-book {
+  position: absolute;
+  top: 43%;
+  left: 50%;
+  width: min(90vw, 600px);
+  aspect-ratio: 750 / 590;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  filter: sepia(0.1) saturate(0.92) brightness(1.04) drop-shadow(0 22px 42px rgba(4, 20, 18, 0.42));
+  transition: none;
+}
+
+.memory-echo-page-text {
+  position: absolute;
+  z-index: 4;
+  top: 14.134%;
+  left: 52.778%;
+  display: grid;
+  place-items: center;
+  width: 36.111%;
+  height: 60.07%;
+  color: #463729;
+  font-family: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif;
+  font-size: clamp(15px, 1.8vw, 22px);
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-shadow: 0 1px 0 rgba(255, 252, 230, 0.32);
+  white-space: nowrap;
+}
+
+.memory-echo .open-book-source {
+  position: absolute;
+  top: 0;
+  left: -92%;
+  width: 204.8%;
+  height: 173.559322%;
+  max-width: none;
+  object-fit: fill;
+  user-select: none;
+}
+
+.shared-memory-echo { pointer-events: none; }
+
+.scene[data-memory-echo="true"] .story-panel,
+.scene[data-memory-echo="true"] .meguru-direct-layer {
+  z-index: 50;
+}
+
+html[data-memory-echo="true"] .page-editor { z-index: 50; }
+
+.memory-echo::before,
+.memory-echo::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+/* シーン6の記憶と同じく、色を残した柔らかな粒子と薄い光だけを重ねる。 */
+.memory-echo::before {
+  z-index: 3;
+  inset: -12%;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(255, 244, 199, 0.22), transparent 35%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(167deg, transparent 0 10%, rgba(255, 242, 211, 0.05) 11% 12%, transparent 13% 22%);
+  mix-blend-mode: screen;
+  opacity: 0.42;
+  animation: memory-echo-sand-drift 7.5s ease-in-out infinite alternate;
+}
+
+.memory-echo::after {
+  z-index: 5;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(255, 242, 196, 0.14), transparent 37%, rgba(9, 30, 34, 0.26) 100%),
+    linear-gradient(105deg, rgba(255, 240, 204, 0.09), transparent 32%, rgba(255, 255, 255, 0.065) 54%, transparent 78%);
+  opacity: 0.62;
+  animation: memory-echo-haze 5.8s ease-in-out infinite;
+}
+
+.memory-echo.is-active { animation: memory-echo-in 240ms ease-out both; }
+.memory-echo.is-leaving { animation: memory-echo-out 240ms ease-in both; }
+
+@keyframes memory-echo-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes memory-echo-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes memory-echo-sand-drift {
+  from { transform: translate3d(-1.2%, -0.8%, 0); }
+  to { transform: translate3d(1.2%, 0.8%, 0); }
+}
+
+@keyframes memory-echo-haze {
+  0%, 100% { opacity: 0.48; }
+  50% { opacity: 0.66; }
+}
+
+html.motion-reduced .memory-echo,
+html.motion-reduced .memory-echo::before,
+html.motion-reduced .memory-echo::after {
+  animation: none !important;
+}
+html.motion-reduced .memory-echo::before { opacity: 0.24; }
+html.motion-reduced .memory-echo::after { opacity: 0.44; }
+
+
+.narration-text.is-highlighted-line {
+  color: #f2d28a;
+  font-weight: 500;
+  text-shadow: 0 0 14px rgba(242, 210, 138, 0.32), 0 2px 8px rgba(7, 24, 14, 0.88);
+}
+
+/* モバイルでは机とモニターの全体が収まるよう、背景をわずかに縮小する。 */
+@media (max-width: 640px) {
+  .scene3-opening-background {
+    transform: scale(0.96);
+    transform-origin: 50% 55%;
+  }
+}
+
+
+/* タイトルの一部として、現在の段階を目立つバッジで示す。 */
+.learning-page-document h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.learning-page-document .learning-stage-badge {
+  display: inline-block;
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border: 1px solid #a8874d;
+  border-radius: 3px;
+  color: #fff3cf;
+  background: #31513a;
+  box-shadow: 0 5px 14px rgba(45, 56, 39, .18);
+  font-family: "Yu Gothic", "Noto Sans JP", sans-serif;
+  font-size: .45em;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: .12em;
+  white-space: nowrap;
+}
+.learning-page-document #page-title-text { min-width: 0; }
+.learning-page-document .insight-editor {
+  margin-top: 24px;
+  padding-top: 0;
+  border-top: 0;
+}
+@media (max-width: 520px) {
+  .learning-page-document h2 { gap: 10px; }
+  .learning-page-document .learning-stage-badge { font-size: 14px; }
+  .learning-page-document #page-title-text { flex-basis: 100%; }
+}
+
+
+/* 重要語の伏字。本文の組版を保ったまま、押した部分だけを表示する。 */
+.learning-cloze-guide {
+  margin: 0 0 20px;
+  padding: 10px 12px;
+  border: 1px solid rgba(128, 106, 67, .34);
+  color: #5b4a2f;
+  background: rgba(230, 210, 154, .13);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.learning-cloze {
+  position: relative;
+  display: inline;
+  margin: 0;
+  padding: 0 .14em;
+  border: 0;
+  border-bottom: 1px dashed #947d51;
+  border-radius: 3px;
+  color: transparent !important;
+  background: #2e3731;
+  text-shadow: none !important;
+  font: inherit;
+  line-height: inherit;
+  user-select: none;
+  cursor: pointer;
+  transition: color 160ms ease-out, background-color 160ms ease-out;
+}
+.learning-cloze::after {
+  content: "";
+  position: absolute;
+  inset: -6px -3px;
+}
+.learning-cloze.is-revealed {
+  color: #5a3f10 !important;
+  background: rgba(218, 183, 99, .22);
+}
+.learning-cloze:focus-visible {
+  outline: 2px solid #806a43;
+  outline-offset: 3px;
+}

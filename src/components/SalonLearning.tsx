@@ -1,0 +1,1440 @@
+import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent } from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  CircleHelp,
+  Clock3,
+  Eye,
+  Film,
+  MoreHorizontal,
+  Newspaper,
+  Pencil,
+  Play,
+  Plus,
+  Radio,
+  Reply,
+  Send,
+  Settings2,
+  SmilePlus,
+  Trash2,
+  UsersRound,
+  Vote,
+  X,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import type { GenreId } from '../lib/data'
+import type { SalonProfile } from '../lib/salon-profile'
+import { getActiveSalonRole, salonRoleNameStyle } from '../lib/salon-profile'
+import { FluidSceneArtwork } from './Sanctuary'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from './ui/context-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu'
+
+export type SalonLearningDraft = {
+  genre: GenreId
+  title: string
+  source: string
+}
+
+type SalonContent = {
+  id: string
+  title: string
+  subtitle: string
+  minutes: number
+  summary: string
+  points: string[]
+}
+
+type RoomId = 'share' | 'news' | 'quiz' | 'workshop' | 'radio' | 'video'
+
+type SalonRoom = {
+  id: RoomId
+  name: string
+  shortName: string
+  topic: string
+  icon: LucideIcon
+}
+
+type ChatReaction = {
+  emoji: string
+  count: number
+  reacted: boolean
+}
+
+type PollMode = 'single' | 'multiple'
+
+type PollOption = {
+  id: string
+  text: string
+}
+
+type ChatPoll = {
+  id: string
+  question: string
+  mode: PollMode
+  deadline: string
+  options: PollOption[]
+  viewerVotes: string[]
+}
+
+type ChatMessage = {
+  id: string
+  author: string
+  avatar: string
+  time: string
+  text: string
+  tone: 'guide' | 'member-a' | 'member-b' | 'self'
+  bot?: boolean
+  reactions?: ChatReaction[]
+  replyTo?: string
+  edited?: boolean
+  poll?: ChatPoll
+  embed?: {
+    title: string
+    text: string
+  }
+}
+
+type MessageTarget = {
+  roomId: RoomId
+  messageId: string
+}
+
+type MessageMenuState = {
+  messageId: string
+  kind: 'context' | 'dropdown'
+}
+
+const CONTENTS: SalonContent[] = [
+  {
+    id: 'compound-time',
+    title: '複利は、時間を味方にする',
+    subtitle: '利益が利益を生む仕組みを、短い例で確かめる',
+    minutes: 6,
+    summary: '利息や利益を次の元本に加えると、時間の経過とともに増え方が変わります。短期の結果だけでなく、続ける時間にも目を向けるコンテンツです。',
+    points: ['利益が次の元本に加える仕組み', '長く続けるほど複利が育つこと', '増え方だけでなくリスクも確認すること'],
+  },
+  {
+    id: 'spread-risk',
+    title: '分散して、一つの値動きに振り回されない',
+    subtitle: '資産・地域・時間を分けるという考え方',
+    minutes: 8,
+    summary: '同じものに集中せず、値動きの異なる対象へ分ける分散の考え方を学びます。損失をなくす仕組みではなく、一つの出来事への影響を抑える考え方です。',
+    points: ['投資対象を一つに集中しない', '値動きの異なる対象を組み合わせる', '購入する時間を分ける方法もある'],
+  },
+  {
+    id: 'steady-investing',
+    title: '積立は、買うタイミングを分ける',
+    subtitle: '予測し続けるより、仕組みとして続ける',
+    minutes: 5,
+    summary: '毎月など一定の間隔で購入する積立を取り上げます。高いときも低いときも買うため、平均購入単価が平準化される一方、下落が続けば損失も生じます。',
+    points: ['定期的に購入してタイミングを分ける', '価格に応じて購入量が変わる', '元本が保証されるわけではない'],
+  },
+  {
+    id: 'emergency-fund',
+    title: '投資の前に、生活の安心を確保する',
+    subtitle: '急な出費と投資のお金を分けて考える',
+    minutes: 7,
+    summary: '病気や失業など、予期しない出来事に備える生活防衛資金について学びます。すぐに使うお金と、長い時間をかけるお金を分ける視点を持ちます。',
+    points: ['生活費と投資資金を分ける', '急な出費に備える現金を確保する', '必要な備えは人によって異なる'],
+  },
+  {
+    id: 'long-term-risk',
+    title: '長期投資でも、リスクはなくならない',
+    subtitle: '値下がりと付き合うために、投資前に決めること',
+    minutes: 9,
+    summary: '長く持つことだけで安心とは限りません。どの程度の値下がりなら生活や気持ちを保てるか、投資の目的や期間と一緒に考えるコンテンツです。',
+    points: ['長期でも元本割れの可能性がある', '目的と使う時期を先に決める', '許容できる値動きを確認する'],
+  },
+]
+
+const ROOMS: SalonRoom[] = [
+  { id: 'share', name: '学びと実践の完了シェア', shortName: '学びの広場', topic: '学びと実践を、完了シェアとして持ち寄るルーム', icon: CheckCircle2 },
+  { id: 'news', name: '日々のニュース', shortName: '日々の便り', topic: '暮らしやお金に関する日々の話題を確認するルーム', icon: Newspaper },
+  { id: 'quiz', name: 'リテラシークイズ', shortName: '知恵の試し', topic: 'クイズに参加して知識を確かめるルーム', icon: CircleHelp },
+  { id: 'workshop', name: 'ワークショップ告知', shortName: '集いの案内', topic: '開催予定と参加案内を知らせるルーム', icon: CalendarDays },
+  { id: 'radio', name: 'ラジオ配信', shortName: '音声の広間', topic: '声の配信を聴きながら参加するルーム', icon: Radio },
+  { id: 'video', name: '動画コンテンツ', shortName: '映像の書庫', topic: '学びの動画とサロンのコンテンツを見るルーム', icon: Film },
+]
+
+const REACTION_EMOJIS = ['👍', '❤️', '😂', '🎉', '🙏', '✨'] as const
+
+const messagePreview = (message: ChatMessage) => message.poll ? `投票：${message.poll.question}` : message.text
+
+const INITIAL_MESSAGES: Record<RoomId, ChatMessage[]> = {
+  share: [
+    { id: 'share-1', author: 'サロン案内', avatar: 'サ', time: '10:00', text: '学びや実践の完了シェアをどうぞ。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: '今日の一歩を、ここに', text: '完了したタスク、学んだこと、試したことを投稿する場所です。' } },
+    { id: 'share-2', author: 'みなと', avatar: 'み', time: '10:04', text: '複利の要点を読んで、自分の言葉でメモできました。', tone: 'member-a' },
+    { id: 'share-3', author: 'あおい', avatar: 'あ', time: '10:07', text: '私も今日の積立タスクを完了しました。', tone: 'member-b' },
+  ],
+  news: [
+    { id: 'news-1', author: 'サロン編集部', avatar: '編', time: '09:00', text: '日々のニュースがここに並びます。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'デイリーニュース', text: 'ここにニュースの見出しと要約が入ります。' } },
+    { id: 'news-2', author: 'みなと', avatar: 'み', time: '09:12', text: '後で読む話題をここで確認できると便利ですね。', tone: 'member-a' },
+  ],
+  quiz: [
+    { id: 'quiz-1', author: 'クイズ案内', avatar: 'Q', time: '11:00', text: 'リテラシークイズに参加する場所です。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'サンプル問題', text: 'ここに問題と選択肢が表示されます。' } },
+    { id: 'quiz-2', author: 'あおい', avatar: 'あ', time: '11:03', text: '回答を選びました。結果の表示も楽しみです。', tone: 'member-b' },
+  ],
+  workshop: [
+    { id: 'workshop-1', author: 'サロン運営', avatar: '運', time: '12:00', text: 'ワークショップの告知を掲載するルームです。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: '次回のワークショップ', text: '開催日・テーマ・参加方法をここに掲載します。' } },
+    { id: 'workshop-2', author: 'みなと', avatar: 'み', time: '12:08', text: '参加したい回をここで確認したいです。', tone: 'member-a' },
+  ],
+  radio: [
+    { id: 'radio-1', author: '配信案内', avatar: 'R', time: '13:00', text: 'ラジオ配信への参加案内を行います。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'ラジオ配信', text: 'ここに再生プレーヤーと配信予定が表示されます。' } },
+    { id: 'radio-2', author: 'あおい', avatar: 'あ', time: '13:05', text: '聴きながら学べるのが楽しみです。', tone: 'member-b' },
+  ],
+  video: [
+    { id: 'video-1', author: '動画案内', avatar: 'V', time: '14:00', text: '動画コンテンツを公開するルームです。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: '動画ライブラリ', text: 'ここに動画のサムネイルと再生ボタンが並びます。' } },
+    { id: 'video-2', author: 'みなと', avatar: 'み', time: '14:06', text: '後から見返せる場所があると助かります。', tone: 'member-a' },
+  ],
+}
+
+const toDateTimeLocalValue = (date: Date) => {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return localDate.toISOString().slice(0, 16)
+}
+
+const defaultPollDeadline = () => toDateTimeLocalValue(new Date(Date.now() + 24 * 60 * 60 * 1000))
+
+const pollDeadlineFormatter = new Intl.DateTimeFormat('ja-JP', {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+function SalonPollCard({ poll, now, onVote }: { poll: ChatPoll; now: number; onVote: (optionIds: string[]) => void }) {
+  const expired = Date.parse(poll.deadline) <= now
+  const hasVoted = poll.viewerVotes.length > 0
+  const [editing, setEditing] = useState(false)
+  const [selection, setSelection] = useState<string[]>(poll.viewerVotes)
+  const showResults = expired || (hasVoted && !editing)
+  const totalSelections = poll.options.reduce((total, option) => total + (poll.viewerVotes.includes(option.id) ? 1 : 0), 0)
+
+  useEffect(() => {
+    if (expired) setEditing(false)
+  }, [expired])
+
+  const toggleOption = (optionId: string) => {
+    setSelection((current) => {
+      if (poll.mode === 'single') return [optionId]
+      return current.includes(optionId)
+        ? current.filter((id) => id !== optionId)
+        : [...current, optionId]
+    })
+  }
+
+  const submitVote = (event: FormEvent) => {
+    event.preventDefault()
+    if (!selection.length || expired) return
+    onVote(selection)
+    setEditing(false)
+  }
+
+  return (
+    <section className={`discord-poll-card ${expired ? 'is-expired' : ''}`} aria-label={`投票：${poll.question}`}>
+      <div className="discord-poll-card-heading">
+        <span className="discord-poll-label"><Vote size={15} strokeWidth={1.7} aria-hidden="true" />投票</span>
+        <span className="discord-poll-mode">{poll.mode === 'single' ? '1つだけ選択' : '複数選択可'}</span>
+      </div>
+      <h3>{poll.question}</h3>
+      <div className="discord-poll-deadline">
+        <Clock3 size={13} aria-hidden="true" />
+        <span>投票期日：{pollDeadlineFormatter.format(new Date(poll.deadline))}</span>
+        {expired && <strong>締め切り</strong>}
+      </div>
+
+      {showResults ? (
+        <>
+          <div className="discord-poll-results" role="list" aria-label="投票結果">
+            {poll.options.map((option) => {
+              const votes = poll.viewerVotes.includes(option.id) ? 1 : 0
+              const percent = totalSelections ? Math.round((votes / totalSelections) * 100) : 0
+              const selectedByViewer = poll.viewerVotes.includes(option.id)
+              return (
+                <div className={`discord-poll-result ${selectedByViewer ? 'is-selected' : ''}`} key={option.id} role="listitem">
+                  <span className="discord-poll-result-bar" aria-hidden="true"><i style={{ transform: `scaleX(${percent / 100})` }} /></span>
+                  <span className="discord-poll-result-copy">
+                    <span>{selectedByViewer && <Check size={13} aria-label="あなたの投票" />}{option.text}</span>
+                    <strong>{votes}票・{percent}％</strong>
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+          <div className="discord-poll-result-footer">
+            <span><UsersRound size={14} aria-hidden="true" />{hasVoted ? 1 : 0}人が投票・{totalSelections}選択</span>
+            {!expired && hasVoted && (
+              <button type="button" onClick={() => { setSelection(poll.viewerVotes); setEditing(true) }}>投票を変更</button>
+            )}
+            {expired && <small>投票は締め切られました</small>}
+          </div>
+        </>
+      ) : (
+        <form className="discord-poll-vote-form" onSubmit={submitVote}>
+          {editing && <p className="discord-poll-editing-label">投票内容を変更しています。</p>}
+          <div className="discord-poll-options" role="group" aria-label="投票の選択肢">
+            {poll.options.map((option) => {
+              const checked = selection.includes(option.id)
+              return (
+                <label className={checked ? 'is-selected' : ''} key={option.id}>
+                  <input
+                    type={poll.mode === 'single' ? 'radio' : 'checkbox'}
+                    name={`poll-${poll.id}`}
+                    checked={checked}
+                    onChange={() => toggleOption(option.id)}
+                  />
+                  <span className="discord-poll-option-control" aria-hidden="true">{checked && <Check size={13} />}</span>
+                  <span>{option.text}</span>
+                </label>
+              )
+            })}
+          </div>
+          <div className="discord-poll-vote-actions">
+            {editing && <button type="button" className="is-cancel" onClick={() => { setSelection(poll.viewerVotes); setEditing(false) }}>変更をやめる</button>}
+            <button type="submit" disabled={!selection.length}>{hasVoted ? '変更を保存' : '投票する'}</button>
+          </div>
+        </form>
+      )}
+    </section>
+  )
+}
+
+type SalonLearningProps = {
+  reduced: boolean
+  salonProfile: SalonProfile
+  storyLearningStep: 'video' | 'continue' | 'loop' | null
+  onOpenSettings: () => void
+  onClose: () => void
+  onComplete: (draft: SalonLearningDraft) => void
+}
+
+export default function SalonLearning({ reduced, salonProfile, storyLearningStep, onOpenSettings, onClose, onComplete }: SalonLearningProps) {
+  // ネイティブタッチリスナーは登録時のクロージャを参照するため、最新値はref経由で読む。
+  const mobileViewRef = useRef<'rooms' | 'chat'>('rooms')
+  const [selectedRoomId, setSelectedRoomId] = useState<RoomId>('share')
+  const [learningMode, setLearningMode] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [messages, setMessages] = useState<Record<RoomId, ChatMessage[]>>(INITIAL_MESSAGES)
+  const [reactionPickerFor, setReactionPickerFor] = useState<string | null>(null)
+  const [messageMenu, setMessageMenu] = useState<MessageMenuState | null>(null)
+  const [replyTarget, setReplyTarget] = useState<MessageTarget | null>(null)
+  const [editingMessage, setEditingMessage] = useState<MessageTarget | null>(null)
+  const [editDraft, setEditDraft] = useState('')
+  const [editError, setEditError] = useState('')
+  const [pollComposerOpen, setPollComposerOpen] = useState(false)
+  const [pollQuestion, setPollQuestion] = useState('')
+  const [pollOptions, setPollOptions] = useState(['', ''])
+  const [pollMode, setPollMode] = useState<PollMode>('single')
+  const [pollDeadline, setPollDeadline] = useState(defaultPollDeadline)
+  const [pollFormError, setPollFormError] = useState('')
+  const [pollNow, setPollNow] = useState(() => Date.now())
+  const [draft, setDraft] = useState('')
+  const [sendPhase, setSendPhase] = useState<'idle' | 'sending' | 'sent'>('idle')
+  const [mobileView, setMobileView] = useState<'rooms' | 'chat'>('rooms')
+  mobileViewRef.current = mobileView
+  const [dragOffset, setDragOffset] = useState(0)
+  const [isSwipeDragging, setIsSwipeDragging] = useState(false)
+  const [isSwipeOut, setIsSwipeOut] = useState(false)
+  const [chatEntered, setChatEntered] = useState(false)
+  const swipeOutTimer = useRef<number | null>(null)
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const chatHeaderRef = useRef<HTMLElement>(null)
+  const chatSectionRef = useRef<HTMLElement>(null)
+  const pollQuestionRef = useRef<HTMLTextAreaElement>(null)
+  const composerInputRef = useRef<HTMLInputElement>(null)
+  const editTextareaRef = useRef<HTMLTextAreaElement>(null)
+  const messageMenuActionRef = useRef<'reply' | 'edit' | null>(null)
+  const swipeStart = useRef<{ x: number; y: number; pointerId: number } | null>(null)
+  const sendTimers = useRef<number[]>([])
+  const selectedRoom = ROOMS.find((room) => room.id === selectedRoomId) ?? ROOMS[0]
+  const SelectedRoomIcon = selectedRoom.icon
+  const selected = CONTENTS.find((content) => content.id === selectedId) ?? null
+  const roomMessages = messages[selectedRoomId]
+  const hasPolls = Object.values(messages).some((room) => room.some((message) => Boolean(message.poll)))
+  const replyMessage = replyTarget?.roomId === selectedRoomId
+    ? roomMessages.find((message) => message.id === replyTarget.messageId) ?? null
+    : null
+  const activeSalonRole = getActiveSalonRole(salonProfile)
+  const salonDisplayName = salonProfile.displayName.trim() || 'あなた'
+  const messageAuthor = (message: ChatMessage) => message.tone === 'self' ? salonDisplayName : message.author
+
+  useEffect(() => {
+    if (!hasPolls) return
+    setPollNow(Date.now())
+    const timer = window.setInterval(() => setPollNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [hasPolls])
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ block: 'end' })
+  }, [selectedRoomId, roomMessages.length])
+
+  useEffect(() => {
+    setReactionPickerFor(null)
+    setMessageMenu(null)
+    setReplyTarget(null)
+    setEditingMessage(null)
+    setEditDraft('')
+    setEditError('')
+    setPollComposerOpen(false)
+  }, [selectedRoomId, learningMode])
+
+  useEffect(() => {
+    if (!editingMessage) return
+    const frame = window.requestAnimationFrame(() => {
+      const textarea = editTextareaRef.current
+      if (!textarea) return
+      textarea.focus()
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length)
+      textarea.closest('form')?.scrollIntoView({ block: 'nearest' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [editingMessage])
+
+  useEffect(() => {
+    if (!reactionPickerFor) return
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(`reaction-picker-${reactionPickerFor}`)?.scrollIntoView({
+        block: 'nearest',
+        behavior: reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [reactionPickerFor, reduced])
+
+  useEffect(() => {
+    if (!reactionPickerFor) return
+    const closeOnOutsidePress = (event: PointerEvent) => {
+      const target = event.target
+      if (target instanceof Element && target.closest(`[data-reaction-message="${reactionPickerFor}"]`)) return
+      setReactionPickerFor(null)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      const messageId = reactionPickerFor
+      setReactionPickerFor(null)
+      window.requestAnimationFrame(() => {
+        document.querySelector<HTMLButtonElement>(`[data-reaction-trigger="${messageId}"]`)?.focus()
+      })
+    }
+    document.addEventListener('pointerdown', closeOnOutsidePress)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePress)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [reactionPickerFor])
+
+  useEffect(() => {
+    if (reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    chatHeaderRef.current?.animate(
+      [
+        { opacity: 0, transform: 'translateY(-8px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ],
+      { duration: 220, easing: 'cubic-bezier(0.76, 0, 0.24, 1)' },
+    )
+  }, [selectedRoomId, reduced])
+
+  useEffect(() => () => {
+    sendTimers.current.forEach((timer) => window.clearTimeout(timer))
+  }, [])
+
+  const complete = (content: SalonContent) => {
+    onComplete({
+      genre: 'financial',
+      title: content.title,
+      source: `めぐるマネーサロン「${content.title}」`,
+    })
+  }
+
+  const sendMessage = (event: FormEvent) => {
+    event.preventDefault()
+    const text = draft.trim()
+    if (!text || sendPhase === 'sending') return
+    const roomId = selectedRoomId
+    const replyTo = replyTarget?.roomId === roomId ? replyTarget.messageId : undefined
+    const localMessage: ChatMessage = {
+      id: `local-${Date.now()}`,
+      author: salonDisplayName,
+      avatar: '自',
+      time: '今',
+      text,
+      tone: 'self',
+      replyTo,
+    }
+    setSendPhase('sending')
+    sendTimers.current.push(window.setTimeout(() => {
+      setMessages((current) => ({
+        ...current,
+        [roomId]: [...current[roomId], localMessage],
+      }))
+      if (replyTo) {
+        setReplyTarget((current) => current?.roomId === roomId && current.messageId === replyTo ? null : current)
+      }
+      setDraft('')
+      setSendPhase('sent')
+      sendTimers.current.push(window.setTimeout(() => setSendPhase('idle'), 1100))
+    }, 360))
+  }
+
+  const updatePollOption = (index: number, value: string) => {
+    setPollOptions((current) => current.map((option, optionIndex) => optionIndex === index ? value : option))
+    setPollFormError('')
+  }
+
+  const createPoll = (event: FormEvent) => {
+    event.preventDefault()
+    const question = pollQuestion.trim()
+    const options = pollOptions.map((option) => option.trim()).filter(Boolean)
+    const deadline = new Date(pollDeadline)
+    if (!question) {
+      setPollFormError('質問を入力してください。')
+      return
+    }
+    if (options.length < 2) {
+      setPollFormError('選択肢を2つ以上入力してください。')
+      return
+    }
+    if (new Set(options).size !== options.length) {
+      setPollFormError('同じ選択肢が重複しています。内容を変えてください。')
+      return
+    }
+    if (!pollDeadline || Number.isNaN(deadline.getTime()) || deadline.getTime() <= Date.now()) {
+      setPollFormError('投票期日は現在より後の日時を設定してください。')
+      return
+    }
+
+    const roomId = selectedRoomId
+    const pollId = `poll-${Date.now()}`
+    const localPollMessage: ChatMessage = {
+      id: `local-${pollId}`,
+      author: salonDisplayName,
+      avatar: '自',
+      time: '今',
+      text: '投票を作成しました。',
+      tone: 'self',
+      poll: {
+        id: pollId,
+        question,
+        mode: pollMode,
+        deadline: deadline.toISOString(),
+        options: options.map((text, index) => ({ id: `${pollId}-option-${index}`, text })),
+        viewerVotes: [],
+      },
+    }
+    setMessages((current) => ({
+      ...current,
+      [roomId]: [...current[roomId], localPollMessage],
+    }))
+    setPollComposerOpen(false)
+    setPollQuestion('')
+    setPollOptions(['', ''])
+    setPollMode('single')
+    setPollDeadline(defaultPollDeadline())
+    setPollFormError('')
+    setPollNow(Date.now())
+  }
+
+  const voteOnPoll = (messageId: string, pollId: string, optionIds: string[]) => {
+    const roomId = selectedRoomId
+    setMessages((current) => ({
+      ...current,
+      [roomId]: current[roomId].map((message) => {
+        if (message.id !== messageId || message.poll?.id !== pollId) return message
+        const poll = message.poll
+        if (Date.parse(poll.deadline) <= Date.now()) return message
+        const validVotes = [...new Set(optionIds)].filter((optionId) => poll.options.some((option) => option.id === optionId))
+        const viewerVotes = poll.mode === 'single' ? validVotes.slice(0, 1) : validVotes
+        if (!viewerVotes.length) return message
+        return { ...message, poll: { ...poll, viewerVotes } }
+      }),
+    }))
+    setPollNow(Date.now())
+  }
+
+  const toggleReaction = (messageId: string, emoji: string) => {
+    const roomId = selectedRoomId
+    setMessages((current) => ({
+      ...current,
+      [roomId]: current[roomId].map((message) => {
+        if (message.id !== messageId) return message
+        const reactions = message.reactions ?? []
+        const existing = reactions.find((reaction) => reaction.emoji === emoji)
+        const nextReactions = existing
+          ? reactions
+            .map((reaction) => reaction.emoji === emoji
+              ? {
+                ...reaction,
+                count: reaction.count + (reaction.reacted ? -1 : 1),
+                reacted: !reaction.reacted,
+              }
+              : reaction)
+            .filter((reaction) => reaction.count > 0)
+          : [...reactions, { emoji, count: 1, reacted: true }]
+        return { ...message, reactions: nextReactions }
+      }),
+    }))
+    setReactionPickerFor(null)
+  }
+
+  const handleMessageMenuOpenChange = (messageId: string, kind: MessageMenuState['kind'], open: boolean) => {
+    if (open) {
+      messageMenuActionRef.current = null
+      setMessageMenu({ messageId, kind })
+      setReactionPickerFor(null)
+      // 長押しでメニューが開いたら、その指の移動をルームへ戻るスワイプへ引き継がない。
+      swipeStart.current = null
+      setIsSwipeDragging(false)
+      setDragOffset(0)
+      return
+    }
+    setMessageMenu((current) => current?.messageId === messageId && current.kind === kind ? null : current)
+  }
+
+  const startReply = (message: ChatMessage) => {
+    messageMenuActionRef.current = 'reply'
+    setMessageMenu(null)
+    setReactionPickerFor(null)
+    setEditingMessage(null)
+    setEditDraft('')
+    setEditError('')
+    setReplyTarget({ roomId: selectedRoomId, messageId: message.id })
+  }
+
+  const cancelEdit = () => {
+    const target = editingMessage
+    setEditingMessage(null)
+    setEditDraft('')
+    setEditError('')
+    if (target) {
+      window.requestAnimationFrame(() => {
+        document.querySelector<HTMLButtonElement>(`[data-message-menu-trigger="${target.messageId}"]`)?.focus()
+      })
+    }
+  }
+
+  const startEdit = (message: ChatMessage) => {
+    if (message.tone !== 'self') return
+    messageMenuActionRef.current = 'edit'
+    setMessageMenu(null)
+    setReactionPickerFor(null)
+    setReplyTarget(null)
+    setEditingMessage({ roomId: selectedRoomId, messageId: message.id })
+    setEditDraft(message.text)
+    setEditError('')
+  }
+
+  const saveEdit = () => {
+    if (!editingMessage) return
+    const text = editDraft.trim()
+    if (!text) {
+      setEditError('メッセージを入力してください。')
+      return
+    }
+    const target = messages[editingMessage.roomId].find((message) => message.id === editingMessage.messageId)
+    if (!target || target.tone !== 'self') {
+      cancelEdit()
+      return
+    }
+    if (target.text !== text) {
+      setMessages((current) => ({
+        ...current,
+        [editingMessage.roomId]: current[editingMessage.roomId].map((message) => (
+          message.id === editingMessage.messageId && message.tone === 'self'
+            ? { ...message, text, edited: true }
+            : message
+        )),
+      }))
+    }
+    cancelEdit()
+  }
+
+  const handleMenuCloseAutoFocus = (event: Event) => {
+    const action = messageMenuActionRef.current
+    if (!action) return
+    event.preventDefault()
+    messageMenuActionRef.current = null
+    window.requestAnimationFrame(() => {
+      if (action === 'reply') composerInputRef.current?.focus()
+      if (action === 'edit') editTextareaRef.current?.focus()
+    })
+  }
+
+  const openRoom = (roomId: RoomId) => {
+    if (swipeOutTimer.current) {
+      window.clearTimeout(swipeOutTimer.current)
+      swipeOutTimer.current = null
+    }
+    setSelectedRoomId(roomId)
+    setDragOffset(0)
+    setIsSwipeDragging(false)
+    setIsSwipeOut(false)
+    setChatEntered(false)
+    setReactionPickerFor(null)
+    setMessageMenu(null)
+    setReplyTarget(null)
+    setEditingMessage(null)
+    setEditDraft('')
+    setEditError('')
+    setMobileView('chat')
+  }
+
+  const closeMobileRoom = () => {
+    if (swipeOutTimer.current) {
+      window.clearTimeout(swipeOutTimer.current)
+      swipeOutTimer.current = null
+    }
+    setDragOffset(0)
+    setIsSwipeDragging(false)
+    setIsSwipeOut(false)
+    setReactionPickerFor(null)
+    setMessageMenu(null)
+    setReplyTarget(null)
+    setEditingMessage(null)
+    setEditDraft('')
+    setEditError('')
+    setMobileView('rooms')
+  }
+
+  const renderVideoEntry = () => {
+    const nextStoryVideo = storyLearningStep === 'video' || storyLearningStep === 'loop'
+    const videoHref = storyLearningStep === 'loop'
+      ? '/learning-loop/index.html'
+      : nextStoryVideo
+        ? '/echo-archive/index.html?story-learning=1&story-task=next'
+        : '/video-learning/index.html'
+    return (
+      <>
+        {nextStoryVideo && (
+          <p className="discord-video-guide" role="note">
+            <strong>次の一歩</strong>
+            「サロンコンテンツ（動画）を観る」を押して、{storyLearningStep === 'loop' ? '次の動画を学び、ページと生命力を自動保存してください。' : '2つ目の動画を学んでください。'}
+          </p>
+        )}
+        <a
+          href={videoHref}
+          className={`discord-video-entry ${selectedRoomId === 'video' ? 'is-active' : ''}${nextStoryVideo ? ' is-next-story-video' : ''}`}
+          aria-label={nextStoryVideo ? `サロンコンテンツ（動画）を観て、${storyLearningStep === 'loop' ? '学習を完了する' : '2つ目の動画を学習する'}` : 'サロンコンテンツを簡易動画サイトで再生する'}
+        >
+          <span className="discord-video-entry-icon"><Play size={25} fill="currentColor" strokeWidth={1.4} aria-hidden="true" /></span>
+          <span className="discord-video-entry-copy">
+            <strong>サロンコンテンツ（動画）を観る</strong>
+            <small>{nextStoryVideo ? `${storyLearningStep === 'loop' ? '次の動画を学習して、ページを自動保存しよう' : '2つ目の動画を学習して、学びのページを確認しよう'}` : '学びの動画とサロンのコンテンツをまとめて見る'}</small>
+          </span>
+          <span className="discord-video-entry-action">映像の書庫へ <ArrowUpRight size={19} /></span>
+          {nextStoryVideo && <span className="habitat-learning-signifier" aria-hidden="true" />}
+        </a>
+      </>
+    )
+  }
+
+  const SWIPE_COMMIT_PX = 96
+
+  const handleSwipeStart = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return
+    swipeStart.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId }
+  }
+
+  const updateDrag = (clientX: number, clientY: number) => {
+    const start = swipeStart.current
+    if (!start) return false
+    const dx = clientX - start.x
+    const dy = clientY - start.y
+    if (dx > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      setIsSwipeDragging(true)
+      setDragOffset(Math.min(dx, window.innerWidth))
+      return true
+    }
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+      setIsSwipeDragging(false)
+      setDragOffset(0)
+    }
+    return false
+  }
+
+  const finishSwipe = (clientX: number, clientY: number) => {
+    const start = swipeStart.current
+    swipeStart.current = null
+    if (!start) return
+    const dx = clientX - start.x
+    const dy = clientY - start.y
+    const committed = dx > SWIPE_COMMIT_PX && Math.abs(dx) > Math.abs(dy) * 1.2
+    setIsSwipeDragging(false)
+    if (committed && mobileViewRef.current === 'chat') {
+      // コミット: 右へスライドアウトしてからルーム一覧に戻る
+      setIsSwipeOut(true)
+      if (swipeOutTimer.current) window.clearTimeout(swipeOutTimer.current)
+      swipeOutTimer.current = window.setTimeout(() => {
+        setMobileView('rooms')
+        setIsSwipeOut(false)
+        setDragOffset(0)
+        swipeOutTimer.current = null
+      }, 260)
+    } else {
+      // コミットしない: CSS遷移で元の位置に滑らかに戻る
+      setDragOffset(0)
+    }
+    void dy
+  }
+
+  const handleSwipeMove = (event: ReactPointerEvent<HTMLElement>) => {
+    const start = swipeStart.current
+    if (!start || start.pointerId !== event.pointerId) return
+    updateDrag(event.clientX, event.clientY)
+  }
+
+  const handleSwipeEnd = (event: ReactPointerEvent<HTMLElement>) => {
+    const start = swipeStart.current
+    if (!start || start.pointerId !== event.pointerId) return
+    finishSwipe(event.clientX, event.clientY)
+  }
+
+  const handleSwipeCancel = () => {
+    swipeStart.current = null
+    setIsSwipeDragging(false)
+    setDragOffset(0)
+    setIsSwipeOut(false)
+    if (swipeOutTimer.current) {
+      window.clearTimeout(swipeOutTimer.current)
+      swipeOutTimer.current = null
+    }
+  }
+
+  useEffect(() => () => {
+    if (swipeOutTimer.current) window.clearTimeout(swipeOutTimer.current)
+  }, [])
+
+  useEffect(() => {
+    const element = chatSectionRef.current
+    if (!element) return
+    const touchStart = (event: TouchEvent) => {
+      const touch = event.touches[0]
+      if (!touch) return
+      swipeStart.current = { x: touch.clientX, y: touch.clientY, pointerId: touch.identifier }
+    }
+    const touchMove = (event: TouchEvent) => {
+      const touch = event.touches[0]
+      if (!touch || !event.cancelable) return
+      if (updateDrag(touch.clientX, touch.clientY)) event.preventDefault()
+    }
+    const touchEnd = (event: TouchEvent) => {
+      const touch = event.changedTouches[0]
+      if (!touch) return
+      finishSwipe(touch.clientX, touch.clientY)
+    }
+    element.addEventListener('touchstart', touchStart, { passive: true })
+    element.addEventListener('touchmove', touchMove, { passive: false })
+    element.addEventListener('touchend', touchEnd, { passive: true })
+    element.addEventListener('touchcancel', handleSwipeCancel)
+    return () => {
+      element.removeEventListener('touchstart', touchStart)
+      element.removeEventListener('touchmove', touchMove)
+      element.removeEventListener('touchend', touchEnd)
+      element.removeEventListener('touchcancel', handleSwipeCancel)
+    }
+  }, [learningMode])
+
+  return (
+    <main className={`dragon-salon ${learningMode ? 'is-learning' : 'is-room-lobby is-discord-salon'}`} aria-labelledby="dragon-salon-title">
+      <FluidSceneArtwork
+        className="dragon-salon-backdrop"
+        landscapeSrc="/meguru/assets/wall-emblem-monitor.webp"
+        portraitSrc="/meguru/assets/wall-emblem-monitor.webp"
+        objectPositionX={22}
+      />
+      <header className="dragon-salon-header">
+        {learningMode ? (
+          <button type="button" className="back-button" onClick={() => { setLearningMode(false); setMobileView('rooms') }}><ArrowLeft size={18} /> ルーム一覧へ戻る</button>
+        ) : (
+          <button type="button" className="back-button" onClick={onClose}><ArrowLeft size={18} /> すみかへ戻る</button>
+        )}
+        <span id="dragon-salon-title">めぐるマネーサロン</span>
+        <button type="button" className="dragon-salon-settings" onClick={onOpenSettings} aria-label="サロンの名前とアイコンを設定" title="名前・ロール・アイコン設定">
+          <Settings2 size={18} strokeWidth={1.7} aria-hidden="true" /><span>名前・アイコン</span>
+        </button>
+      </header>
+
+      {learningMode ? (
+        <div className="dragon-salon-layout">
+          <section className="dragon-salon-index" aria-label="学習コンテンツ一覧">
+            <div className="dragon-salon-heading">
+              <span>THE LEARNING LIBRARY</span>
+              <h1 id="dragon-salon-title">学びの書をつくる</h1>
+              <p>気になるコンテンツを選び、要点を読んだあと、自分の言葉で学びの書に綴じてください。</p>
+            </div>
+            <div className="dragon-salon-content-list">
+              {CONTENTS.map((content, index) => (
+                <button
+                  type="button"
+                  key={content.id}
+                  className={`dragon-salon-content-row ${selectedId === content.id ? 'is-selected' : ''}`}
+                  onClick={() => setSelectedId(content.id)}
+                  aria-pressed={selectedId === content.id}
+                >
+                  <span className="dragon-salon-number">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="dragon-salon-content-copy">
+                    <strong>{content.title}</strong>
+                    <small>{content.subtitle}</small>
+                  </span>
+                  <span className="dragon-salon-duration"><Clock3 size={14} /> 約{content.minutes}分</span>
+                  <ArrowRight size={18} />
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <aside className={`dragon-salon-detail ${selected ? 'has-selection' : ''}`} aria-live="polite">
+            {selected ? (
+              <>
+                <span className="dragon-salon-detail-label"><Eye size={16} /> コンテンツの要点</span>
+                <h2>{selected.title}</h2>
+                <p>{selected.summary}</p>
+                <ul>
+                  {selected.points.map((point) => <li key={point}><Check size={15} /> <span>{point}</span></li>)}
+                </ul>
+                <p className="dragon-salon-simulation-note">この試作では動画は再生されません。この要点を読み、コンテンツを一つ見た体で次へ進みます。</p>
+                <button type="button" className="primary-light-button dragon-salon-complete" onClick={() => complete(selected)}>
+                  <BookOpen size={18} /> 要点を読んだので、自分の言葉で書く <ArrowRight size={17} />
+                </button>
+              </>
+            ) : (
+              <div className="dragon-salon-empty">
+                <BookOpen size={30} strokeWidth={1.2} />
+                <p>左の一覧から、学ぶコンテンツを一つ選んでください。</p>
+              </div>
+            )}
+          </aside>
+        </div>
+      ) : (
+        <div
+          className="discord-salon-shell"
+          data-mobile-view={mobileView}
+          data-room-reveal={isSwipeDragging || isSwipeOut ? 'true' : 'false'}
+        >
+          <aside className="discord-channel-sidebar">
+            <div className="discord-mobile-video-entry">{renderVideoEntry()}</div>
+            <div className="discord-channel-caption"><span>集いの部屋</span><small>6</small></div>
+            <nav className="discord-channel-nav" aria-label="サロンのルーム一覧">
+              {ROOMS.map((room, index) => {
+                const Icon = room.icon
+                const selected = room.id === selectedRoomId
+                return (
+                  <button
+                    type="button"
+                    key={room.id}
+                    className={selected ? 'is-selected' : ''}
+                    style={{ '--channel-index': index } as CSSProperties}
+                    onClick={() => openRoom(room.id)}
+                    aria-pressed={selected}
+                    disabled={sendPhase === 'sending'}
+                  >
+                    <Icon className="discord-channel-leading-icon" size={17} strokeWidth={1.5} aria-hidden="true" />
+                    <span>{room.shortName}</span>
+                    <span className="discord-channel-dot" aria-hidden="true" />
+                  </button>
+                )
+              })}
+            </nav>
+            <div className="discord-local-user">
+              <span className="discord-avatar is-self">
+                {salonProfile.avatar ? <img src={salonProfile.avatar} alt="" /> : '自'}
+              </span>
+              <div><strong>{salonDisplayName}</strong><small>ローカル表示</small></div>
+            </div>
+          </aside>
+
+          <section
+            className={`discord-chat${isSwipeDragging ? ' is-dragging' : ''}${isSwipeOut ? ' is-dragging-out' : ''}${chatEntered ? ' chat-entered' : ''}`}
+      onAnimationEnd={(event) => {
+        if (event.animationName === 'mobileChatEnter') setChatEntered(true)
+      }}
+            ref={chatSectionRef}
+            aria-label={`${selectedRoom.name}のチャット`}
+            aria-busy={sendPhase === 'sending'}
+            style={{
+        transform:
+          mobileView === 'chat' && !isSwipeOut ? `translateX(${dragOffset}px)` : undefined,
+      }}
+            onPointerDown={handleSwipeStart}
+            onPointerMove={handleSwipeMove}
+            onPointerUp={handleSwipeEnd}
+            onPointerCancel={handleSwipeCancel}
+          >
+            <header className="discord-chat-header" ref={chatHeaderRef}>
+              <button type="button" className="discord-mobile-back" onClick={closeMobileRoom} aria-label="ルーム一覧へ戻る"><ArrowLeft size={18} /></button>
+              <div className="discord-chat-title">
+                <SelectedRoomIcon size={20} strokeWidth={1.6} aria-hidden="true" />
+                <strong>{selectedRoom.shortName}</strong>
+                <span>{selectedRoom.topic}</span>
+              </div>
+              <span className="discord-sample-badge"><UsersRound size={15} /> サンプル</span>
+            </header>
+
+            <div className="discord-message-scroll" key={selectedRoomId} role="log" aria-live="polite" aria-label={`${selectedRoom.name}のチャット履歴`}>
+              <div className="discord-conversation-start">
+                <span>集いの部屋 / {selectedRoom.shortName}</span>
+                <h2>{selectedRoom.name}へようこそ</h2>
+                <p>{selectedRoom.topic}です。ここからがルームの始まりです。</p>
+                <small className="discord-swipe-hint">右にスワイプでルーム一覧へ戻ります。</small>
+              </div>
+              <div className="discord-date-divider"><span>表示例の会話</span></div>
+              {roomMessages.map((message, index) => {
+                const isReactionPickerOpen = reactionPickerFor === message.id
+                const isMessageMenuOpen = messageMenu?.messageId === message.id
+                const isEditing = editingMessage?.roomId === selectedRoomId && editingMessage.messageId === message.id
+                const replySource = message.replyTo
+                  ? roomMessages.find((candidate) => candidate.id === message.replyTo) ?? null
+                  : null
+                const author = messageAuthor(message)
+                const salonRole = message.tone === 'self' ? activeSalonRole : null
+                return (
+                  <ContextMenu
+                    key={message.id}
+                    onOpenChange={(open) => handleMessageMenuOpenChange(message.id, 'context', open)}
+                  >
+                    <ContextMenuTrigger asChild disabled={isEditing}>
+                      <article
+                        className={`discord-message ${message.id.startsWith('local-') ? 'is-new-local' : ''} ${message.reactions?.length ? 'has-reactions' : ''} ${isReactionPickerOpen ? 'is-reaction-picker-open' : ''} ${isMessageMenuOpen ? 'is-message-menu-open' : ''} ${isEditing ? 'is-editing' : ''}`}
+                        key={message.id}
+                        data-reaction-message={message.id}
+                        data-message-id={message.id}
+                        tabIndex={-1}
+                        onContextMenuCapture={(event) => {
+                          const target = event.target
+                          if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]')) {
+                            // テキスト編集時はOS標準の切り取り・貼り付けメニューを優先する。
+                            event.stopPropagation()
+                          }
+                        }}
+                        style={{ '--message-index': Math.min(index, 8) } as CSSProperties}
+                      >
+                    <span className={`discord-avatar is-${message.tone}`}>
+                      {message.tone === 'self' && salonProfile.avatar ? <img src={salonProfile.avatar} alt="" /> : message.avatar}
+                    </span>
+                    <div className="discord-message-body">
+                      <div className="discord-message-meta">
+                        <strong
+                          className={`is-${message.tone}${salonRole ? ` salon-role-name is-${salonRole.style}` : ''}`}
+                          style={salonRole ? salonRoleNameStyle(salonRole) : undefined}
+                          data-role-style={salonRole?.style}
+                        >{author}</strong>
+                        {salonRole?.icon && (
+                          <img className="discord-role-icon" src={salonRole.icon} alt={`${salonRole.name}のロール画像`} title={salonRole.name} />
+                        )}
+                        {message.bot && <span className="discord-bot-tag">BOT</span>}
+                        <time>{message.time}</time>
+                        {message.edited && <span className="discord-edited-label">編集済み</span>}
+                        <div className="discord-reaction-tools">
+                          <button
+                            type="button"
+                            className="discord-reaction-trigger"
+                            data-reaction-trigger={message.id}
+                            onClick={() => {
+                              setMessageMenu(null)
+                              setReactionPickerFor((current) => current === message.id ? null : message.id)
+                            }}
+                            aria-expanded={isReactionPickerOpen}
+                            aria-controls={isReactionPickerOpen ? `reaction-picker-${message.id}` : undefined}
+                            aria-label={isReactionPickerOpen ? '絵文字リアクションの選択を閉じる' : `${author}のメッセージに絵文字リアクションを追加する`}
+                            title="絵文字でリアクション"
+                          >
+                            <SmilePlus size={17} strokeWidth={1.7} aria-hidden="true" />
+                          </button>
+                          <DropdownMenu
+                            open={isMessageMenuOpen && messageMenu.kind === 'dropdown'}
+                            onOpenChange={(open) => handleMessageMenuOpenChange(message.id, 'dropdown', open)}
+                          >
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                className="discord-message-menu-trigger"
+                                data-message-menu-trigger={message.id}
+                                disabled={isEditing}
+                                aria-label={`${author}のメッセージ操作を開く`}
+                                title="返信・編集・リアクション"
+                              >
+                                <MoreHorizontal size={18} strokeWidth={1.8} aria-hidden="true" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                              className="discord-message-menu"
+                              align="end"
+                              sideOffset={6}
+                              collisionPadding={8}
+                              avoidCollisions={true}
+                              aria-label={`${author}のメッセージ操作`}
+                              onCloseAutoFocus={handleMenuCloseAutoFocus}
+                            >
+                              <DropdownMenuLabel className="discord-message-menu-label">リアクション</DropdownMenuLabel>
+                              <div className="discord-message-menu-emoji-grid">
+                                {REACTION_EMOJIS.map((emoji) => {
+                                  const reacted = message.reactions?.some((reaction) => reaction.emoji === emoji && reaction.reacted) ?? false
+                                  return (
+                                    <DropdownMenuItem
+                                      key={emoji}
+                                      className={`discord-message-menu-emoji ${reacted ? 'is-reacted' : ''}`}
+                                      onSelect={() => toggleReaction(message.id, emoji)}
+                                      aria-label={reacted ? `${emoji}リアクションを取り消す` : `${emoji}でリアクションする`}
+                                    >
+                                      <span aria-hidden="true">{emoji}</span>
+                                    </DropdownMenuItem>
+                                  )
+                                })}
+                              </div>
+                              <DropdownMenuSeparator className="discord-message-menu-separator" />
+                              <DropdownMenuItem className="discord-message-menu-action" onSelect={() => startReply(message)}>
+                                <Reply size={17} aria-hidden="true" />返信
+                              </DropdownMenuItem>
+                              {message.tone === 'self' && (
+                                <DropdownMenuItem className="discord-message-menu-action" onSelect={() => startEdit(message)}>
+                                  <Pencil size={16} aria-hidden="true" />メッセージを編集
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </div>
+                      {message.replyTo && (
+                        <div className="discord-reply-quote">
+                          <Reply size={14} strokeWidth={1.8} aria-hidden="true" />
+                          <div>
+                            <strong>{replySource ? `${messageAuthor(replySource)}への返信` : '元のメッセージへの返信'}</strong>
+                            <span>{replySource ? messagePreview(replySource) : '元のメッセージが見つかりません。'}</span>
+                          </div>
+                        </div>
+                      )}
+                      {isEditing ? (
+                        <form
+                          className="discord-message-edit-form"
+                          onSubmit={(event) => { event.preventDefault(); saveEdit() }}
+                        >
+                          <label htmlFor={`edit-message-${message.id}`}>メッセージを編集</label>
+                          <textarea
+                            id={`edit-message-${message.id}`}
+                            ref={editTextareaRef}
+                            value={editDraft}
+                            onChange={(event) => { setEditDraft(event.target.value); setEditError('') }}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Escape') {
+                                event.preventDefault()
+                                event.stopPropagation()
+                                cancelEdit()
+                                return
+                              }
+                              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                                event.preventDefault()
+                                saveEdit()
+                              }
+                            }}
+                            rows={3}
+                            maxLength={500}
+                            aria-describedby={`edit-message-help-${message.id}`}
+                            aria-invalid={Boolean(editError)}
+                          />
+                          <div className="discord-message-edit-footer">
+                            <small id={`edit-message-help-${message.id}`}>Enterで保存・Shift＋Enterで改行・Escで取消</small>
+                            <div>
+                              <button type="button" className="is-cancel" onClick={cancelEdit}>キャンセル</button>
+                              <button type="submit"><Check size={14} aria-hidden="true" />保存</button>
+                            </div>
+                          </div>
+                          {editError && <p className="discord-message-edit-error" role="alert">{editError}</p>}
+                        </form>
+                      ) : <p>{message.text}</p>}
+                      {message.embed && (
+                        <div className="discord-message-embed">
+                          <strong>{message.embed.title}</strong>
+                          <p>{message.embed.text}</p>
+                        </div>
+                      )}
+                      {message.poll && (
+                        <SalonPollCard
+                          key={message.poll.id}
+                          poll={message.poll}
+                          now={pollNow}
+                          onVote={(optionIds) => voteOnPoll(message.id, message.poll!.id, optionIds)}
+                        />
+                      )}
+                      {message.reactions && message.reactions.length > 0 && (
+                        <div className="discord-reaction-list" role="group" aria-label="メッセージのリアクション">
+                          {message.reactions.map((reaction) => (
+                            <button
+                              type="button"
+                              className={`discord-reaction-chip ${reaction.reacted ? 'is-reacted' : ''}`}
+                              key={reaction.emoji}
+                              onClick={() => toggleReaction(message.id, reaction.emoji)}
+                              aria-pressed={reaction.reacted}
+                              aria-label={`${reaction.emoji}、${reaction.count}件。${reaction.reacted ? '自分のリアクションを取り消す' : '同じ絵文字でリアクションする'}`}
+                              title={reaction.reacted ? 'リアクションを取り消す' : '同じ絵文字でリアクション'}
+                            >
+                              <span aria-hidden="true">{reaction.emoji}</span>
+                              <span>{reaction.count}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {isReactionPickerOpen && (
+                        <div
+                          className="discord-reaction-picker"
+                          id={`reaction-picker-${message.id}`}
+                          role="group"
+                          aria-label={`${author}のメッセージに送る絵文字リアクション`}
+                        >
+                          {REACTION_EMOJIS.map((emoji) => {
+                            const reacted = message.reactions?.some((reaction) => reaction.emoji === emoji && reaction.reacted) ?? false
+                            return (
+                              <button
+                                type="button"
+                                key={emoji}
+                                className={reacted ? 'is-reacted' : ''}
+                                onClick={() => toggleReaction(message.id, emoji)}
+                                aria-pressed={reacted}
+                                aria-label={reacted ? `${emoji}リアクションを取り消す` : `${emoji}でリアクションする`}
+                              >
+                                <span aria-hidden="true">{emoji}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                      </article>
+                    </ContextMenuTrigger>
+                    <ContextMenuContent
+                      className="discord-message-menu"
+                      collisionPadding={8}
+                      avoidCollisions={true}
+                      aria-label={`${author}のメッセージ操作`}
+                      onCloseAutoFocus={handleMenuCloseAutoFocus}
+                    >
+                      <ContextMenuLabel className="discord-message-menu-label">リアクション</ContextMenuLabel>
+                      <div className="discord-message-menu-emoji-grid">
+                        {REACTION_EMOJIS.map((emoji) => {
+                          const reacted = message.reactions?.some((reaction) => reaction.emoji === emoji && reaction.reacted) ?? false
+                          return (
+                            <ContextMenuItem
+                              key={emoji}
+                              className={`discord-message-menu-emoji ${reacted ? 'is-reacted' : ''}`}
+                              onSelect={() => toggleReaction(message.id, emoji)}
+                              aria-label={reacted ? `${emoji}リアクションを取り消す` : `${emoji}でリアクションする`}
+                            >
+                              <span aria-hidden="true">{emoji}</span>
+                            </ContextMenuItem>
+                          )
+                        })}
+                      </div>
+                      <ContextMenuSeparator className="discord-message-menu-separator" />
+                      <ContextMenuItem className="discord-message-menu-action" onSelect={() => startReply(message)}>
+                        <Reply size={17} aria-hidden="true" />返信
+                      </ContextMenuItem>
+                      {message.tone === 'self' && (
+                        <ContextMenuItem className="discord-message-menu-action" onSelect={() => startEdit(message)}>
+                          <Pencil size={16} aria-hidden="true" />メッセージを編集
+                        </ContextMenuItem>
+                      )}
+                    </ContextMenuContent>
+                  </ContextMenu>
+                )
+              })}
+              {selectedRoom.id === 'share' && (
+                <div className="discord-learning-embed">
+                  <BookOpen size={24} strokeWidth={1.4} aria-hidden="true" />
+                  <div><strong>学びの書をつくる</strong><p>コンテンツの要点を読んで、自分の言葉で綴じます。</p></div>
+                  <button type="button" onClick={() => setLearningMode(true)}>開く <ArrowUpRight size={16} /></button>
+                </div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+
+            <div className="discord-composer-area">
+              {replyMessage && (
+                <div className="discord-composer-reply" aria-label={`${messageAuthor(replyMessage)}へ返信中`}>
+                  <Reply size={16} strokeWidth={1.8} aria-hidden="true" />
+                  <div>
+                    <strong>{messageAuthor(replyMessage)}へ返信</strong>
+                    <span>{messagePreview(replyMessage)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReplyTarget(null)
+                      composerInputRef.current?.focus()
+                    }}
+                    aria-label="返信をやめる"
+                    title="返信をやめる"
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+              <form className={`discord-composer is-${sendPhase}`} onSubmit={sendMessage}>
+                <button
+                  type="button"
+                  className="discord-poll-create-trigger"
+                  onClick={() => { setPollFormError(''); setPollComposerOpen(true) }}
+                  disabled={sendPhase === 'sending'}
+                  aria-label="投票を作成する"
+                  title="投票を作成"
+                >
+                  <Vote size={18} strokeWidth={1.7} aria-hidden="true" />
+                </button>
+                <input
+                  ref={composerInputRef}
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  placeholder={`# ${selectedRoom.shortName} へのメッセージ`}
+                  aria-label={`${selectedRoom.name}へメッセージを送る`}
+                  maxLength={500}
+                  readOnly={sendPhase === 'sending'}
+                />
+                <button type="submit" className={sendPhase === 'sending' ? 'is-sending' : ''} aria-label="この画面にメッセージを追加する" disabled={!draft.trim() || sendPhase === 'sending'}>
+                  {sendPhase === 'sent' ? <Check size={18} /> : <Send size={18} />}
+                </button>
+              </form>
+              <p className="discord-composer-note" aria-live="polite">
+                {sendPhase === 'sending' ? (
+                  <span className="discord-send-feedback is-sending"><i /><i /><i />画面に追加しています</span>
+                ) : sendPhase === 'sent' ? (
+                  <span className="discord-send-feedback is-sent"><Check size={12} />この画面に追加しました</span>
+                ) : '送信内容・リアクション・投票はこの画面内だけに追加されます。実際のDiscordや共有サーバーには送信されません。'}
+              </p>
+            </div>
+          </section>
+        </div>
+      )}
+
+      <Dialog open={pollComposerOpen} onOpenChange={setPollComposerOpen}>
+        <DialogContent
+          className="discord-poll-dialog"
+          overlayClassName="discord-poll-dialog-overlay"
+          showCloseButton={false}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            pollQuestionRef.current?.focus()
+          }}
+        >
+          <DialogHeader className="discord-poll-dialog-header">
+            <div>
+              <DialogTitle><Vote size={20} strokeWidth={1.6} aria-hidden="true" />投票を作成</DialogTitle>
+              <DialogDescription>質問と選択肢を設定し、{selectedRoom.shortName}に投票を追加します。</DialogDescription>
+            </div>
+            <button type="button" className="discord-poll-dialog-close" onClick={() => setPollComposerOpen(false)} aria-label="投票作成を閉じる">
+              <X size={19} aria-hidden="true" />
+            </button>
+          </DialogHeader>
+
+          <form className="discord-poll-create-form" onSubmit={createPoll} noValidate>
+            <label className="discord-poll-field">
+              <span>質問 <small>必須・200文字まで</small></span>
+              <textarea
+                ref={pollQuestionRef}
+                value={pollQuestion}
+                onChange={(event) => { setPollQuestion(event.target.value); setPollFormError('') }}
+                placeholder="例：次回の学びのテーマはどれにしますか？"
+                rows={3}
+                maxLength={200}
+                required
+                aria-required="true"
+              />
+            </label>
+
+            <fieldset className="discord-poll-options-editor">
+              <legend>選択肢 <small>2〜6個・各80文字まで</small></legend>
+              {pollOptions.map((option, index) => (
+                <div className="discord-poll-option-edit" key={index}>
+                  <span>{index + 1}</span>
+                  <input
+                    value={option}
+                    onChange={(event) => updatePollOption(index, event.target.value)}
+                    placeholder={`選択肢 ${index + 1}`}
+                    aria-label={`選択肢 ${index + 1}`}
+                    maxLength={80}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPollOptions((current) => current.length <= 2 ? current : current.filter((_, optionIndex) => optionIndex !== index))}
+                    disabled={pollOptions.length <= 2}
+                    aria-label={`選択肢 ${index + 1}を削除する`}
+                    title="選択肢を削除"
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="discord-poll-add-option"
+                onClick={() => setPollOptions((current) => current.length >= 6 ? current : [...current, ''])}
+                disabled={pollOptions.length >= 6}
+              >
+                <Plus size={15} aria-hidden="true" />選択肢を追加 <small>{pollOptions.length}/6</small>
+              </button>
+            </fieldset>
+
+            <fieldset className="discord-poll-mode-editor">
+              <legend>選択方式</legend>
+              <div>
+                <label className={pollMode === 'single' ? 'is-selected' : ''}>
+                  <input type="radio" name="poll-mode" value="single" checked={pollMode === 'single'} onChange={() => setPollMode('single')} />
+                  <span><strong>1つだけ選ぶ</strong><small>回答は一つの選択肢に絞ります</small></span>
+                </label>
+                <label className={pollMode === 'multiple' ? 'is-selected' : ''}>
+                  <input type="radio" name="poll-mode" value="multiple" checked={pollMode === 'multiple'} onChange={() => setPollMode('multiple')} />
+                  <span><strong>複数選べる</strong><small>一つ以上の選択肢に投票できます</small></span>
+                </label>
+              </div>
+            </fieldset>
+
+            <label className="discord-poll-field">
+              <span>投票期日 <small>必須</small></span>
+              <input
+                type="datetime-local"
+                value={pollDeadline}
+                min={toDateTimeLocalValue(new Date(Date.now() + 60_000))}
+                onChange={(event) => { setPollDeadline(event.target.value); setPollFormError('') }}
+                required
+                aria-required="true"
+              />
+            </label>
+
+            {pollFormError && <p className="discord-poll-form-error" role="alert">{pollFormError}</p>}
+            <p className="discord-poll-local-note">この試作では、投票と結果は現在の画面内だけに保持されます。</p>
+            <div className="discord-poll-create-actions">
+              <button type="button" className="is-cancel" onClick={() => setPollComposerOpen(false)}>キャンセル</button>
+              <button type="submit"><Vote size={16} aria-hidden="true" />投票を投稿</button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </main>
+  )
+}

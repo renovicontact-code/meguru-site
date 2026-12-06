@@ -1,0 +1,491 @@
+:root {
+  --scene-text: #f0eee6;
+  --scene-forest: #102d1c;
+  --scene-panel: rgba(7, 38, 20, 0.76);
+  --scene-shadow: rgba(7, 24, 14, 0.88);
+  --scene-wish: #f2d28a;
+  color-scheme: dark;
+  font-family: "Palatino Linotype", "Book Antiqua", Palatino, "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+  background: var(--scene-forest);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  color: var(--scene-text);
+  font-size: 16px;
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* シーン初期化前は、HTMLの仮の文章や後の場面の画像を描画しない。 */
+html.story-booting {
+  background: #010302;
+}
+
+html.story-booting body {
+  visibility: hidden;
+  /* 子画像の visibility: visible を含め、初期化前の描画をまとめて防ぐ。 */
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--scene-forest);
+  opacity: 1;
+  transition: opacity 180ms ease-in-out;
+}
+
+.scene[data-leaving="true"] { opacity: 0; }
+
+.garden-image {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 52%;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 1500ms ease-in-out;
+}
+
+.komorebi-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0.86;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  transition: opacity 1500ms ease-in-out;
+}
+
+.scene[data-awakening="dark"] { background: #010302; }
+.scene[data-awakening="dark"] .komorebi-canvas { opacity: 0; }
+.scene[data-awakening="revealing"] .komorebi-canvas,
+.scene[data-awakening="complete"] .komorebi-canvas { opacity: 0.86; }
+.scene[data-awakening="dark"] .garden-image,
+.scene[data-awakening="dark"] .ground-book,
+.scene[data-awakening="dark"] .desk-effect-layer {
+  opacity: 0;
+}
+
+.scene[data-awakening="revealing"] .garden-image,
+.scene[data-awakening="revealing"] .ground-book,
+.scene[data-awakening="revealing"] .desk-effect-layer,
+.scene[data-awakening="complete"] .garden-image,
+.scene[data-awakening="complete"] .ground-book,
+.scene[data-awakening="complete"] .desk-effect-layer {
+  opacity: 1;
+}
+
+.home-link {
+  position: absolute;
+  z-index: 5;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--scene-text);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  text-shadow: 0 1px 8px var(--scene-shadow), 0 1px 2px var(--scene-shadow);
+}
+
+.home-link::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 7px;
+  left: 4px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+
+.home-link:hover::after,
+.home-link:focus-visible::after {
+  opacity: 0.8;
+}
+
+.home-link:focus-visible,
+.narration:focus-visible,
+.desk-hotspot:focus-visible {
+  outline: 2px solid var(--scene-text);
+  outline-offset: 4px;
+}
+
+.narration {
+  position: absolute;
+  z-index: 4;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  left: 50%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 20px;
+  width: min(720px, calc(100% - 32px));
+  min-height: 108px;
+  margin: 0;
+  padding: 22px 30px 18px;
+  transform: translateX(-50%);
+  border: 0;
+  border-radius: 0;
+  color: var(--scene-text);
+  background: linear-gradient(90deg, transparent, var(--scene-panel) 9%, var(--scene-panel) 91%, transparent);
+  text-align: left;
+  cursor: pointer;
+}
+
+.narration:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.narration-text {
+  align-self: center;
+  max-width: 65ch;
+  font-size: clamp(17px, 1.8vw, 22px);
+  font-weight: 400;
+  line-height: 1.8;
+  letter-spacing: 0.055em;
+  text-shadow: 0 1px 9px var(--scene-shadow), 0 1px 2px var(--scene-shadow);
+}
+
+.next-label {
+  position: relative;
+  margin-bottom: 5px;
+  padding-bottom: 4px;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  opacity: 0.72;
+  transition: opacity 200ms ease-out;
+}
+
+.next-label::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.65;
+}
+
+.scene[data-phase="ellipsis"] .narration {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.scene[data-phase="final"] .narration {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.scene[data-phase="ellipsis"] .narration-text {
+  justify-self: center;
+  font-size: clamp(22px, 3vw, 32px);
+  letter-spacing: 0.28em;
+}
+
+.scene[data-phase="final"] .narration-text {
+  justify-self: center;
+  color: var(--scene-wish);
+  font-size: clamp(28px, 5vw, 42px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.narration:hover:not(:disabled) .next-label,
+.narration:focus-visible .next-label {
+  opacity: 1;
+}
+
+.desk-effect-layer,
+.desk-hotspot,
+.ground-book {
+  position: absolute;
+  margin: 0;
+}
+
+.ground-book {
+  z-index: 2;
+  display: block;
+  object-fit: contain;
+  transform: none;
+  filter: drop-shadow(0 4px 4px rgba(20, 25, 14, 0.46));
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 1500ms ease-in-out;
+}
+
+.desk-effect-layer {
+  z-index: 2;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.scene[data-desk-ready="true"] .desk-effect-layer {
+  border: 2px solid rgba(255, 234, 157, 0.96);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 247, 196, 0.42), rgba(255, 222, 133, 0.2) 38%, transparent 72%);
+  box-shadow: 0 0 24px rgba(255, 226, 140, 0.88), 0 0 56px rgba(255, 215, 110, 0.58), inset 0 0 18px rgba(255, 244, 198, 0.44);
+  animation: desk-affordance-pulse 1.2s ease-in-out infinite;
+}
+
+.scene[data-desk-ready="true"] .desk-effect-layer::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #fff8d8;
+  box-shadow: 0 0 0 2px rgba(92, 62, 20, 0.2), 0 0 16px #fff0ad, 0 0 36px rgba(255, 224, 135, 0.96);
+}
+
+@keyframes desk-affordance-pulse {
+  0%, 100% { filter: brightness(0.94); transform: scale(0.92); }
+  50% { filter: brightness(1.24); transform: scale(1.1); }
+}
+
+.desk-hotspot {
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.desk-hotspot:disabled {
+  pointer-events: none;
+}
+
+.desk-hint {
+  position: absolute;
+  z-index: 4;
+  padding: 3px 9px;
+  transform: translateX(-50%);
+  color: var(--scene-text);
+  background: var(--scene-panel);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  line-height: 1.6;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 5px var(--scene-shadow);
+}
+
+@media (max-width: 640px) {
+  .home-link {
+    left: max(12px, env(safe-area-inset-left));
+    font-size: 12px;
+  }
+
+  .narration {
+    bottom: max(14px, env(safe-area-inset-bottom));
+    gap: 12px;
+    width: calc(100% - 20px);
+    min-height: 104px;
+    padding: 18px 20px 15px;
+    background: linear-gradient(90deg, transparent, var(--scene-panel) 5%, var(--scene-panel) 95%, transparent);
+  }
+
+  .narration-text {
+    font-size: 17px;
+    letter-spacing: 0.035em;
+  }
+
+  .scene[data-phase="final"] .narration-text {
+    font-size: clamp(20px, 5.7vw, 24px);
+    letter-spacing: 0.04em;
+  }
+
+  .next-label {
+    font-size: 12px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .home-link {
+    top: max(4px, env(safe-area-inset-top));
+  }
+
+  .narration {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: min(640px, calc(100% - 32px));
+    min-height: 78px;
+    padding: 11px 24px 10px;
+  }
+
+  .narration-text {
+    font-size: 16px;
+    line-height: 1.65;
+  }
+}
+
+html.motion-reduced .scene,
+html.motion-reduced .home-link::after,
+html.motion-reduced .next-label,
+html.motion-reduced .garden-image,
+html.motion-reduced .komorebi-canvas,
+html.motion-reduced .ground-book {
+  transition: none;
+}
+
+html.motion-reduced .scene[data-desk-ready="true"] .desk-effect-layer {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+
+/* タイプライター中は、完了まで「次へ」を表示しない。 */
+.scene[data-typing="true"] .next-label { display: none !important; }
+
+
+/* シーン2のAIアシスタントの発言を、ト書きと区別できるデジタル表示にする。 */
+/* AIアシスタントのセリフを地の文と分ける。 */
+.scene[data-speaker="ai-assistant"] .story-panel {
+  border-top: 1px solid rgba(127, 201, 222, .86);
+  background: rgba(221, 242, 245, .97);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.72), 0 -8px 26px rgba(13,45,65,.08);
+}
+.scene[data-speaker="ai-assistant"] .story-panel .narration-text { color: #173b52; text-shadow: none; }
+.scene[data-speaker="ai-assistant"] .story-panel .narration-speaker,
+.scene[data-speaker="ai-assistant"] .story-panel .next-label { color: #2b617a; opacity: .9; }
+.scene[data-speaker="ai-assistant"] .story-panel .narration:focus-visible { outline-color: #2b617a; }
+.scene[data-speaker="ai-assistant"] > #narration {
+  border: 1px solid rgba(127, 201, 222, .86);
+  border-radius: 4px;
+  background: rgba(221, 242, 245, .97);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.72), 0 8px 26px rgba(13,45,65,.08);
+}
+.scene[data-speaker="ai-assistant"] > #narration .narration-text,
+.scene[data-speaker="ai-assistant"] > #narration .narration-speaker,
+.scene[data-speaker="ai-assistant"] > #narration .next-label { color: #173b52; text-shadow: none; }
+.scene[data-speaker="ai-assistant"] > #narration .narration-speaker,
+.scene[data-speaker="ai-assistant"] > #narration .next-label { opacity: .9; }
+.scene[data-speaker="ai-assistant"] > #narration:focus-visible { outline-color: #2b617a; }
+
+.narration-speaker {
+  grid-column: 1 / -1;
+  width: fit-content;
+  color: #9ee9ff;
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.5;
+  text-shadow: 0 0 12px rgba(107, 211, 255, 0.42);
+}
+
+.narration.is-ai-assistant {
+  background:
+    repeating-linear-gradient(180deg, rgba(158, 233, 255, 0.035) 0, rgba(158, 233, 255, 0.035) 1px, transparent 1px, transparent 4px),
+    linear-gradient(90deg, transparent, rgba(5, 35, 48, 0.9) 9%, rgba(5, 35, 48, 0.9) 91%, transparent);
+  box-shadow: inset 0 0 0 1px rgba(134, 216, 255, 0.2), 0 0 22px rgba(62, 171, 218, 0.08);
+}
+
+.narration.is-ai-assistant .narration-text {
+  color: #b8efff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", monospace;
+  font-weight: 600;
+  letter-spacing: 0.055em;
+  text-shadow: 0 0 6px rgba(109, 216, 255, 0.4), 0 0 16px rgba(77, 183, 232, 0.3);
+}
+
+.narration.is-ai-assistant .narration-text.is-decoding {
+  color: #d5f7ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.narration.is-ai-assistant .narration-text.is-decoding::after {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 1.05em;
+  margin-left: 0.35em;
+  vertical-align: -0.15em;
+  background: #9ee9ff;
+  box-shadow: 0 0 10px rgba(126, 222, 255, 0.8);
+  animation: ai-digital-cursor 480ms steps(1) infinite;
+}
+
+.narration.is-ai-assistant .next-label {
+  color: #a9ebff;
+}
+
+@keyframes ai-digital-cursor {
+  0%, 48% { opacity: 1; }
+  49%, 100% { opacity: 0; }
+}
+
+html.motion-reduced .narration.is-ai-assistant .narration-text.is-decoding::after {
+  display: none;
+  animation: none;
+}
+
+
+/* 「次へ」の表示有無で本文の列幅と改行位置が変わらないよう、領域だけを常に確保する。 */
+.narration .next-label[hidden] {
+  display: inline-block !important;
+  visibility: hidden !important;
+}

@@ -1,0 +1,133 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Primitive palette */
+  --primitive-night: oklch(0.19 0.045 255);
+  --primitive-night-raised: oklch(0.24 0.035 250);
+  --primitive-ocean: oklch(0.34 0.075 238);
+  --primitive-paper: oklch(0.95 0.025 91);
+  --primitive-paper-deep: oklch(0.89 0.035 85);
+  --primitive-ink: oklch(0.25 0.025 65);
+  --primitive-gold: oklch(0.72 0.105 79);
+  --primitive-sage: oklch(0.75 0.065 126);
+  --primitive-coral: oklch(0.71 0.105 35);
+  --primitive-blue: oklch(0.61 0.13 263);
+
+  /* Semantic palette */
+  --background: var(--primitive-night);
+  --foreground: oklch(0.93 0.018 88);
+  --card: var(--primitive-paper);
+  --card-foreground: var(--primitive-ink);
+  --popover: var(--primitive-paper);
+  --popover-foreground: var(--primitive-ink);
+  --primary: var(--primitive-gold);
+  --primary-foreground: var(--primitive-night);
+  --secondary: var(--primitive-night-raised);
+  --secondary-foreground: oklch(0.93 0.018 88);
+  --muted: var(--primitive-paper-deep);
+  --muted-foreground: oklch(0.48 0.025 65);
+  --accent: var(--primitive-gold);
+  --accent-foreground: var(--primitive-night);
+  --destructive: oklch(0.58 0.18 25);
+  --destructive-foreground: oklch(0.96 0.01 80);
+  --border: oklch(0.8 0.025 75);
+  --input: oklch(0.82 0.025 75);
+  --ring: var(--primitive-gold);
+  --radius: 0.5rem;
+
+  /* Component tokens */
+  --night: var(--primitive-night);
+  --night-raised: var(--primitive-night-raised);
+  --paper: var(--primitive-paper);
+  --paper-deep: var(--primitive-paper-deep);
+  --ink: var(--primitive-ink);
+  --ink-soft: oklch(0.43 0.025 65);
+  --light: oklch(0.93 0.018 88);
+  --light-muted: oklch(0.81 0.025 88);
+  --gold: var(--primitive-gold);
+  --sage: var(--primitive-sage);
+  --coral: var(--primitive-coral);
+  --blue: var(--primitive-blue);
+  --hairline-dark: oklch(0.82 0.025 85 / 0.24);
+  --hairline-light: oklch(0.35 0.025 65 / 0.2);
+  --font-ui: "Avenir Next", "Hiragino Kaku Gothic ProN", "Yu Gothic", "YuGothic", "Noto Sans JP", sans-serif;
+  --font-serif: "Iowan Old Style", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--night);
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100dvh;
+  background: var(--night);
+  color: var(--light);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+button,
+a,
+input,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+}
+
+img,
+svg {
+  display: block;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+
+::selection {
+  background: oklch(0.72 0.105 79 / 0.35);
+}
+
+#root {
+  min-height: 100dvh;
+}

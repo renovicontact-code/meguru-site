@@ -1,0 +1,350 @@
+import { useState } from 'react'
+import * as Dialog from '@radix-ui/react-dialog'
+import * as RadioGroup from '@radix-ui/react-radio-group'
+import { Check, Settings2, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
+import type { SalonProfile } from '../lib/salon-profile'
+import { SALON_DISPLAY_NAME_MAX_LENGTH } from '../lib/salon-profile'
+import type { SanctuaryTheme } from '../lib/sanctuary'
+import { SANCTUARY_THEMES } from '../lib/sanctuary'
+import { useEchoText } from '../lib/echo-name'
+import { ECHO_APPEARANCES, ECHO_NAME_MAX_LENGTH, financialEchoVitalityState } from '../lib/echo'
+
+type SettingsDialogProps = {
+  soundOn: boolean
+  reduced: boolean
+  bgmVolume: number
+  theme: SanctuaryTheme
+  financialVitality: number
+  customName: string | null
+  defaultName: string
+  canRename: boolean
+  salonProfile: SalonProfile
+  onSalonProfileChange: (profile: SalonProfile) => void
+  onRename: (name: string | null) => void
+  onFinancialVitalityCommit: (value: number) => void
+  onSoundChange: (enabled: boolean) => void
+  onBgmVolumeChange: (volume: number) => void
+  onReducedChange: (reduced: boolean) => void
+  onThemeChange: (theme: SanctuaryTheme) => void
+  onClose: () => void
+}
+
+const FINANCIAL_VITALITY_PRESETS = [
+  { value: 100, label: '通常' },
+  { value: 60, label: 'しょんぼり' },
+  { value: 40, label: 'ぐったり' },
+  { value: 10, label: 'うずくまり' },
+]
+
+export default function SettingsDialog({ soundOn, reduced, bgmVolume, theme, financialVitality, customName, defaultName, canRename, salonProfile, onSalonProfileChange, onRename, onFinancialVitalityCommit, onSoundChange, onBgmVolumeChange, onReducedChange, onThemeChange, onClose }: SettingsDialogProps) {
+  const echoText = useEchoText()
+  const [draftVitality, setDraftVitality] = useState(financialVitality)
+  const [vitalityInput, setVitalityInput] = useState(String(financialVitality))
+  const [nameInput, setNameInput] = useState(customName ?? '')
+  const [playerNameInput, setPlayerNameInput] = useState(salonProfile.displayName)
+  const vitalityState = financialEchoVitalityState(draftVitality)
+
+  const commitPlayerName = () => {
+    const trimmed = playerNameInput.trim()
+    if (!trimmed) {
+      setPlayerNameInput(salonProfile.displayName)
+      return
+    }
+    if (trimmed !== salonProfile.displayName) {
+      onSalonProfileChange({ ...salonProfile, displayName: trimmed })
+    }
+    setPlayerNameInput(trimmed)
+  }
+
+  const commitName = () => {
+    const trimmed = nameInput.trim()
+    const next = trimmed === '' ? null : trimmed
+    if (next !== customName) onRename(next)
+    setNameInput(next ?? '')
+  }
+
+  const updateVitalityDraft = (value: number) => {
+    setDraftVitality(value)
+    setVitalityInput(String(value))
+  }
+
+  const commitVitalityInput = () => {
+    const parsed = vitalityInput.trim() === '' ? Number.NaN : Number(vitalityInput)
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
+      setVitalityInput(String(draftVitality))
+      return
+    }
+    updateVitalityDraft(parsed)
+    onFinancialVitalityCommit(parsed)
+  }
+
+  return (
+    <Dialog.Root open onOpenChange={(open) => { if (!open) onClose() }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="settings-overlay" />
+        <Dialog.Content className="settings-content" aria-describedby="settings-description">
+          <header className="settings-header">
+            <div>
+              <span className="settings-kicker">SANCTUARY SETTINGS</span>
+              <Dialog.Title>すみかの設定</Dialog.Title>
+              <Dialog.Description id="settings-description">{echoText('音と演出、過ごす空を選べます。')}</Dialog.Description>
+            </div>
+            <Dialog.Close asChild>
+              <button type="button" className="settings-close" aria-label="設定を閉じる"><X size={20} /></button>
+            </Dialog.Close>
+          </header>
+
+          <div className="settings-body">
+            <section className="settings-name-section" aria-labelledby="settings-player-name-title">
+              <div className="settings-section-heading">
+                <div>
+                  <span className="settings-kicker">PLAYER NAME</span>
+                  <h2 id="settings-player-name-title">プレイヤーの名前</h2>
+                  <p>歓迎表示とサロンの本人表示に使う名前です。変更はこのブラウザに保存されます。</p>
+                </div>
+              </div>
+              <input
+                type="text"
+                className="rename-input settings-name-input"
+                value={playerNameInput}
+                maxLength={SALON_DISPLAY_NAME_MAX_LENGTH}
+                placeholder="あなた"
+                aria-label="プレイヤーの新しい名前"
+                onChange={(event) => setPlayerNameInput(event.target.value)}
+                onBlur={commitPlayerName}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    event.currentTarget.blur()
+                  }
+                }}
+              />
+            </section>
+
+            {canRename && (
+              <section className="settings-name-section" aria-labelledby="settings-name-title">
+                <div className="settings-section-heading">
+                  <div>
+                    <span className="settings-kicker">ECHO'S NAME</span>
+                    <h2 id="settings-name-title">{echoText('エコーの名前')}</h2>
+                    <p>{echoText('すみかに表示される呼び名です。')}空にすると「{defaultName}」に戻ります。</p>
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  className="rename-input settings-name-input"
+                  value={nameInput}
+                  maxLength={ECHO_NAME_MAX_LENGTH}
+                  placeholder={defaultName}
+                  aria-label={echoText('エコーの新しい名前')}
+                  onChange={(event) => setNameInput(event.target.value)}
+                  onBlur={commitName}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      event.currentTarget.blur()
+                    }
+                  }}
+                />
+              </section>
+            )}
+
+            <section className="settings-preferences" aria-label="音と演出">
+              <div className="settings-preference-row">
+                <div className="settings-preference-icon" aria-hidden="true">{soundOn ? <Volume2 size={20} /> : <VolumeX size={20} />}</div>
+                <div className="settings-preference-copy">
+                  <strong>音声</strong>
+                  <span>{soundOn ? 'BGMと効果音を再生します' : 'BGMと効果音を停止します'}</span>
+                </div>
+                <span className="settings-state">{soundOn ? 'オン' : 'オフ'}</span>
+                <button
+                  type="button"
+                  className="setting-switch"
+                  role="switch"
+                  aria-checked={soundOn}
+                  aria-label="音声"
+                  onClick={() => onSoundChange(!soundOn)}
+                ><span /></button>
+              </div>
+
+              <div className="settings-preference-row settings-volume-row">
+                <div className="settings-preference-icon" aria-hidden="true"><Volume2 size={20} /></div>
+                <div className="settings-preference-copy">
+                  <strong>BGM音量</strong>
+                  <span>すみか・選書と記入・孵化と進化のBGMを調整します</span>
+                </div>
+                <div className="settings-volume-control">
+                  <input
+                    id="bgm-volume-setting"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value={bgmVolume}
+                    aria-label="BGM音量"
+                    aria-valuetext={`${bgmVolume}％`}
+                    onInput={(event) => onBgmVolumeChange(Number(event.currentTarget.value))}
+                    onChange={(event) => onBgmVolumeChange(Number(event.target.value))}
+                  />
+                  <output htmlFor="bgm-volume-setting" aria-hidden="true">{bgmVolume}%</output>
+                </div>
+              </div>
+
+              <div className="settings-preference-row">
+                <div className="settings-preference-icon" aria-hidden="true"><Sparkles size={20} /></div>
+                <div className="settings-preference-copy">
+                  <strong>演出・アニメーション</strong>
+                  <span>{reduced ? '演出を止め、静かな表示にします' : '標準の演出を再生します'}</span>
+                </div>
+                <span className="settings-state">{reduced ? 'オフ' : '標準'}</span>
+                <button
+                  type="button"
+                  className="setting-switch"
+                  role="switch"
+                  aria-checked={!reduced}
+                  aria-label="演出とアニメーション"
+                  onClick={() => onReducedChange(!reduced)}
+                ><span /></button>
+              </div>
+            </section>
+
+            <section
+              className="settings-vitality-section"
+              aria-labelledby="financial-vitality-title"
+              data-vitality={draftVitality}
+              data-vitality-state={vitalityState.id}
+            >
+              <div className="settings-vitality-preview">
+                <div className="settings-vitality-image-frame">
+                  <img
+                    src={vitalityState.image}
+                    alt={`金融資産エコー、状態は${vitalityState.label}`}
+                    draggable="false"
+                    data-vitality-preview={vitalityState.id}
+                    onError={(event) => {
+                      // 状態別画像が公開環境にまだ無い場合は、完成形の画像へ戻す。
+                      const fallback = ECHO_APPEARANCES[2].src
+                      const image = event.currentTarget
+                      if (!image.src.endsWith(fallback)) image.src = fallback
+                    }}
+                  />
+                </div>
+                <div className="settings-vitality-reading" aria-live="polite">
+                  <strong>{draftVitality}</strong><span>/ 100</span><small>{vitalityState.label}</small>
+                </div>
+              </div>
+
+              <div className="settings-vitality-controls">
+                <div className="settings-vitality-heading">
+                  <div>
+                    <span className="settings-kicker">FINANCIAL ECHO</span>
+                    <h2 id="financial-vitality-title">金融資産エコーの生命力</h2>
+                    <p>学びの間隔と偏りで自動低下し、学びを与えると回復します。各段階は手動でも確認できます</p>
+                  </div>
+                  <span className={`settings-vitality-state is-${vitalityState.id}`}>{vitalityState.label}</span>
+                </div>
+
+                <div className="settings-vitality-value-row">
+                  <label htmlFor="financial-vitality-number">現在値</label>
+                  <div>
+                    <input
+                      id="financial-vitality-number"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="1"
+                      inputMode="numeric"
+                      value={vitalityInput}
+                      aria-label="金融資産エコーの生命力（数値）"
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setVitalityInput(value)
+                        const parsed = value.trim() === '' ? Number.NaN : Number(value)
+                        if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 100) {
+                          setDraftVitality(parsed)
+                        }
+                      }}
+                      onBlur={commitVitalityInput}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          event.currentTarget.blur()
+                        }
+                      }}
+                    />
+                    <span>/ 100</span>
+                  </div>
+                </div>
+
+                <input
+                  id="financial-vitality-range"
+                  className="settings-vitality-range"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={draftVitality}
+                  aria-label="金融資産エコーの生命力"
+                  aria-valuetext={`${draftVitality}、${vitalityState.label}`}
+                  onChange={(event) => updateVitalityDraft(Number(event.target.value))}
+                  onPointerUp={(event) => onFinancialVitalityCommit(Number(event.currentTarget.value))}
+                  onKeyUp={(event) => {
+                    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
+                      onFinancialVitalityCommit(Number(event.currentTarget.value))
+                    }
+                  }}
+                  onBlur={(event) => onFinancialVitalityCommit(Number(event.currentTarget.value))}
+                />
+
+                <div className="settings-vitality-presets" aria-label="生命力の確認用プリセット">
+                  {FINANCIAL_VITALITY_PRESETS.map((preset) => (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      aria-pressed={draftVitality === preset.value}
+                      data-active={draftVitality === preset.value}
+                      onClick={() => {
+                        updateVitalityDraft(preset.value)
+                        onFinancialVitalityCommit(preset.value)
+                      }}
+                    >
+                      <strong>{preset.value}</strong><span>：{preset.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            <section className="settings-theme-section" aria-labelledby="settings-theme-title">
+              <div className="settings-section-heading">
+                <div>
+                  <h2 id="settings-theme-title">すみかの空</h2>
+                  <p>時間帯と、特別な空を切り替えられます。</p>
+                </div>
+                <span>7 SCENES</span>
+              </div>
+              <RadioGroup.Root className="settings-theme-grid" value={theme} onValueChange={(value) => onThemeChange(value as SanctuaryTheme)} aria-label="すみかの空">
+                {SANCTUARY_THEMES.map((item) => (
+                  <RadioGroup.Item key={item.id} value={item.id} className="settings-theme-option" data-theme={item.id}>
+                    <span className={`settings-theme-swatch swatch-${item.id}`} aria-hidden="true"><i /><b /></span>
+                    <span className="settings-theme-copy">
+                      <strong>{item.label}</strong>
+                      <small>{item.description}</small>
+                    </span>
+                    <span className="settings-theme-check" aria-hidden="true"><Check size={13} /></span>
+                  </RadioGroup.Item>
+                ))}
+              </RadioGroup.Root>
+            </section>
+
+          </div>
+
+          <footer className="settings-footer">
+            <span><Settings2 size={14} /> 設定はこのブラウザに保存されます</span>
+            <Dialog.Close asChild><button type="button" className="settings-done">完了</button></Dialog.Close>
+          </footer>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

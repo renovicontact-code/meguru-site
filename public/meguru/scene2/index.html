@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja" class="story-booting">
+<head>
+  <meta charset="utf-8">
+  <script id="meguru-site-loader-boot">
+(()=>{const d=document.documentElement;if(d.querySelector('.meguru-site-loader'))return;d.classList.add('meguru-site-loading','meguru-content-waiting');d.setAttribute('aria-busy','true');const s=document.createElement('style');s.id='meguru-site-loader-style';s.textContent="\n    html.meguru-site-loading { overflow: hidden !important; }\n    .meguru-site-loader {\n      position: fixed;\n      z-index: 10000;\n      inset: 0;\n      display: grid;\n      place-content: center;\n      justify-items: center;\n      gap: 24px;\n      min-height: 100dvh;\n      padding: max(28px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));\n      color: #f0eee6;\n      background:\n        radial-gradient(circle at 50% 38%, rgba(68, 106, 91, .32), transparent 36%),\n        radial-gradient(circle at 50% 50%, #102d1c 0, #091d16 54%, #050d11 100%);\n      opacity: 1;\n      visibility: visible;\n      transition: opacity 240ms ease-out, visibility 240ms ease-out;\n      pointer-events: auto;\n    }\n    .meguru-site-loader::before {\n      content: \"\";\n      position: absolute;\n      inset: 0;\n      background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(177, 225, 220, .018) 3px 4px);\n      pointer-events: none;\n    }\n    .meguru-site-loader.is-leaving { opacity: 0; visibility: hidden; pointer-events: none; }\n    .meguru-site-loader__mark {\n      position: relative;\n      display: grid;\n      place-items: center;\n      width: 108px;\n      height: 108px;\n    }\n    .meguru-site-loader__mark::before,\n    .meguru-site-loader__mark::after {\n      content: \"\";\n      position: absolute;\n      border-radius: 50%;\n      pointer-events: none;\n    }\n    .meguru-site-loader__mark::before {\n      inset: 0;\n      border: 1px solid rgba(242, 210, 138, .24);\n      border-top-color: #f2d28a;\n      border-right-color: rgba(134, 216, 255, .82);\n      box-shadow: 0 0 26px rgba(134, 216, 255, .12), inset 0 0 24px rgba(242, 210, 138, .06);\n      animation: meguru-site-loader-turn 2.2s linear infinite;\n    }\n    .meguru-site-loader__mark::after {\n      inset: 10px;\n      border: 1px solid rgba(134, 216, 255, .18);\n      border-bottom-color: rgba(190, 174, 231, .76);\n      animation: meguru-site-loader-turn-reverse 3.1s linear infinite;\n    }\n    .meguru-site-loader__mark img {\n      width: 58px;\n      height: 58px;\n      object-fit: contain;\n      filter: drop-shadow(0 0 14px rgba(242, 210, 138, .24));\n    }\n    .meguru-site-loader__copy { position: relative; display: grid; gap: 7px; text-align: center; }\n    .meguru-site-loader__copy > span {\n      color: #86d8ff;\n      font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n      letter-spacing: .22em;\n    }\n    .meguru-site-loader__copy > strong {\n      color: #f2ead2;\n      font-family: \"Yu Mincho\", \"Hiragino Mincho ProN\", \"Noto Serif CJK JP\", serif;\n      font-size: clamp(21px, 5vw, 28px);\n      font-weight: 400;\n      letter-spacing: .1em;\n    }\n    .meguru-site-loader__copy > small { color: #b8cdc3; font-size: 12px; letter-spacing: .12em; }\n    .meguru-site-loader__line {\n      position: relative;\n      width: min(220px, 62vw);\n      height: 1px;\n      overflow: hidden;\n      background: rgba(134, 216, 255, .14);\n    }\n    .meguru-site-loader__line > i {\n      position: absolute;\n      inset: 0;\n      background: linear-gradient(90deg, transparent, #86d8ff, #f2d28a, transparent);\n      transform: translateX(-100%);\n      animation: meguru-site-loader-line 1.7s ease-in-out infinite;\n    }\n    @keyframes meguru-site-loader-turn { to { transform: rotate(360deg); } }\n    @keyframes meguru-site-loader-turn-reverse { to { transform: rotate(-360deg); } }\n    @keyframes meguru-site-loader-line {\n      0% { transform: translateX(-100%); opacity: 0; }\n      35%, 65% { opacity: 1; }\n      100% { transform: translateX(100%); opacity: 0; }\n    }\n    html.meguru-content-waiting :is(.scene, .screen, .app-view, .video-learning-main, .loop-screen, .player-name-registration, .egg-intro-overlay, .monitor-video-transition, .farewell-video-overlay, .loop-binding) *,\n    html.meguru-content-waiting :is(.scene, .screen, .app-view, .video-learning-main, .loop-screen, .player-name-registration, .egg-intro-overlay, .monitor-video-transition, .farewell-video-overlay, .loop-binding) *::before,\n    html.meguru-content-waiting :is(.scene, .screen, .app-view, .video-learning-main, .loop-screen, .player-name-registration, .egg-intro-overlay, .monitor-video-transition, .farewell-video-overlay, .loop-binding) *::after {\n      animation-play-state: paused !important;\n    }\n    html.motion-reduced .meguru-site-loader,\n    html.motion-reduced .meguru-site-loader * { animation: none !important; transition: none !important; }\n    html.motion-reduced .meguru-site-loader__mark::before,\n    html.motion-reduced .meguru-site-loader__mark::after { animation: none !important; }\n    @media (prefers-reduced-motion: reduce) {\n      .meguru-site-loader, .meguru-site-loader * { animation: none !important; transition: none !important; }\n      .meguru-site-loader__mark::before, .meguru-site-loader__mark::after { animation: none !important; }\n    }\n  ";d.appendChild(s);const l=document.createElement('div');l.className='meguru-site-loader';l.setAttribute('role','status');l.setAttribute('aria-live','polite');l.setAttribute('aria-label','サイトを読み込んでいます');l.innerHTML="<div class=\"meguru-site-loader__mark\" aria-hidden=\"true\"><img src=\"data:image/webp;base64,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\" alt=\"\" width=\"58\" height=\"58\" decoding=\"sync\"></div>\n    <div class=\"meguru-site-loader__copy\"><span>MEGURU MONEY SALON</span><strong>\u3081\u3050\u308b\u30de\u30cd\u30fc\u30b5\u30ed\u30f3</strong><small>\u8aad\u307f\u8fbc\u3093\u3067\u3044\u307e\u3059\u2026</small></div>\n    <div class=\"meguru-site-loader__line\" aria-hidden=\"true\"><i></i></div>";d.appendChild(l);window.__meguruSiteLoaderBootedAt=performance.now()})()
+</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#102d1c">
+  <meta name="description" content="見知らぬ庭で目を覚まし、同じ庭の机で一冊の本と紋章に気づくまでを連続再生するシーン1・2。">
+  <title>シーン1・2｜めぐるマネーサロン</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="preload" as="image" href="/meguru/assets/morning-garden.webp" fetchpriority="high">
+  <link rel="stylesheet" href="../scene1/styles.css?v=20261202-dialogue-theme-v2">
+  <link rel="stylesheet" href="./direct-layout.css?v=20261202-black-awakening">
+  <link rel="stylesheet" href="./monitor-video.css?v=20261201-video-color">
+  <script src="../inline-video.js?v=20261202-inline-muted-audio"></script>
+  <script src="../site-loader.js?v=20261201-content-start"></script>
+  <script src="../scene-return.js"></script>
+  <script src="../motion-preference.js" defer></script>
+  <script src="../scene-layout.js" defer></script>
+  <script src="../story-audio.js?v=20261201-type-stable" defer></script>
+  <script src="../sanctuary-light.js" defer></script>
+  <script src="../scene-light.js?v=20261130-boot-init" defer></script>
+  <script src="./app.js?v=20261202-dialogue-theme" defer></script>
+  <script src="../tap-anywhere.js" defer></script>
+  <link rel="stylesheet" href="../sanctuary-light.css">
+  <link rel="stylesheet" href="../text-weight.css?v=20261202-echo-caption">
+</head>
+<body>
+  <main id="scene" class="scene" data-scene="1" aria-label="シーン1・2">
+    <h1 class="sr-only">シーン1・2</h1>
+    <a class="home-link" href="/" aria-label="すみかにもどる">すみかにもどる</a>
+
+    <section id="visual-stage" class="visual-stage" aria-label="場面画像">
+      <img
+        id="scene-image"
+        class="scene-image"
+        src="/meguru/assets/morning-garden.webp"
+        alt="朝の庭の学び舎で、木の机のあたりが淡く光っている"
+        width="1024"
+        height="1536"
+        draggable="false"
+        fetchpriority="high"
+      >
+      <canvas class="komorebi-canvas sanctuary-scene-light" aria-hidden="true" data-effect="sunlight-wind-motes" data-motion-strength="1.35" data-light-strength="1.15" data-frame="0"></canvas>
+      <div id="desk-glow" class="desk-glow" aria-hidden="true" hidden></div>
+      <img
+        id="book-layer"
+        class="book-layer"
+        src="./assets/learning-book.png"
+        alt=""
+        width="1254"
+        height="1254"
+        draggable="false"
+        aria-hidden="true"
+        hidden
+      >
+      <div id="open-book-layer" class="open-book-layer" data-smudged="false" aria-hidden="true" hidden>
+        <img class="open-book-source" src="./assets/open-book-reference.png" alt="" width="1536" height="1024" draggable="false">
+        <div class="page-grime-marks" aria-hidden="true">
+          <i style="--x:12%;--y:14%;--w:22%;--r:-2deg"></i>
+          <i style="--x:10%;--y:21%;--w:30%;--r:1deg"></i>
+          <i style="--x:16%;--y:29%;--w:18%;--r:-3deg"></i>
+          <i style="--x:11%;--y:36%;--w:27%;--r:2deg"></i>
+          <i style="--x:18%;--y:44%;--w:21%;--r:-1deg"></i>
+          <i style="--x:10%;--y:52%;--w:25%;--r:2deg"></i>
+          <i style="--x:14%;--y:61%;--w:19%;--r:-3deg"></i>
+          <i style="--x:11%;--y:69%;--w:28%;--r:1deg"></i>
+          <i style="--x:58%;--y:14%;--w:24%;--r:2deg"></i>
+          <i style="--x:55%;--y:21%;--w:28%;--r:-1deg"></i>
+          <i style="--x:61%;--y:29%;--w:17%;--r:3deg"></i>
+          <i style="--x:55%;--y:37%;--w:26%;--r:-2deg"></i>
+          <i style="--x:62%;--y:45%;--w:19%;--r:1deg"></i>
+          <i style="--x:55%;--y:53%;--w:29%;--r:-1deg"></i>
+          <i style="--x:60%;--y:61%;--w:18%;--r:2deg"></i>
+          <i style="--x:55%;--y:69%;--w:27%;--r:-2deg"></i>
+          <i style="--x:20%;--y:77%;--w:17%;--r:1deg"></i>
+          <i style="--x:60%;--y:77%;--w:20%;--r:-1deg"></i>
+        </div>
+      </div>
+      <div id="digital-monitor" class="digital-monitor is-levitating-glass" aria-hidden="true" hidden>
+        <img class="digital-monitor-image" src="./assets/levitating-glass-monitor.png" alt="" width="1831" height="859" draggable="false">
+        <span class="monitor-back" aria-hidden="true"></span>
+        <span class="monitor-base" aria-hidden="true"></span>
+      </div>
+      <button
+        id="object-hotspot"
+        class="object-hotspot"
+        type="button"
+        aria-label="光っている机に触れる"
+        aria-hidden="true"
+        tabindex="-1"
+        hidden
+        disabled
+      ></button>
+      <div id="object-cue" class="object-cue" aria-hidden="true" hidden></div>
+      <p id="page-text" class="page-text" hidden>学べば、生きる。</p>
+    </section>
+
+    <section id="monitor-video-transition" class="monitor-video-transition" aria-label="紋章からモニターへの映像" hidden>
+      <h2 class="sr-only">紋章からモニターへの映像</h2>
+      <video id="monitor-video" poster="./assets/logo-to-monitor-poster.webp" playsinline disablepictureinpicture disableremoteplayback preload="auto" tabindex="0" aria-label="紋章からモニターが現れる動画" data-inline-story-video="true" data-inline-audio="./assets/logo-to-monitor-audio.mp3">
+        <source src="./assets/logo-to-monitor.webm" type="video/webm">
+        <source src="./assets/logo-to-monitor.mp4" type="video/mp4">
+      </video>
+      <div id="monitor-video-error" class="monitor-video-error" hidden>
+        <p id="monitor-video-error-text">再生できない場合は、このまま進めます。</p>
+        <button id="monitor-video-play" class="action-button" type="button">動画を再生する</button>
+        <button id="monitor-video-continue" class="action-button" type="button">このまま進む</button>
+      </div>
+    </section>
+
+    <button id="narration" class="narration" type="button" aria-label="文章を読み進める">
+      <span id="narration-speaker" class="narration-speaker" hidden>AIアシスタント</span>
+      <span id="narration-text" class="narration-text" aria-live="polite" aria-atomic="true"></span>
+      <span id="next-label" class="next-label" aria-hidden="true" hidden>次へ</span>
+      <span id="narration-quote" class="narration-quote" hidden>学べば、生きる。</span>
+    </button>
+    <button id="video-learning-button" class="action-button video-learning-button" type="button" hidden>動画を確認する</button>
+  </main>
+</body>
+</html>

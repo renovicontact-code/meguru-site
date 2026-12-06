@@ -1,0 +1,8 @@
+/* 芝生に置かれた本は、シーン1の床の本と同じ横向きの画像を使う。 */
+.book-layer.is-ground-book,
+.echo-book-placeholder.is-ground-book {
+  object-fit: contain;
+  transform: none;
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 16px 18px rgba(9, 25, 15, 0.32));
+}

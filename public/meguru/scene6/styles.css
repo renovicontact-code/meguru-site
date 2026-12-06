@@ -1,0 +1,309 @@
+.memory-label {
+  position: absolute;
+  z-index: 6;
+  top: max(14px, env(safe-area-inset-top));
+  right: 16px;
+  padding: 4px 10px;
+  border: 1px solid rgba(242, 210, 138, 0.36);
+  color: #f2d28a;
+  background: rgba(7, 38, 20, 0.48);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  pointer-events: none;
+}
+
+.recovery-status {
+  position: absolute;
+  z-index: 6;
+  bottom: 20px;
+  left: 50%;
+  display: grid;
+  min-width: 230px;
+  margin: 0;
+  padding: 12px 22px;
+  transform: translateX(-50%);
+  color: #f0eee6;
+  background: linear-gradient(90deg, transparent, rgba(7, 38, 20, 0.74), transparent);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+  pointer-events: none;
+}
+
+.recovery-status strong {
+  color: #f2d28a;
+  font-size: 25px;
+  font-weight: 500;
+}
+
+.scene[data-stage="s7"][data-line="2"] .next-label { display: none; }
+.scene[data-stage="s7"][data-line="2"] .narration-text { text-align: center; }
+.scene[data-stage="s7"][data-line="2"] .home-link { opacity: 0.45; }
+
+.choice-group .action-button { white-space: normal; }
+.choice-group .action-button:disabled { opacity: 0.48; }
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .recovery-status { bottom: 8px; }
+  .memory-label { right: 12px; }
+}
+
+.egg-intro-overlay {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #07150f;
+  opacity: 1;
+  transition: opacity 240ms ease-out;
+}
+
+.egg-intro-overlay::before {
+  content: "";
+  position: absolute;
+  inset: -40px;
+  background: url('./assets/egg-intro-poster.webp') 50% 50% / cover no-repeat;
+  filter: blur(28px) brightness(0.62);
+  transform: scale(1.08);
+}
+
+.egg-intro-poster,
+.egg-intro-overlay video {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
+  pointer-events: none;
+}
+
+.egg-intro-poster {
+  opacity: 1;
+  transition: opacity 180ms ease-out;
+}
+
+.egg-intro-overlay video {
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+.egg-intro-overlay.is-frame-ready video { opacity: 1; }
+.egg-intro-overlay.is-frame-ready .egg-intro-poster { opacity: 0; }
+
+.egg-intro-overlay video:focus-visible {
+  outline: 2px solid var(--scene-wish);
+  outline-offset: -4px;
+}
+
+.egg-intro-loading {
+  position: absolute;
+  z-index: 2;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  left: 50%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  align-items: center;
+  width: min(360px, calc(100% - 32px));
+  padding: 12px 16px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(242, 210, 138, 0.34);
+  color: var(--scene-text);
+  background: rgba(7, 38, 20, 0.88);
+  text-align: left;
+}
+
+.egg-intro-loading p,
+.egg-intro-loading small { margin: 0; }
+.egg-intro-loading p { font-size: 13px; line-height: 1.5; }
+.egg-intro-loading small { grid-column: 2; font-size: 11px; line-height: 1.5; opacity: 0.78; }
+
+.egg-intro-loading-mark {
+  grid-row: 1 / 3;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgba(242, 210, 138, 0.25);
+  border-top-color: var(--scene-wish);
+  border-radius: 50%;
+  animation: egg-intro-loading-turn 900ms linear infinite;
+}
+
+@keyframes egg-intro-loading-turn { to { transform: rotate(360deg); } }
+html.motion-reduced .egg-intro-loading-mark { animation: none; }
+
+.egg-intro-overlay.is-finished { opacity: 0; }
+html.motion-reduced .egg-intro-overlay { transition: none; }
+
+.egg-intro-error {
+  position: absolute;
+  z-index: 3;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  left: 50%;
+  display: grid;
+  gap: 10px;
+  width: min(420px, calc(100% - 32px));
+  margin: 0;
+  padding: 14px 16px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(242, 210, 138, 0.5);
+  color: var(--scene-text);
+  background: rgba(7, 38, 20, 0.94);
+  text-align: center;
+}
+
+.egg-intro-error p { margin: 0; font-size: 14px; line-height: 1.65; }
+.egg-intro-error .action-button { position: static; width: 100%; }
+
+.memory-artwork-backdrop {
+  position: absolute;
+  z-index: 0;
+  inset: -24px;
+  display: block;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  object-fit: cover;
+  object-position: 50% 55%;
+  filter: blur(14px) brightness(.58) saturate(.82);
+  transform: scale(1.04);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 記憶のイラストには、色を残したまま砂嵐の粒子と微かな走査線を重ねる。 */
+.visual-stage[data-memory-atmosphere="true"]::before,
+.visual-stage[data-memory-atmosphere="true"]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.visual-stage[data-memory-atmosphere="true"]::before {
+  z-index: 3;
+  inset: -14%;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .08) 0 1px, rgba(35, 28, 20, .05) 1px 2px, transparent 2px 5px),
+    repeating-linear-gradient(167deg, transparent 0 8%, rgba(255, 244, 214, .09) 9% 10%, transparent 11% 19%);
+  mix-blend-mode: screen;
+  opacity: .34;
+  animation: scene6-memory-sand-drift 1.9s linear infinite;
+}
+
+.visual-stage[data-memory-atmosphere="true"]::after {
+  z-index: 4;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 44%, transparent 34%, rgba(41, 31, 23, .2) 100%),
+    linear-gradient(105deg, rgba(255, 241, 207, .08), transparent 32%, rgba(255, 255, 255, .1) 52%, transparent 74%);
+  opacity: .64;
+  animation: scene6-memory-haze 3.4s ease-in-out infinite;
+}
+
+.visual-stage[data-memory-atmosphere="true"] .komorebi-canvas { opacity: 0; }
+
+.memory-sequence-noise {
+  position: absolute;
+  z-index: 5;
+  inset: -4%;
+  display: block;
+  width: 108%;
+  height: 108%;
+  mix-blend-mode: screen;
+  image-rendering: pixelated;
+  opacity: .28;
+  pointer-events: none;
+  animation: scene6-memory-noise 180ms steps(2) infinite;
+}
+
+.visual-stage[data-memory-dissolve="running"]::before { opacity: .56; }
+.visual-stage[data-memory-dissolve="running"] .memory-sequence-noise { opacity: .46; }
+
+/* 同じ配置の前後画像を重ね、砂嵐が強まる間に溶け込ませる。 */
+.memory-image-dissolve-clone {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 1;
+  transition: none !important;
+  pointer-events: none !important;
+}
+
+.memory-image-dissolve-clone.is-new { z-index: 2; opacity: 0; }
+.memory-entity-dissolve-clone { z-index: 1; transition: none !important; pointer-events: none !important; }
+.memory-entity-dissolve-clone.is-new { z-index: 3; opacity: 0; }
+.memory-backdrop-dissolve-clone { z-index: 0; transition: none !important; pointer-events: none !important; }
+.memory-backdrop-dissolve-clone.is-new { opacity: 0; }
+
+@media (min-width: 900px) and (orientation: landscape) {
+  /* 縦長の原画を字幕の手前へ全体表示し、左右は同じ絵のぼかしで繋げる。 */
+  .scene[data-memory="true"] .scene-image,
+  .memory-image-dissolve-clone.is-memory-artwork {
+    top: 0;
+    bottom: auto;
+    height: calc(100% - clamp(156px, 18vh, 270px));
+    object-fit: contain;
+    object-position: 50% 100%;
+  }
+}
+
+.visual-stage[data-memory-dissolve="running"] .memory-image-dissolve-clone.is-old {
+  animation: scene6-memory-image-out 1250ms ease-in-out both;
+}
+.visual-stage[data-memory-dissolve="running"] .memory-image-dissolve-clone.is-new {
+  animation: scene6-memory-image-in 1250ms ease-in-out both;
+}
+.visual-stage[data-memory-dissolve="running"] .memory-entity-dissolve-clone.is-old {
+  animation: scene6-memory-entity-out 1250ms ease-in-out both;
+}
+.visual-stage[data-memory-dissolve="running"] .memory-entity-dissolve-clone.is-new {
+  animation: scene6-memory-entity-in 1250ms ease-in-out both;
+}
+.visual-stage[data-memory-dissolve="running"] .memory-backdrop-dissolve-clone.is-old {
+  animation: scene6-memory-entity-out 1250ms ease-in-out both;
+}
+.visual-stage[data-memory-dissolve="running"] .memory-backdrop-dissolve-clone.is-new {
+  animation: scene6-memory-entity-in 1250ms ease-in-out both;
+}
+
+@keyframes scene6-memory-sand-drift {
+  from { transform: translate3d(-2%, -1%, 0); }
+  to { transform: translate3d(3%, 2%, 0); }
+}
+@keyframes scene6-memory-haze {
+  0%, 100% { opacity: .5; }
+  50% { opacity: .72; }
+}
+@keyframes scene6-memory-noise {
+  0% { transform: translate(0, 0); }
+  50% { transform: translate(-7px, 3px); }
+  100% { transform: translate(6px, -3px); }
+}
+@keyframes scene6-memory-image-out {
+  0% { opacity: 1; filter: blur(0) brightness(1); }
+  45% { opacity: .72; filter: blur(1px) brightness(1.08); }
+  100% { opacity: 0; filter: blur(4px) brightness(1.16); }
+}
+@keyframes scene6-memory-image-in {
+  0% { opacity: 0; filter: blur(5px) brightness(1.2); }
+  55% { opacity: .58; filter: blur(1.5px) brightness(1.08); }
+  100% { opacity: 1; filter: blur(0) brightness(1); }
+}
+@keyframes scene6-memory-entity-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes scene6-memory-entity-in { from { opacity: 0; } to { opacity: 1; } }
+
+html.motion-reduced .visual-stage[data-memory-atmosphere="true"]::before,
+html.motion-reduced .visual-stage[data-memory-atmosphere="true"]::after,
+html.motion-reduced .memory-sequence-noise {
+  animation: none !important;
+}
+html.motion-reduced .memory-sequence-noise { opacity: .12; }
+html.motion-reduced .visual-stage[data-memory-atmosphere="true"]::before { opacity: .18; }
+html.motion-reduced .visual-stage[data-memory-atmosphere="true"]::after { opacity: .42; }

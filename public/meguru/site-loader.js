@@ -1,0 +1,194 @@
+(() => {
+  'use strict'
+
+  const root = document.documentElement
+  let style = document.getElementById('meguru-site-loader-style')
+  let loader = root.querySelector(':scope > .meguru-site-loader')
+
+  if (!style) {
+    style = document.createElement('style')
+  style.id = 'meguru-site-loader-style'
+  style.textContent = `
+    html.meguru-site-loading { overflow: hidden !important; }
+    .meguru-site-loader {
+      position: fixed;
+      z-index: 10000;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 24px;
+      min-height: 100dvh;
+      padding: max(28px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+      color: #f0eee6;
+      background:
+        radial-gradient(circle at 50% 38%, rgba(68, 106, 91, .32), transparent 36%),
+        radial-gradient(circle at 50% 50%, #102d1c 0, #091d16 54%, #050d11 100%);
+      opacity: 1;
+      visibility: visible;
+      transition: opacity 240ms ease-out, visibility 240ms ease-out;
+      pointer-events: auto;
+    }
+    .meguru-site-loader::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(177, 225, 220, .018) 3px 4px);
+      pointer-events: none;
+    }
+    .meguru-site-loader.is-leaving { opacity: 0; visibility: hidden; pointer-events: none; }
+    .meguru-site-loader__mark {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 108px;
+      height: 108px;
+    }
+    .meguru-site-loader__mark::before,
+    .meguru-site-loader__mark::after {
+      content: "";
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .meguru-site-loader__mark::before {
+      inset: 0;
+      border: 1px solid rgba(242, 210, 138, .24);
+      border-top-color: #f2d28a;
+      border-right-color: rgba(134, 216, 255, .82);
+      box-shadow: 0 0 26px rgba(134, 216, 255, .12), inset 0 0 24px rgba(242, 210, 138, .06);
+      animation: meguru-site-loader-turn 2.2s linear infinite;
+    }
+    .meguru-site-loader__mark::after {
+      inset: 10px;
+      border: 1px solid rgba(134, 216, 255, .18);
+      border-bottom-color: rgba(190, 174, 231, .76);
+      animation: meguru-site-loader-turn-reverse 3.1s linear infinite;
+    }
+    .meguru-site-loader__mark img {
+      width: 58px;
+      height: 58px;
+      object-fit: contain;
+      filter: drop-shadow(0 0 14px rgba(242, 210, 138, .24));
+    }
+    .meguru-site-loader__copy { position: relative; display: grid; gap: 7px; text-align: center; }
+    .meguru-site-loader__copy > span {
+      color: #86d8ff;
+      font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: .22em;
+    }
+    .meguru-site-loader__copy > strong {
+      color: #f2ead2;
+      font-family: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif;
+      font-size: clamp(21px, 5vw, 28px);
+      font-weight: 400;
+      letter-spacing: .1em;
+    }
+    .meguru-site-loader__copy > small { color: #b8cdc3; font-size: 12px; letter-spacing: .12em; }
+    .meguru-site-loader__line {
+      position: relative;
+      width: min(220px, 62vw);
+      height: 1px;
+      overflow: hidden;
+      background: rgba(134, 216, 255, .14);
+    }
+    .meguru-site-loader__line > i {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, #86d8ff, #f2d28a, transparent);
+      transform: translateX(-100%);
+      animation: meguru-site-loader-line 1.7s ease-in-out infinite;
+    }
+    @keyframes meguru-site-loader-turn { to { transform: rotate(360deg); } }
+    @keyframes meguru-site-loader-turn-reverse { to { transform: rotate(-360deg); } }
+    @keyframes meguru-site-loader-line {
+      0% { transform: translateX(-100%); opacity: 0; }
+      35%, 65% { opacity: 1; }
+      100% { transform: translateX(100%); opacity: 0; }
+    }
+    html.meguru-content-waiting :is(.scene, .screen, .app-view, .video-learning-main, .loop-screen, .player-name-registration, .egg-intro-overlay, .monitor-video-transition, .farewell-video-overlay, .loop-binding) *,
+    html.meguru-content-waiting :is(.scene, .screen, .app-view, .video-learning-main, .loop-screen, .player-name-registration, .egg-intro-overlay, .monitor-video-transition, .farewell-video-overlay, .loop-binding) *::before,
+    html.meguru-content-waiting :is(.scene, .screen, .app-view, .video-learning-main, .loop-screen, .player-name-registration, .egg-intro-overlay, .monitor-video-transition, .farewell-video-overlay, .loop-binding) *::after {
+      animation-play-state: paused !important;
+    }
+    html.motion-reduced .meguru-site-loader,
+    html.motion-reduced .meguru-site-loader * { animation: none !important; transition: none !important; }
+    html.motion-reduced .meguru-site-loader__mark::before,
+    html.motion-reduced .meguru-site-loader__mark::after { animation: none !important; }
+    @media (prefers-reduced-motion: reduce) {
+      .meguru-site-loader, .meguru-site-loader * { animation: none !important; transition: none !important; }
+      .meguru-site-loader__mark::before, .meguru-site-loader__mark::after { animation: none !important; }
+    }
+  `
+    root.appendChild(style)
+  }
+
+  if (!loader) {
+    loader = document.createElement('div')
+  loader.className = 'meguru-site-loader'
+  loader.setAttribute('role', 'status')
+  loader.setAttribute('aria-live', 'polite')
+  loader.setAttribute('aria-label', 'サイトを読み込んでいます')
+  loader.innerHTML = `
+    <div class="meguru-site-loader__mark" aria-hidden="true"><img src="/meguru-salon-icon.png" alt="" width="58" height="58"></div>
+    <div class="meguru-site-loader__copy">
+      <span>MEGURU MONEY SALON</span>
+      <strong>めぐるマネーサロン</strong>
+      <small>読み込んでいます…</small>
+    </div>
+    <div class="meguru-site-loader__line" aria-hidden="true"><i></i></div>
+  `
+  loader.querySelector('img')?.addEventListener('error', (event) => { event.currentTarget.hidden = true })
+    root.appendChild(loader)
+  }
+  root.classList.add('meguru-site-loading', 'meguru-content-waiting')
+  root.setAttribute('aria-busy', 'true')
+
+  const startedAt = performance.now()
+  let loaded = document.readyState === 'complete'
+  let finishing = false
+  let scheduled = false
+
+  function appReady() {
+    const reactRoot = document.getElementById('root')
+    if (reactRoot && reactRoot.childElementCount === 0) return false
+    if (root.classList.contains('story-booting') && !root.classList.contains('story-ready')) return false
+    return true
+  }
+
+  function finish() {
+    if (finishing) return
+    finishing = true
+    loader.classList.add('is-leaving')
+    root.classList.remove('meguru-site-loading')
+    window.setTimeout(() => {
+      loader.remove()
+      style.remove()
+      root.classList.remove('meguru-content-waiting')
+      root.setAttribute('aria-busy', 'false')
+      window.dispatchEvent(new Event('meguru:site-loader-hidden'))
+    }, 270)
+  }
+
+  function evaluate() {
+    if (finishing || scheduled || !loaded || !appReady()) return
+    scheduled = true
+    const remaining = Math.max(0, 360 - (performance.now() - startedAt))
+    window.setTimeout(() => {
+      window.requestAnimationFrame(() => window.requestAnimationFrame(finish))
+    }, remaining)
+  }
+
+  window.addEventListener('load', () => { loaded = true; evaluate() }, { once: true })
+  window.addEventListener('pageshow', (event) => { if (event.persisted) finish() }, { once: true })
+  const observer = new MutationObserver(evaluate)
+  observer.observe(root, { attributes: true, childList: true, subtree: false, attributeFilter: ['class'] })
+  const reactRoot = document.getElementById('root')
+  if (reactRoot) {
+    const reactObserver = new MutationObserver(evaluate)
+    reactObserver.observe(reactRoot, { childList: true })
+  }
+  window.setTimeout(finish, 9000)
+  window.MeguruSiteLoader = Object.freeze({ done: finish })
+  if (loaded) evaluate()
+})()

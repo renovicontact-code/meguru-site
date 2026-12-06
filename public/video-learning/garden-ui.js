@@ -1,0 +1,492 @@
+(() => {
+  'use strict'
+  const dialog = document.getElementById('garden-dialog')
+  const dialogContent = document.getElementById('garden-dialog-content')
+  const helpButton = document.getElementById('garden-help')
+  const galleryButton = document.getElementById('garden-gallery')
+  const grid = document.getElementById('garden-course-results')
+  const notice = document.getElementById('video-catalog-notice')
+  const search = document.getElementById('garden-search')
+  const noResults = document.getElementById('garden-no-results')
+  let filter = 'all'
+  let genreFilter = 'all'
+  let galleryView = 'garden'
+  let dialogTrigger = null
+  let hasRenderedCards = false
+  const catalog = window.MeguruVideoCatalog
+
+  const normalize = (value) => String(value || '').normalize('NFKC').toLowerCase().trim()
+  const validGenres = ['financial', 'human', 'relationship', 'experience']
+  const genreTones = {
+    financial: [223, 197, 139],
+    human: [139, 221, 187],
+    relationship: [134, 216, 255],
+    experience: [178, 174, 239],
+  }
+  const entryGenre = (entry) => {
+    const value = entry?.content?.genre || entry?.genre || 'financial'
+    return validGenres.includes(value) ? value : 'financial'
+  }
+  genreFilter = entryGenre(catalog.entries.find((entry) => entry.key === catalog.currentKey) || catalog.entries[0])
+
+  function createStageVisuals(entry) {
+    const owned = Math.max(0, Math.min(3, Number(entry.ownedStage) || 0))
+    const next = Math.min(3, owned + 1)
+    const group = document.createElement('div')
+    group.className = 'stage-visuals'
+    group.setAttribute('role', 'group')
+    group.setAttribute('aria-label', `3段階中${owned}段階を獲得${owned < 3 ? '。次に獲得できるのは' + ['初級', '中級', '上級'][next - 1] : '。すべて獲得済み'}`)
+    for (let stage = 1; stage <= 3; stage += 1) {
+      const item = document.createElement('span')
+      const acquired = stage <= owned
+      const isNext = !acquired && stage === next && owned < 3
+      item.className = `stage-page${acquired ? ' is-acquired' : ''}${isNext ? ' is-next' : ''}`
+      item.setAttribute('role', 'img')
+      item.setAttribute('aria-label', `${['初級', '中級', '上級'][stage - 1]}・${acquired ? '獲得済み' : isNext ? '次に獲得できます' : '未獲得'}`)
+      item.innerHTML = '<svg viewBox="0 0 24 30" aria-hidden="true"><path d="M6 2.5h8.5L19 7v20.5H6zM14 2.5V8h5" /></svg>'
+      group.appendChild(item)
+    }
+    return group
+  }
+
+  function renderCards() {
+    const currentIndex = catalog.entries.findIndex((entry) => entry.key === catalog.currentKey)
+    let visibleCount = 0
+    let lastGroup = ''
+    grid.replaceChildren()
+    catalog.entries.forEach((entry, index) => {
+      const current = index === currentIndex
+      const locked = !catalog.allUnlocked && index > currentIndex
+      const past = index < currentIndex
+      const matchesQuery = normalize(`${entry.title} ${entry.summary} ${entry.groupName || ''}`).includes(normalize(search.value))
+      const matchesFilter = filter === 'all' || (filter === 'done' ? entry.completed : !entry.completed && !locked)
+      const matchesGenre = genreFilter === 'all' || entryGenre(entry) === genreFilter
+      if (!matchesQuery || !matchesFilter || !matchesGenre) return
+      if (entry.groupName && entry.groupName !== lastGroup) {
+        const heading = document.createElement('div')
+        heading.className = 'catalog-group-heading'
+        heading.textContent = entry.groupName
+        heading.setAttribute('role', 'heading')
+        heading.setAttribute('aria-level', '3')
+        grid.appendChild(heading)
+        lastGroup = entry.groupName
+      }
+      visibleCount += 1
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = `course-card video-catalog-card${current ? ' is-current' : ''}${locked ? ' is-locked' : ''}${past ? ' is-past' : ''}`
+      button.dataset.complete = String(entry.completed)
+      button.dataset.genre = entryGenre(entry)
+      button.style.setProperty('--tone', genreTones[entryGenre(entry)].join(','))
+      const motif = document.createElement('img')
+      motif.className = 'motif'
+      motif.src = './assets/motif-seed.webp'
+      motif.alt = ''
+      const cardTopline = document.createElement('span')
+      cardTopline.className = 'video-card-topline'
+      const level = document.createElement('span')
+      level.className = 'level'
+      level.textContent = `動画 ${String(index + 1).padStart(2, '0')}・${current ? '今回の動画' : locked ? 'まだ見れません' : entry.completed ? '学習済み' : catalog.allUnlocked ? '学習できます' : '以前の動画'}`
+      const genreTag = document.createElement('span')
+      genreTag.className = 'video-card-genre'
+      genreTag.textContent = genreLabels[entryGenre(entry)]
+      cardTopline.append(level, genreTag)
+      const title = document.createElement('h3')
+      title.textContent = entry.title
+      const summary = document.createElement('p')
+      summary.className = 'video-card-summary'
+      summary.textContent = entry.summary
+      const stageVisuals = createStageVisuals(entry)
+      button.append(motif, cardTopline, title, summary, stageVisuals)
+      button.addEventListener('click', () => {
+        if (!current && !catalog.allUnlocked) {
+          notice.textContent = locked ? 'この動画はまだ見れないようだ' : `今回は「${catalog.entries[currentIndex].title}」を学習してください`
+          notice.classList.add('is-visible')
+          return
+        }
+        notice.textContent = ''
+        notice.classList.remove('is-visible')
+        catalog.openEntry(entry.key)
+      })
+      grid.appendChild(button)
+    })
+    noResults.hidden = visibleCount > 0
+    noResults.textContent = genreFilter === 'all'
+      ? '該当する動画教材はありません。検索条件を変更してください。'
+      : `${genreLabels[genreFilter]}に該当する動画はありません。別の資産や検索条件を選んでください。`
+    if (hasRenderedCards) animateElements(grid.querySelectorAll('.video-catalog-card'), 280, 42)
+    hasRenderedCards = true
+  }
+
+  search.addEventListener('input', renderCards)
+  for (const button of document.querySelectorAll('[data-garden-filter]')) {
+    button.addEventListener('click', () => {
+      filter = button.dataset.gardenFilter
+      for (const item of document.querySelectorAll('[data-garden-filter]')) item.setAttribute('aria-pressed', String(item === button))
+      renderCards()
+    })
+  }
+  document.getElementById('complete-learning').addEventListener('click', () => window.setTimeout(renderCards, 0))
+  window.addEventListener('meguru:video-catalog-updated', renderCards)
+  window.addEventListener('meguru:video-catalog-message', (event) => {
+    notice.textContent = String(event.detail || '')
+    notice.classList.add('is-visible')
+  })
+  window.addEventListener('storage', (event) => {
+    if (['meguru-scene3-progress-v1', 'meguru-scene4-progress-v1', 'meguru-echo-archive-v1'].includes(event.key)) window.location.reload()
+  })
+
+  function dialogHeader(title) {
+    return `<div class="dialog-top"><h2 id="garden-dialog-title">${title}</h2><button class="close" type="button" data-dialog-close aria-label="閉じる"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`
+  }
+  function openDialog(kind, trigger) {
+    dialogTrigger = trigger
+    dialog.className = kind === 'gallery' ? 'gallery' : ''
+    if (kind === 'help') {
+      const instructions = catalog.allUnlocked
+        ? '<li>再生したい動画のカードを選びます。シーン4の完了後は、すべての動画を学習できます。</li><li>カードの3枚のページは、獲得済み・次に獲得できる段階・未獲得を示します。</li><li>再学習と復習の回答を保存すると、中級・上級の学びのページを順に獲得できます。</li><li>獲得後は、その画面からエコーに学びのページを与えられます。</li>'
+        : '<li>「学習を再開」または「今回の動画」のカードから、現在の動画を開きます。</li><li>後続の動画はロックされ、今回の動画以外は再生できません。</li><li>動画の再生位置は自動で保存され、あとで続きから再生できます。</li><li>「学習を完了する」を押すと、初級の学びのページを獲得します。</li>'
+      dialogContent.innerHTML = `<div class="dialog-pad">${dialogHeader('学びの庭の使い方')}<ol>${instructions}<li>獲得したページは、ヘッダーの「学びの書」から読み返せます。</li></ol><p class="dialog-note">動画を最後まで再生しなくても、学習を完了できます。</p></div>`
+    } else {
+      galleryView = 'garden'
+      dialogContent.innerHTML = `<div class="dialog-pad">${dialogHeader('学びの庭')}<div id="garden-gallery-body"></div></div>`
+      updateGallery()
+    }
+    if (!dialog.open) dialog.showModal()
+  }
+  function updateGallery() {
+    const garden = galleryView === 'garden'
+    const body = document.getElementById('garden-gallery-body')
+    if (!body) return
+    body.innerHTML = `<div class="gallery-frame"><img src="./assets/${garden ? 'garden.webp' : 'emblem-wall.webp'}" alt="${garden ? '木漏れ日に包まれた学びの庭。木造の学習室と池、苗木がある。' : '学習机の正面の壁に彫られた亀と円環の紋章。'}"></div><div class="gallery-tabs"><button class="secondary" type="button" data-gallery-view="garden" aria-pressed="${garden}">庭全体</button><button class="secondary" type="button" data-gallery-view="wall" aria-pressed="${!garden}">亀の紋章</button></div>`
+  }
+  helpButton.addEventListener('click', () => openDialog('help', helpButton))
+  galleryButton.addEventListener('click', () => openDialog('gallery', galleryButton))
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog || event.target.closest('[data-dialog-close]')) { dialog.close(); return }
+    const tab = event.target.closest('[data-gallery-view]')
+    if (!tab) return
+    galleryView = tab.dataset.galleryView
+    updateGallery()
+    dialog.querySelector(`[data-gallery-view="${galleryView}"]`)?.focus()
+  })
+  dialog.addEventListener('close', () => dialogTrigger?.focus({ preventScroll: true }))
+  const genreButtons = [...document.querySelectorAll('[data-asset-genre]')]
+  const genreLabels = {
+    all: 'すべての資産', financial: '金融資産', human: '人的資産', relationship: '関係資産', experience: '経験資産',
+  }
+  const genreNotes = {
+    all: '四つのジャンルを、一つの学びの流れとして見渡します。',
+    financial: 'お金・資産・時間の使い方を、動画で確かめます。',
+    human: 'スキル・健康・習慣など、自分に残る力を育てます。',
+    relationship: '対話・協力・つながりを、学びの中で見直します。',
+    experience: '経験と挑戦から得た発見を、次の学びへつなげます。',
+  }
+  function updateGenreSelector() {
+    for (const button of genreButtons) {
+      const id = button.dataset.assetGenre
+      button.classList.toggle('is-active', id === genreFilter)
+      button.setAttribute('aria-pressed', String(id === genreFilter))
+      button.setAttribute('aria-controls', 'garden-course-results topic-carousel')
+    }
+    const title = document.getElementById('asset-current-title')
+    const copy = document.getElementById('asset-current-copy')
+    if (title) title.textContent = genreLabels[genreFilter] || genreLabels.all
+    if (copy) copy.textContent = genreNotes[genreFilter] || genreNotes.all
+    document.querySelector('.asset-discovery')?.setAttribute('data-active-genre', genreFilter)
+    document.querySelector('.topic-carousel-section')?.setAttribute('data-active-genre', genreFilter)
+  }
+
+  function applyGenre(id, notify = false) {
+    const nextGenre = id === 'all' || validGenres.includes(id) ? id : 'all'
+    if (nextGenre === genreFilter && !notify) return
+    genreFilter = nextGenre
+    updateGenreSelector()
+    renderCards()
+    if (notify) window.dispatchEvent(new CustomEvent('meguru:video-genre', { detail: { id: genreFilter } }))
+  }
+
+  window.addEventListener('meguru:video-genre', (event) => applyGenre(event.detail?.id || 'all'))
+  window.addEventListener('meguru:video-catalog-updated', updateGenreSelector)
+
+  function motionIsReduced() {
+    return Boolean(window.MeguruMotion?.reduced()) || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  }
+
+  function animateElements(elements, duration = 480, stagger = 60) {
+    if (motionIsReduced() || typeof Element.prototype.animate !== 'function') return
+    ;[...elements].slice(0, 10).forEach((element, index) => {
+      element.animate([
+        { opacity: 0, transform: 'translateY(14px) scale(.985)' },
+        { opacity: 1, transform: 'translateY(0) scale(1)' },
+      ], {
+        duration,
+        delay: Math.min(index * stagger, 360),
+        easing: 'cubic-bezier(.22, 1, .36, 1)',
+        fill: 'none',
+      })
+    })
+  }
+
+  function setupAssetRoulette() {
+    const section = document.querySelector('.asset-roulette')
+    const experience = document.querySelector('.asset-roulette-experience')
+    const stage = document.getElementById('asset-stage')
+    const openButton = document.getElementById('asset-open')
+    const autoButton = document.getElementById('asset-auto')
+    const previous = document.getElementById('asset-prev')
+    const next = document.getElementById('asset-next')
+    const positionLabel = document.getElementById('asset-position')
+    const assetNotice = document.getElementById('asset-notice')
+    const transition = document.getElementById('asset-page-transition')
+    const transitionTitle = document.getElementById('asset-transition-title')
+    const transitionImage = document.getElementById('asset-transition-image')
+    const dots = [...document.querySelectorAll('[data-asset-dot]')]
+    if (!section || !experience || !stage || !openButton || !autoButton || !previous || !next || !positionLabel || !assetNotice || !transition || !transitionTitle || !transitionImage || genreButtons.length !== 4) return
+
+    let active = Math.max(0, validGenres.indexOf(genreFilter))
+    let position = active
+    let auto = false
+    let autoTimer = 0
+    let departing = false
+    let drag = null
+    let suppressClick = false
+    const normalizeIndex = (index) => (index % validGenres.length + validGenres.length) % validGenres.length
+    const entriesFor = (id) => catalog.entries.filter((entry) => entry?.title && entry?.url && entryGenre(entry) === id)
+    const entryFor = (id) => {
+      const candidates = entriesFor(id)
+      return candidates.find((entry) => entry.key === catalog.currentKey) || candidates.find((entry) => !entry.completed) || candidates[0] || null
+    }
+
+    function scheduleAuto() {
+      window.clearTimeout(autoTimer)
+      if (!auto || departing || document.hidden || motionIsReduced()) return
+      autoTimer = window.setTimeout(() => select(active + 1, false), 4600)
+    }
+
+    function setAuto(value) {
+      auto = Boolean(value) && !motionIsReduced() && !departing
+      autoButton.setAttribute('aria-pressed', String(auto))
+      autoButton.querySelector('span').textContent = auto ? '自動回転を停止' : '自動で回す'
+      scheduleAuto()
+    }
+
+    function updateRoulette(animate = false) {
+      const id = validGenres[active]
+      const entry = entryFor(id)
+      stage.dataset.activeGenre = id
+      positionLabel.textContent = `${String(active + 1).padStart(2, '0')} / 04`
+      openButton.disabled = !entry || departing
+      openButton.querySelector('span').textContent = entry ? `${genreLabels[id]}の動画へ進む` : `${genreLabels[id]}の動画は準備中`
+      for (const [index, card] of genreButtons.entries()) {
+        const genre = validGenres[index]
+        const hasEntry = Boolean(entryFor(genre))
+        const isActive = index === active
+        card.tabIndex = isActive ? 0 : -1
+        card.setAttribute('aria-label', isActive
+          ? `${genreLabels[genre]}。中央で選択中。${hasEntry ? 'エンターまたはタップで動画へ進みます' : '動画は準備中です'}`
+          : `${genreLabels[genre]}。回して選択`)
+      }
+      for (const [index, dot] of dots.entries()) dot.setAttribute('aria-current', String(index === active))
+      if (animate) animateElements([document.getElementById('asset-current-title'), document.getElementById('asset-current-copy'), positionLabel], 280, 35)
+    }
+
+    function layout(value = active) {
+      const step = Math.max(120, Math.min(250, stage.clientWidth * .27))
+      const depth = Math.max(110, Math.min(210, stage.clientWidth * .2))
+      for (const [index, card] of genreButtons.entries()) {
+        let offset = index - value
+        offset = ((offset + 2) % 4 + 4) % 4 - 2
+        const distance = Math.abs(offset)
+        const x = offset * step
+        const y = distance * 30
+        const z = -distance * depth
+        const rotate = offset * -28
+        const scale = Math.max(.68, 1 - distance * .13)
+        const opacity = distance >= 1.8 ? 0 : Math.max(.18, 1 - distance * .44)
+        card.style.transform = `translate(-50%, -50%) translate3d(${x}px, ${y}px, ${z}px) rotateY(${rotate}deg) scale(${scale})`
+        card.style.opacity = String(opacity)
+        card.style.zIndex = String(30 - Math.round(distance * 10))
+        card.style.pointerEvents = distance >= 1.65 ? 'none' : 'auto'
+        card.setAttribute('aria-hidden', String(distance >= 1.65 && index !== active))
+      }
+    }
+
+    function select(index, user = true) {
+      if (departing) return
+      active = normalizeIndex(index)
+      position = active
+      if (user) setAuto(false)
+      applyGenre(validGenres[active], true)
+      layout(position)
+      updateRoulette(true)
+      scheduleAuto()
+    }
+
+    function hideTransition() {
+      transition.classList.remove('is-active')
+      section.classList.remove('is-asset-activating')
+      stage.removeAttribute('data-departing-genre')
+      genreButtons.forEach((card) => card.classList.remove('is-activating'))
+      window.setTimeout(() => { transition.hidden = true }, 220)
+      departing = false
+      updateRoulette(false)
+    }
+
+    function openSelected() {
+      if (departing) return
+      const id = validGenres[active]
+      const entry = entryFor(id)
+      if (!entry) {
+        assetNotice.textContent = `${genreLabels[id]}の動画はまだありません。別の資産を選んでください。`
+        animateElements([assetNotice], 240, 0)
+        return
+      }
+      assetNotice.textContent = ''
+      const entryIndex = catalog.entries.findIndex((item) => item.key === entry.key)
+      const currentIndex = catalog.entries.findIndex((item) => item.key === catalog.currentKey)
+      if (!catalog.allUnlocked && entryIndex !== currentIndex) {
+        catalog.openEntry(entry.key)
+        return
+      }
+      departing = true
+      setAuto(false)
+      updateRoulette(false)
+      if (motionIsReduced()) {
+        catalog.openEntry(entry.key)
+        departing = false
+        updateRoulette(false)
+        return
+      }
+      const selectedCard = genreButtons[active]
+      section.classList.add('is-asset-activating')
+      selectedCard.classList.add('is-activating')
+      stage.dataset.departingGenre = id
+      openButton.querySelector('span').textContent = `${genreLabels[id]}を開いています…`
+      transition.dataset.genre = id
+      transitionTitle.textContent = `${genreLabels[id]}へ`
+      transitionImage.src = `./assets/asset-${id}.webp`
+      window.setTimeout(() => {
+        transition.hidden = false
+        window.requestAnimationFrame(() => window.requestAnimationFrame(() => transition.classList.add('is-active')))
+      }, 720)
+      window.setTimeout(() => {
+        let opened = false
+        try { opened = catalog.openEntry(entry.key) } catch { opened = false }
+        if (!opened || document.body.classList.contains('is-video-player-open')) hideTransition()
+      }, 1120)
+      window.setTimeout(() => { if (departing) hideTransition() }, 1500)
+    }
+
+    genreButtons.forEach((card, index) => {
+      card.addEventListener('click', () => {
+        if (suppressClick || departing) return
+        if (index !== active) select(index)
+        else openSelected()
+      })
+    })
+    previous.addEventListener('click', () => select(active - 1))
+    next.addEventListener('click', () => select(active + 1))
+    dots.forEach((dot, index) => dot.addEventListener('click', () => select(index)))
+    openButton.addEventListener('click', openSelected)
+    autoButton.addEventListener('click', () => setAuto(!auto))
+    autoButton.disabled = motionIsReduced()
+    autoButton.title = motionIsReduced() ? '静止モードでは手動で回せます' : ''
+
+    stage.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') suppressClick = false
+      if (event.key === 'ArrowRight') { event.preventDefault(); select(active + 1) }
+      else if (event.key === 'ArrowLeft') { event.preventDefault(); select(active - 1) }
+      else if (event.key === 'Home') { event.preventDefault(); select(0) }
+      else if (event.key === 'End') { event.preventDefault(); select(validGenres.length - 1) }
+      else if (event.key === 'Enter' && event.target === stage) { event.preventDefault(); openSelected() }
+    })
+    stage.addEventListener('click', (event) => {
+      if (!suppressClick) return
+      suppressClick = false
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }, true)
+    stage.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || departing || event.target.closest('.asset-roulette-nav')) return
+      suppressClick = false
+      setAuto(false)
+      drag = { id: event.pointerId, startX: event.clientX, lastX: event.clientX, lastTime: performance.now(), velocity: 0 }
+      stage.classList.add('is-dragging')
+    })
+    stage.addEventListener('pointermove', (event) => {
+      if (!drag || drag.id !== event.pointerId) return
+      const now = performance.now()
+      drag.velocity = (event.clientX - drag.lastX) / Math.max(1, now - drag.lastTime)
+      drag.lastX = event.clientX
+      drag.lastTime = now
+      const distance = event.clientX - drag.startX
+      if (Math.abs(distance) > 7) suppressClick = true
+      const step = Math.max(120, Math.min(250, stage.clientWidth * .27))
+      position = active - distance / step
+      layout(position)
+    })
+    const finishDrag = (event) => {
+      if (!drag || drag.id !== event.pointerId) return
+      const distance = event.clientX - drag.startX
+      const velocity = drag.velocity
+      drag = null
+      stage.classList.remove('is-dragging')
+      if (Math.abs(distance) > 55 || Math.abs(velocity) > .45) select(active + (distance < 0 ? 1 : -1), false)
+      else { position = active; layout(position) }
+    }
+    window.addEventListener('pointerup', finishDrag)
+    stage.addEventListener('pointercancel', () => {
+      drag = null
+      suppressClick = false
+      stage.classList.remove('is-dragging')
+      position = active
+      layout(position)
+    })
+    experience.addEventListener('mouseenter', () => window.clearTimeout(autoTimer))
+    experience.addEventListener('mouseleave', scheduleAuto)
+    experience.addEventListener('focusin', () => window.clearTimeout(autoTimer))
+    experience.addEventListener('focusout', (event) => { if (!experience.contains(event.relatedTarget)) scheduleAuto() })
+    document.addEventListener('visibilitychange', scheduleAuto)
+    window.addEventListener('resize', () => layout(position), { passive: true })
+    window.addEventListener('meguru:video-catalog-updated', () => updateRoulette(false))
+    window.addEventListener('meguru:video-catalog-message', (event) => { assetNotice.textContent = String(event.detail || '') })
+
+    layout(active)
+    updateRoulette(false)
+  }
+
+  function setupFutureMotion() {
+    if (motionIsReduced()) return
+    const revealGroups = [
+      ['.asset-discovery', '.asset-roulette-heading > *, .asset-roulette-panel > *'],
+      ['.topic-carousel-section', '.topic-carousel-heading > *, .topic-slide.is-active'],
+      ['.garden-body', '.section-heading > *, .daily-link'],
+    ]
+    const reveal = (root) => {
+      if (!root || root.dataset.motionRevealed === 'true') return
+      root.dataset.motionRevealed = 'true'
+      animateElements(root.querySelectorAll(revealGroups.find(([selector]) => root.matches(selector))?.[1] || ''), 560, 65)
+    }
+    if (typeof IntersectionObserver !== 'function') {
+      revealGroups.forEach(([selector]) => reveal(document.querySelector(selector)))
+      return
+    }
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        reveal(entry.target)
+        observer.unobserve(entry.target)
+      }
+    }, { rootMargin: '0px 0px -8% 0px', threshold: .08 })
+    revealGroups.forEach(([selector]) => {
+      const root = document.querySelector(selector)
+      if (root) observer.observe(root)
+    })
+  }
+
+  updateGenreSelector()
+  renderCards()
+  setupAssetRoulette()
+  setupFutureMotion()
+})()

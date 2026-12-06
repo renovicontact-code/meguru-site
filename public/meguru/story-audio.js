@@ -1,0 +1,573 @@
+(() => {
+  'use strict'
+
+  let audioContext = null
+  let masterGain = null
+  let bgmElement = null
+  let bgmWanted = false
+  let bgmStarting = false
+  let bgmStopped = false
+  let bgmIntensity = 1
+  let bgmFadeFrame = 0
+  let sandstorm = null
+  let sandstormWanted = false
+  const BGM_VOLUME_BOOST_KEY = 'meguru-bgm-volume-boost-v1'
+  const EFFECT_VOLUME_LEGACY_KEY = 'meguru-effect-volume-legacy-v1'
+  const BGM_FADE_IN_MS = 1100
+
+  function migrateBgmVolume(value, effectVolume, hasSavedVolume) {
+    if (!hasSavedVolume) return value
+    try {
+      if (localStorage.getItem(BGM_VOLUME_BOOST_KEY) === 'true') return value
+      if (!localStorage.getItem(EFFECT_VOLUME_LEGACY_KEY)) localStorage.setItem(EFFECT_VOLUME_LEGACY_KEY, String(Math.round(effectVolume * 100)))
+      localStorage.setItem(BGM_VOLUME_BOOST_KEY, 'true')
+    } catch {
+      return value
+    }
+    return Math.min(1, Math.round(value * 150) / 100)
+  }
+
+  function soundSettings() {
+    let saved = {}
+    let effectVolume = 0.72
+    try {
+      saved = JSON.parse(localStorage.getItem('meguru-echo-prototype-v1') || '{}')
+      effectVolume = Number(localStorage.getItem(EFFECT_VOLUME_LEGACY_KEY)) / 100 || (typeof saved.bgmVolume === 'number' ? Math.max(0, Math.min(1, saved.bgmVolume)) : 0.72)
+    } catch { /* 保存できない環境でも、既定の効果音は維持する。 */ }
+    const hasSavedVolume = typeof saved.bgmVolume === 'number' && Number.isFinite(saved.bgmVolume)
+    const volume = hasSavedVolume ? Math.max(0, Math.min(1, saved.bgmVolume / 100)) : 0.57
+    const migratedVolume = migrateBgmVolume(volume, effectVolume, hasSavedVolume)
+    if (migratedVolume !== volume) {
+      try { localStorage.setItem('meguru-echo-prototype-v1', JSON.stringify({ ...saved, bgmVolume: Math.round(migratedVolume * 100) })) } catch { /* 現在の再生には影響しない。 */ }
+    }
+    return {
+      enabled: saved.soundOn !== false,
+      volume: migratedVolume,
+      effectVolume,
+    }
+  }
+
+  function ensureAudio() {
+    const settings = soundSettings()
+    if (!settings.enabled || settings.volume <= 0) return null
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext
+    if (!AudioContextClass) return null
+
+    if (!audioContext) {
+      audioContext = new AudioContextClass()
+      masterGain = audioContext.createGain()
+      masterGain.gain.value = settings.effectVolume * 0.48
+      masterGain.connect(audioContext.destination)
+    }
+    masterGain.gain.value = settings.effectVolume * 0.48
+    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {})
+    return audioContext
+  }
+
+  function tone(frequency, duration, volume, type = 'sine', delay = 0) {
+    const context = ensureAudio()
+    if (!context || !masterGain) return
+    const start = context.currentTime + delay
+    const oscillator = context.createOscillator()
+    const gain = context.createGain()
+    oscillator.type = type
+    oscillator.frequency.setValueAtTime(frequency, start)
+    gain.gain.setValueAtTime(0.0001, start)
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, volume), start + 0.008)
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
+    oscillator.connect(gain)
+    gain.connect(masterGain)
+    oscillator.start(start)
+    oscillator.stop(start + duration + 0.02)
+  }
+
+  function playClick() {
+    tone(520, 0.055, 0.27, 'sine')
+    tone(780, 0.04, 0.108, 'triangle', 0.018)
+  }
+
+  function playAffordance() {
+    // 対象物のシグニファイア専用の、柔らかく上昇する短い和音。
+    tone(540, 0.12, 0.05, 'sine')
+    tone(810, 0.18, 0.045, 'sine', 0.04)
+    tone(1215, 0.24, 0.03, 'triangle', 0.09)
+  }
+
+  function playGlowReveal() {
+    // 初回操作前にAudioContextを作らず、既に音声が使える場合だけ再生する。
+    if (!audioContext) return false
+    tone(392, 0.34, 0.052, 'sine')
+    tone(784, 0.46, 0.048, 'sine', 0.06)
+    tone(1176, 0.6, 0.036, 'triangle', 0.14)
+    tone(1568, 0.72, 0.024, 'sine', 0.22)
+    return true
+  }
+
+  function playTypeTick() {
+    // 自動再生が許可されていれば最初のセリフから鳴らし、制限中は音をためない。
+    const context = ensureAudio()
+    if (!context || context.state !== 'running') return
+    tone(980 + Math.random() * 180, 0.024, 0.108, 'sine')
+  }
+
+  function playDigitalTick() {
+    const context = ensureAudio()
+    if (!context || context.state !== 'running') return
+    tone(1240 + Math.random() * 260, 0.018, 0.055, 'square')
+  }
+
+  function playPaper() {
+    const context = ensureAudio()
+    if (!context || !masterGain) return
+    const length = Math.floor(context.sampleRate * 0.16)
+    const buffer = context.createBuffer(1, length, context.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let index = 0; index < length; index += 1) {
+      data[index] = (Math.random() * 2 - 1) * (1 - index / length)
+    }
+    const source = context.createBufferSource()
+    const filter = context.createBiquadFilter()
+    const gain = context.createGain()
+    filter.type = 'lowpass'
+    filter.frequency.value = 1450
+    gain.gain.setValueAtTime(0.0001, context.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.035, context.currentTime + 0.025)
+    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.16)
+    source.buffer = buffer
+    source.connect(filter)
+    filter.connect(gain)
+    gain.connect(masterGain)
+    source.start()
+  }
+
+  function playBookOpen() {
+    // 紙を擦るような帯域ノイズを、開き始めとめくり終わりの二段階で鳴らす。
+    const context = ensureAudio()
+    if (!context || !masterGain) return false
+    const length = Math.floor(context.sampleRate * 0.58)
+    const buffer = context.createBuffer(1, length, context.sampleRate)
+    const data = buffer.getChannelData(0)
+    let previous = 0
+    for (let index = 0; index < length; index += 1) {
+      const noise = Math.random() * 2 - 1
+      previous = previous * 0.28 + noise * 0.72
+      data[index] = previous
+    }
+    const source = context.createBufferSource()
+    const highpass = context.createBiquadFilter()
+    const bandpass = context.createBiquadFilter()
+    const gain = context.createGain()
+    const now = context.currentTime
+    source.buffer = buffer
+    highpass.type = 'highpass'
+    highpass.frequency.value = 420
+    bandpass.type = 'bandpass'
+    bandpass.frequency.setValueAtTime(1250, now)
+    bandpass.frequency.exponentialRampToValueAtTime(2800, now + 0.2)
+    bandpass.frequency.exponentialRampToValueAtTime(900, now + 0.58)
+    bandpass.Q.value = 0.58
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(0.104, now + 0.035)
+    gain.gain.exponentialRampToValueAtTime(0.028, now + 0.19)
+    gain.gain.exponentialRampToValueAtTime(0.088, now + 0.32)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.58)
+    source.connect(highpass)
+    highpass.connect(bandpass)
+    bandpass.connect(gain)
+    gain.connect(masterGain)
+    source.onended = () => {
+      source.disconnect()
+      highpass.disconnect()
+      bandpass.disconnect()
+      gain.disconnect()
+    }
+    source.start(now)
+    source.stop(now + 0.6)
+    return true
+  }
+
+  function haltSandstorm() {
+    const current = sandstorm
+    sandstorm = null
+    if (!current || !audioContext) return
+    const now = audioContext.currentTime
+    current.gain.gain.cancelScheduledValues(now)
+    current.gain.gain.setValueAtTime(Math.max(0.0001, current.gain.gain.value), now)
+    current.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07)
+    try {
+      current.source.stop(now + 0.08)
+    } catch {
+      // すでに停止している場合は、接続の後始末だけをonendedに任せる。
+    }
+  }
+
+  function startSandstorm() {
+    sandstormWanted = true
+    const settings = soundSettings()
+    // 初回操作前や音声OFFのときは、新しいAudioContextを作らない。
+    if (!settings.enabled || settings.volume <= 0 || !audioContext || !masterGain || document.hidden) return false
+    haltSandstorm()
+
+    const context = audioContext
+    if (context.state === 'suspended') context.resume().catch(() => {})
+    const length = Math.floor(context.sampleRate * 1.6)
+    const buffer = context.createBuffer(1, length, context.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let index = 0; index < length; index += 1) {
+      data[index] = (Math.random() * 2 - 1) * 0.72
+    }
+
+    const source = context.createBufferSource()
+    const highpass = context.createBiquadFilter()
+    const lowpass = context.createBiquadFilter()
+    const gain = context.createGain()
+    const now = context.currentTime
+    source.buffer = buffer
+    source.loop = true
+    highpass.type = 'highpass'
+    highpass.frequency.value = 720
+    lowpass.type = 'lowpass'
+    lowpass.frequency.value = 7600
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(0.052, now + 0.045)
+    source.connect(highpass)
+    highpass.connect(lowpass)
+    lowpass.connect(gain)
+    gain.connect(masterGain)
+    source.onended = () => {
+      source.disconnect()
+      highpass.disconnect()
+      lowpass.disconnect()
+      gain.disconnect()
+    }
+    sandstorm = { source, gain }
+    source.start(now)
+    return true
+  }
+
+  function stopSandstorm() {
+    sandstormWanted = false
+    haltSandstorm()
+  }
+
+  function registerBgm(source, replace = false) {
+    if (bgmElement) {
+      if (!replace) return
+      stopBgm(0)
+      bgmElement = null
+      bgmStarting = false
+    }
+    window.cancelAnimationFrame(bgmFadeFrame)
+    bgmFadeFrame = 0
+    bgmIntensity = 1
+    bgmStopped = false
+    bgmElement = new Audio(source)
+    bgmElement.loop = true
+    bgmElement.preload = 'auto'
+    // 許可された環境では、ユーザー操作を待たずにBGMを開始する。
+    bgmWanted = true
+    playBgm()
+  }
+
+  function setBgmIntensity(intensity) {
+    bgmIntensity = Math.max(1, Math.min(2.2, Number(intensity) || 1))
+    if (!bgmElement || bgmStopped) return
+    const settings = soundSettings()
+    if (!settings.enabled || settings.volume <= 0) return
+    bgmElement.volume = Math.min(1, settings.volume * 0.34 * bgmIntensity)
+  }
+
+  function fadeBgmIn(element, targetVolume) {
+    const startedAt = performance.now()
+    const fade = (now) => {
+      if (element !== bgmElement || bgmStopped || !bgmWanted || element.paused) {
+        bgmFadeFrame = 0
+        return
+      }
+      const progress = Math.min(1, (now - startedAt) / BGM_FADE_IN_MS)
+      const eased = progress * progress * (3 - 2 * progress)
+      element.volume = targetVolume * eased
+      if (progress < 1) {
+        bgmFadeFrame = window.requestAnimationFrame(fade)
+      } else {
+        bgmFadeFrame = 0
+        element.volume = targetVolume
+      }
+    }
+    bgmFadeFrame = window.requestAnimationFrame(fade)
+  }
+
+  function playBgm() {
+    if (!bgmElement || bgmStopped || !bgmWanted || bgmStarting || !bgmElement.paused) return
+    const settings = soundSettings()
+    if (!settings.enabled || settings.volume <= 0) return
+    const element = bgmElement
+    const targetVolume = Math.min(1, settings.volume * 0.34 * bgmIntensity)
+    window.cancelAnimationFrame(bgmFadeFrame)
+    bgmFadeFrame = 0
+    // 動画後やタブ復帰時も、いきなり設定音量へ戻さず同じ時間でフェードインする。
+    element.volume = 0
+    bgmStarting = true
+    element.play().then(() => {
+      if (element !== bgmElement || bgmStopped || !bgmWanted) return
+      fadeBgmIn(element, targetVolume)
+      window.dispatchEvent(new Event('meguru:audio-ready'))
+    }).catch(() => {
+      element.volume = targetVolume
+      window.dispatchEvent(new Event('meguru:audio-autoplay-blocked'))
+    }).finally(() => {
+      bgmStarting = false
+    })
+  }
+
+  function stopBgm(fadeDuration = 0) {
+    window.cancelAnimationFrame(bgmFadeFrame)
+    bgmFadeFrame = 0
+    bgmStopped = true
+    bgmWanted = false
+    if (!bgmElement) return
+    if (fadeDuration <= 0 || bgmElement.paused) {
+      bgmElement.pause()
+      return
+    }
+
+    const element = bgmElement
+    const initialVolume = element.volume
+    const startedAt = performance.now()
+    const fade = (now) => {
+      const progress = Math.min(1, (now - startedAt) / fadeDuration)
+      element.volume = initialVolume * (1 - progress)
+      if (progress < 1) {
+        bgmFadeFrame = window.requestAnimationFrame(fade)
+      } else {
+        bgmFadeFrame = 0
+        element.pause()
+      }
+    }
+    bgmFadeFrame = window.requestAnimationFrame(fade)
+  }
+
+  function restartBgmFromStart() {
+    if (!bgmElement) return false
+    const settings = soundSettings()
+    if (!settings.enabled || settings.volume <= 0) return false
+    window.cancelAnimationFrame(bgmFadeFrame)
+    bgmFadeFrame = 0
+    bgmStopped = false
+    bgmWanted = true
+    try { bgmElement.currentTime = 0 } catch { /* メタデータの準備後も同じ曲を最初から再生する。 */ }
+    playBgm()
+    return true
+  }
+
+  function activateAudio() {
+    const context = ensureAudio()
+    if (bgmElement && !bgmStopped) {
+      bgmWanted = true
+      playBgm()
+    }
+    return context?.state === 'running'
+  }
+
+  function afterContentStart(run) {
+    if (!document.documentElement.classList.contains('meguru-content-waiting')) return run()
+    let cancelled = false
+    let controller = null
+    const start = () => { if (!cancelled) controller = run() }
+    window.addEventListener('meguru:site-loader-hidden', start, { once: true })
+    return {
+      cancel: () => {
+        cancelled = true
+        window.removeEventListener('meguru:site-loader-hidden', start)
+        controller?.cancel()
+      },
+    }
+  }
+
+  function typeText(element, text, options = {}) {
+    if (document.documentElement.classList.contains('meguru-content-waiting')) {
+      return afterContentStart(() => typeText(element, text, options))
+    }
+    const speed = options.speed ?? 34
+    const characters = Array.from(text)
+    let cancelled = false
+    let timer = 0
+    let index = 0
+
+    const finish = (preserveLayout = false) => {
+      if (cancelled) return
+      cancelled = true
+      window.clearTimeout(timer)
+      // 通常の文字送りでは、完了時のDOM置換による再組版を防ぐ。
+      if (!preserveLayout) element.textContent = text
+      element.setAttribute('aria-label', text)
+      element.setAttribute('aria-live', 'polite')
+      options.onComplete?.()
+    }
+
+    const cancel = () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      element.setAttribute('aria-live', 'polite')
+    }
+
+    if (window.MeguruMotion.reduced()) {
+      finish()
+      return { cancel }
+    }
+
+    options.onStart?.()
+    element.setAttribute('aria-label', text)
+    element.setAttribute('aria-live', 'off')
+
+    // 全文を不可視のまま先に配置し、最初から最終行と同じ幅・改行・高さを確保する。
+    // 文字の追加によって本文が再配置されず、表示中に折り返し位置が動かない。
+    const characterElements = []
+    const fragment = document.createDocumentFragment()
+    for (const character of characters) {
+      if (character === '\n') {
+        fragment.appendChild(document.createElement('br'))
+        characterElements.push(null)
+        continue
+      }
+      const span = document.createElement('span')
+      span.textContent = character
+      span.style.visibility = 'hidden'
+      span.setAttribute('aria-hidden', 'true')
+      fragment.appendChild(span)
+      characterElements.push(span)
+    }
+    element.replaceChildren(fragment)
+
+    const showNext = () => {
+      if (cancelled) return
+      const characterElement = characterElements[index]
+      if (characterElement) characterElement.style.visibility = 'visible'
+      index += 1
+      if (index % 3 === 0) playTypeTick()
+      if (index >= characters.length) {
+        finish(true)
+        return
+      }
+      timer = window.setTimeout(showNext, speed)
+    }
+
+    if (!characters.length) finish()
+    else showNext()
+    return { cancel }
+  }
+
+  function decodeText(element, text, options = {}) {
+    if (document.documentElement.classList.contains('meguru-content-waiting')) {
+      return afterContentStart(() => decodeText(element, text, options))
+    }
+    const characters = Array.from(text)
+    const glyphs = Array.from('０１アイウエオカキクケコサシスセソタチツテトナニヌネノ＃＊＋＝＜＞')
+    const frameCount = Math.max(14, Math.min(34, Math.ceil(characters.length * 1.2)))
+    let cancelled = false
+    let timer = 0
+    let frame = 0
+
+    const clearDecodingState = () => {
+      element.classList.remove('is-decoding')
+      delete element.dataset.decoding
+    }
+    const finish = () => {
+      if (cancelled) return
+      cancelled = true
+      window.clearTimeout(timer)
+      clearDecodingState()
+      element.textContent = text
+      element.setAttribute('aria-label', text)
+      element.setAttribute('aria-live', 'polite')
+      options.onComplete?.()
+    }
+    const cancel = () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      clearDecodingState()
+      element.setAttribute('aria-live', 'polite')
+    }
+
+    if (window.MeguruMotion.reduced()) {
+      finish()
+      return { cancel }
+    }
+
+    options.onStart?.()
+    element.classList.add('is-decoding')
+    element.dataset.decoding = 'true'
+    element.setAttribute('aria-label', text)
+    element.setAttribute('aria-live', 'off')
+
+    const showNext = () => {
+      if (cancelled) return
+      const resolved = Math.floor(characters.length * frame / frameCount)
+      element.textContent = characters.map((character, index) => {
+        if (index < resolved || /\s/u.test(character)) return character
+        return glyphs[Math.floor(Math.random() * glyphs.length)]
+      }).join('')
+      if (frame % 3 === 0) playDigitalTick()
+      if (frame >= frameCount) {
+        finish()
+        return
+      }
+      frame += 1
+      timer = window.setTimeout(showNext, 32)
+    }
+
+    showNext()
+    return { cancel }
+  }
+
+  function bindClickSound(root = document) {
+    // 遷移先の場面でボタンが無効化される前に、クリック音を再生する。
+    root.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target.closest('button, a') : null
+      if (!target || target.disabled || target.getAttribute('aria-disabled') === 'true') return
+      const affordance = target.closest('[data-sound="affordance"], .object-hotspot, .desk-hotspot, .meguru-direct-layer .action-button, .meguru-direct-layer .final-actions a')
+      if (affordance) playAffordance()
+      else playClick()
+      if (bgmElement && !bgmStopped) {
+        bgmWanted = true
+        playBgm()
+      }
+    }, true)
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      haltSandstorm()
+      bgmElement?.pause()
+      return
+    }
+    if (sandstormWanted) startSandstorm()
+    if (bgmElement && bgmWanted) playBgm()
+  })
+
+  window.MeguruStory = Object.freeze({
+    typeText,
+    decodeText,
+    bindClickSound,
+    activateAudio,
+    registerBgm,
+    stopBgm,
+    restartBgmFromStart,
+    setBgmIntensity,
+    playPaper,
+    playBookOpen,
+    playGlowReveal,
+    startSandstorm,
+    stopSandstorm,
+    audioState: () => audioContext?.state ?? 'not-created',
+    sandstormState: () => ({ active: Boolean(sandstorm), wanted: sandstormWanted }),
+    bgmState: () => ({
+      configured: Boolean(bgmElement),
+      wanted: bgmWanted,
+      paused: bgmElement?.paused ?? true,
+      loop: bgmElement?.loop ?? false,
+      currentTime: bgmElement?.currentTime ?? 0,
+      volume: bgmElement?.volume ?? 0,
+    }),
+  })
+})()

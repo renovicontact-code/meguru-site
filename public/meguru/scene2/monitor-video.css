@@ -1,0 +1,69 @@
+.monitor-video-transition {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #07150f;
+  /* 動画の色を、外側の画面効果や色混合から独立させる。 */
+  isolation: isolate;
+  filter: none !important;
+  backdrop-filter: none !important;
+  mix-blend-mode: normal !important;
+  opacity: 1;
+  transition: opacity 240ms ease-out;
+}
+
+.monitor-video-transition::before {
+  content: "";
+  position: absolute;
+  inset: -40px;
+  background: url('./assets/logo-to-monitor-poster.webp') 50% 50% / cover no-repeat;
+  filter: blur(28px) brightness(0.62);
+  transform: scale(1.08);
+}
+
+.monitor-video-transition.is-finished { opacity: 0; }
+
+.monitor-video-transition video {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  /* 素材本来の色を保ち、青い画面効果や半透明表示を適用しない。 */
+  opacity: 1 !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  mix-blend-mode: normal !important;
+  background: transparent;
+}
+
+.monitor-video-transition video:focus-visible {
+  outline: 2px solid var(--scene-wish);
+  outline-offset: -4px;
+}
+
+.monitor-video-error {
+  position: absolute;
+  z-index: 2;
+  bottom: max(82px, calc(env(safe-area-inset-bottom) + 82px));
+  left: 50%;
+  display: grid;
+  gap: 10px;
+  width: min(420px, calc(100% - 32px));
+  margin: 0;
+  padding: 14px 16px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(242, 210, 138, 0.5);
+  color: var(--scene-text);
+  background: rgba(7, 38, 20, 0.92);
+  text-align: center;
+}
+
+.monitor-video-error p { margin: 0; font-size: 14px; line-height: 1.65; }
+.monitor-video-error .action-button { position: static; width: 100%; }
+
+html.motion-reduced .monitor-video-transition { transition: none; }

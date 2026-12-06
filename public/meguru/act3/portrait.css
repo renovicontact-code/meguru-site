@@ -1,0 +1,110 @@
+/* 第3幕専用：スマホは縦長の専用画、PCは横長の原画を使う。 */
+.scene-visual picture,
+.touch-frame picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.app .orientation-switch,
+.app .orientation-notice {
+  display: none !important;
+}
+
+.app[data-story-layout="portrait"] .scene-visual {
+  inset: 0;
+  width: 100%;
+  height: 100% !important;
+  transform: scale(1.005);
+}
+
+.app[data-story-layout="portrait"] .scene-layer img,
+.app[data-story-layout="portrait"][data-view="ending"] .scene-layer img {
+  width: 100%;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: 50% 50% !important;
+  animation: none !important;
+  transform: none !important;
+}
+
+.app[data-story-layout="portrait"] .scene-layer.is-active .scene-visual {
+  animation: act3-portrait-drift 26s linear both;
+}
+
+.app[data-story-layout="portrait"][data-effect="incident"] .scene-layer.is-active .scene-visual {
+  animation: act3-portrait-incident 1.8s var(--ease) both;
+}
+
+.app[data-story-layout="portrait"] .touch-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50% !important;
+  animation: none !important;
+  transform: scale(1.005) !important;
+}
+
+.app[data-story-layout="portrait"] .story-panel,
+.app[data-story-layout="portrait"][data-memory="new"] .story-panel {
+  inset: auto 0 0;
+  width: 100%;
+  max-height: 62dvh;
+  padding: 82px max(18px, 4vw) max(28px, calc(env(safe-area-inset-bottom) + 20px));
+  background: linear-gradient(180deg, transparent, rgba(20, 20, 24, .56) 25%, rgba(20, 20, 24, .91) 55%, rgba(20, 20, 24, .98));
+}
+
+.app[data-story-layout="portrait"] .narration-wrap,
+.app[data-story-layout="portrait"] .choice-area {
+  width: min(680px, 100%);
+  margin-inline: auto;
+}
+
+.app[data-story-layout="portrait"] .title-screen,
+.app[data-story-layout="portrait"] .ending {
+  width: 100%;
+  padding: 104px max(24px, 6vw) max(42px, calc(env(safe-area-inset-bottom) + 28px));
+  background: linear-gradient(0deg, rgba(20, 20, 24, .98), rgba(20, 20, 24, .79) 34%, rgba(20, 20, 24, .25) 65%, transparent 88%);
+}
+
+.app.reduce-motion[data-story-layout="portrait"] .scene-layer.is-active .scene-visual,
+.app.reduce-motion[data-story-layout="portrait"][data-effect="incident"] .scene-layer.is-active .scene-visual {
+  animation: none !important;
+  transform: scale(1.005) !important;
+}
+
+@keyframes act3-portrait-drift {
+  from { transform: scale(1.005) translate3d(0, 0, 0); }
+  to { transform: scale(1.018) translate3d(0, -.15%, 0); }
+}
+
+@keyframes act3-portrait-incident {
+  0% { transform: scale(1.005) translate3d(0, 0, 0) rotate(0deg); }
+  58% { transform: scale(1.012) translate3d(.1%, .25%, 0) rotate(.2deg); }
+  100% { transform: scale(1.018) translate3d(.2%, .55%, 0) rotate(.38deg); }
+}
+
+@media (max-width: 699px) {
+  .app[data-story-layout="portrait"] .story-panel,
+  .app[data-story-layout="portrait"][data-memory="new"] .story-panel {
+    max-height: 62dvh;
+    padding: 76px 14px max(24px, calc(env(safe-area-inset-bottom) + 16px));
+  }
+
+  .app[data-story-layout="portrait"] .title-screen,
+  .app[data-story-layout="portrait"] .ending {
+    padding: 94px 22px max(34px, calc(env(safe-area-inset-bottom) + 22px));
+  }
+
+  .app[data-story-layout="portrait"] .touch-caption {
+    bottom: max(22px, calc(env(safe-area-inset-bottom) + 14px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app:not([data-story-motion="full"])[data-story-layout="portrait"] .scene-layer.is-active .scene-visual,
+  .app:not([data-story-motion="full"])[data-story-layout="portrait"][data-effect="incident"] .scene-layer.is-active .scene-visual {
+    animation: none !important;
+    transform: scale(1.005) !important;
+  }
+}

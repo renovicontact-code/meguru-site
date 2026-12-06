@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <script src="../meguru/inline-video.js?v=20261202-inline-muted-audio"></script>
+  <script src="../meguru/site-loader.js?v=20261201-content-start"></script>
+  <meta charset="utf-8">
+  <script id="meguru-site-loader-boot">
+(()=>{const d=document.documentElement;if(d.querySelector('.meguru-site-loader'))return;d.classList.add('meguru-site-loading','meguru-content-waiting');d.setAttribute('aria-busy','true');const s=document.createElement('style');s.id='meguru-site-loader-style';s.textContent="\n    html.meguru-site-loading { overflow: hidden !important; }\n    .meguru-site-loader {\n      position: fixed;\n      z-index: 10000;\n      inset: 0;\n      display: grid;\n      place-content: center;\n      justify-items: center;\n      gap: 24px;\n      min-height: 100dvh;\n      padding: max(28px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));\n      color: #f0eee6;\n      background:\n        radial-gradient(circle at 50% 38%, rgba(68, 106, 91, .32), transparent 36%),\n        radial-gradient(circle at 50% 50%, #102d1c 0, #091d16 54%, #050d11 100%);\n      opacity: 1;\n      visibility: visible;\n      transition: opacity 240ms ease-out, visibility 240ms ease-out;\n      pointer-events: auto;\n    }\n    .meguru-site-loader::before {\n      content: \"\";\n      position: absolute;\n      inset: 0;\n      background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(177, 225, 220, .018) 3px 4px);\n      pointer-events: none;\n    }\n    .meguru-site-loader.is-leaving { opacity: 0; visibility: hidden; pointer-events: none; }\n    .meguru-site-loader__mark {\n      position: relative;\n      display: grid;\n      place-items: center;\n      width: 108px;\n      height: 108px;\n    }\n    .meguru-site-loader__mark::before,\n    .meguru-site-loader__mark::after {\n      content: \"\";\n      position: absolute;\n      border-radius: 50%;\n      pointer-events: none;\n    }\n    .meguru-site-loader__mark::before {\n      inset: 0;\n      border: 1px solid rgba(242, 210, 138, .24);\n      border-top-color: #f2d28a;\n      border-right-color: rgba(134, 216, 255, .82);\n      box-shadow: 0 0 26px rgba(134, 216, 255, .12), inset 0 0 24px rgba(242, 210, 138, .06);\n      animation: meguru-site-loader-turn 2.2s linear infinite;\n    }\n    .meguru-site-loader__mark::after {\n      inset: 10px;\n      border: 1px solid rgba(134, 216, 255, .18);\n      border-bottom-color: rgba(190, 174, 231, .76);\n      animation: meguru-site-loader-turn-reverse 3.1s linear infinite;\n    }\n    .meguru-site-loader__mark img {\n      width: 58px;\n      height: 58px;\n      object-fit: contain;\n      filter: drop-shadow(0 0 14px rgba(242, 210, 138, .24));\n    }\n    .meguru-site-loader__copy { position: relative; display: grid; gap: 7px; text-align: center; }\n    .meguru-site-loader__copy > span {\n      color: #86d8ff;\n      font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n      letter-spacing: .22em;\n    }\n    .meguru-site-loader__copy > strong {\n      color: #f2ead2;\n      font-family: \"Yu Mincho\", \"Hiragino Mincho ProN\", \"Noto Serif CJK JP\", serif;\n      font-size: clamp(21px, 5vw, 28px);\n      font-weight: 400;\n      letter-spacing: .1em;\n    }\n    .meguru-site-loader__copy > small { color: #b8cdc3; font-size: 12px; letter-spacing: .12em; }\n    .meguru-site-loader__line {\n      position: relative;\n      width: min(220px, 62vw);\n      height: 1px;\n      overflow: hidden;\n      background: rgba(134, 216, 255, .14);\n    }\n    .meguru-site-loader__line > i {\n      position: absolute;\n      inset: 0;\n      background: linear-gradient(90deg, transparent, #86d8ff, #f2d28a, transparent);\n      transform: translateX(-100%);\n      animation: meguru-site-loader-line 1.7s ease-in-out infinite;\n    }\n    @keyframes meguru-site-loader-turn { to { transform: rotate(360deg); } }\n    @keyframes meguru-site-loader-turn-reverse { to { transform: rotate(-360deg); } }\n    @keyframes meguru-site-loader-line {\n      0% { transform: translateX(-100%); opacity: 0; }\n      35%, 65% { opacity: 1; }\n      100% { transform: translateX(100%); opacity: 0; }\n    }\n    html.meguru-content-waiting :is(.scene, .screen, .app-view, .video-learning-main, .loop-screen, .player-name-registration, .egg-intro-overlay, .monitor-video-transition, .farewell-video-overlay, .loop-binding) *,\n    html.meguru-content-waiting :is(.scene, .screen, .app-view, .video-learning-main, .loop-screen, .player-name-registration, .egg-intro-overlay, .monitor-video-transition, .farewell-video-overlay, .loop-binding) *::before,\n    html.meguru-content-waiting :is(.scene, .screen, .app-view, .video-learning-main, .loop-screen, .player-name-registration, .egg-intro-overlay, .monitor-video-transition, .farewell-video-overlay, .loop-binding) *::after {\n      animation-play-state: paused !important;\n    }\n    html.motion-reduced .meguru-site-loader,\n    html.motion-reduced .meguru-site-loader * { animation: none !important; transition: none !important; }\n    html.motion-reduced .meguru-site-loader__mark::before,\n    html.motion-reduced .meguru-site-loader__mark::after { animation: none !important; }\n    @media (prefers-reduced-motion: reduce) {\n      .meguru-site-loader, .meguru-site-loader * { animation: none !important; transition: none !important; }\n      .meguru-site-loader__mark::before, .meguru-site-loader__mark::after { animation: none !important; }\n    }\n  ";d.appendChild(s);const l=document.createElement('div');l.className='meguru-site-loader';l.setAttribute('role','status');l.setAttribute('aria-live','polite');l.setAttribute('aria-label','サイトを読み込んでいます');l.innerHTML="<div class=\"meguru-site-loader__mark\" aria-hidden=\"true\"><img src=\"data:image/webp;base64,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\" alt=\"\" width=\"58\" height=\"58\" decoding=\"sync\"></div>\n    <div class=\"meguru-site-loader__copy\"><span>MEGURU MONEY SALON</span><strong>\u3081\u3050\u308b\u30de\u30cd\u30fc\u30b5\u30ed\u30f3</strong><small>\u8aad\u307f\u8fbc\u3093\u3067\u3044\u307e\u3059\u2026</small></div>\n    <div class=\"meguru-site-loader__line\" aria-hidden=\"true\"><i></i></div>";d.appendChild(l);window.__meguruSiteLoaderBootedAt=performance.now()})()
+</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1621">
+  <meta name="description" content="めぐるマネーサロンの学びの庭。動画で学び、学びのページを獲得して読み返す会員サイトです。">
+  <title>学びの庭｜めぐるマネーサロン</title>
+  <link rel="icon" href="./assets/crest.svg" type="image/svg+xml">
+  <link rel="preload" as="image" href="/meguru/scene3/assets/learning-page.webp">
+  <link rel="stylesheet" href="./garden-ui.css?v=20261206-asset-objects">
+  <link rel="stylesheet" href="./garden-video.css?v=20261206-asset-objects">
+  <link rel="stylesheet" href="./chest-ceremony.css?v=20261202-quoted-page-term">
+  <script src="/meguru/motion-preference.js" defer></script>
+  <script src="/meguru/story-audio.js" defer></script>
+  <script src="/meguru/learning-pages.js?v=20261201-custom-cloze" defer></script>
+  <script src="/meguru/video-catalog-layout.js?v=20261202-video-manager" defer></script>
+  <script src="./app.js?v=20261202-inline-embedded" defer></script>
+  <script src="./garden-ui.js?v=20261206-asset-objects" defer></script>
+  <script src="./topic-carousel.js?v=20261206-asset-objects" defer></script>
+  <link rel="stylesheet" href="../meguru/text-weight.css">
+</head>
+<body>
+  <a class="skip" href="#lesson">動画学習へ移動</a>
+  <header class="mast video-site-header">
+    <div class="mast-inner">
+      <a href="/" class="brand" aria-label="めぐるマネーサロンのすみかへ戻る"><img src="./assets/crest.svg" alt=""><span>めぐるマネーサロン</span></a>
+      <nav aria-label="メインナビゲーション">
+        <a href="#garden-home" id="garden-nav-home" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18M6 18v-7l6-6 6 6v7M3 12l9-9 9 9M10 18v-5h4v5"/></svg>学びの庭</a>
+        <a href="/echo-archive/index.html?collection=1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2.5-2-6.3-2-9-1v14c3-1.1 6.2-1 9 1 2.8-2 6-2.1 9-1V5c-2.7-1-6.5-1-9 1zM12 6v14"/></svg>学びの書</a>
+        <a href="/"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-7 7 7 7M3 12h13a5 5 0 0 0 5-5V4"/></svg>すみかへ戻る</a>
+      </nav>
+      <button class="help-button" id="garden-help" type="button" aria-label="学びの庭の使い方"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.4 2.4 0 1 1 3.8 1.9c-1 .6-1.6 1.4-1.6 2.7M12 16.7h.01"/></svg><span>使い方</span></button>
+    </div>
+  </header>
+
+  <div class="video-breadcrumb-band">
+    <nav class="wrap video-breadcrumb" aria-label="パンくずリスト">
+      <ol>
+        <li><a href="/">すみか</a></li>
+        <li><a href="/video-learning/index.html">学びの庭</a></li>
+        <li><span aria-current="page">動画一覧</span></li>
+      </ol>
+    </nav>
+  </div>
+
+  <main id="video-main" class="video-learning-main">
+    <section class="asset-discovery asset-roulette" id="garden-home" data-active-genre="financial" aria-labelledby="asset-discovery-title">
+      <div class="wrap asset-roulette-shell">
+        <div class="asset-roulette-heading">
+          <div class="eyebrow" lang="en"><span class="star" aria-hidden="true">✧</span> ASSET REVOLVER</div>
+          <h1 id="asset-discovery-title"><span>資産を回して、</span><span>次の学びへ。</span></h1>
+          <p>矢印・左右キー・スワイプで資産を選び、中央のイラストをタップすると動画ページへ進みます。</p>
+          <div class="asset-entry-tools" role="group" aria-label="学習の補助操作">
+            <a class="asset-resume-link" href="#lesson" id="garden-resume"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8a.7.7 0 0 1 1-.6l11 7.2a.7.7 0 0 1 0 1.2L8 19.8a.7.7 0 0 1-1-.6z" fill="currentColor" stroke="none"/></svg><span>学習を再開<small id="garden-progress-caption">初級の学習・0 / 1 完了</small></span></a>
+            <button class="asset-gallery-link" id="garden-gallery" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg><span>庭を眺める</span></button>
+          </div>
+        </div>
+        <div class="asset-roulette-experience">
+          <div id="asset-stage" class="asset-stage" tabindex="0" role="region" aria-roledescription="回転カルーセル" aria-label="四つの資産を回して選択">
+            <div class="asset-stage-grid" aria-hidden="true"></div>
+            <div class="asset-stage-ring ring-near" aria-hidden="true"></div>
+            <div class="asset-stage-ring ring-far" aria-hidden="true"></div>
+            <div class="asset-stage-particles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="asset-card-deck">
+              <button type="button" class="asset-orb-card is-active" data-asset-genre="financial" data-asset-index="0" aria-pressed="true" aria-label="金融資産。中央で選択中">
+                <span class="asset-card-halo" aria-hidden="true"></span>
+                <span class="asset-card-visual"><img src="./assets/asset-financial.webp" alt="琥珀色に輝く金融資産のコイン" width="640" height="640" decoding="async" draggable="false"></span>
+                <span class="asset-card-label"><small>01 / FINANCIAL</small><strong>金融資産</strong></span>
+                <span class="asset-card-tap">タップで動画へ</span>
+              </button>
+              <button type="button" class="asset-orb-card" data-asset-genre="human" data-asset-index="1" aria-pressed="false" aria-label="人的資産。回して選択" tabindex="-1">
+                <span class="asset-card-halo" aria-hidden="true"></span>
+                <span class="asset-card-visual"><img src="./assets/asset-human.webp" alt="ガラスの種鉢から育つ人的資産の芽" width="640" height="640" loading="lazy" decoding="async" draggable="false"></span>
+                <span class="asset-card-label"><small>02 / HUMAN</small><strong>人的資産</strong></span>
+                <span class="asset-card-tap">タップで動画へ</span>
+              </button>
+              <button type="button" class="asset-orb-card" data-asset-genre="relationship" data-asset-index="2" aria-pressed="false" aria-label="関係資産。回して選択" tabindex="-1">
+                <span class="asset-card-halo" aria-hidden="true"></span>
+                <span class="asset-card-visual"><img src="./assets/asset-relationship.webp" alt="ピンクと水色の花が結ばれる関係資産" width="640" height="640" loading="lazy" decoding="async" draggable="false"></span>
+                <span class="asset-card-label"><small>03 / RELATIONSHIP</small><strong>関係資産</strong></span>
+                <span class="asset-card-tap">タップで動画へ</span>
+              </button>
+              <button type="button" class="asset-orb-card" data-asset-genre="experience" data-asset-index="3" aria-pressed="false" aria-label="経験資産。回して選択" tabindex="-1">
+                <span class="asset-card-halo" aria-hidden="true"></span>
+                <span class="asset-card-visual"><img src="./assets/asset-experience.webp" alt="星座と羅針盤をまとう経験資産の紙鶴" width="640" height="640" loading="lazy" decoding="async" draggable="false"></span>
+                <span class="asset-card-label"><small>04 / EXPERIENCE</small><strong>経験資産</strong></span>
+                <span class="asset-card-tap">タップで動画へ</span>
+              </button>
+            </div>
+            <button id="asset-prev" class="asset-roulette-nav prev" type="button" aria-label="前の資産へ回す"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h13"/></svg></button>
+            <button id="asset-next" class="asset-roulette-nav next" type="button" aria-label="次の資産へ回す"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7M17 12H4"/></svg></button>
+          </div>
+          <div class="asset-roulette-panel">
+            <div class="asset-selection-readout" aria-live="polite" aria-atomic="true">
+              <span id="asset-position">01 / 04</span>
+              <div><strong id="asset-current-title">金融資産</strong><p id="asset-current-copy">お金・資産・時間の使い方を、動画で確かめます。</p></div>
+            </div>
+            <p id="asset-notice" class="asset-notice" role="status"></p>
+            <div class="asset-roulette-actions">
+              <button id="asset-open" class="primary asset-open" type="button"><span>金融資産の動画へ進む</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7M17 12H4"/></svg></button>
+              <button id="asset-auto" class="asset-auto" type="button" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.8-4M4 4v5h5M4 13a8 8 0 0 0 14.8 4M20 20v-5h-5"/></svg><span>自動で回す</span></button>
+            </div>
+            <div id="asset-dots" class="asset-dots" aria-label="表示する資産を選択">
+              <button type="button" data-asset-dot="0" aria-label="金融資産を中央に表示" aria-current="true"></button>
+              <button type="button" data-asset-dot="1" aria-label="人的資産を中央に表示" aria-current="false"></button>
+              <button type="button" data-asset-dot="2" aria-label="関係資産を中央に表示" aria-current="false"></button>
+              <button type="button" data-asset-dot="3" aria-label="経験資産を中央に表示" aria-current="false"></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="topic-carousel-section" aria-labelledby="topic-carousel-title">
+      <div class="wrap">
+        <div class="topic-carousel-heading">
+          <div><span class="topic-carousel-kicker">VIDEO TOPICS</span><h2 id="topic-carousel-title">動画トピックをめぐる</h2><p>画像をめぐり、確認したい動画を選べます。</p></div>
+          <div class="topic-carousel-controls" aria-label="カルーセル操作">
+            <button id="topic-prev" type="button" aria-label="前の動画トピック" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h13"/></svg></button>
+            <button id="topic-auto" type="button" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span>自動でめぐる</span></button>
+            <button id="topic-next" type="button" aria-label="次の動画トピック"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7M17 12H4"/></svg></button>
+          </div>
+        </div>
+        <div id="topic-carousel" class="topic-carousel" tabindex="0" role="region" aria-roledescription="カルーセル" aria-label="動画トピックの画像一覧">
+          <div id="topic-carousel-track" class="topic-carousel-track"></div>
+        </div>
+        <div class="topic-carousel-footer">
+          <div id="topic-carousel-dots" class="topic-carousel-dots" aria-label="表示する動画を選択"></div>
+          <p id="topic-carousel-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="garden-body" aria-labelledby="catalog-title">
+      <div class="wrap">
+        <div class="section-heading">
+          <div class="heading-group"><span class="diamond-flower" aria-hidden="true">✧</span><h2 id="catalog-title">動画リスト</h2></div>
+          <div class="catalog-tools">
+            <label class="search-box"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><path d="m15 15 5 5"/></svg><input type="search" id="garden-search" aria-label="動画教材を検索" placeholder="動画教材を検索"></label>
+            <div class="seg" aria-label="学習の進捗で絞り込み"><button type="button" data-garden-filter="all" aria-pressed="true">すべて</button><button type="button" data-garden-filter="active" aria-pressed="false">学習中</button><button type="button" data-garden-filter="done" aria-pressed="false">完了</button></div>
+          </div>
+        </div>
+        <p class="video-catalog-notice" id="video-catalog-notice" role="status" aria-live="polite"></p>
+        <div class="cardgrid" id="garden-course-results"></div>
+        <p class="none" id="garden-no-results" hidden>該当する動画教材はありません。検索条件を変更してください。</p>
+        <a class="daily-link" href="/echo-archive/index.html?collection=1"><span class="daily-symbol"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2.5-2-6.3-2-9-1v14c3-1.1 6.2-1 9 1 2.8-2 6-2.1 9-1V5c-2.7-1-6.5-1-9 1zM12 6v14"/></svg></span><p>学びの書<small>獲得した初級・中級・上級のページを読み返す</small></p><span class="text-action">コレクションを開く</span></a>
+      </div>
+    </section>
+
+    <section class="interior garden-lesson" id="lesson" aria-labelledby="video-content-title" hidden>
+      <div class="narrow">
+        <div class="crumb video-crumb">
+          <nav class="video-breadcrumb" aria-label="パンくずリスト">
+            <ol>
+              <li><a href="/">すみか</a></li>
+              <li><a href="#garden-home" id="video-catalog-back">学びの庭</a></li>
+              <li><span data-learning-title aria-current="page">豊かな暮らしを支える資産を、四つの役割で考える</span></li>
+            </ol>
+          </nav>
+        </div>
+        <div class="lesson-head" style="--tone:139,221,187"><div class="level">初級 ／ 動画学習</div><h1 id="video-content-title" data-learning-title>豊かな暮らしを支える資産を、四つの役割で考える</h1><p data-learning-summary>望む暮らしを考えるときは、お金に加えて、自分の力や時間、人との関わり、経験にも目を向けます。</p></div>
+        <section class="lesson-media" aria-labelledby="lesson-video-heading">
+          <h2 id="lesson-video-heading">動画学習</h2>
+          <div class="video-panel video-learning-frame">
+            <div id="video-empty" class="video-learning-empty">
+              <strong>動画はまだ設定されていません</strong>
+              <p>すみかの「全体管理」から、シーン2で再生するVimeo動画URLを設定してください。</p>
+              <a href="/">すみかへ戻り、全体管理で設定する</a>
+            </div>
+            <div id="video-loading" class="video-learning-loading" role="status" hidden>動画を読み込んでいます…</div>
+            <div id="video-cover" class="video-learning-cover" aria-hidden="true" hidden><img src="./assets/video-book-cover.png" alt="" width="960" height="540" draggable="false"></div>
+            <iframe id="vimeo-frame" title="Vimeoの学びの動画" allow="autoplay" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="strict-origin-when-cross-origin" hidden></iframe>
+          </div>
+          <div class="video-info"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8a.7.7 0 0 1 1-.6l11 7.2a.7.7 0 0 1 0 1.2L8 19.8a.7.7 0 0 1-1-.6z" fill="currentColor" stroke="none"/></svg><span data-learning-title>豊かな暮らしを支える資産を、四つの役割で考える</span></div>
+        </section>
+
+        <section class="panel video-learning-player" aria-labelledby="practice-heading">
+          <h2 id="practice-heading">今回の学び</h2>
+          <p class="garden-practice-copy" data-learning-summary>望む暮らしを考えるときは、お金に加えて、自分の力や時間、人との関わり、経験にも目を向けます。</p>
+          <div id="playback-controls" class="video-playback-controls garden-playback" hidden>
+            <button id="play-toggle" class="secondary garden-play-toggle" type="button" disabled>再生する</button>
+            <div class="video-playback-progress garden-progress"><progress id="video-progress" max="1" value="0" aria-label="動画の再生位置"></progress><span id="playback-status">動画の準備をしています…</span></div>
+          </div>
+          <div class="video-learning-actions garden-actions">
+            <a id="vimeo-original" class="garden-external" href="/video-learning/index.html" target="_blank" rel="noopener noreferrer" hidden>Vimeoで元動画を開く</a>
+            <button id="complete-learning" class="primary" type="button" disabled>学習を完了する</button>
+          </div>
+          <p id="video-learning-error" class="video-learning-error" role="alert"></p>
+          <p class="video-learning-note">再生位置はこのブラウザに保存されます。動画を最後まで再生しなくても、学習を完了できます。完了すると、初級ページがエコーの本に加わります。</p>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer><div class="wrap foot"><span><img src="./assets/crest.svg" alt="">めぐるマネーサロン</span><span>学びの庭</span></div></footer>
+  <dialog id="garden-dialog" aria-labelledby="garden-dialog-title"><div id="garden-dialog-content"></div></dialog>
+  <div id="asset-page-transition" class="asset-page-transition" aria-hidden="true" hidden>
+    <span class="asset-transition-orbit"></span><img id="asset-transition-image" src="./assets/asset-financial.webp" alt=""><p id="asset-transition-title">金融資産へ</p>
+  </div>
+
+  <main id="chest-ceremony" class="chest-ceremony-app opening-screen screen" aria-label="「学びのページ」の獲得演出" aria-hidden="true" hidden>
+    <div class="opening-title"><span>動画学習お疲れ様でした。</span><h1 tabindex="-1" data-screen-heading><span class="learning-page-term">「学びのページ」</span>を獲得しました！</h1></div>
+    <div class="opening-scene">
+      <div class="reveal-light" aria-hidden="true"></div>
+      <div class="opening-book"><div class="opening-book-aura"></div><div class="book-object book-cover-financial"><picture class="book-cover-art"><img src="/meguru/scene3/assets/learning-page.webp" alt="動画の光から浮かび上がった「学びのページ」" width="600" height="800" draggable="false"></picture></div><div class="opening-book-glints" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
+      <i class="light-mote mote-0"></i><i class="light-mote mote-1"></i><i class="light-mote mote-2"></i><i class="light-mote mote-3"></i><i class="light-mote mote-4"></i><i class="light-mote mote-5"></i>
+    </div>
+    <div class="opening-footer"><p id="chest-caption" class="opening-caption" aria-live="polite">動画の光から、<span class="learning-page-term">「学びのページ」</span>が浮かび上がります</p><div id="acquisition-next" class="acquisition-next" hidden><button id="chest-complete" class="primary-button" type="button">シーン3へ進む</button><small class="safe-note"><span class="learning-page-term">「学びのページ」</span>一覧に追加を保存しました。</small></div><button id="chest-skip" class="skip-button" type="button">演出をスキップ</button></div>
+  </main>
+  <noscript><p class="video-learning-noscript">動画を表示するには、JavaScriptを有効にしてください。</p></noscript>
+</body>
+</html>

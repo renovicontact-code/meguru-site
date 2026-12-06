@@ -1,0 +1,1240 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import './App.css'
+import Sanctuary, { fluidBlend, sanctuaryCoverPositionY } from './components/Sanctuary'
+import Quadrant2List from './components/Quadrant2List'
+import CreateBook from './components/CreateBook'
+import Library from './components/Library'
+import MemoryArchive from './components/MemoryArchive'
+import TeachingRitual from './components/TeachingRitual'
+import Tutorial from './components/Tutorial'
+import SettingsDialog from './components/SettingsDialog'
+import SalonLearning from './components/SalonLearning'
+import type { SalonLearningDraft } from './components/SalonLearning'
+import DragonGift from './components/DragonGift'
+import AdminDashboard from './components/AdminDashboard'
+import OverallManagementDialog from './components/OverallManagementDialog'
+import PlayerNameRegistration from './components/PlayerNameRegistration'
+import { createInitialState as createInitialArchiveState } from './archive/data'
+import { cloneInitialLearningBook } from './archive/learningContent'
+import type { AppState as ArchiveAppState } from './archive/types'
+
+const Evolution = lazy(() => import('./components/Evolution'))
+const EvolutionPrelude = lazy(() => import('./components/EvolutionPrelude'))
+const LearningPrelude = lazy(() => import('./components/LearningPrelude'))
+const EchoArchiveApp = lazy(() => import('./archive/EchoArchiveApp'))
+const BirthRitual = lazy(() => import('./components/BirthRitual'))
+import type { Book, GenreId, Memory } from './lib/data'
+import { INITIAL_BOOKS, INITIAL_MEMORIES, INITIAL_STATS, dominantGenre, todayLabel } from './lib/data'
+import type { EchoStage, EvolvedEchoStage } from './lib/echo'
+import { asEchoStage, echoName as getEchoName, financialEchoLearningRecovery, financialEchoVitalityDecay, financialEchoVitalityTransition, normalizeEchoName, normalizeFinancialEchoLearningTimestamp, normalizeFinancialEchoRecentGenres, normalizeFinancialEchoVitality, preloadFinancialEchoVitalityImages } from './lib/echo'
+import type { FinancialEchoVitalityReaction } from './lib/echo'
+import { EchoNameContext } from './lib/echo-name'
+import { DEFAULT_BGM_VOLUME, migrateBgmVolume, normalizeBgmVolume, playSceneJourneySound, resumeBackgroundAudio, syncLearningBookBgm, syncSanctuaryBgm, updateBgmVolume } from './lib/sound'
+import type { SanctuaryTheme } from './lib/sanctuary'
+import { isSanctuaryTheme } from './lib/sanctuary'
+import { loadSalonProfile, SALON_PROFILE_REGISTRATION_KEY, SALON_PROFILE_STORAGE_KEY } from './lib/salon-profile'
+import { hasVideoPlaybackResume } from './lib/video-learning'
+
+type View = 'home' | 'create' | 'library' | 'memory' | 'quadrant2'
+type SceneJourneyDestination = 'salon' | 'quadrant2' | 'video'
+type MotionPreference = 'full' | 'reduced'
+type DragonAct2Stage = 'not-started' | 'awaiting-learning' | 'ready-to-resume' | 'complete'
+type SavedPrototype = {
+  books: Book[]
+  memories: Memory[]
+  stats: Record<GenreId, number>
+  evolved: boolean
+  evolutionStage: EchoStage
+  evolutionForm: GenreId | null
+  eggReceived: boolean
+  dragonCompanion: boolean
+  dragonAct2Stage: DragonAct2Stage
+  dragonPendingBookId: string | null
+  dragonVitality: number
+  dragonGivenBookIds: string[]
+  motionPreference: MotionPreference
+  soundOn: boolean
+  bgmVolume: number
+  sanctuaryTheme: SanctuaryTheme
+  adminMode: boolean
+  echoCustomName: string | null
+  financialEchoVitality: number
+  financialEchoLastLearningAt: string
+  financialEchoRecentGenres: GenreId[]
+  financialEchoAppliedDecayDays: number
+}
+
+const STORAGE_KEY = 'meguru-echo-prototype-v1'
+const ARCHIVE_STORAGE_KEY = 'meguru-echo-archive-v1'
+const SALON_LEARNING_READY_SESSION_KEY = 'meguru-salon-learning-ready-v1'
+const PROGRESS_STORAGE_KEYS = [
+  'meguru-active-scene-v1',
+  'meguru-scene2-progress-v1',
+  'meguru-scene3-progress-v1',
+  'meguru-scene4-progress-v1',
+  'meguru-scene5-progress-v1',
+  'meguru-scene6-progress-v1',
+  'meguru-scene7-progress-v1',
+  'meguru-scene8-progress-v1',
+  'meguru-scene9-progress-v1',
+  'meguru-scene10-progress-v1',
+  'meguru-self-analysis-v1',
+  'meguru-echo-inheritance-v1',
+  'meguru-echo-inheritance-applied-v1',
+  'meguru-layer0-invitation-v1',
+  'meguru-video-playback-v1',
+  'meguru-learning-loop-v1',
+] as const
+
+// ズーム遷移専用の軽い背景。ぼかし層を持たず、縦横2枚を不透明度で混ぜるだけにして、
+// モバイルでも変換の合成だけで滑らかにズームできるようにする。
+function JourneyArtwork({ landscapeSrc, portraitSrc, className = '', objectPositionX = 50, objectPositionY = 50 }: { landscapeSrc: string; portraitSrc: string; className?: string; objectPositionX?: number; objectPositionY?: number }) {
+  const square = landscapeSrc === portraitSrc
+  const journeyPositionY = () => square ? sanctuaryCoverPositionY(window.innerWidth, window.innerHeight) : objectPositionY
+  const [blend, setBlend] = useState(() => square ? 0 : fluidBlend(window.innerWidth / Math.max(1, window.innerHeight)))
+  const [positionY, setPositionY] = useState(journeyPositionY)
+
+  useEffect(() => {
+    const update = () => {
+      setBlend(square ? 0 : fluidBlend(window.innerWidth / Math.max(1, window.innerHeight)))
+      setPositionY(journeyPositionY())
+    }
+    window.addEventListener('resize', update)
+    window.addEventListener('orientationchange', update)
+    return () => {
+      window.removeEventListener('resize', update)
+      window.removeEventListener('orientationchange', update)
+    }
+  }, [square, objectPositionY])
+
+  const position = `${objectPositionX}% ${positionY}%`
+  return (
+    <div className={`journey-artwork ${className}`} data-fluid-blend={blend.toFixed(3)} aria-hidden="true">
+      <img src={portraitSrc} alt="" style={{ opacity: 1 - blend, objectPosition: position }} draggable="false" decoding="async" />
+      <img src={landscapeSrc} alt="" style={{ opacity: blend, objectPosition: position }} draggable="false" decoding="async" />
+    </div>
+  )
+}
+
+function SceneJourney({ destination, reduced, onComplete }: { destination: SceneJourneyDestination; reduced: boolean; onComplete: () => void }) {
+  const completeRef = useRef(onComplete)
+  completeRef.current = onComplete
+
+  useEffect(() => {
+    const still = reduced
+    const timer = window.setTimeout(() => completeRef.current(), still ? 180 : 1180)
+    return () => window.clearTimeout(timer)
+  }, [destination, reduced])
+
+  const salon = destination === 'salon'
+  const video = destination === 'video'
+  const deskDestination = salon || video
+  return (
+    <div className={`scene-journey ${deskDestination ? 'is-salon' : 'is-quadrant2'}${reduced ? ' is-reduced' : ''}`} role="status" aria-live="polite">
+      <JourneyArtwork
+        className="scene-journey-origin"
+        landscapeSrc="/meguru/assets/morning-garden.webp"
+        portraitSrc="/meguru/assets/morning-garden.webp"
+        objectPositionY={48}
+      />
+      <JourneyArtwork
+        className="scene-journey-destination"
+        landscapeSrc={deskDestination ? '/meguru/assets/wall-emblem-monitor.webp' : '/quadrant2/second-quadrant-garden.webp'}
+        portraitSrc={deskDestination ? '/meguru/assets/wall-emblem-monitor.webp' : '/quadrant2/second-quadrant-garden.webp'}
+        objectPositionX={deskDestination ? 22 : 50}
+      />
+      <div className="scene-journey-shade" aria-hidden="true" />
+      <div className="scene-journey-caption">
+        <small>{deskDestination ? '机のある場所へ' : '小さな花壇へ'}</small>
+        <span>{video ? '動画会員サイト' : salon ? 'めぐるマネーサロン' : '第2象限リスト'}</span>
+        <i aria-hidden="true" />
+      </div>
+    </div>
+  )
+}
+
+function normalizeDragonAct2Stage(value: unknown): DragonAct2Stage {
+  return value === 'awaiting-learning' || value === 'ready-to-resume' || value === 'complete' ? value : 'not-started'
+}
+
+function normalizeDragonVitality(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 0
+}
+
+function scene3DragonRevealed() {
+  try {
+    const progress = JSON.parse(localStorage.getItem('meguru-scene3-progress-v1') || '{}')
+    return progress.dragonRevealStarted === true || progress.completed === true
+  } catch {
+    return false
+  }
+}
+
+function hasCompletedVideoLearning() {
+  try {
+    const scene3 = JSON.parse(localStorage.getItem('meguru-scene3-progress-v1') || '{}')
+    const scene4 = JSON.parse(localStorage.getItem('meguru-scene4-progress-v1') || '{}')
+    return scene3.learningCompleted === true || scene4.learningCompleted === true
+  } catch {
+    return false
+  }
+}
+
+function loadPrototype(): SavedPrototype {
+  const loadedAt = Date.now()
+  let eggReceived = false
+  let dragonCompanion = scene3DragonRevealed()
+  let dragonAct2Stage: DragonAct2Stage = 'not-started'
+  let dragonPendingBookId: string | null = null
+  let dragonVitality = 0
+  let dragonGivenBookIds: string[] = []
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (saved) {
+      const parsed = JSON.parse(saved) as Partial<SavedPrototype>
+      const evolutionStage = asEchoStage(parsed.evolutionStage, Boolean(parsed.evolved))
+      eggReceived = parsed.eggReceived === true || evolutionStage > 0
+      dragonCompanion = parsed.dragonCompanion === true || scene3DragonRevealed()
+      dragonAct2Stage = normalizeDragonAct2Stage(parsed.dragonAct2Stage)
+      dragonPendingBookId = typeof parsed.dragonPendingBookId === 'string' ? parsed.dragonPendingBookId : null
+      dragonVitality = normalizeDragonVitality(parsed.dragonVitality)
+      // シーン4完了後は26以上で統一し、次の回復段階の姿をすみかにも反映する。
+      if (dragonVitality < 26) {
+        try {
+          const scene4 = JSON.parse(localStorage.getItem('meguru-scene4-progress-v1') || '{}')
+          if (scene4.completed === true && scene4.bound === true) dragonVitality = 26
+        } catch { /* 現在の進行を変えずに読み込む。 */ }
+      }
+      dragonGivenBookIds = Array.isArray(parsed.dragonGivenBookIds)
+        ? [...new Set(parsed.dragonGivenBookIds.filter((id): id is string => typeof id === 'string'))]
+        : []
+      if (parsed.books && parsed.memories && parsed.stats) {
+        const evolutionForm = parsed.evolutionForm ?? (evolutionStage > 0 ? dominantGenre(parsed.stats) : null)
+        const financialEchoRecentGenres = normalizeFinancialEchoRecentGenres(
+          parsed.financialEchoRecentGenres,
+          parsed.memories.slice(0, 4).map((memory) => memory.genre),
+        )
+        const financialEchoLastLearningAt = normalizeFinancialEchoLearningTimestamp(parsed.financialEchoLastLearningAt, loadedAt)
+        const financialEchoAppliedDecayDays = typeof parsed.financialEchoAppliedDecayDays === 'number' && Number.isFinite(parsed.financialEchoAppliedDecayDays)
+          ? Math.max(0, Math.floor(parsed.financialEchoAppliedDecayDays))
+          : 0
+        const savedVitality = normalizeFinancialEchoVitality(parsed.financialEchoVitality)
+        const decay = evolutionStage > 0 && evolutionForm === 'financial'
+          ? financialEchoVitalityDecay(savedVitality, financialEchoRecentGenres, financialEchoLastLearningAt, financialEchoAppliedDecayDays, loadedAt)
+          : null
+        return {
+          books: parsed.books,
+          memories: parsed.memories,
+          stats: parsed.stats,
+          evolved: evolutionStage > 0,
+          evolutionStage,
+          evolutionForm,
+          eggReceived,
+          dragonCompanion,
+          dragonAct2Stage,
+          dragonPendingBookId,
+          dragonVitality,
+          dragonGivenBookIds,
+          motionPreference: parsed.motionPreference === 'reduced' ? 'reduced' : 'full',
+          soundOn: parsed.soundOn !== false,
+          bgmVolume: migrateBgmVolume(parsed.bgmVolume),
+          sanctuaryTheme: isSanctuaryTheme(parsed.sanctuaryTheme) ? parsed.sanctuaryTheme : 'night',
+          adminMode: parsed.adminMode === true,
+          echoCustomName: normalizeEchoName(parsed.echoCustomName),
+          financialEchoVitality: decay?.vitality ?? savedVitality,
+          financialEchoLastLearningAt,
+          financialEchoRecentGenres,
+          financialEchoAppliedDecayDays: decay?.appliedDecayDays ?? financialEchoAppliedDecayDays,
+        }
+      }
+    }
+  } catch {
+    // A blocked or malformed local store should never prevent the prototype from opening.
+  }
+  return { books: INITIAL_BOOKS, memories: INITIAL_MEMORIES, stats: INITIAL_STATS, evolved: false, evolutionStage: 0, evolutionForm: null, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference: 'full', soundOn: true, bgmVolume: DEFAULT_BGM_VOLUME, sanctuaryTheme: 'night', adminMode: false, echoCustomName: null, financialEchoVitality: 100, financialEchoLastLearningAt: new Date(loadedAt).toISOString(), financialEchoRecentGenres: INITIAL_MEMORIES.slice(0, 4).map((memory) => memory.genre), financialEchoAppliedDecayDays: 0 }
+}
+
+export default function App() {
+  const location = useLocation()
+  const routerNavigate = useNavigate()
+  const archiveOpen = /^\/echo-archive(?:\/index\.html)?\/?$/.test(location.pathname)
+    || (location.pathname === '/' && new URLSearchParams(location.search).get('book-manager') === '1')
+  // シーン3からの復帰であることをURLだけで受け取り、個別再生では保存済みの本編を変更しない。
+  const scene3HomeHandoff = location.pathname === '/' && new URLSearchParams(location.search).get('from') === 'scene3'
+  const [initial] = useState(loadPrototype)
+  const [view, setView] = useState<View>('home')
+  const [sceneJourney, setSceneJourney] = useState<SceneJourneyDestination | null>(null)
+  const [books, setBooks] = useState<Book[]>(initial.books)
+  const [memories, setMemories] = useState<Memory[]>(initial.memories)
+  const [stats, setStats] = useState(initial.stats)
+  const [evolutionStage, setEvolutionStage] = useState<EchoStage>(initial.evolutionStage)
+  const [evolutionForm, setEvolutionForm] = useState<GenreId | null>(initial.evolutionForm)
+  const [eggReceived] = useState(initial.eggReceived)
+  const [dragonCompanion] = useState(initial.dragonCompanion)
+  const [dragonAct2Stage, setDragonAct2Stage] = useState<DragonAct2Stage>(initial.dragonAct2Stage)
+  const [dragonPendingBookId, setDragonPendingBookId] = useState<string | null>(initial.dragonPendingBookId)
+  const [dragonVitality, setDragonVitality] = useState(initial.dragonVitality)
+  const [dragonGivenBookIds, setDragonGivenBookIds] = useState<string[]>(initial.dragonGivenBookIds)
+  const [scene5Available] = useState(() => {
+    try {
+      const scene4 = JSON.parse(localStorage.getItem('meguru-scene4-progress-v1') || '{}')
+      const main = JSON.parse(localStorage.getItem('meguru-echo-prototype-v1') || '{}')
+      return scene4.completed === true && scene4.bound === true && main.dragonVitality >= 51
+    } catch {
+      return false
+    }
+  })
+  const [previewSalonLearningReady] = useState(() => {
+    try {
+      return sessionStorage.getItem('meguru-salon-learning-ready-v1') === 'true'
+    } catch {
+      return false
+    }
+  })
+  const [storyLearningStep] = useState<'video' | 'continue' | 'loop' | null>(() => {
+    try {
+      const scene3 = JSON.parse(localStorage.getItem('meguru-scene3-progress-v1') || '{}')
+      const scene4 = JSON.parse(localStorage.getItem('meguru-scene4-progress-v1') || '{}')
+      const main = JSON.parse(localStorage.getItem('meguru-echo-prototype-v1') || '{}')
+      if (scene4.completed === true && scene4.bound === true) {
+        return (main.dragonVitality ?? 0) < 100 ? 'loop' : null
+      }
+      // 個別再生からの復帰でも、保存値を書き換えずに同じ学習案内を表示する。
+      if (scene3HomeHandoff) return 'video'
+      if (scene3.completed !== true || scene3.bound !== true) return null
+      return scene4.learningCompleted === true ? 'continue' : 'video'
+    } catch {
+      return null
+    }
+  })
+  const [scene2LearningReady] = useState(() => {
+    try {
+      const scene2 = JSON.parse(localStorage.getItem('meguru-scene2-progress-v1') || '{}')
+      return typeof scene2.completedAt === 'string' && Boolean(scene2.completedAt)
+    } catch {
+      return false
+    }
+  })
+  const [videoLearningCompleted, setVideoLearningCompleted] = useState(hasCompletedVideoLearning)
+  const salonLearningReady = scene2LearningReady || scene5Available || previewSalonLearningReady || storyLearningStep !== null
+  const [videoResumeAvailable] = useState(hasVideoPlaybackResume)
+  const [scene6RecoveryAvailable] = useState(() => {
+    try {
+      const scene6 = JSON.parse(localStorage.getItem('meguru-scene6-progress-v1') || '{}')
+      return scene6.recoverySnapshot === 100
+    } catch {
+      return false
+    }
+  })
+  const [scene7Status] = useState(() => {
+    try {
+      const scene6 = JSON.parse(localStorage.getItem('meguru-scene6-progress-v1') || '{}')
+      const scene7 = JSON.parse(localStorage.getItem('meguru-scene7-progress-v1') || '{}')
+      return {
+        available: !scene7.homeReturned && (scene6.nextSceneReady === true || Boolean(scene7.stage)),
+        homeReady: scene7.homeReturned === true,
+        inheritance: Boolean(localStorage.getItem('meguru-echo-inheritance-v1')),
+      }
+    } catch {
+      return { available: false, homeReady: false, inheritance: false }
+    }
+  })
+  const [scene8Status] = useState(() => {
+    try {
+      const scene8 = JSON.parse(localStorage.getItem('meguru-scene8-progress-v1') || '{}')
+      const scene7 = JSON.parse(localStorage.getItem('meguru-scene7-progress-v1') || '{}')
+      const main = JSON.parse(localStorage.getItem('meguru-echo-prototype-v1') || '{}')
+      const work = JSON.parse(localStorage.getItem('meguru-self-analysis-v1') || '{}')
+      return {
+        available: Boolean(scene8.stage) || work.completed === true || (scene7.homeReturned === true && main.eggReceived === true),
+        selfCompleted: work.completed === true,
+        homeReady: scene8.completed === true,
+      }
+    } catch {
+      return { available: false, selfCompleted: false, homeReady: false }
+    }
+  })
+  const [scene9Available] = useState(() => {
+    try {
+      const current = JSON.parse(localStorage.getItem('meguru-scene9-progress-v1') || '{}')
+      if (current.stage) return true
+      const config = JSON.parse(localStorage.getItem('meguru-layer0-invitation-v1') || '{}')
+      const scene7 = JSON.parse(localStorage.getItem('meguru-scene7-progress-v1') || '{}')
+      const archive = JSON.parse(localStorage.getItem('meguru-echo-archive-v1') || '{}')
+      const book = [...(archive.books || []), ...(archive.catalogBooks || [])].find((item) => item.id === config.contentId)
+      if (!book || !config.contentId || scene7.homeReturned !== true) return false
+      const learned = book.learningCompleted === true || Boolean(book.learningCompletedAt) || Boolean(book.sharedAt)
+      return learned && typeof book.note === 'string' && book.note.trim().length > 0
+    } catch {
+      return false
+    }
+  })
+  const [scene10Available] = useState(() => {
+    try {
+      const current = JSON.parse(localStorage.getItem('meguru-scene10-progress-v1') || '{}')
+      return current.completed !== true && (JSON.parse(localStorage.getItem('meguru-echo-prototype-v1') || '{}').evolutionStage === 1 || Boolean(current.stage))
+    } catch {
+      return false
+    }
+  })
+  const [showSalonLearning, setShowSalonLearning] = useState(() => (
+    window.location.pathname === '/' && new URLSearchParams(window.location.search).get('learning') === 'library'
+  ))
+  const [learningDraft, setLearningDraft] = useState<SalonLearningDraft | null>(null)
+  const [dragonGiftBook, setDragonGiftBook] = useState<Book | null>(null)
+  const [echoCustomName, setEchoCustomName] = useState<string | null>(initial.echoCustomName)
+  const [financialEchoVitality, setFinancialEchoVitality] = useState(initial.financialEchoVitality)
+  const [financialEchoLastLearningAt, setFinancialEchoLastLearningAt] = useState(initial.financialEchoLastLearningAt)
+  const [financialEchoRecentGenres, setFinancialEchoRecentGenres] = useState(initial.financialEchoRecentGenres)
+  const [financialEchoAppliedDecayDays, setFinancialEchoAppliedDecayDays] = useState(initial.financialEchoAppliedDecayDays)
+  const [financialVitalityReaction, setFinancialVitalityReaction] = useState<FinancialEchoVitalityReaction | null>(null)
+  const vitalityReactionId = useRef(0)
+  const [soundOn, setSoundOn] = useState(initial.soundOn)
+  const [bgmVolume, setBgmVolume] = useState(initial.bgmVolume)
+  const [sanctuaryTheme, setSanctuaryTheme] = useState<SanctuaryTheme>(initial.sanctuaryTheme)
+  const [salonProfile, setSalonProfile] = useState(loadSalonProfile)
+  const [salonProfileStorageError, setSalonProfileStorageError] = useState('')
+  const [needsPlayerName] = useState(() => {
+    try {
+      // 進行リセット後は、保存済みのプロフィールを残したまま登録状態だけを解除し、
+      // 名前の確認・変更から再開できるようにする。
+      return localStorage.getItem(SALON_PROFILE_REGISTRATION_KEY) !== 'true'
+    } catch {
+      return true
+    }
+  })
+  const [playerNameError, setPlayerNameError] = useState('')
+  const [resetProgressError, setResetProgressError] = useState('')
+  const [adminMode, setAdminMode] = useState(initial.adminMode)
+  const [teachingBook, setTeachingBook] = useState<Book | null>(null)
+  const [archiveTeachId, setArchiveTeachId] = useState<string | null>(null)
+  const [archiveResumeBookId, setArchiveResumeBookId] = useState<string | null>(null)
+  const [showLearningPrelude, setShowLearningPrelude] = useState(false)
+  const [learningPreludeMode, setLearningPreludeMode] = useState<'evolution' | 'replay'>('evolution')
+  const [showEvolutionPrelude, setShowEvolutionPrelude] = useState(false)
+  const [showEvolution, setShowEvolution] = useState(false)
+  const [showBirth, setShowBirth] = useState(false)
+  const [showTutorial, setShowTutorial] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
+  const [showOverallManagement, setShowOverallManagement] = useState(false)
+  const [archiveSoundOn, setArchiveSoundOn] = useState(true)
+  const [motionPreference, setMotionPreference] = useState<MotionPreference>(initial.motionPreference)
+  const reduced = motionPreference === 'reduced'
+  const displayEchoName = echoCustomName ?? 'エコー'
+  const weakDragonCompanion = dragonCompanion && !eggReceived && evolutionStage === 0
+  const financialEchoActive = evolutionStage > 0 && evolutionForm === 'financial'
+
+  useEffect(() => {
+    if (!financialEchoActive) return
+    preloadFinancialEchoVitalityImages()
+  }, [financialEchoActive])
+
+  // 初回表示が終わるまでは遷移先を読まず、トップのHTMLと背景を最優先にする。
+  useEffect(() => {
+    const sources = [
+      '/meguru/assets/wall-emblem-monitor.webp',
+      '/quadrant2/second-quadrant-garden.webp',
+    ]
+    let timer: number | undefined
+    const prefetch = () => {
+      sources.forEach((src) => {
+        const img = new Image()
+        img.decoding = 'async'
+        img.setAttribute('fetchpriority', 'low')
+        img.src = src
+      })
+    }
+    const schedule = () => {
+      timer = window.setTimeout(prefetch, 1200)
+    }
+    if (document.documentElement.classList.contains('meguru-content-waiting')) {
+      window.addEventListener('meguru:site-loader-hidden', schedule, { once: true })
+    } else {
+      schedule()
+    }
+    return () => {
+      window.removeEventListener('meguru:site-loader-hidden', schedule)
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
+  }, [])
+
+  useEffect(() => {
+    const updateVideoLearningCompleted = () => setVideoLearningCompleted(hasCompletedVideoLearning())
+    window.addEventListener('pageshow', updateVideoLearningCompleted)
+    window.addEventListener('storage', updateVideoLearningCompleted)
+    return () => {
+      window.removeEventListener('pageshow', updateVideoLearningCompleted)
+      window.removeEventListener('storage', updateVideoLearningCompleted)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (location.pathname !== '/') return
+    const params = new URLSearchParams(location.search)
+    if (params.get('learning') !== 'library') return
+    params.delete('learning')
+    const search = params.toString()
+    routerNavigate({ pathname: '/', search: search ? `?${search}` : '' }, { replace: true })
+  }, [location.pathname, location.search, routerNavigate])
+
+  useEffect(() => {
+    if (!financialEchoActive) return
+    const applyLearningDecay = () => {
+      const decay = financialEchoVitalityDecay(
+        financialEchoVitality,
+        financialEchoRecentGenres,
+        financialEchoLastLearningAt,
+        financialEchoAppliedDecayDays,
+      )
+      if (decay.additionalDays <= 0) return
+      const transition = financialEchoVitalityTransition(financialEchoVitality, decay.vitality)
+      setFinancialEchoVitality(decay.vitality)
+      setFinancialEchoAppliedDecayDays(decay.appliedDecayDays)
+      if (transition) {
+        vitalityReactionId.current += 1
+        setFinancialVitalityReaction({ ...transition, id: vitalityReactionId.current })
+      }
+    }
+    const interval = window.setInterval(applyLearningDecay, 60 * 60 * 1000)
+    window.addEventListener('focus', applyLearningDecay)
+    document.addEventListener('visibilitychange', applyLearningDecay)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', applyLearningDecay)
+      document.removeEventListener('visibilitychange', applyLearningDecay)
+    }
+  }, [financialEchoActive, financialEchoVitality, financialEchoRecentGenres, financialEchoLastLearningAt, financialEchoAppliedDecayDays])
+
+  useEffect(() => {
+    document.title = archiveOpen ? `めぐるマネーサロン — ${displayEchoName}の学びのページ` : `めぐるマネーサロン — ${displayEchoName}と学びのページ`
+    document.querySelector('meta[name="description"]')?.setAttribute('content', archiveOpen ? `学びのページを${displayEchoName}の本に蓄え、日々の問いかけで思い出す体験。` : `動画で学び、${displayEchoName}の本にページを蓄え、成長と記憶を見返す体験。`)
+  }, [displayEchoName, archiveOpen])
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('motion-reduced', !archiveOpen && reduced)
+    document.documentElement.classList.toggle('motion-full', !archiveOpen && !reduced)
+  }, [reduced, archiveOpen])
+
+  useEffect(() => {
+    const sanctuaryActive = !needsPlayerName && view === 'home' && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !showSalonLearning && !dragonGiftBook
+    syncSanctuaryBgm(archiveOpen || sanctuaryActive, archiveOpen ? soundOn && archiveSoundOn : soundOn, bgmVolume)
+  }, [archiveOpen, archiveSoundOn, needsPlayerName, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
+
+  useEffect(() => {
+    const learningBookActive = !needsPlayerName && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
+    syncLearningBookBgm(!archiveOpen && learningBookActive, soundOn, bgmVolume)
+  }, [archiveOpen, needsPlayerName, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
+
+  useEffect(() => {
+    window.addEventListener('pointerdown', resumeBackgroundAudio, { passive: true })
+    window.addEventListener('keydown', resumeBackgroundAudio)
+    return () => {
+      window.removeEventListener('pointerdown', resumeBackgroundAudio)
+      window.removeEventListener('keydown', resumeBackgroundAudio)
+    }
+  }, [])
+
+  useEffect(() => {
+    const resume = () => {
+      if (document.visibilityState === 'hidden') return
+      resumeBackgroundAudio()
+      const overlayOpen = showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || teachingBook || showTutorial || showSalonLearning || dragonGiftBook
+      const learningBookActive = !needsPlayerName && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
+      syncSanctuaryBgm(archiveOpen || (!needsPlayerName && view === 'home' && !overlayOpen), archiveOpen ? soundOn && archiveSoundOn : soundOn, bgmVolume)
+      syncLearningBookBgm(!archiveOpen && learningBookActive, soundOn, bgmVolume)
+    }
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('pageshow', resume)
+    window.addEventListener('focus', resume)
+    return () => {
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('pageshow', resume)
+      window.removeEventListener('focus', resume)
+    }
+  }, [archiveOpen, archiveSoundOn, needsPlayerName, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        books, memories, stats,
+        evolved: evolutionStage > 0,
+        evolutionStage, evolutionForm, eggReceived, dragonCompanion,
+        dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds,
+        motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode,
+        echoCustomName, financialEchoVitality,
+        financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayDays,
+      }))
+    } catch {
+      // The experience remains fully usable for this visit when storage is unavailable.
+    }
+  }, [books, memories, stats, evolutionStage, evolutionForm, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode, echoCustomName, financialEchoVitality, financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayDays])
+
+  useEffect(() => {
+    // 名前を確定するまでは初期プロフィールを保存せず、未登録状態を上書きしない。
+    if (needsPlayerName) return
+    try {
+      localStorage.setItem(SALON_PROFILE_STORAGE_KEY, JSON.stringify(salonProfile))
+      setSalonProfileStorageError('')
+    } catch {
+      setSalonProfileStorageError('保存領域を利用できないため、サロン設定はこの画面を閉じるまでの一時表示です。画像を減らすか、ブラウザの保存設定をご確認ください。')
+    }
+  }, [salonProfile, needsPlayerName])
+
+  const goHome = useCallback(() => {
+    setFinancialVitalityReaction(null)
+    setSceneJourney(null)
+    setView('home')
+    setTeachingBook(null)
+    setArchiveTeachId(null)
+    setShowLearningPrelude(false)
+    setShowEvolutionPrelude(false)
+    setShowEvolution(false)
+    setShowBirth(false)
+    setShowTutorial(false)
+    setShowSettings(false)
+    setShowOverallManagement(false)
+    setShowSalonLearning(false)
+    setDragonGiftBook(null)
+    setLearningDraft(null)
+  }, [])
+
+  const openArchive = useCallback(() => {
+    goHome()
+    setArchiveResumeBookId(null)
+    routerNavigate('/echo-archive/index.html?collection=1')
+  }, [goHome, routerNavigate])
+
+  const openBookManager = useCallback(() => {
+    goHome()
+    setArchiveResumeBookId(null)
+    routerNavigate('/?book-manager=1')
+  }, [goHome, routerNavigate])
+
+  const openVideoManager = useCallback(() => {
+    goHome()
+    setArchiveResumeBookId(null)
+    routerNavigate('/?book-manager=1&video-manager=1')
+  }, [goHome, routerNavigate])
+
+  const openBookCreator = useCallback(() => {
+    goHome()
+    setArchiveResumeBookId(null)
+    routerNavigate('/?book-manager=1&book-editor=new')
+  }, [goHome, routerNavigate])
+
+  const closeArchive = useCallback(() => {
+    goHome()
+    setArchiveResumeBookId(null)
+    routerNavigate('/', { replace: true })
+  }, [goHome, routerNavigate])
+
+  const goMemories = useCallback(() => {
+    setView('memory')
+    setTeachingBook(null)
+    setArchiveTeachId(null)
+    setShowLearningPrelude(false)
+    setShowEvolutionPrelude(false)
+    setShowEvolution(false)
+    setShowBirth(false)
+    setShowTutorial(false)
+    setShowSettings(false)
+  }, [])
+
+  const startCreate = useCallback(() => {
+    setShowTutorial(false)
+    setShowSettings(false)
+    if (weakDragonCompanion) {
+      setLearningDraft(null)
+      setShowSalonLearning(true)
+      return
+    }
+    if (evolutionStage === 0) {
+      if (eggReceived) setShowBirth(true)
+      return
+    }
+    setShowBirth(false)
+    setView('create')
+  }, [evolutionStage, eggReceived, weakDragonCompanion])
+
+  const closeTutorial = useCallback(() => setShowTutorial(false), [])
+  const closeSettings = useCallback(() => setShowSettings(false), [])
+  const changeAdminMode = useCallback((value: boolean) => {
+    setAdminMode(value)
+    setShowSettings(false)
+    setShowOverallManagement(false)
+  }, [])
+
+  const addBook = useCallback((book: Book) => {
+    setBooks((current) => current.some((item) => item.id === book.id) ? current : [book, ...current])
+  }, [])
+
+  const openSalonLearning = useCallback(() => {
+    setLearningDraft(null)
+    setDragonGiftBook(null)
+    setShowSalonLearning(true)
+  }, [])
+
+  const startSalonJourney = useCallback(() => {
+    playSceneJourneySound(soundOn)
+    // 掲示板からは、進行状況にかかわらずチャットのサロンを開く。
+    setSceneJourney('salon')
+  }, [soundOn])
+  const videoLearningHref = storyLearningStep === 'loop'
+    ? '/video-learning/index.html?mode=loop'
+    : storyLearningStep === 'video'
+      ? '/video-learning/index.html?mode=next'
+      : '/video-learning/index.html?mode=first'
+  const startVideoLearning = useCallback(() => {
+    playSceneJourneySound(soundOn)
+    // 机からはチャットを挟まず、進行に対応した動画会員サイトへ進む。
+    setSceneJourney('video')
+  }, [soundOn])
+  const startQuadrant2Journey = useCallback(() => {
+    playSceneJourneySound(soundOn)
+    setSceneJourney('quadrant2')
+  }, [soundOn])
+  const completeSceneJourney = useCallback(() => {
+    document.documentElement.classList.add('is-scene-journey-arrival')
+    if (sceneJourney === 'video') {
+      window.location.assign(videoLearningHref)
+      return
+    }
+    if (sceneJourney === 'salon') openSalonLearning()
+    if (sceneJourney === 'quadrant2') setView('quadrant2')
+
+    // 遷移先の画像が読み込まれ、デコードされ、描画されるまでは、
+    // ズーム後の背景を解除しない。これで一瞬の暗い画面を防ぐ。
+    void (async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      const selector = sceneJourney === 'salon'
+        ? '.dragon-salon .dragon-salon-backdrop img'
+        : '.quadrant2-screen .dragon-salon-backdrop img'
+      const images = Array.from(document.querySelectorAll<HTMLImageElement>(selector))
+      await Promise.all(images.map(async (image) => {
+        if (!image.complete || image.naturalWidth === 0) {
+          await new Promise<void>((resolve) => {
+            const timer = window.setTimeout(resolve, 2500)
+            image.addEventListener('load', () => { window.clearTimeout(timer); resolve() }, { once: true })
+            image.addEventListener('error', () => { window.clearTimeout(timer); resolve() }, { once: true })
+          })
+        }
+        await image.decode().catch(() => {})
+      }))
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      // 到着先の要素が残る間は入場アニメーションを再開しない。
+      // html側の一時クラスを外しても、画面が再び透明から始まらないようにする。
+      const destinationScreen = document.querySelector<HTMLElement>(sceneJourney === 'salon' ? '.dragon-salon' : '.quadrant2-screen')
+      destinationScreen?.classList.add('is-scene-journey-arrived')
+      setSceneJourney(null)
+      window.setTimeout(() => document.documentElement.classList.remove('is-scene-journey-arrival'), 500)
+    })()
+  }, [sceneJourney, openSalonLearning, videoLearningHref])
+
+  const completeSalonContent = useCallback((draft: SalonLearningDraft) => {
+    setLearningDraft(draft)
+    setShowSalonLearning(false)
+    setView('create')
+  }, [])
+
+  const startDragonGift = useCallback((book: Book) => {
+    const canGift = dragonAct2Stage === 'ready-to-resume' || dragonAct2Stage === 'complete'
+    if (!weakDragonCompanion || !canGift || dragonGivenBookIds.includes(book.id)) return
+    setDragonGiftBook(book)
+  }, [weakDragonCompanion, dragonAct2Stage, dragonGivenBookIds])
+
+  const handleDragonBookReady = useCallback((book: Book) => {
+    setLearningDraft(null)
+    setView('home')
+    if (dragonAct2Stage === 'complete') {
+      setDragonGiftBook(book)
+      return
+    }
+    setDragonPendingBookId(book.id)
+    setDragonAct2Stage('ready-to-resume')
+    // 第2幕の学びは、綴じた本をそのまますみかの贈与画面へ渡す。
+    setDragonGiftBook(book)
+  }, [dragonAct2Stage])
+
+  const handleSalonBookReady = useCallback((book: Book) => {
+    if (weakDragonCompanion) {
+      handleDragonBookReady(book)
+      return
+    }
+    setLearningDraft(null)
+    setView('home')
+    // 出会い前の学びは本として残し、まだ出会っていないドラゴンへは渡さない。
+    if (evolutionStage > 0) setTeachingBook(book)
+  }, [weakDragonCompanion, handleDragonBookReady, evolutionStage])
+
+  const giveDragonBook = useCallback((book: Book) => {
+    if (dragonGivenBookIds.includes(book.id)) return dragonVitality
+    const next = Math.min(100, dragonVitality + 20)
+    setDragonGivenBookIds((current) => current.includes(book.id) ? current : [...current, book.id])
+    setDragonVitality(next)
+    setDragonAct2Stage('complete')
+    setDragonPendingBookId(null)
+    return next
+  }, [dragonGivenBookIds, dragonVitality])
+
+  // 記憶の回廊から渡された書を、学びの書をつくると同じ授与の儀式でエコーに教える。
+  const teachArchiveBook = useCallback((book: Book) => {
+    addBook(book)
+    goHome()
+    setArchiveTeachId(book.id)
+    setTeachingBook(book)
+    routerNavigate('/')
+  }, [addBook, goHome, routerNavigate])
+
+  // 授与のあと、聞かせた書の「二人の記憶」画面へ戻る。
+  const returnToArchive = useCallback(() => {
+    setArchiveResumeBookId(archiveTeachId)
+    setArchiveTeachId(null)
+    setTeachingBook(null)
+    setFinancialVitalityReaction(null)
+    routerNavigate('/echo-archive/index.html')
+  }, [archiveTeachId, routerNavigate])
+
+  const saveTeaching = useCallback(() => {
+    if (!teachingBook) return
+    const taughtBook = teachingBook
+    setStats((current) => ({ ...current, [taughtBook.genre]: current[taughtBook.genre] + 8 }))
+    setMemories((current) => [{
+      ...taughtBook,
+      id: `memory-${taughtBook.id}-${Date.now()}`,
+      taughtAt: todayLabel(),
+    }, ...current])
+    if (financialEchoActive) {
+      const recovery = financialEchoLearningRecovery(financialEchoVitality, taughtBook.genre, financialEchoRecentGenres)
+      const transition = financialEchoVitalityTransition(financialEchoVitality, recovery.vitality)
+      setFinancialEchoVitality(recovery.vitality)
+      setFinancialEchoRecentGenres(recovery.recentGenres)
+      setFinancialEchoLastLearningAt(new Date().toISOString())
+      setFinancialEchoAppliedDecayDays(0)
+      if (transition) {
+        vitalityReactionId.current += 1
+        setFinancialVitalityReaction({ ...transition, id: vitalityReactionId.current })
+      }
+    }
+  }, [teachingBook, financialEchoActive, financialEchoVitality, financialEchoRecentGenres])
+
+  const completeBirth = useCallback((form: GenreId) => {
+    setEvolutionForm(form)
+    setEvolutionStage((current) => Math.max(current, 1) as EchoStage)
+    if (form === 'financial') {
+      setFinancialEchoLastLearningAt(new Date().toISOString())
+      setFinancialEchoAppliedDecayDays(0)
+    }
+  }, [])
+
+  const completeEvolution = useCallback((nextStage: EvolvedEchoStage) => {
+    setEvolutionStage((current) => Math.max(current, nextStage) as EchoStage)
+    if (nextStage === 2) setEvolutionForm((current) => current ?? dominantGenre(stats))
+  }, [stats])
+  const toggleSound = useCallback(() => setSoundOn((current) => !current), [])
+  const changeBgmVolume = useCallback((volume: number) => {
+    const normalized = normalizeBgmVolume(volume)
+    updateBgmVolume(normalized)
+    setBgmVolume(normalized)
+  }, [])
+  const changeMotionPreference = useCallback((next: MotionPreference) => {
+    try {
+      // すみかで明示した設定を、物語側の一時的な上書きより優先する。
+      localStorage.removeItem('meguru-story-motion-v1')
+    } catch {
+      // 保存領域にアクセスできない場合でも、現在のすみかの表示は切り替える。
+    }
+    setMotionPreference(next)
+  }, [])
+  const toggleMotion = useCallback(() => changeMotionPreference(reduced ? 'full' : 'reduced'), [changeMotionPreference, reduced])
+  const nameEcho = useCallback((name: string | null) => setEchoCustomName(normalizeEchoName(name)), [])
+  const registerPlayerName = useCallback((name: string): boolean => {
+    try {
+      const next = { ...salonProfile, displayName: name }
+      localStorage.setItem(SALON_PROFILE_STORAGE_KEY, JSON.stringify(next))
+      localStorage.setItem(SALON_PROFILE_REGISTRATION_KEY, 'true')
+      const saved = JSON.parse(localStorage.getItem(SALON_PROFILE_STORAGE_KEY) || '{}')
+      if (saved.displayName !== name || localStorage.getItem(SALON_PROFILE_REGISTRATION_KEY) !== 'true') throw new Error('verify')
+      setSalonProfile(next)
+      setPlayerNameError('')
+      return true
+    } catch {
+      setPlayerNameError('お名前を保存できませんでした。もう一度お試しください。')
+      return false
+    }
+  }, [salonProfile])
+  const resetProgress = useCallback(() => {
+    setResetProgressError('')
+    const affectedKeys = [...PROGRESS_STORAGE_KEYS, STORAGE_KEY, ARCHIVE_STORAGE_KEY, SALON_PROFILE_REGISTRATION_KEY]
+    const localSnapshot = new Map<string, string | null>()
+    let sessionSnapshot: string | null = null
+    try {
+      for (const key of affectedKeys) localSnapshot.set(key, localStorage.getItem(key))
+      sessionSnapshot = sessionStorage.getItem(SALON_LEARNING_READY_SESSION_KEY)
+      const previousArchive = JSON.parse(localStorage.getItem(ARCHIVE_STORAGE_KEY) || '{}') as Partial<ArchiveAppState>
+
+      for (const key of PROGRESS_STORAGE_KEYS) localStorage.removeItem(key)
+      localStorage.removeItem(SALON_PROFILE_REGISTRATION_KEY)
+      sessionStorage.removeItem(SALON_LEARNING_READY_SESSION_KEY)
+
+      const freshMain: SavedPrototype = {
+        books: INITIAL_BOOKS,
+        memories: INITIAL_MEMORIES,
+        stats: INITIAL_STATS,
+        evolved: false,
+        evolutionStage: 0,
+        evolutionForm: null,
+        eggReceived: false,
+        dragonCompanion: false,
+        dragonAct2Stage: 'not-started',
+        dragonPendingBookId: null,
+        dragonVitality: 0,
+        dragonGivenBookIds: [],
+        motionPreference,
+        soundOn,
+        bgmVolume,
+        sanctuaryTheme,
+        adminMode,
+        echoCustomName,
+        financialEchoVitality: 100,
+        financialEchoLastLearningAt: new Date().toISOString(),
+        financialEchoRecentGenres: INITIAL_MEMORIES.slice(0, 4).map((memory) => memory.genre),
+        financialEchoAppliedDecayDays: 0,
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(freshMain))
+
+      const catalogBooks = Array.isArray(previousArchive.catalogBooks) && previousArchive.catalogBooks.length > 0
+        ? previousArchive.catalogBooks
+        : [cloneInitialLearningBook()]
+      const freshArchive = createInitialArchiveState(catalogBooks)
+      freshArchive.soundOn = typeof previousArchive.soundOn === 'boolean' ? previousArchive.soundOn : archiveSoundOn
+      freshArchive.soundVolume = typeof previousArchive.soundVolume === 'number' ? previousArchive.soundVolume : 1
+      freshArchive.reducedMotion = previousArchive.reducedMotion === true
+      freshArchive.largeText = previousArchive.largeText === true
+      freshArchive.chestDesign = previousArchive.chestDesign ?? freshArchive.chestDesign
+      localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(freshArchive))
+
+      const remaining = PROGRESS_STORAGE_KEYS.filter((key) => localStorage.getItem(key) !== null)
+      const savedMain = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') as Partial<SavedPrototype>
+      const savedArchive = JSON.parse(localStorage.getItem(ARCHIVE_STORAGE_KEY) || '{}') as Partial<ArchiveAppState>
+      if (remaining.length > 0 || savedMain.evolutionStage !== 0 || savedMain.eggReceived !== false || savedArchive.chestOpenCount !== 0 || sessionStorage.getItem(SALON_LEARNING_READY_SESSION_KEY) !== null || localStorage.getItem(SALON_PROFILE_REGISTRATION_KEY) !== null) {
+        throw new Error('reset verification')
+      }
+    } catch {
+      for (const key of affectedKeys) {
+        if (!localSnapshot.has(key)) continue
+        try {
+          const raw = localSnapshot.get(key)
+          if (raw === null || raw === undefined) localStorage.removeItem(key)
+          else localStorage.setItem(key, raw)
+        } catch {
+          // ほかのキーの復旧は続ける。
+        }
+      }
+      try {
+        if (sessionSnapshot === null) sessionStorage.removeItem(SALON_LEARNING_READY_SESSION_KEY)
+        else sessionStorage.setItem(SALON_LEARNING_READY_SESSION_KEY, sessionSnapshot)
+      } catch {
+        // ローカル保存の復旧が完了していれば、再読み込みはしない。
+      }
+      setResetProgressError('進行をリセットできませんでした。元の保存データは維持されています。もう一度お試しください。')
+      return
+    }
+    window.location.href = '/'
+  }, [motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode, echoCustomName, archiveSoundOn])
+  const clearFinancialVitalityReaction = useCallback(() => setFinancialVitalityReaction(null), [])
+  const commitFinancialEchoVitality = useCallback((value: number) => {
+    const next = normalizeFinancialEchoVitality(value)
+    if (next === financialEchoVitality) return
+    const transition = financialEchoVitalityTransition(financialEchoVitality, next)
+    setFinancialEchoVitality(next)
+    if (transition) {
+      vitalityReactionId.current += 1
+      setFinancialVitalityReaction({ ...transition, id: vitalityReactionId.current })
+    }
+  }, [financialEchoVitality])
+  const startEvolution = useCallback(() => {
+    setShowLearningPrelude(false)
+    setShowEvolution(false)
+    setShowEvolutionPrelude(true)
+  }, [])
+  const startLearningStory = useCallback(() => {
+    setLearningPreludeMode('replay')
+    setShowEvolutionPrelude(false)
+    setShowEvolution(false)
+    setShowLearningPrelude(true)
+  }, [])
+  const completeEvolutionPrelude = useCallback(() => {
+    setShowEvolutionPrelude(false)
+    setShowEvolution(true)
+  }, [])
+  const completeLearningPrelude = useCallback(() => {
+    setShowLearningPrelude(false)
+    setShowEvolution(true)
+  }, [])
+
+  const storyLearning = archiveOpen && new URLSearchParams(location.search).get('story-learning') === '1'
+  const nextStoryTask = storyLearning && new URLSearchParams(location.search).get('story-task') === 'next'
+
+  if (archiveOpen) {
+    return (
+      <EchoNameContext.Provider value={displayEchoName}>
+        <Suspense fallback={<div className="archive-route-loading" role="status">記憶の回廊をひらいています…</div>}>
+          <EchoArchiveApp
+            onExit={storyLearning ? () => window.location.assign(nextStoryTask ? '/meguru/scene4/index.html' : '/meguru/scene2/index.html') : closeArchive}
+            onSoundOnChange={setArchiveSoundOn}
+            onTeachBook={teachArchiveBook}
+            resumeBookId={archiveResumeBookId}
+            initialScreen={new URLSearchParams(location.search).get('book-manager') === '1' ? 'manage' : new URLSearchParams(location.search).get('collection') === '1' ? 'collection' : 'home'}
+            storyLearning={storyLearning}
+            storyTask={nextStoryTask ? 'next' : 'first'}
+            onStoryLearningComplete={() => window.location.assign(nextStoryTask ? '/meguru/scene4/index.html' : '/meguru/scene3/index.html')}
+          />
+        </Suspense>
+      </EchoNameContext.Provider>
+    )
+  }
+
+  return (
+    <EchoNameContext.Provider value={displayEchoName}>
+      {needsPlayerName && (
+        <PlayerNameRegistration
+          initialName={salonProfile.displayName}
+          error={playerNameError}
+          onRegister={registerPlayerName}
+        />
+      )}
+      <div
+        className="app-view"
+        inert={Boolean(needsPlayerName || sceneJourney || adminMode || teachingBook || showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || showTutorial || showSettings || showOverallManagement || showSalonLearning || dragonGiftBook)}
+        aria-hidden={sceneJourney || adminMode || teachingBook || showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || showTutorial || showSettings || showOverallManagement || showSalonLearning || dragonGiftBook ? true : undefined}
+      >
+      {view === 'home' && (
+        <Sanctuary
+          stats={stats}
+          memories={memories}
+          stage={evolutionStage}
+          eggReceived={eggReceived}
+          dragonCompanion={dragonCompanion}
+          dragonAct2Stage={dragonAct2Stage}
+          dragonVitality={dragonVitality}
+          salonLearningReady={salonLearningReady}
+          videoLearningCompleted={videoLearningCompleted}
+          storyLearningStep={storyLearningStep}
+          videoResumeAvailable={videoResumeAvailable}
+          scene6Available={dragonVitality >= 100 || scene6RecoveryAvailable}
+          scene7Available={scene7Status.available}
+          scene7HomeReady={scene7Status.homeReady}
+          inheritanceAvailable={scene7Status.inheritance}
+          scene8Available={scene8Status.available}
+          selfAnalysisCompleted={scene8Status.selfCompleted}
+          scene8HomeReady={scene8Status.homeReady}
+          scene9Available={scene9Available}
+          scene10Available={scene10Available}
+          form={evolutionForm ?? dominantGenre(stats)}
+          theme={sanctuaryTheme}
+          reduced={reduced}
+          customName={echoCustomName}
+          financialVitality={financialEchoVitality}
+          financialVitalityReaction={financialVitalityReaction}
+          onFinancialVitalityReactionSeen={clearFinancialVitalityReaction}
+          onToggleMotion={toggleMotion}
+          onSettings={() => setShowSettings(true)}
+          onSalonLearning={startSalonJourney}
+          onVideoLearning={startVideoLearning}
+          onQuadrant2={startQuadrant2Journey}
+          onMemory={goMemories}
+          onEvolution={startEvolution}
+          onLearningStory={startLearningStory}
+          onArchive={openArchive}
+          onOverallManagement={() => setShowOverallManagement(true)}
+          onBirth={() => setShowBirth(true)}
+          onTutorial={() => setShowTutorial(true)}
+        />
+      )}
+      {view === 'create' && (
+        <CreateBook
+          soundOn={soundOn}
+          reduced={reduced}
+          initialDraft={learningDraft}
+          completionLabel={learningDraft
+            ? weakDragonCompanion
+              ? 'この学びの書をドラゴンに与える'
+              : evolutionStage > 0
+                ? 'この学びの書をエコーに与える'
+                : '学びの書を残して、すみかへ戻る'
+            : undefined}
+          onCancel={goHome}
+          onBound={addBook}
+          onTeach={learningDraft ? handleSalonBookReady : setTeachingBook}
+          onLater={learningDraft ? goHome : () => setView('library')}
+        />
+      )}
+      {view === 'quadrant2' && (
+        <Quadrant2List onBack={goHome} />
+      )}
+      {view === 'library' && (
+        <Library
+          books={books}
+          dragonMode={weakDragonCompanion}
+          givenBookIds={weakDragonCompanion ? dragonGivenBookIds : []}
+          onBack={goHome}
+          onCreate={weakDragonCompanion ? openSalonLearning : startCreate}
+          onTeach={weakDragonCompanion ? startDragonGift : setTeachingBook}
+        />
+      )}
+      {view === 'memory' && (
+        <MemoryArchive
+          memories={memories}
+          reduced={reduced}
+          memoryVitality={financialEchoActive ? financialEchoVitality : null}
+          recentGenres={financialEchoRecentGenres}
+          onBack={goHome}
+          onRestore={startCreate}
+        />
+      )}
+      </div>
+
+      {sceneJourney && (
+        <SceneJourney key={sceneJourney} destination={sceneJourney} reduced={reduced} onComplete={completeSceneJourney} />
+      )}
+
+      {adminMode && (
+        <AdminDashboard reduced={reduced} onOpenSettings={() => setShowSettings(true)} onExit={() => changeAdminMode(false)} />
+      )}
+
+      {teachingBook && (
+        <TeachingRitual
+          key={teachingBook.id}
+          book={teachingBook}
+          assetValue={stats[teachingBook.genre]}
+          echoStage={evolutionStage}
+          echoForm={evolutionForm ?? dominantGenre(stats)}
+          financialVitality={financialEchoVitality}
+          financialRecovery={financialEchoActive ? financialEchoLearningRecovery(financialEchoVitality, teachingBook.genre, financialEchoRecentGenres).amount : 0}
+          soundOn={soundOn}
+          reduced={reduced}
+          onSaved={saveTeaching}
+          onHome={goHome}
+          onMemory={goMemories}
+          returnTo={archiveTeachId === teachingBook.id ? { label: '記憶の回廊にもどる', onReturn: returnToArchive } : undefined}
+        />
+      )}
+      {showSalonLearning && (
+        <SalonLearning
+          reduced={reduced}
+          salonProfile={salonProfile}
+          storyLearningStep={storyLearningStep}
+          onOpenSettings={() => setShowSettings(true)}
+          onClose={goHome}
+          onComplete={completeSalonContent}
+        />
+      )}
+      {dragonGiftBook && (
+        <DragonGift
+          key={dragonGiftBook.id}
+          book={dragonGiftBook}
+          previousVitality={dragonVitality}
+          soundOn={soundOn}
+          reduced={reduced}
+          onGive={giveDragonBook}
+          onCancel={() => setDragonGiftBook(null)}
+          onHome={goHome}
+          cancelLabel={view === 'library' ? '本の選択へ戻る' : 'すみかへ戻る'}
+        />
+      )}
+      {showTutorial && (
+        <Tutorial stats={stats} reduced={reduced} canCreate={evolutionStage > 0} onClose={closeTutorial} onCreate={startCreate} />
+      )}
+      {showSettings && (
+        <SettingsDialog
+          soundOn={soundOn}
+          reduced={reduced}
+          bgmVolume={bgmVolume}
+          theme={sanctuaryTheme}
+          financialVitality={financialEchoVitality}
+          customName={echoCustomName}
+          defaultName={getEchoName(evolutionStage, evolutionForm ?? dominantGenre(stats))}
+          canRename={evolutionStage > 0}
+          salonProfile={salonProfile}
+          onSalonProfileChange={setSalonProfile}
+          onRename={nameEcho}
+          onFinancialVitalityCommit={commitFinancialEchoVitality}
+          onSoundChange={setSoundOn}
+          onBgmVolumeChange={changeBgmVolume}
+          onReducedChange={(value) => changeMotionPreference(value ? 'reduced' : 'full')}
+          onThemeChange={setSanctuaryTheme}
+          onClose={closeSettings}
+        />
+      )}
+      {showOverallManagement && (
+        <OverallManagementDialog
+          salonProfile={salonProfile}
+          salonProfileStorageError={salonProfileStorageError}
+          onSalonProfileChange={setSalonProfile}
+          adminMode={adminMode}
+          onAdminModeChange={changeAdminMode}
+          onOpenBookManager={openBookManager}
+          onOpenVideoManager={openVideoManager}
+          onCreateBook={openBookCreator}
+          onResetProgress={resetProgress}
+          resetProgressError={resetProgressError}
+          onClose={() => setShowOverallManagement(false)}
+        />
+      )}
+      <Suspense fallback={null}>
+        {showBirth && (
+          <BirthRitual
+            soundOn={soundOn}
+            reduced={reduced}
+            bgmVolume={bgmVolume}
+            theme={sanctuaryTheme}
+            onToggleSound={toggleSound}
+            onBorn={completeBirth}
+            onName={nameEcho}
+            onClose={goHome}
+          />
+        )}
+        {showEvolutionPrelude && (
+          <EvolutionPrelude
+            key={reduced ? 'evolution-prelude-reduced' : 'evolution-prelude-full'}
+            soundOn={soundOn}
+            reduced={reduced}
+            bgmVolume={bgmVolume}
+            onToggleSound={toggleSound}
+            onComplete={completeEvolutionPrelude}
+            onClose={goHome}
+          />
+        )}
+        {showLearningPrelude && (
+          <LearningPrelude
+            key={`${learningPreludeMode}-${reduced ? 'learning-reduced' : 'learning-full'}`}
+            mode={learningPreludeMode}
+            soundOn={soundOn}
+            reduced={reduced}
+            bgmVolume={bgmVolume}
+            onToggleSound={toggleSound}
+            onComplete={completeLearningPrelude}
+            onClose={goHome}
+          />
+        )}
+        {showEvolution && (
+          <Evolution
+            key={reduced ? 'evolution-reduced' : 'evolution-full'}
+            stage={evolutionStage}
+            form={evolutionForm ?? dominantGenre(stats)}
+            soundOn={soundOn}
+            reduced={reduced}
+            bgmVolume={bgmVolume}
+            autoStart
+            onToggleSound={toggleSound}
+            onEvolved={completeEvolution}
+            onClose={goHome}
+            onMemories={goMemories}
+          />
+        )}
+      </Suspense>
+    </EchoNameContext.Provider>
+  )
+}

@@ -1,0 +1,655 @@
+import bookTakeUrl from '../assets/audio/book-take.mp3'
+import bookPageTurnUrl from '../assets/audio/book-page-turn.mp3'
+
+export const DEFAULT_BGM_VOLUME = 57
+const BGM_VOLUME_BOOST_KEY = 'meguru-bgm-volume-boost-v1'
+const EFFECT_VOLUME_LEGACY_KEY = 'meguru-effect-volume-legacy-v1'
+
+export function normalizeBgmVolume(value: unknown) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_BGM_VOLUME
+  return Math.round(Math.min(100, Math.max(0, value)))
+}
+
+// 既存のBGM設定だけを一度1.5倍にする。効果音の音量は別キーに保持し、倍率は重ねない。
+export function migrateBgmVolume(value: unknown) {
+  const hasSavedVolume = typeof value === 'number' && Number.isFinite(value)
+  const normalized = normalizeBgmVolume(value)
+  try {
+    if (localStorage.getItem(BGM_VOLUME_BOOST_KEY) === 'true') return normalized
+    if (!localStorage.getItem(EFFECT_VOLUME_LEGACY_KEY)) {
+      localStorage.setItem(EFFECT_VOLUME_LEGACY_KEY, String(hasSavedVolume ? normalized : 72))
+    }
+    localStorage.setItem(BGM_VOLUME_BOOST_KEY, 'true')
+  } catch {
+    return normalized
+  }
+  return hasSavedVolume ? Math.min(100, Math.round(normalized * 1.5)) : normalized
+}
+
+function bgmGain(volume: number, base: number) {
+  return Math.max(0.0001, base * normalizeBgmVolume(volume) / 100)
+}
+
+let sharedContext: AudioContext | null = null
+// すみかのBGMは2曲構成。最初の一曲はランダムに選ばれ、以降は終わるたびにもう一曲へ交互に切り替わる。
+const SANCTUARY_TRACK_URLS = [
+  'sanctuary-bgm-01.mp3',
+  'sanctuary-bgm-02.mp3',
+].map((filename) => `/audio/sanctuary/${filename}`)
+// 旧すみかBGM（-17.0 LUFS・基準0.273）と同じ聴こえ方の音量になるよう、
+// 各曲のラウドネス（01: -15.0 LUFS、02: -14.6 LUFS）から差分を補正した基準音量。
+const SANCTUARY_BGM_BASE_VOLUMES = [0.217, 0.207]
+// 各曲のラウドネス差を補正し、デフォルト音量ではすみかのBGMと同程度の出力にそろえる。
+const LEARNING_BOOK_BGM_BASE_VOLUMES = [0.281, 0.211, 0.187]
+const LEARNING_BOOK_TRACK_URLS = [
+  'learning-book-01.mp3',
+  'learning-book-02.mp3',
+  'learning-book-03.mp3',
+].map((filename) => `/audio/learning-book/${filename}`)
+const SCORE_BGM_BASE_VOLUME = 0.78
+const SCENE_JOURNEY_SOUND_URL = '/audio/scene-journey.mp3'
+let sceneJourneyAudio: HTMLAudioElement | null = null
+const activeScoreGains = new Set<{ context: AudioContext; gain: GainNode; base: number }>()
+
+function trackScoreGain(context: AudioContext, gain: GainNode, base: number) {
+  const entry = { context, gain, base }
+  activeScoreGains.add(entry)
+  return () => activeScoreGains.delete(entry)
+}
+
+function context() {
+  if (!sharedContext) sharedContext = new AudioContext()
+  if (sharedContext.state === 'suspended') void sharedContext.resume()
+  return sharedContext
+}
+
+function bell(ctx: AudioContext, destination: AudioNode, frequency: number, at: number, duration: number, volume: number) {
+  const gain = ctx.createGain()
+  const fundamental = ctx.createOscillator()
+  const overtone = ctx.createOscillator()
+  const overtoneGain = ctx.createGain()
+  fundamental.type = 'sine'
+  overtone.type = 'triangle'
+  fundamental.frequency.setValueAtTime(frequency, at)
+  overtone.frequency.setValueAtTime(frequency * 2.01, at)
+  overtoneGain.gain.value = 0.12
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), at + 0.025)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+  fundamental.connect(gain)
+  overtone.connect(overtoneGain)
+  overtoneGain.connect(gain)
+  gain.connect(destination)
+  fundamental.start(at)
+  overtone.start(at)
+  fundamental.stop(at + duration + 0.05)
+  overtone.stop(at + duration + 0.05)
+}
+
+// 画面遷移でBGMが重なったり途切れたりしないよう、「いま鳴っている音をフェードで止めきってから、次の音を始める」順序をここで一元管理する。
+const BGM_TRANSITION_GAP_MS = 500
+let lastBgmFadeOutAt = Number.NEGATIVE_INFINITY
+
+function noteBgmFadeOut() {
+  lastBgmFadeOutAt = performance.now()
+}
+
+function bgmStartDelaySec() {
+  return Math.max(0, lastBgmFadeOutAt + BGM_TRANSITION_GAP_MS - performance.now()) / 1000
+}
+
+// 鳴っている（または鳴ろうとしている）BGMの占有状況。
+// ほかのBGMが占有している間は次のBGMを始めないことで、どんな遷移順でも「停止→間→開始」を保証する。
+const htmlBgmEngagedChecks: Array<() => boolean> = []
+const engagedScoreTokens = new Set<object>()
+
+function anyHtmlBgmEngaged(except?: () => boolean) {
+  return htmlBgmEngagedChecks.some((check) => check !== except && check())
+}
+
+function anyOtherBgmEngaged(except?: () => boolean) {
+  return anyHtmlBgmEngaged(except) || engagedScoreTokens.size > 0
+}
+
+// 同じタイミングで鳴っているBGMのフェードアウトが記録されるのを待ってから、残りの空白時間を評価して開始する。
+// （Reactでは子→親の順にeffectが走るため、開始側が先に実行されても必ず「停止→間→開始」の順になる）
+function startAfterTransitionGap(begin: () => () => void): () => void {
+  const token: object = {}
+  let stop: (() => void) | null = null
+  let startTimer = 0
+  let cancelled = false
+  let stopped = false
+  const attempt = () => {
+    startTimer = 0
+    if (cancelled) return
+    const remaining = bgmStartDelaySec()
+    if (remaining > 0 || anyHtmlBgmEngaged()) {
+      startTimer = window.setTimeout(attempt, Math.max(50, remaining * 1000))
+      return
+    }
+    engagedScoreTokens.add(token)
+    stop = begin()
+  }
+  startTimer = window.setTimeout(attempt, Math.max(60, bgmStartDelaySec() * 1000))
+  return () => {
+    cancelled = true
+    if (startTimer) window.clearTimeout(startTimer)
+    if (stopped) return
+    stopped = true
+    if (stop) {
+      stop()
+      // フェードアウトしきるまで占有を保持し、次のBGMが重ならないようにする
+      window.setTimeout(() => engagedScoreTokens.delete(token), 420)
+    } else {
+      engagedScoreTokens.delete(token)
+    }
+  }
+}
+
+export function playUiPhrase(enabled: boolean, kind: 'create' | 'teach' | 'saved') {
+  if (!enabled) return
+  const ctx = context()
+  const now = ctx.currentTime + 0.02
+  const master = ctx.createGain()
+  master.gain.value = 0.34
+  master.connect(ctx.destination)
+  const phrases = {
+    create: [261.63, 329.63, 392, 523.25],
+    teach: [293.66, 369.99, 440],
+    saved: [392, 493.88, 587.33],
+  }
+  phrases[kind].forEach((frequency, index) => bell(ctx, master, frequency, now + index * 0.12, 1.1, 0.12))
+  window.setTimeout(() => master.disconnect(), 2200)
+}
+
+export function startEvolutionScore(enabled: boolean, offset = 0, bgmVolume = DEFAULT_BGM_VOLUME) {
+  if (!enabled) return () => undefined
+  return startAfterTransitionGap(() => {
+      const ctx = context()
+      const now = ctx.currentTime + 0.04
+    const master = ctx.createGain()
+    const untrackGain = trackScoreGain(ctx, master, SCORE_BGM_BASE_VOLUME)
+    master.gain.setValueAtTime(0.0001, now)
+    master.gain.exponentialRampToValueAtTime(bgmGain(bgmVolume, SCORE_BGM_BASE_VOLUME), now + 1.5)
+    master.connect(ctx.destination)
+
+    const pad = (frequencies: number[], padOffset: number, duration: number, volume: number) => {
+      frequencies.forEach((frequency) => {
+        ;[-2.5, 2.5].forEach((detune) => {
+          const oscillator = ctx.createOscillator()
+          const gain = ctx.createGain()
+          const start = now + Math.max(0, padOffset - offset)
+          oscillator.type = 'sine'
+          oscillator.frequency.value = frequency
+          oscillator.detune.value = detune
+          gain.gain.setValueAtTime(0.0001, start)
+          gain.gain.linearRampToValueAtTime(volume, start + 3)
+          gain.gain.setValueAtTime(volume, start + Math.max(3.1, duration - 4))
+          gain.gain.linearRampToValueAtTime(0.0001, start + duration)
+          oscillator.connect(gain).connect(master)
+          oscillator.start(start)
+          oscillator.stop(start + duration + 0.1)
+        })
+      })
+    }
+
+    pad([130.81, 196, 293.66, 329.63], 0, 23.2, 0.035)
+    pad([130.81, 196, 261.63, 329.63], 18.2, 11, 0.04)
+
+    const notes: Array<[number, number, number, number]> = [
+      [220, 0, 3.6, 0.08],
+      [440, 0.7, 2.8, 0.07],
+      [261.63, 2.1, 3.4, 0.075],
+      [329.63, 2.8, 3.2, 0.065],
+      [392, 3.5, 3.2, 0.07],
+      [293.66, 5.0, 4.0, 0.085],
+      [369.99, 5.35, 3.8, 0.065],
+      [440, 5.75, 3.8, 0.065],
+      [587.33, 6.3, 3.6, 0.06],
+      [220, 8.0, 5.8, 0.09],
+      [329.63, 8.15, 5.5, 0.07],
+      [440, 8.35, 5.4, 0.065],
+      [659.25, 9.1, 4.8, 0.055],
+      [261.63, 11.0, 4.0, 0.1],
+      [329.63, 11.1, 4.0, 0.08],
+      [392, 11.2, 4.0, 0.08],
+      [523.25, 11.35, 4.0, 0.09],
+      [783.99, 12.1, 3.0, 0.055],
+      [1567.98, 11.8, 5.0, 0.075],
+      [1760, 12.02, 5.0, 0.07],
+      [2093, 12.24, 5.0, 0.065],
+      [2637, 12.46, 5.0, 0.055],
+      [783.99, 18.2, 4.5, 0.1],
+      [1318.51, 19.1, 4.5, 0.09],
+      [1174.66, 20.1, 4.5, 0.085],
+      [1046.5, 21.3, 4.5, 0.09],
+      [880, 22.8, 4.5, 0.08],
+      [1046.5, 23.8, 4.5, 0.075],
+      [783.99, 25.4, 4.5, 0.07],
+      [659.25, 26.8, 4.5, 0.065],
+      [523.25, 28.6, 5.0, 0.07],
+    ]
+    notes.forEach(([frequency, noteOffset, duration, volume]) => {
+      if (noteOffset + duration > offset) {
+        bell(ctx, master, frequency, now + Math.max(0, noteOffset - offset), duration, volume)
+      }
+    })
+
+    return () => {
+      noteBgmFadeOut()
+      untrackGain()
+      const stopAt = ctx.currentTime
+      master.gain.cancelScheduledValues(stopAt)
+      master.gain.setValueAtTime(Math.max(master.gain.value, 0.0001), stopAt)
+      master.gain.exponentialRampToValueAtTime(0.0001, stopAt + 0.35)
+      window.setTimeout(() => master.disconnect(), 500)
+    }
+  })
+}
+
+export function startLearningScore(enabled: boolean, offset = 0, bgmVolume = DEFAULT_BGM_VOLUME) {
+  if (!enabled) return () => undefined
+  return startAfterTransitionGap(() => {
+      const ctx = context()
+      const now = ctx.currentTime + 0.03
+    const master = ctx.createGain()
+    const untrackGain = trackScoreGain(ctx, master, SCORE_BGM_BASE_VOLUME)
+    master.gain.setValueAtTime(0.0001, now)
+    master.gain.exponentialRampToValueAtTime(bgmGain(bgmVolume, SCORE_BGM_BASE_VOLUME * 0.72), now + 1.1)
+    master.connect(ctx.destination)
+
+    ;[130.81, 196, 261.63, 329.63].forEach((frequency, index) => {
+      const duration = 74
+      if (duration <= offset) return
+      const oscillator = ctx.createOscillator()
+      const gain = ctx.createGain()
+      const start = now
+      oscillator.type = 'sine'
+      oscillator.frequency.value = frequency
+      oscillator.detune.value = index % 2 === 0 ? -2.5 : 2.5
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.linearRampToValueAtTime(0.021, start + 2.8)
+      gain.gain.setValueAtTime(0.021, start + duration - 4)
+      gain.gain.linearRampToValueAtTime(0.0001, start + duration)
+      oscillator.connect(gain).connect(master)
+      oscillator.start(start)
+      oscillator.stop(start + duration + 0.1)
+    })
+
+    const notes: Array<[number, number, number, number]> = [
+      [220, 0.15, 3.0, 0.045],
+      [261.63, 1.4, 3.0, 0.045],
+      [329.63, 3.1, 3.2, 0.04],
+      [293.66, 5.4, 3.4, 0.04],
+      [261.63, 9.4, 3.0, 0.045],
+      [329.63, 11.2, 3.2, 0.042],
+      [392, 13.4, 3.4, 0.045],
+      [349.23, 16.2, 3.4, 0.04],
+      [440, 18.2, 3.0, 0.045],
+      [392, 22.0, 3.4, 0.06],
+      [523.25, 22.5, 3.5, 0.065],
+      [659.25, 23.1, 3.6, 0.065],
+      [783.99, 23.8, 3.8, 0.07],
+      [1046.5, 24.7, 4.0, 0.065],
+      [659.25, 31.4, 3.4, 0.05],
+      [783.99, 33.1, 3.6, 0.05],
+      [880, 35.2, 3.6, 0.045],
+      [220, 39.5, 3.6, 0.04],
+      [246.94, 42.1, 3.8, 0.035],
+      [196, 45.3, 3.8, 0.035],
+      [220, 47.4, 3.0, 0.04],
+      [392, 51.0, 3.4, 0.06],
+      [523.25, 51.5, 3.5, 0.065],
+      [659.25, 52.1, 3.6, 0.065],
+      [783.99, 52.8, 3.8, 0.07],
+      [1046.5, 53.7, 4.0, 0.065],
+      [783.99, 56.3, 3.6, 0.05],
+      [659.25, 58.2, 3.4, 0.045],
+      [523.25, 61.4, 3.6, 0.05],
+      [659.25, 63.1, 3.8, 0.05],
+      [783.99, 65.0, 4.0, 0.055],
+      [1046.5, 67.0, 4.2, 0.055],
+      [880, 69.0, 4.4, 0.05],
+      [1046.5, 70.2, 3.4, 0.055],
+      [1318.51, 70.8, 3.2, 0.05],
+      [1567.98, 71.4, 2.8, 0.045],
+    ]
+    notes.forEach(([frequency, noteOffset, duration, volume]) => {
+      if (noteOffset + duration <= offset) return
+      bell(ctx, master, frequency, now + Math.max(0, noteOffset - offset), duration, volume)
+    })
+
+    return () => {
+      noteBgmFadeOut()
+      untrackGain()
+      const stopAt = ctx.currentTime
+      master.gain.cancelScheduledValues(stopAt)
+      master.gain.setValueAtTime(Math.max(master.gain.value, 0.0001), stopAt)
+      master.gain.exponentialRampToValueAtTime(0.0001, stopAt + 0.3)
+      window.setTimeout(() => master.disconnect(), 450)
+    }
+  })
+}
+
+export function startBirthScore(enabled: boolean, offset = 0, bgmVolume = DEFAULT_BGM_VOLUME) {
+  if (!enabled) return () => undefined
+  return startAfterTransitionGap(() => {
+      const ctx = context()
+      const now = ctx.currentTime + 0.03
+    const master = ctx.createGain()
+    const untrackGain = trackScoreGain(ctx, master, SCORE_BGM_BASE_VOLUME)
+    master.gain.setValueAtTime(0.0001, now)
+    master.gain.exponentialRampToValueAtTime(bgmGain(bgmVolume, SCORE_BGM_BASE_VOLUME), now + 0.8)
+    master.connect(ctx.destination)
+
+    const heartbeat = (at: number, volume: number) => {
+      if (at + 0.32 < offset) return
+      const start = now + Math.max(0, at - offset)
+      const oscillator = ctx.createOscillator()
+      const gain = ctx.createGain()
+      oscillator.type = 'sine'
+      oscillator.frequency.setValueAtTime(96, start)
+      oscillator.frequency.exponentialRampToValueAtTime(46, start + 0.2)
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.exponentialRampToValueAtTime(volume, start + 0.018)
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28)
+      oscillator.connect(gain).connect(master)
+      oscillator.start(start)
+      oscillator.stop(start + 0.3)
+    }
+
+    ;[0.12, 0.92, 1.72, 2.52, 3.32].forEach((at, index) => {
+      heartbeat(at, 0.38 + index * 0.024)
+      heartbeat(at + 0.19, 0.24 + index * 0.016)
+    })
+
+    const padFrequencies = [130.81, 196, 261.63, 329.63]
+    padFrequencies.forEach((frequency, index) => {
+      const padOffset = 3.7 + index * 0.08
+      const duration = 7.2
+      if (padOffset + duration <= offset) return
+      const start = now + Math.max(0, padOffset - offset)
+      const oscillator = ctx.createOscillator()
+      const gain = ctx.createGain()
+      oscillator.type = 'sine'
+      oscillator.frequency.value = frequency
+      oscillator.detune.value = index % 2 === 0 ? -2 : 2
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.linearRampToValueAtTime(0.026, start + 1.5)
+      gain.gain.setValueAtTime(0.026, start + 4.6)
+      gain.gain.linearRampToValueAtTime(0.0001, start + duration)
+      oscillator.connect(gain).connect(master)
+      oscillator.start(start)
+      oscillator.stop(start + duration + 0.1)
+    })
+
+    const notes: Array<[number, number, number, number]> = [
+      [392, 3.9, 2.8, 0.07],
+      [523.25, 4.45, 3.0, 0.08],
+      [659.25, 5.05, 3.2, 0.075],
+      [783.99, 5.65, 3.5, 0.085],
+      [1046.5, 6.35, 4.1, 0.09],
+      [1318.51, 7.1, 4.2, 0.07],
+      [880, 8.0, 4.5, 0.065],
+    ]
+    notes.forEach(([frequency, noteOffset, duration, volume]) => {
+      if (noteOffset + duration > offset) {
+        bell(ctx, master, frequency, now + Math.max(0, noteOffset - offset), duration, volume)
+      }
+    })
+
+    return () => {
+      noteBgmFadeOut()
+      untrackGain()
+      const stopAt = ctx.currentTime
+      master.gain.cancelScheduledValues(stopAt)
+      master.gain.setValueAtTime(Math.max(master.gain.value, 0.0001), stopAt)
+      master.gain.exponentialRampToValueAtTime(0.0001, stopAt + 0.3)
+      window.setTimeout(() => master.disconnect(), 450)
+    }
+  })
+}
+
+function createBgmGain(audio: HTMLAudioElement) {
+  try {
+    const ctx = context()
+    const source = ctx.createMediaElementSource(audio)
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    source.connect(gain).connect(ctx.destination)
+    audio.volume = 1
+    return gain
+  } catch {
+    return null
+  }
+}
+
+// 単一曲のループ、または複数曲のランダム再生を管理するコントローラ。
+// 止めるときは必ずフェードアウトしてからpauseし、鳴らすときは直前のフェードアウトが終わってからフェードインする。
+type HtmlBgmController = {
+  sync: (active: boolean, enabled: boolean, volume?: number) => void
+  applyVolume: (volume: number) => void
+  playIfWanted: () => void
+}
+
+function reportAudioPlayback(audio: HTMLAudioElement) {
+  void audio.play().then(() => {
+    window.dispatchEvent(new Event('meguru:audio-ready'))
+  }).catch(() => {
+    // 自動再生が制限された場合だけ、有効化操作を表示する。
+    window.dispatchEvent(new Event('meguru:audio-autoplay-blocked'))
+  })
+}
+
+function createHtmlBgm(source: string | string[], base: number | number[]): HtmlBgmController {
+  const urls = Array.isArray(source) ? source : [source]
+  const playlist = urls.length > 1
+  let trackIndex = playlist ? Math.floor(Math.random() * urls.length) : 0
+  let audio: HTMLAudioElement | null = null
+  let gain: GainNode | null = null
+  let wanted = false
+  let volume = DEFAULT_BGM_VOLUME
+  let startTimer = 0
+  let stopTimer = 0
+  let fadeFrame = 0
+
+  const baseForTrack = () => Array.isArray(base) ? base[trackIndex] : base
+  const target = () => baseForTrack() * normalizeBgmVolume(volume) / 100
+
+  const ensure = () => {
+    if (!audio) {
+      audio = new Audio(urls[trackIndex])
+      audio.loop = !playlist
+      audio.preload = 'auto'
+      audio.volume = target()
+      gain = createBgmGain(audio)
+      if (playlist) {
+        audio.addEventListener('ended', () => {
+          if (!wanted || !audio) return
+          // 直前と同じ曲だけは避け、それ以外の曲から次の一曲を選び直す（2曲なら必ず交互になる）。
+          const previous = trackIndex
+          const candidate = Math.floor(Math.random() * (urls.length - 1))
+          trackIndex = candidate >= previous ? candidate + 1 : candidate
+          audio.src = urls[trackIndex]
+          audio.load()
+          scheduleStart()
+        })
+      }
+    }
+    return audio
+  }
+
+  const fadeIn = () => {
+    const element = ensure()
+    const wasPaused = element.paused
+    window.cancelAnimationFrame(fadeFrame)
+    fadeFrame = 0
+    window.clearTimeout(stopTimer)
+    stopTimer = 0
+    if (sharedContext?.state === 'suspended') void sharedContext.resume().catch(() => {})
+    if (sharedContext && gain) {
+      const now = sharedContext.currentTime
+      gain.gain.cancelScheduledValues(now)
+      if (wasPaused) gain.gain.setValueAtTime(0, now)
+      gain.gain.setTargetAtTime(target(), now, 0.3)
+      element.volume = 1
+    } else {
+      if (wasPaused) element.volume = 0
+      const initialVolume = element.volume
+      const targetVolume = target()
+      const startedAt = performance.now()
+      const step = (now: number) => {
+        const progress = Math.min(1, (now - startedAt) / 1100)
+        const eased = progress * progress * (3 - 2 * progress)
+        element.volume = initialVolume + (targetVolume - initialVolume) * eased
+        if (progress < 1) fadeFrame = window.requestAnimationFrame(step)
+        else fadeFrame = 0
+      }
+      fadeFrame = window.requestAnimationFrame(step)
+    }
+    if (wasPaused) reportAudioPlayback(element)
+  }
+
+  const fadeOut = () => {
+    window.cancelAnimationFrame(fadeFrame)
+    fadeFrame = 0
+    window.clearTimeout(startTimer)
+    startTimer = 0
+    if (!audio || audio.paused) return
+    noteBgmFadeOut()
+    if (sharedContext && gain) {
+      const now = sharedContext.currentTime
+      gain.gain.cancelScheduledValues(now)
+      gain.gain.setTargetAtTime(0, now, 0.11)
+      window.clearTimeout(stopTimer)
+      stopTimer = window.setTimeout(() => {
+        audio?.pause()
+        stopTimer = 0
+      }, 420)
+    } else {
+      audio.pause()
+    }
+  }
+
+  // 同じタイミングで別のBGMがフェードアウトを始める場合があるため、
+  // 発火のたびに残りの空白時間とほかのBGMの占有を評価し直す（必ず「停止→間→開始」の順になる）
+  const scheduleStart = () => {
+    window.clearTimeout(startTimer)
+    startTimer = window.setTimeout(() => {
+      startTimer = 0
+      if (!wanted) return
+      if (bgmStartDelaySec() > 0 || anyOtherBgmEngaged(engaged)) {
+        scheduleStart()
+        return
+      }
+      fadeIn()
+    }, Math.max(60, bgmStartDelaySec() * 1000))
+  }
+
+  // 再生中・開始待ち・フェードアウト中のいずれかなら占有中とみなす
+  const engaged = () => Boolean(audio && (!audio.paused || startTimer !== 0))
+  htmlBgmEngagedChecks.push(engaged)
+
+  return {
+    sync(active, enabled, nextVolume = DEFAULT_BGM_VOLUME) {
+      volume = normalizeBgmVolume(nextVolume)
+      const nextWanted = active && enabled
+      if (nextWanted === wanted) {
+        if (wanted && audio) {
+          if (sharedContext && gain) {
+            if (stopTimer === 0) {
+              const now = sharedContext.currentTime
+              gain.gain.cancelScheduledValues(now)
+              gain.gain.setTargetAtTime(target(), now, 0.045)
+            }
+          } else {
+            audio.volume = target()
+          }
+          if (audio.paused && startTimer === 0 && bgmStartDelaySec() === 0 && !anyOtherBgmEngaged(engaged)) fadeIn()
+        }
+        return
+      }
+      wanted = nextWanted
+      if (wanted) {
+        scheduleStart()
+      } else {
+        fadeOut()
+      }
+    },
+    applyVolume(nextVolume) {
+      volume = normalizeBgmVolume(nextVolume)
+      if (!audio || !wanted) return
+      if (sharedContext && gain) {
+        const now = sharedContext.currentTime
+        gain.gain.cancelScheduledValues(now)
+        gain.gain.setTargetAtTime(target(), now, 0.045)
+      } else {
+        audio.volume = target()
+      }
+    },
+    playIfWanted() {
+      if (!wanted || !audio || !audio.paused) return
+      if (bgmStartDelaySec() > 0 || anyOtherBgmEngaged(engaged)) return
+      fadeIn()
+    },
+  }
+}
+
+const sanctuaryTrack = createHtmlBgm(SANCTUARY_TRACK_URLS, SANCTUARY_BGM_BASE_VOLUMES)
+const learningBookTrack = createHtmlBgm(LEARNING_BOOK_TRACK_URLS, LEARNING_BOOK_BGM_BASE_VOLUMES)
+
+export function syncSanctuaryBgm(active: boolean, enabled: boolean, bgmVolume = DEFAULT_BGM_VOLUME) {
+  sanctuaryTrack.sync(active, enabled, bgmVolume)
+}
+
+export function syncLearningBookBgm(active: boolean, enabled: boolean, bgmVolume = DEFAULT_BGM_VOLUME) {
+  learningBookTrack.sync(active, enabled, bgmVolume)
+}
+
+export function updateBgmVolume(bgmVolume: number) {
+  const normalized = normalizeBgmVolume(bgmVolume)
+  sanctuaryTrack.applyVolume(normalized)
+  learningBookTrack.applyVolume(normalized)
+  activeScoreGains.forEach(({ context: scoreContext, gain, base }) => {
+    const now = scoreContext.currentTime
+    gain.gain.cancelScheduledValues(now)
+    gain.gain.setTargetAtTime(bgmGain(normalized, base), now, 0.08)
+  })
+}
+
+export function unlockBackgroundAudio() {
+  sanctuaryTrack.playIfWanted()
+  learningBookTrack.playIfWanted()
+}
+
+export function resumeBackgroundAudio() {
+  if (sharedContext?.state === 'suspended') void sharedContext.resume().catch(() => {})
+  unlockBackgroundAudio()
+}
+
+export function playBookSound(enabled: boolean, kind: 'take' | 'turn') {
+  if (!enabled) return
+  const audio = new Audio(kind === 'take' ? bookTakeUrl : bookPageTurnUrl)
+  audio.preload = 'auto'
+  audio.volume = kind === 'take' ? 0.72 : 0.6
+  void audio.play().catch(() => {})
+}
+
+// ズーム専用の効果音。BGMのAudio要素・GainNodeとは独立させ、BGMを止めずに重ねる。
+export function playSceneJourneySound(enabled: boolean) {
+  if (!enabled) return
+  if (!sceneJourneyAudio) {
+    sceneJourneyAudio = new Audio(SCENE_JOURNEY_SOUND_URL)
+    sceneJourneyAudio.preload = 'auto'
+    // -24.9 LUFSの素材を、デフォルトのすみかBGMと同程度の聴こえ方にそろえる。
+    sceneJourneyAudio.volume = 0.55
+  }
+  const audio = sceneJourneyAudio
+  if (!audio.paused) audio.pause()
+  try {
+    audio.currentTime = 0
+  } catch {
+    // メタデータの到着前でもplayから再生を開始できる。
+  }
+  void audio.play().catch(() => {})
+}

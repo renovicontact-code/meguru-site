@@ -1,0 +1,144 @@
+/* シーン3以降の物語操作を、対象物上のシグニファイアへ統一する。 */
+.meguru-direct-layer {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  pointer-events: none;
+}
+
+.meguru-direct-layer > .action-button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 50%;
+  color: transparent;
+  background: transparent;
+  font-size: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.meguru-direct-layer > .action-button::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--signifier-size, 56px);
+  height: var(--signifier-size, 56px);
+  border: 2px solid rgba(255, 234, 157, 0.98);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 243, 188, 0.3), transparent 68%);
+  box-shadow: 0 0 0 2px rgba(60, 43, 17, 0.24), 0 0 22px rgba(255, 226, 140, 0.9), 0 0 48px rgba(255, 215, 110, 0.58), inset 0 0 22px rgba(255, 241, 186, 0.36);
+  transform: translate(-50%, -50%);
+  animation: meguru-direct-pulse 1.15s ease-in-out infinite;
+}
+
+.meguru-direct-layer > .action-button::after {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff8d8;
+  box-shadow: 0 0 0 2px rgba(92, 62, 20, 0.22), 0 0 16px #fff0ad, 0 0 36px rgba(255, 224, 135, 0.96), 0 0 62px rgba(255, 210, 105, 0.64);
+}
+
+.meguru-direct-layer > .action-button:hover::before,
+.meguru-direct-layer > .action-button:focus-visible::before {
+  border-width: 2px;
+  background: rgba(255, 243, 188, 0.18);
+}
+
+.meguru-direct-layer > .action-button:focus-visible {
+  outline: none;
+}
+
+.meguru-direct-layer > .action-button:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.meguru-direct-layer > .choice-group,
+.meguru-direct-layer > .final-actions {
+  position: absolute;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  width: min(360px, calc(100% - 24px));
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.meguru-direct-layer .choice-group .action-button,
+.meguru-direct-layer .final-actions .action-button,
+.meguru-direct-layer .final-actions a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 2px solid rgba(255, 225, 143, 0.82);
+  border-radius: 3px;
+  color: var(--scene-text);
+  background: rgba(7, 38, 20, 0.9);
+  box-shadow: 0 8px 22px rgba(3, 17, 9, 0.26), 0 0 18px rgba(255, 221, 132, 0.24);
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.meguru-direct-layer .choice-group .action-button::before,
+.meguru-direct-layer .final-actions .action-button::before,
+.meguru-direct-layer .final-actions a::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #ffe28f;
+  border-radius: 50%;
+  background: rgba(255, 232, 156, 0.18);
+  box-shadow: 0 0 14px rgba(255, 232, 156, 0.9), 0 0 28px rgba(255, 215, 110, 0.56), inset 0 0 7px rgba(255, 239, 184, 0.42);
+}
+
+.meguru-direct-layer .choice-group .action-button:hover:not(:disabled),
+.meguru-direct-layer .choice-group .action-button:focus-visible,
+.meguru-direct-layer .final-actions .action-button:hover:not(:disabled),
+.meguru-direct-layer .final-actions .action-button:focus-visible,
+.meguru-direct-layer .final-actions a:hover,
+.meguru-direct-layer .final-actions a:focus-visible {
+  color: #fff4d7;
+  background: rgba(20, 62, 39, 0.96);
+}
+
+.meguru-direct-layer .action-button:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+@keyframes meguru-direct-pulse {
+  0%, 100% { opacity: 0.76; transform: translate(-50%, -50%) scale(0.88); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
+}
+
+html.motion-reduced .meguru-direct-layer > .action-button::before {
+  animation: none;
+  opacity: 0.92;
+  transform: translate(-50%, -50%);
+}

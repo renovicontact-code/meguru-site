@@ -1,0 +1,121 @@
+/* 第4幕専用：スマホは縦長の専用画、PCは横長の原画を使う。 */
+.scene-visual picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.app .orientation-switch,
+.app .orientation-notice {
+  display: none !important;
+}
+
+.app[data-story-layout="portrait"] .scene-visual {
+  inset: 0;
+  width: 100%;
+  height: 100% !important;
+  transform: scale(1.005);
+}
+
+.app[data-story-layout="portrait"] .scene-layer img,
+.app[data-story-layout="portrait"][data-view="ending"] .scene-layer img {
+  width: 100%;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: 50% 50% !important;
+  animation: none !important;
+  transform: none !important;
+}
+
+.app[data-story-layout="portrait"] .scene-layer.is-active .scene-visual {
+  animation: act4-portrait-drift 26s linear both;
+}
+
+.app[data-story-layout="portrait"][data-effect="departure"] .scene-layer.is-active .scene-visual {
+  animation: act4-portrait-farewell 5.2s var(--ease) both;
+}
+
+.app[data-story-layout="portrait"] .story-panel,
+.app[data-story-layout="portrait"][data-memory="new"] .story-panel {
+  inset: auto 0 0;
+  width: 100%;
+  max-height: 62dvh;
+  padding: 82px max(18px, 4vw) max(28px, calc(env(safe-area-inset-bottom) + 20px));
+  background: linear-gradient(180deg, transparent, rgba(20, 20, 24, .56) 25%, rgba(20, 20, 24, .91) 55%, rgba(20, 20, 24, .98));
+}
+
+.app[data-story-layout="portrait"] .narration-wrap,
+.app[data-story-layout="portrait"] .choice-area {
+  width: min(680px, 100%);
+  margin-inline: auto;
+}
+
+.app[data-story-layout="portrait"] .title-screen,
+.app[data-story-layout="portrait"] .ending {
+  width: 100%;
+  padding: 104px max(24px, 6vw) max(42px, calc(env(safe-area-inset-bottom) + 28px));
+  background: linear-gradient(0deg, rgba(20, 20, 24, .98), rgba(20, 20, 24, .79) 34%, rgba(20, 20, 24, .25) 65%, transparent 88%);
+}
+
+.app[data-story-layout="portrait"] .title-ending {
+  background: linear-gradient(0deg, rgba(20, 20, 24, .98), rgba(20, 20, 24, .76) 43%, rgba(20, 20, 24, .18) 80%, transparent);
+}
+
+/* 終幕の歓迎文は、共通の全画面スタイルより後で一行表示にそろえる。 */
+.title-ending h2 {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .title-ending h2 { font-size: clamp(17px, 5.4vw, 25px); }
+}
+
+@media (max-height: 740px) and (orientation: portrait) {
+  .title-ending h2 { font-size: clamp(17px, 5.4vw, 23px); }
+}
+
+.app.reduce-motion[data-story-layout="portrait"] .scene-layer.is-active .scene-visual,
+.app.reduce-motion[data-story-layout="portrait"][data-effect="departure"] .scene-layer.is-active .scene-visual {
+  animation: none !important;
+  transform: scale(1.005) !important;
+}
+
+@keyframes act4-portrait-drift {
+  from { transform: scale(1.005) translate3d(0, 0, 0); }
+  to { transform: scale(1.018) translate3d(0, -.15%, 0); }
+}
+
+@keyframes act4-portrait-farewell {
+  0% { transform: scale(1.005) translate3d(0, 0, 0); }
+  58% { transform: scale(1.014) translate3d(-.1%, -.3%, 0); }
+  100% { transform: scale(1.022) translate3d(-.2%, -.55%, 0); }
+}
+
+@media (max-width: 699px) {
+  .app[data-story-layout="portrait"] .story-panel,
+  .app[data-story-layout="portrait"][data-memory="new"] .story-panel {
+    max-height: 62dvh;
+    padding: 76px 14px max(24px, calc(env(safe-area-inset-bottom) + 16px));
+  }
+
+  .app[data-story-layout="portrait"] .title-screen,
+  .app[data-story-layout="portrait"] .ending {
+    padding: 94px 22px max(34px, calc(env(safe-area-inset-bottom) + 22px));
+  }
+}
+
+@media (max-height: 740px) and (orientation: portrait) {
+  .app[data-story-layout="portrait"] .title-ending {
+    justify-content: flex-start;
+    padding-top: max(70px, calc(env(safe-area-inset-top) + 58px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app:not([data-story-motion="full"])[data-story-layout="portrait"] .scene-layer.is-active .scene-visual,
+  .app:not([data-story-motion="full"])[data-story-layout="portrait"][data-effect="departure"] .scene-layer.is-active .scene-visual {
+    animation: none !important;
+    transform: scale(1.005) !important;
+  }
+}

@@ -1,0 +1,128 @@
+.invitation-paper {
+  position: absolute;
+  z-index: 4;
+  margin: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 12px 18px rgba(9, 25, 15, 0.24));
+}
+
+.invitation-paper > img { display: block; width: 100%; height: 100%; object-fit: fill; }
+
+.invitation-paper > span {
+  position: absolute;
+  right: 12%;
+  bottom: 10%;
+  color: #806a43;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+}
+
+.origin-note {
+  position: absolute;
+  z-index: 5;
+  right: 5%;
+  bottom: 4%;
+  left: 5%;
+  margin: 0;
+  padding: 8px 12px;
+  color: #f2d28a;
+  background: rgba(7, 38, 20, 0.7);
+  font-size: 12px;
+  line-height: 1.65;
+  text-align: center;
+  pointer-events: none;
+}
+
+.echo-layer {
+  position: absolute;
+  z-index: 3;
+  display: block;
+  margin: 0;
+  object-fit: fill;
+  pointer-events: none;
+  filter: drop-shadow(0 14px 20px rgba(9, 25, 15, 0.24));
+}
+
+.recording-panel {
+  position: absolute;
+  z-index: 6;
+  top: 10%;
+  right: 6%;
+  left: 6%;
+  display: grid;
+  gap: 10px;
+  max-height: 54%;
+  padding: 16px 18px;
+  overflow-y: auto;
+  border: 1px solid rgba(242, 210, 138, 0.44);
+  color: #f0eee6;
+  background: rgba(7, 38, 20, 0.9);
+  box-shadow: 0 16px 40px rgba(4, 18, 10, 0.32);
+}
+
+.recording-panel > span {
+  color: #f2d28a;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+}
+
+.recording-panel > strong {
+  color: #f2d28a;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.7;
+}
+
+.recording-panel video { display: block; width: 100%; background: #07160d; }
+.recording-transcript { font-size: 14px; line-height: 1.85; }
+.recording-panel > small { color: #d6d0b8; font-size: 11px; line-height: 1.6; }
+
+.letter-actions,
+.workshop-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.letter-actions .action-button,
+.workshop-actions .action-button {
+  position: static;
+  width: 100%;
+  text-align: center;
+  text-decoration: none;
+}
+
+.workshop-details {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.4fr) minmax(0, 1fr);
+  gap: 10px 18px;
+  margin: 20px 0 0;
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.workshop-details dt { color: #806a43; font-weight: 600; }
+.workshop-details dd { margin: 0; overflow-wrap: anywhere; }
+
+.workshop-expanded {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(128, 106, 67, 0.38);
+  line-height: 1.85;
+  white-space: pre-line;
+}
+
+.unconnected-note {
+  margin: 20px 0 0;
+  padding: 14px 16px;
+  border-left: 2px solid #a78a51;
+  background: rgba(255, 252, 237, 0.42);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+@media (max-width: 640px) {
+  .recording-panel { right: 4%; left: 4%; padding: 13px 14px; }
+  .workshop-details { grid-template-columns: 1fr; gap: 3px; }
+  .workshop-details dd { margin-bottom: 9px; }
+}

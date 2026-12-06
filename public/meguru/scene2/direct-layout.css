@@ -1,0 +1,499 @@
+/* シーン2専用の全画面レイアウト。文字と地の文はシーン1のスタイルを共有する。 */
+/* シーン1からの遷移中は、本文の初期化を待つ間も同じ庭を表示して黒画面を作らない。 */
+html.story-booting.scene1-handoff {
+  background: #102d1c url('/meguru/assets/morning-garden.webp') 50% 52% / cover no-repeat;
+}
+
+.visual-stage {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--scene-forest);
+}
+
+.scene-image {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 52%;
+  opacity: 1;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 180ms ease-in-out, transform 620ms cubic-bezier(0.22, 0.72, 0.2, 1);
+  will-change: transform;
+}
+
+.visual-stage.is-changing .scene-image { opacity: 0; }
+
+.object-hotspot,
+.object-cue,
+.desk-glow,
+.book-layer,
+.open-book-layer,
+.page-text {
+  position: absolute;
+  margin: 0;
+}
+
+.object-hotspot {
+  z-index: 5;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.object-hotspot:disabled { pointer-events: none; }
+
+.object-hotspot:focus-visible {
+  outline: 2px solid var(--scene-wish);
+  outline-offset: 4px;
+}
+
+.object-cue {
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.object-cue::before {
+  content: "";
+  position: absolute;
+  inset: 6%;
+  border: 2px solid rgba(255, 234, 157, 0.98);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 243, 188, 0.3), transparent 68%);
+  box-shadow: 0 0 0 2px rgba(60, 43, 17, 0.22), 0 0 24px rgba(255, 226, 140, 0.9), 0 0 48px rgba(255, 215, 110, 0.58), inset 0 0 22px rgba(255, 241, 186, 0.36);
+  animation: object-cue-pulse 1.15s ease-in-out infinite;
+}
+
+.object-cue::after {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff8d8;
+  box-shadow: 0 0 0 2px rgba(92, 62, 20, 0.22), 0 0 16px #fff0ad, 0 0 36px rgba(255, 224, 135, 0.96), 0 0 62px rgba(255, 210, 105, 0.64);
+}
+
+.scene[data-video-intro="true"] .object-cue::before {
+  border: 3px solid rgba(204, 246, 255, 0.96);
+  background: radial-gradient(circle, rgba(105, 209, 255, 0.3), transparent 68%);
+  box-shadow: 0 0 0 2px rgba(24, 55, 77, 0.3), 0 0 24px rgba(126, 220, 255, 0.9), 0 0 52px rgba(93, 193, 255, 0.58), inset 0 0 22px rgba(193, 241, 255, 0.36);
+}
+
+.scene[data-video-intro="true"] .object-cue::after {
+  background: #effcff;
+  box-shadow: 0 0 0 3px rgba(111, 205, 246, 0.32), 0 0 20px rgba(160, 231, 255, 0.96), 0 0 44px rgba(93, 193, 255, 0.7);
+}
+
+.desk-glow {
+  z-index: 2;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 250, 199, 0.9) 0, rgba(246, 215, 131, 0.5) 35%, transparent 70%);
+  box-shadow: 0 0 36px rgba(250, 224, 146, 0.62), 0 0 70px rgba(255, 220, 130, 0.34);
+  opacity: 0.82;
+  pointer-events: none;
+  animation: desk-glow-pulse 1.4s ease-in-out infinite;
+}
+
+.desk-glow::before {
+  content: "";
+  position: absolute;
+  inset: -45%;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at center, rgba(255, 245, 183, 0.28), transparent 66%);
+}
+
+.desk-glow::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #fff8d8;
+  box-shadow: 0 0 14px #fff3b0, 0 0 36px rgba(255, 236, 159, 0.96), 24px -18px 22px -5px rgba(255, 248, 207, 0.94), -31px 13px 20px -5px rgba(255, 248, 207, 0.9);
+}
+
+.book-layer {
+  z-index: 3;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 7px rgba(20, 25, 14, 0.48));
+  pointer-events: none;
+  user-select: none;
+  transition: transform 240ms ease-out;
+}
+
+.visual-stage.is-book-moving .book-layer {
+  transition: left 620ms cubic-bezier(0.22, 0.72, 0.2, 1), top 620ms cubic-bezier(0.22, 0.72, 0.2, 1), width 620ms cubic-bezier(0.22, 0.72, 0.2, 1), height 620ms cubic-bezier(0.22, 0.72, 0.2, 1), transform 240ms ease-out;
+}
+
+.book-layer[data-pose="ground"] { transform: none; }
+.book-layer[data-pose="desk"] { transform: rotate(-3deg); }
+
+.open-book-layer {
+  z-index: 3;
+  overflow: hidden;
+  filter: drop-shadow(0 10px 12px rgba(20, 25, 14, 0.42));
+  pointer-events: none;
+  transition: left 620ms cubic-bezier(0.22, 0.72, 0.2, 1), top 620ms cubic-bezier(0.22, 0.72, 0.2, 1), width 620ms cubic-bezier(0.22, 0.72, 0.2, 1), height 620ms cubic-bezier(0.22, 0.72, 0.2, 1);
+}
+
+.open-book-source {
+  position: absolute;
+  top: 0;
+  left: -92%;
+  width: 204.8%;
+  height: 173.559322%;
+  max-width: none;
+  object-fit: fill;
+  user-select: none;
+}
+
+.open-book-layer::before,
+.open-book-layer::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+.open-book-layer::before {
+  inset: 2% 0 5%;
+  background:
+    radial-gradient(ellipse 18% 24% at 18% 28%, rgba(74, 52, 31, 0.38), transparent 76%),
+    radial-gradient(ellipse 22% 18% at 76% 24%, rgba(85, 61, 34, 0.3), transparent 74%),
+    radial-gradient(ellipse 20% 26% at 68% 70%, rgba(70, 51, 31, 0.36), transparent 76%),
+    radial-gradient(ellipse 15% 22% at 28% 72%, rgba(88, 62, 34, 0.3), transparent 74%),
+    radial-gradient(ellipse 38% 20% at 48% 48%, rgba(86, 65, 40, 0.16), transparent 78%);
+  filter: blur(5px);
+}
+
+.open-book-layer::after {
+  inset: 8% 6% 17%;
+  border-radius: 9%;
+  background:
+    repeating-linear-gradient(1.5deg, transparent 0 12px, rgba(54, 40, 26, 0.26) 13px 15px, transparent 17px 23px),
+    repeating-linear-gradient(-1deg, transparent 0 26px, rgba(58, 44, 29, 0.2) 27px 30px, transparent 32px 43px);
+  filter: blur(1.4px);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 24%, rgba(0, 0, 0, 0.84) 62%, transparent 100%);
+  mask-image: radial-gradient(ellipse at center, #000 24%, rgba(0, 0, 0, 0.84) 62%, transparent 100%);
+}
+
+.open-book-layer[data-smudged="true"]::before { opacity: 0.94; }
+.open-book-layer[data-smudged="true"]::after { opacity: 0.42; }
+
+.page-grime-marks {
+  position: absolute;
+  inset: 8% 7% 16%;
+  mix-blend-mode: multiply;
+  filter: blur(0.85px);
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+.page-grime-marks i {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  display: block;
+  width: var(--w);
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(57, 43, 27, 0.58);
+  box-shadow: 9px 4px 0 -0.4px rgba(55, 42, 28, 0.38), 18px -1px 0 -0.6px rgba(55, 42, 28, 0.28);
+  transform: rotate(var(--r));
+}
+
+.page-grime-marks i:nth-child(3n) { opacity: 0.68; }
+.page-grime-marks i:nth-child(4n) { opacity: 0.82; }
+.open-book-layer[data-smudged="true"] .page-grime-marks { opacity: 0.78; }
+
+.digital-monitor {
+  position: absolute;
+  z-index: 4;
+  top: 58%;
+  left: 50%;
+  width: min(64vw, 600px);
+  aspect-ratio: 1831 / 859;
+  opacity: 1;
+  transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg);
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.digital-monitor.is-emerging { animation: monitor-tv-on 1800ms cubic-bezier(0.2, 0.72, 0.2, 1) both; }
+
+.digital-monitor-image {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0.28;
+  mix-blend-mode: screen;
+  backface-visibility: hidden;
+  filter: drop-shadow(0 0 20px rgba(118, 215, 255, 0.62));
+  user-select: none;
+}
+
+.monitor-back {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border: 1px solid rgba(177, 226, 249, 0.48);
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(39, 77, 107, 0.96), rgba(12, 28, 48, 0.97) 60%, rgba(42, 79, 106, 0.96));
+  box-shadow: 0 18px 28px rgba(5, 15, 25, 0.36), inset 0 0 24px rgba(125, 202, 240, 0.1);
+  transform: translateZ(-10px);
+}
+
+.monitor-back::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  bottom: 9px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #bff4ff;
+  box-shadow: 0 0 9px rgba(154, 229, 255, 0.9);
+}
+
+.monitor-base {
+  position: absolute;
+  z-index: 1;
+  right: 16%;
+  bottom: -12px;
+  left: 20%;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(8, 20, 31, 0.88);
+  box-shadow: 0 0 16px rgba(95, 198, 244, 0.38);
+  transform: translateZ(-30px);
+}
+
+/* 添付画像にはガラス面と台座が含まれるため、CSSの背面・台座は重ねない。 */
+.digital-monitor.is-levitating-glass .digital-monitor-image {
+  opacity: 1;
+  mix-blend-mode: normal;
+  filter: drop-shadow(0 0 24px rgba(118, 215, 255, 0.56));
+}
+
+.digital-monitor.is-levitating-glass .monitor-back,
+.digital-monitor.is-levitating-glass .monitor-base { display: none; }
+
+.digital-monitor.is-levitating-glass::after {
+  content: "";
+  position: absolute;
+  z-index: 5;
+  top: 7%;
+  right: 7%;
+  left: 7%;
+  height: 6%;
+  opacity: 0;
+  background: linear-gradient(180deg, transparent, rgba(192, 241, 255, 0.82), rgba(113, 208, 255, 0.38), transparent);
+  box-shadow: 0 0 24px rgba(132, 222, 255, 0.66);
+  transform: translateY(0);
+  pointer-events: none;
+}
+
+.digital-monitor.is-levitating-glass.is-emerging { animation-name: monitor-digital-on; }
+.digital-monitor.is-levitating-glass.is-emerging::after { animation: monitor-digital-scan 1800ms ease-out both; }
+
+@keyframes monitor-digital-on {
+  0% { opacity: 0; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(0.82) scaleY(0.04); filter: brightness(1.9) blur(5px); }
+  16% { opacity: 1; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(0.94) scaleY(0.09); filter: brightness(1.7) blur(2px); }
+  42% { opacity: 1; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(0.98) scaleY(0.78); filter: brightness(1.32) blur(0); }
+  52% { opacity: 0.76; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(1) scaleY(0.96); filter: brightness(1.5); }
+  70% { opacity: 1; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(1) scaleY(1.018); filter: brightness(1.12); }
+  100% { opacity: 1; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(1) scaleY(1); filter: brightness(1); }
+}
+
+@keyframes monitor-digital-scan {
+  0% { opacity: 0; transform: translateY(0); }
+  12% { opacity: 0.92; }
+  72% { opacity: 0.64; }
+  100% { opacity: 0; transform: translateY(1250%); }
+}
+
+@keyframes monitor-tv-on {
+  0% { opacity: 0; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(0.72) scaleY(0.03); filter: brightness(1.5); }
+  22% { opacity: 1; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(0.8) scaleY(0.08); filter: brightness(1.35); }
+  65% { opacity: 1; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(0.96) scaleY(0.78); filter: brightness(1.12); }
+  100% { opacity: 1; transform: translate(-50%, -50%) perspective(1100px) rotateY(-24deg) rotateX(5deg) scaleX(1) scaleY(1); filter: brightness(1); }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .digital-monitor { top: 48%; width: min(44vw, 480px); }
+}
+
+.page-text {
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  color: #2c261d;
+  background: none;
+  font-size: clamp(15px, 1.8vw, 22px);
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: none;
+  pointer-events: none;
+}
+
+.narration-quote {
+  grid-column: 1 / -1;
+  justify-self: center;
+  padding-bottom: 4px;
+  color: var(--scene-wish);
+  font-size: clamp(22px, 4.2vw, 34px);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(20, 27, 17, 0.92), 0 0 14px rgba(255, 224, 151, 0.34);
+  pointer-events: none;
+}
+
+.narration.is-quote-only {
+  position: absolute;
+  display: block;
+}
+
+.narration.is-quote-only .narration-quote {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: 100%;
+  padding-bottom: 0;
+  transform: translate(-50%, -50%);
+}
+
+.narration.is-video-cta:not(:disabled) { cursor: pointer; }
+.narration.is-video-cta:not(:disabled) .narration-text {
+  color: var(--scene-wish);
+  text-decoration: underline;
+  text-decoration-color: rgba(242, 210, 138, 0.58);
+  text-underline-offset: 6px;
+}
+
+.video-learning-button {
+  position: absolute;
+  z-index: 6;
+  bottom: max(136px, calc(env(safe-area-inset-bottom) + 136px));
+  left: 50%;
+  display: block;
+  width: min(440px, calc(100% - 40px));
+  min-height: 52px;
+  margin: 0;
+  padding: 12px 18px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(242, 210, 138, 0.68);
+  border-radius: 2px;
+  color: var(--scene-wish);
+  background: rgba(7, 38, 20, 0.92);
+  box-shadow: 0 12px 32px rgba(3, 17, 9, 0.34);
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 160ms ease-out, color 160ms ease-out;
+}
+
+.video-learning-button:hover:not(:disabled),
+.video-learning-button:focus-visible {
+  color: #fff4d7;
+  background: rgba(20, 62, 39, 0.96);
+}
+
+.video-learning-button:focus-visible {
+  outline: 2px solid var(--scene-wish);
+  outline-offset: 3px;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .video-learning-button { bottom: max(100px, calc(env(safe-area-inset-bottom) + 100px)); }
+}
+
+@keyframes desk-glow-pulse {
+  0%, 100% { opacity: 0.68; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes object-cue-pulse {
+  0%, 100% { opacity: 0.76; transform: scale(0.86); }
+  50% { opacity: 1; transform: scale(1.14); }
+}
+
+html.motion-reduced .scene-image,
+html.motion-reduced .book-layer,
+html.motion-reduced .visual-stage.is-book-moving .book-layer,
+html.motion-reduced .open-book-layer,
+html.motion-reduced .open-book-layer::before,
+html.motion-reduced .open-book-layer::after,
+html.motion-reduced .page-grime-marks {
+  transition: none;
+}
+
+html.motion-reduced .desk-glow {
+  animation: none;
+  opacity: 0.72;
+  transform: none;
+}
+
+html.motion-reduced .object-cue::before {
+  animation: none;
+  opacity: 0.9;
+  transform: none;
+}
+
+html.motion-reduced .digital-monitor.is-emerging { animation: none; }
+html.motion-reduced .digital-monitor.is-levitating-glass::after { animation: none; opacity: 0; }
+
+
+/* 本の一文を読み返すト書きだけを金色・太字にする。 */
+.scene .narration-text.is-book-quote {
+  color: #f2d28a;
+  font-size: clamp(22px, 3vw, 32px);
+  font-weight: 700 !important;
+  text-shadow: 0 0 16px rgba(242, 210, 138, 0.24), 0 2px 8px rgba(7, 24, 14, 0.88);
+}
+
+
+/* 統合シーン1・2：同じ庭と光のCanvasを保ったまま、冒頭だけ暗転から開く。 */
+.scene[data-scene1-intro] .visual-stage {
+  transition: opacity 1500ms ease-in-out;
+}
+.scene[data-scene1-intro="dark"] {
+  background: #000;
+}
+.scene[data-scene1-intro="dark"] .visual-stage { opacity: 0; }
+.scene[data-scene1-intro="revealing"] .visual-stage,
+.scene[data-scene1-intro="complete"] .visual-stage { opacity: 1; }
+html.motion-reduced .scene[data-scene1-intro] .visual-stage { transition: none; }
