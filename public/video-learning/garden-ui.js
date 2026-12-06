@@ -268,7 +268,7 @@
     function scheduleAuto() {
       window.clearTimeout(autoTimer)
       if (!auto || departing || document.hidden || motionIsReduced()) return
-      autoTimer = window.setTimeout(() => select(active + 1, false), 4600)
+      autoTimer = window.setTimeout(() => select(active + 1, false, 'auto'), 4600)
     }
 
     function setAuto(value) {
@@ -377,13 +377,30 @@
       tween = 0
     }
 
-    function select(index, user = true) {
+    // 回転に合わせた効果音（風切り音・一つ分ごとの刻み・手前に止まったときの鈴）
+    function playRotateSound(delta, duration, source) {
+      if (Math.abs(delta) < .05) return
+      window.MeguruStory?.playOrbitRotate?.({
+        steps: Math.max(1, Math.round(Math.abs(delta))),
+        // ドラッグ後は、指で動かした分の刻みを鳴らし済みなので残りの分だけ刻む
+        ticks: source === 'drag' ? Math.round(Math.abs(delta)) : undefined,
+        direction: Math.sign(delta),
+        duration: (motionIsReduced() ? 200 : duration) / 1000,
+        genre: validGenres[active],
+        level: source === 'auto' ? .62 : 1,
+        passive: source === 'auto',
+      })
+    }
+
+    function select(index, user = true, source = user ? 'user' : 'drag') {
       if (departing) return
       active = normalizeIndex(index)
       if (user) setAuto(false)
       applyGenre(validGenres[active], true)
       const delta = wrapOffset(active - position)
-      rotateTo(position + delta, 460 + Math.abs(delta) * 180)
+      const duration = 460 + Math.abs(delta) * 180
+      rotateTo(position + delta, duration)
+      playRotateSound(delta, duration, source)
       updateRoulette(true)
       scheduleAuto()
     }
@@ -477,7 +494,7 @@
       suppressClick = false
       setAuto(false)
       stopRotation()
-      drag = { id: event.pointerId, startX: event.clientX, lastX: event.clientX, lastTime: performance.now(), velocity: 0, base: position }
+      drag = { id: event.pointerId, startX: event.clientX, lastX: event.clientX, lastTime: performance.now(), velocity: 0, base: position, slot: Math.round(position) }
       stage.classList.add('is-dragging')
     })
     stage.addEventListener('pointermove', (event) => {
@@ -491,6 +508,12 @@
       const step = Math.max(90, orbitGeometry().rx * 1.15)
       position = drag.base - distance / step
       layout(position)
+      // ドラッグ中は、資産が一つ分動くたびに小さく刻む
+      const slot = Math.round(position)
+      if (slot !== drag.slot) {
+        drag.slot = slot
+        window.MeguruStory?.playOrbitTick?.()
+      }
     })
     const finishDrag = (event) => {
       if (!drag || drag.id !== event.pointerId) return
@@ -501,7 +524,7 @@
       stage.classList.remove('is-dragging')
       let target = Math.round(position)
       if (target === base && (Math.abs(distance) > 55 || Math.abs(velocity) > .45)) target += distance < 0 ? 1 : -1
-      if (normalizeIndex(target) !== active) select(target, false)
+      if (normalizeIndex(target) !== active) select(target, false, 'drag')
       else rotateTo(position + wrapOffset(active - position), 360)
     }
     window.addEventListener('pointerup', finishDrag)

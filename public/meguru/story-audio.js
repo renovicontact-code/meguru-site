@@ -140,6 +140,122 @@
     source.start()
   }
 
+  // ---- 資産の輪（学びの庭）の回転音 ----
+  // ORBIT-SOUND-START
+  // 回転にかかる時間に合わせた風切り音、資産が一つ分動くたびの刻み、手前に止まったときの鈴を、
+  // 渡された AudioContext と出力先に組み立てる（音声ファイルは使わない）。
+  function orbitRotateGraph(context, output, options = {}) {
+    const steps = Math.max(1, Math.min(3, Math.round(Math.abs(Number(options.steps) || 1))))
+    const direction = Number(options.direction) < 0 ? -1 : 1
+    const length = Math.max(0.18, Math.min(1.4, Number(options.duration) || 0.64))
+    const level = Math.max(0, Math.min(1, options.level ?? 1))
+    const chimes = { financial: 783.99, human: 659.25, relationship: 880, experience: 987.77 }
+    const start = context.currentTime + 0.01
+    const nodes = []
+    const keep = (node) => { nodes.push(node); return node }
+
+    // 風切り音：帯域を上げてから下ろし、左右の位置も回転の向きに流す
+    const frames = Math.max(1, Math.floor(context.sampleRate * (length + 0.08)))
+    const buffer = context.createBuffer(1, frames, context.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let index = 0; index < frames; index += 1) data[index] = Math.random() * 2 - 1
+    const noise = keep(context.createBufferSource())
+    noise.buffer = buffer
+    const band = keep(context.createBiquadFilter())
+    band.type = 'bandpass'
+    band.Q.value = 1.1
+    band.frequency.setValueAtTime(420, start)
+    band.frequency.exponentialRampToValueAtTime(1700 + steps * 260, start + length * 0.3)
+    band.frequency.exponentialRampToValueAtTime(560, start + length)
+    const airGain = keep(context.createGain())
+    airGain.gain.setValueAtTime(0.0001, start)
+    airGain.gain.exponentialRampToValueAtTime(0.5 * level, start + length * 0.24)
+    airGain.gain.exponentialRampToValueAtTime(0.0001, start + length)
+    noise.connect(band)
+    band.connect(airGain)
+    let airOut = airGain
+    if (typeof context.createStereoPanner === 'function') {
+      const pan = keep(context.createStereoPanner())
+      pan.pan.setValueAtTime(0.45 * direction, start)
+      pan.pan.linearRampToValueAtTime(-0.45 * direction, start + length)
+      airGain.connect(pan)
+      airOut = pan
+    }
+    airOut.connect(output)
+    noise.start(start)
+    noise.stop(start + length + 0.06)
+
+    const note = (frequency, duration, volume, type, at) => {
+      const oscillator = keep(context.createOscillator())
+      const gain = keep(context.createGain())
+      oscillator.type = type
+      oscillator.frequency.setValueAtTime(frequency, at)
+      gain.gain.setValueAtTime(0.0001, at)
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, volume * level), at + 0.006)
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+      oscillator.connect(gain)
+      gain.connect(output)
+      oscillator.start(at)
+      oscillator.stop(at + duration + 0.02)
+    }
+
+    // 刻み：輪の動き（ease-out）で資産が次の位置に収まる時刻に合わせる
+    const ticks = Math.max(0, Math.min(steps, Math.round(Number(options.ticks ?? steps))))
+    let landing = start + (1 - Math.cbrt(0.05)) * length
+    for (let step = 1; step <= ticks; step += 1) {
+      const progress = Math.min(0.97, (step - 0.05) / ticks)
+      const at = start + (1 - Math.cbrt(1 - progress)) * length
+      note(1520, 0.032, 0.095, 'triangle', at)
+      note(760, 0.055, 0.075, 'sine', at)
+      landing = at
+    }
+
+    // 鈴：資産ごとに少しずつ高さを変える
+    const root = chimes[options.genre] || chimes.financial
+    note(root, 0.55, 0.06, 'sine', landing + 0.03)
+    note(root * 1.5, 0.65, 0.032, 'sine', landing + 0.06)
+    note(root * 2, 0.8, 0.016, 'triangle', landing + 0.1)
+
+    const cleanupAt = (landing - context.currentTime + 1) * 1000
+    window.setTimeout(() => nodes.forEach((node) => { try { node.disconnect() } catch { /* 停止済み */ } }), Math.max(400, cleanupAt))
+    return true
+  }
+
+  function orbitTickGraph(context, output, options = {}) {
+    const level = Math.max(0, Math.min(1, options.level ?? 1))
+    const at = context.currentTime + 0.005
+    for (const [frequency, volume, type, duration] of [[1520, 0.1, 'triangle', 0.03], [760, 0.08, 'sine', 0.05]]) {
+      const oscillator = context.createOscillator()
+      const gain = context.createGain()
+      oscillator.type = type
+      oscillator.frequency.setValueAtTime(frequency, at)
+      gain.gain.setValueAtTime(0.0001, at)
+      gain.gain.exponentialRampToValueAtTime(volume * level, at + 0.005)
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+      oscillator.connect(gain)
+      gain.connect(output)
+      oscillator.start(at)
+      oscillator.stop(at + duration + 0.02)
+      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect() }
+    }
+    return true
+  }
+  // ORBIT-SOUND-END
+
+  function playOrbitRotate(options = {}) {
+    // 自動回転など、操作の直後でない呼び出しでは新しく AudioContext を作らない
+    if (options.passive && !audioContext) return false
+    const context = ensureAudio()
+    if (!context || !masterGain || context.state === 'closed' || document.hidden) return false
+    return orbitRotateGraph(context, masterGain, options)
+  }
+
+  function playOrbitTick(options = {}) {
+    const context = ensureAudio()
+    if (!context || !masterGain || context.state !== 'running' || document.hidden) return false
+    return orbitTickGraph(context, masterGain, options)
+  }
+
   function playBookOpen() {
     // 紙を擦るような帯域ノイズを、開き始めとめくり終わりの二段階で鳴らす。
     const context = ensureAudio()
@@ -557,6 +673,8 @@
     playPaper,
     playBookOpen,
     playGlowReveal,
+    playOrbitRotate,
+    playOrbitTick,
     startSandstorm,
     stopSandstorm,
     audioState: () => audioContext?.state ?? 'not-created',
