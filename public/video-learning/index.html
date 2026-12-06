@@ -14,7 +14,7 @@
   <title>学びの庭｜めぐるマネーサロン</title>
   <link rel="icon" href="./assets/crest.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="../meguru/scene3/assets/learning-page.webp">
-  <link rel="stylesheet" href="./garden-ui.css?v=20261206-asset-objects">
+  <link rel="stylesheet" href="./garden-ui.css?v=20261206-asset-orbit">
   <link rel="stylesheet" href="./garden-video.css?v=20261206-asset-objects">
   <link rel="stylesheet" href="./chest-ceremony.css?v=20261202-quoted-page-term">
   <script src="../meguru/motion-preference.js" defer></script>
@@ -22,7 +22,7 @@
   <script src="../meguru/learning-pages.js?v=20261201-custom-cloze" defer></script>
   <script src="../meguru/video-catalog-layout.js?v=20261202-video-manager" defer></script>
   <script src="./app.js?v=20261202-inline-embedded" defer></script>
-  <script src="./garden-ui.js?v=20261206-asset-objects" defer></script>
+  <script src="./garden-ui.js?v=20261206-asset-orbit" defer></script>
   <script src="./topic-carousel.js?v=20261206-asset-objects" defer></script>
   <link rel="stylesheet" href="../meguru/text-weight.css">
 </head>
@@ -56,7 +56,7 @@
         <div class="asset-roulette-heading">
           <div class="eyebrow" lang="en"><span class="star" aria-hidden="true">✧</span> ASSET REVOLVER</div>
           <h1 id="asset-discovery-title"><span>資産を回して、</span><span>次の学びへ。</span></h1>
-          <p>矢印・左右キー・スワイプで資産を選び、中央のイラストをタップすると動画ページへ進みます。</p>
+          <p>矢印・左右キー・スワイプで資産を回し、手前に来た資産をタップすると動画ページへ進みます。</p>
           <div class="asset-entry-tools" role="group" aria-label="学習の補助操作">
             <a class="asset-resume-link" href="#lesson" id="garden-resume"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8a.7.7 0 0 1 1-.6l11 7.2a.7.7 0 0 1 0 1.2L8 19.8a.7.7 0 0 1-1-.6z" fill="currentColor" stroke="none"/></svg><span>学習を再開<small id="garden-progress-caption">初級の学習・0 / 1 完了</small></span></a>
             <button class="asset-gallery-link" id="garden-gallery" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg><span>庭を眺める</span></button>
@@ -65,11 +65,16 @@
         <div class="asset-roulette-experience">
           <div id="asset-stage" class="asset-stage" tabindex="0" role="region" aria-roledescription="回転カルーセル" aria-label="四つの資産を回して選択">
             <div class="asset-stage-grid" aria-hidden="true"></div>
-            <div class="asset-stage-ring ring-near" aria-hidden="true"></div>
-            <div class="asset-stage-ring ring-far" aria-hidden="true"></div>
+            <div class="asset-orbit-floor" aria-hidden="true"></div>
+            <div class="asset-orbit-center" aria-hidden="true">
+              <img src="./assets/crest.svg" alt="" width="30" height="30">
+              <small lang="en">FOUR ASSETS</small>
+              <strong>四つの資産</strong>
+              <span>― 学ぶ資産をえらぶ ―</span>
+            </div>
             <div class="asset-stage-particles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
             <div class="asset-card-deck">
-              <button type="button" class="asset-orb-card is-active" data-asset-genre="financial" data-asset-index="0" aria-pressed="true" aria-label="金融資産。中央で選択中">
+              <button type="button" class="asset-orb-card is-active" data-asset-genre="financial" data-asset-index="0" aria-pressed="true" aria-label="金融資産。手前で選択中">
                 <span class="asset-card-halo" aria-hidden="true"></span>
                 <span class="asset-card-visual"><img src="./assets/asset-financial.webp" alt="琥珀色に輝く金融資産のコイン" width="640" height="640" decoding="async" draggable="false"></span>
                 <span class="asset-card-label"><small>01 / FINANCIAL</small><strong>金融資産</strong></span>
@@ -108,10 +113,10 @@
               <button id="asset-auto" class="asset-auto" type="button" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.8-4M4 4v5h5M4 13a8 8 0 0 0 14.8 4M20 20v-5h-5"/></svg><span>自動で回す</span></button>
             </div>
             <div id="asset-dots" class="asset-dots" aria-label="表示する資産を選択">
-              <button type="button" data-asset-dot="0" aria-label="金融資産を中央に表示" aria-current="true"></button>
-              <button type="button" data-asset-dot="1" aria-label="人的資産を中央に表示" aria-current="false"></button>
-              <button type="button" data-asset-dot="2" aria-label="関係資産を中央に表示" aria-current="false"></button>
-              <button type="button" data-asset-dot="3" aria-label="経験資産を中央に表示" aria-current="false"></button>
+              <button type="button" data-asset-dot="0" aria-label="金融資産を手前に表示" aria-current="true"></button>
+              <button type="button" data-asset-dot="1" aria-label="人的資産を手前に表示" aria-current="false"></button>
+              <button type="button" data-asset-dot="2" aria-label="関係資産を手前に表示" aria-current="false"></button>
+              <button type="button" data-asset-dot="3" aria-label="経験資産を手前に表示" aria-current="false"></button>
             </div>
           </div>
         </div>

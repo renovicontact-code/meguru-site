@@ -216,3 +216,51 @@ html.motion-reduced .asset-resume-link,html.motion-reduced .asset-gallery-link{t
 html.motion-reduced .asset-stage::before,html.motion-reduced .asset-roulette.is-asset-activating .asset-card-visual,html.motion-reduced .asset-page-transition.is-active img{animation:none!important}
 @media(prefers-reduced-motion:reduce){.asset-stage::before,.asset-roulette.is-asset-activating .asset-card-visual,.asset-page-transition.is-active img{animation:none!important}}
 @media(max-width:650px){.asset-page-transition img{width:112px;height:112px}}
+
+/* 資産オービット：四つの資産を楕円の軌道に並べ、手前（選択中）・左右・奥に分けて見せる。
+   位置と大きさは garden-ui.js の layout() が --orbit-* と transform で決める。 */
+.asset-roulette .asset-stage{--asset-disc:180px;--orbit-back-scale:.5;height:500px;perspective:none;transform-style:flat}
+.asset-roulette .asset-card-deck{transform-style:flat}
+.asset-orb-card[data-asset-genre="financial"]{--card-rgb:223,197,139}
+.asset-orb-card[data-asset-genre="human"]{--card-rgb:139,221,187}
+.asset-orb-card[data-asset-genre="relationship"]{--card-rgb:134,216,255}
+.asset-orb-card[data-asset-genre="experience"]{--card-rgb:178,174,239}
+.asset-orbit-floor{position:absolute;z-index:-2;left:50%;top:var(--orbit-cy,50%);width:calc(var(--orbit-rx,300px) * 2);height:calc(var(--orbit-ry,120px) * 2);border:1px solid rgba(var(--asset-accent-rgb),.42);border-radius:50%;pointer-events:none;background:radial-gradient(ellipse at 50% 58%,rgba(var(--asset-accent-rgb),.13),rgba(var(--asset-accent-rgb),.04) 52%,transparent 74%);box-shadow:inset 0 -26px 46px -28px rgba(var(--asset-accent-rgb),.45),0 18px 42px -26px rgba(var(--asset-accent-rgb),.4);transform:translate(-50%,-50%);-webkit-mask-image:linear-gradient(to bottom,rgba(0,0,0,.42),#000 72%);mask-image:linear-gradient(to bottom,rgba(0,0,0,.42),#000 72%)}
+.asset-orbit-floor::before{content:"";position:absolute;inset:18%;border:1px dashed rgba(var(--asset-accent-rgb),.22);border-radius:50%}
+.asset-orbit-floor::after{content:"";position:absolute;inset:-14px;border:1px solid rgba(var(--asset-accent-rgb),.12);border-radius:50%}
+.asset-orbit-center{position:absolute;z-index:40;left:50%;top:var(--orbit-title-y,45%);display:grid;justify-items:center;gap:1px;width:max-content;max-width:min(250px,44%);transform:translate(-50%,-50%);pointer-events:none;text-align:center;text-shadow:0 2px 14px #06111a}
+.asset-orbit-center::before{content:"";position:absolute;z-index:-1;left:50%;top:50%;width:160%;height:175%;border-radius:50%;background:radial-gradient(ellipse,rgba(8,20,30,.82),rgba(8,20,30,.46) 46%,transparent 70%);transform:translate(-50%,-50%)}
+.asset-orbit-center img{width:30px;height:30px;margin-bottom:3px;filter:drop-shadow(0 0 10px rgba(var(--asset-accent-rgb),.55))}
+.asset-orbit-center small{color:var(--asset-accent);font:500 10px/1.5 ui-monospace,"SFMono-Regular",Consolas,monospace;letter-spacing:.26em}
+.asset-orbit-center strong{color:#f2f0e6;font-family:var(--serif);font-size:25px;font-weight:500;line-height:1.35;letter-spacing:.14em}
+.asset-orbit-center span{color:#b9cbd5;font-size:11px;line-height:1.6;letter-spacing:.12em}
+.asset-roulette .asset-orb-card{top:0;width:var(--asset-disc);height:var(--asset-disc);transform-style:flat;backface-visibility:visible;transition:none}
+.asset-roulette .asset-card-visual{display:grid;place-items:center;width:100%;height:100%;border:1px solid rgba(var(--card-rgb),.4);border-radius:50%;background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.17),rgba(var(--card-rgb),.11) 44%,rgba(9,22,32,.94) 74%);box-shadow:inset 0 0 0 6px rgba(255,255,255,.03),inset 0 -18px 30px rgba(0,0,0,.36),0 18px 34px rgba(0,0,0,.44);filter:brightness(calc(.56 + .44 * var(--orbit-depth,1))) saturate(calc(.7 + .3 * var(--orbit-depth,1)));transition:box-shadow 260ms ease-out,border-color 260ms ease-out}
+.asset-roulette .asset-card-visual img,.asset-roulette .asset-orb-card:not(.is-active) .asset-card-visual img{width:84%;height:84%;filter:drop-shadow(0 14px 16px rgba(0,0,0,.42))}
+.asset-roulette .asset-orb-card.is-active .asset-card-visual{animation:none;border-color:rgba(var(--card-rgb),.95);box-shadow:0 0 0 6px rgba(var(--card-rgb),.88),0 0 0 13px rgba(var(--card-rgb),.16),0 0 52px rgba(var(--card-rgb),.45),inset 0 -18px 30px rgba(0,0,0,.3)}
+.asset-roulette .asset-orb-card.is-active .asset-card-visual img{animation:asset-book-float 4.2s ease-in-out infinite}
+.asset-roulette .asset-stage.is-dragging .asset-card-visual img{animation-play-state:paused}
+.asset-roulette .asset-card-halo{left:50%;top:50%;width:156%;height:156%;background:radial-gradient(circle,rgba(var(--card-rgb),.3),rgba(var(--card-rgb),.06) 50%,transparent 70%)}
+.asset-roulette .asset-orb-card.is-active .asset-card-halo{border-color:transparent}
+.asset-roulette .asset-card-label{top:calc(100% + 18px);right:auto;bottom:auto;left:50%;width:max-content;transform:translateX(-50%)}
+.asset-roulette .asset-card-label strong{font-size:23px}
+.asset-roulette .asset-card-label{transition:opacity 220ms ease-out}
+.asset-roulette .asset-card-label small{display:none}
+.asset-roulette .asset-orb-card[data-orbit-slot="front"] .asset-card-label{opacity:0}
+.asset-roulette .asset-orb-card:not(.is-active) .asset-card-label strong{color:rgba(var(--card-rgb),.92)}
+.asset-roulette .asset-card-tap{top:auto;right:auto;bottom:-12px;left:50%;width:max-content;padding:3px 12px;border-radius:999px;color:#0b1b27;background:rgb(var(--card-rgb));font-size:11px;font-weight:700;letter-spacing:.08em;box-shadow:0 6px 16px rgba(0,0,0,.32);transform:translate(-50%,5px)}
+.asset-roulette .asset-orb-card.is-active .asset-card-tap{transform:translate(-50%,0)}
+.asset-roulette .asset-orb-card.is-active:not([data-orbit-slot="front"]) .asset-card-tap{opacity:0;transform:translate(-50%,5px)}
+.asset-roulette .asset-roulette-nav{z-index:120;top:max(6px,calc(var(--orbit-cy,200px) - var(--orbit-ry,120px) - 27px))}
+.asset-roulette.is-asset-activating .asset-orb-card.is-active .asset-card-visual{animation:none!important}
+.asset-roulette.is-asset-activating[data-active-genre="financial"] .asset-orb-card.is-active .asset-card-visual img{animation:assetFinancialActivate 1050ms cubic-bezier(.22,1,.36,1) both}
+.asset-roulette.is-asset-activating[data-active-genre="human"] .asset-orb-card.is-active .asset-card-visual img{transform-origin:50% 86%;animation:assetHumanActivate 1050ms cubic-bezier(.22,1,.36,1) both}
+.asset-roulette.is-asset-activating[data-active-genre="relationship"] .asset-orb-card.is-active .asset-card-visual img{animation:assetRelationshipActivate 1050ms cubic-bezier(.22,1,.36,1) both}
+.asset-roulette.is-asset-activating[data-active-genre="experience"] .asset-orb-card.is-active .asset-card-visual img{animation:assetExperienceActivate 1050ms cubic-bezier(.22,1,.36,1) both}
+.asset-roulette.is-asset-activating .asset-orbit-center{opacity:0;transition:opacity 220ms ease-out}
+@media(max-width:1100px){.asset-roulette .asset-stage{--asset-disc:164px}.asset-orbit-center strong{font-size:23px}}
+@media(max-width:650px){.asset-roulette .asset-stage{--asset-disc:138px;height:410px}.asset-orbit-center img{display:none}.asset-orbit-center small{font-size:9px;letter-spacing:.2em}.asset-orbit-center strong{font-size:19px;letter-spacing:.1em}.asset-orbit-center span{font-size:10px;letter-spacing:.06em}.asset-roulette .asset-card-label strong{font-size:20px}.asset-roulette .asset-card-label small{font-size:11px}.asset-roulette .asset-card-tap{font-size:11px;padding:2px 10px}.asset-roulette .asset-roulette-nav.prev{left:-4px}.asset-roulette .asset-roulette-nav.next{right:-4px}}
+@media(max-width:370px){.asset-roulette .asset-stage{--asset-disc:124px}.asset-orbit-center span{display:none}}
+@media(max-height:500px) and (orientation:landscape){.asset-roulette .asset-stage{--asset-disc:118px;height:330px}.asset-orbit-center img,.asset-orbit-center span{display:none}.asset-roulette .asset-card-label small{display:none}}
+html.motion-reduced .asset-roulette .asset-orb-card.is-active .asset-card-visual img{animation:none!important}
+@media(prefers-reduced-motion:reduce){.asset-roulette .asset-orb-card.is-active .asset-card-visual img{animation:none!important}}

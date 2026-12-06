@@ -251,7 +251,12 @@
     let departing = false
     let drag = null
     let suppressClick = false
-    const normalizeIndex = (index) => (index % validGenres.length + validGenres.length) % validGenres.length
+    let tween = 0
+    const count = validGenres.length
+    const orbitCenter = stage.querySelector('.asset-orbit-center')
+    const normalizeIndex = (index) => (index % count + count) % count
+    // -count/2 <= offset < count/2 : 手前を 0 として、右回りが正
+    const wrapOffset = (value) => ((value + count / 2) % count + count) % count - count / 2
     const entriesFor = (id) => catalog.entries.filter((entry) => entry?.title && entry?.url && entryGenre(entry) === id)
     const entryFor = (id) => {
       const candidates = entriesFor(id)
@@ -284,41 +289,99 @@
         const isActive = index === active
         card.tabIndex = isActive ? 0 : -1
         card.setAttribute('aria-label', isActive
-          ? `${genreLabels[genre]}。中央で選択中。${hasEntry ? 'エンターまたはタップで動画へ進みます' : '動画は準備中です'}`
+          ? `${genreLabels[genre]}。手前で選択中。${hasEntry ? 'エンターまたはタップで動画へ進みます' : '動画は準備中です'}`
           : `${genreLabels[genre]}。回して選択`)
       }
       for (const [index, dot] of dots.entries()) dot.setAttribute('aria-current', String(index === active))
       if (animate) animateElements([document.getElementById('asset-current-title'), document.getElementById('asset-current-copy'), positionLabel], 280, 35)
     }
 
-    function layout(value = active) {
-      const step = Math.max(120, Math.min(250, stage.clientWidth * .27))
-      const depth = Math.max(110, Math.min(210, stage.clientWidth * .2))
+    // 楕円軌道の寸法を、ステージ幅・円盤サイズ・中央タイトルの高さから決める。
+    // 手前の資産は大きく下に、奥の資産は小さく上に来る（奥は中央タイトルの後ろを通る）。
+    function orbitGeometry() {
+      const styles = getComputedStyle(stage)
+      const disc = parseFloat(styles.getPropertyValue('--asset-disc')) || 180
+      const backScale = parseFloat(styles.getPropertyValue('--orbit-back-scale')) || .5
+      const sample = genreButtons[active].querySelector('.asset-card-label')
+      const labelHeight = (sample?.offsetHeight || 48) + 16
+      const titleHeight = orbitCenter?.offsetHeight || 80
+      const gap = disc < 150 ? 7 : 11
+      const width = stage.clientWidth
+      const sideRadius = disc * (1 + backScale) / 4
+      const rx = Math.max(disc * .72, Math.min(width * .36, width / 2 - sideRadius - 4, 390))
+      // 奥の円盤下端〜奥のラベル〜タイトル〜手前の円盤上端が重ならない縦幅
+      const ry = (disc * backScale / 2 + labelHeight * backScale + gap + titleHeight + gap + disc / 2) / 2
+      const top = 12
+      const cy = top + ry + disc * backScale / 2
+      // 手前の資産名は下の読み上げ欄に出すので、円盤の下は「タップで動画へ」の分だけ空ける
+      const height = Math.ceil(cy + ry + disc / 2 + 30)
+      const titleY = cy - ry + disc * backScale / 2 + labelHeight * backScale + gap + titleHeight / 2
+      return { disc, backScale, rx, ry, cy, height, titleY }
+    }
+
+    function layout(value = position) {
+      const { backScale, rx, ry, cy, height, titleY } = orbitGeometry()
+      stage.style.height = `${height}px`
+      stage.style.setProperty('--orbit-rx', `${rx.toFixed(1)}px`)
+      stage.style.setProperty('--orbit-ry', `${ry.toFixed(1)}px`)
+      stage.style.setProperty('--orbit-cy', `${cy.toFixed(1)}px`)
+      stage.style.setProperty('--orbit-title-y', `${titleY.toFixed(1)}px`)
       for (const [index, card] of genreButtons.entries()) {
-        let offset = index - value
-        offset = ((offset + 2) % 4 + 4) % 4 - 2
-        const distance = Math.abs(offset)
-        const x = offset * step
-        const y = distance * 30
-        const z = -distance * depth
-        const rotate = offset * -28
-        const scale = Math.max(.68, 1 - distance * .13)
-        const opacity = distance >= 1.8 ? 0 : Math.max(.18, 1 - distance * .44)
-        card.style.transform = `translate(-50%, -50%) translate3d(${x}px, ${y}px, ${z}px) rotateY(${rotate}deg) scale(${scale})`
-        card.style.opacity = String(opacity)
-        card.style.zIndex = String(30 - Math.round(distance * 10))
-        card.style.pointerEvents = distance >= 1.65 ? 'none' : 'auto'
-        card.setAttribute('aria-hidden', String(distance >= 1.65 && index !== active))
+        const offset = wrapOffset(index - value)
+        const angle = offset * (Math.PI * 2 / count)
+        const depth = (Math.cos(angle) + 1) / 2
+        const x = Math.sin(angle) * rx
+        const y = cy + Math.cos(angle) * ry
+        const scale = backScale + (1 - backScale) * depth
+        const slot = Math.round(Math.abs(offset))
+        card.style.transform = `translate(-50%, -50%) translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`
+        card.style.setProperty('--orbit-depth', depth.toFixed(3))
+        card.style.opacity = ''
+        card.style.zIndex = String(10 + Math.round(depth * 80))
+        card.style.pointerEvents = 'auto'
+        card.dataset.orbitSlot = slot === 0 ? 'front' : slot >= count / 2 ? 'back' : 'side'
+        card.removeAttribute('aria-hidden')
       }
+    }
+
+    // 軌道に沿って回す（直線ではなく弧を描いて移動させる）
+    function rotateTo(target, duration = 620) {
+      window.cancelAnimationFrame(tween)
+      tween = 0
+      if (motionIsReduced() || duration <= 0) {
+        position = target
+        layout(position)
+        return
+      }
+      const from = position
+      const start = performance.now()
+      const ease = (t) => 1 - Math.pow(1 - t, 3)
+      const frame = (now) => {
+        const t = Math.min(1, (now - start) / duration)
+        position = from + (target - from) * ease(t)
+        layout(position)
+        if (t < 1) tween = window.requestAnimationFrame(frame)
+        else {
+          tween = 0
+          position = normalizeIndex(Math.round(target))
+          layout(position)
+        }
+      }
+      tween = window.requestAnimationFrame(frame)
+    }
+
+    function stopRotation() {
+      window.cancelAnimationFrame(tween)
+      tween = 0
     }
 
     function select(index, user = true) {
       if (departing) return
       active = normalizeIndex(index)
-      position = active
       if (user) setAuto(false)
       applyGenre(validGenres[active], true)
-      layout(position)
+      const delta = wrapOffset(active - position)
+      rotateTo(position + delta, 460 + Math.abs(delta) * 180)
       updateRoulette(true)
       scheduleAuto()
     }
@@ -411,7 +474,8 @@
       if (event.button !== 0 || departing || event.target.closest('.asset-roulette-nav')) return
       suppressClick = false
       setAuto(false)
-      drag = { id: event.pointerId, startX: event.clientX, lastX: event.clientX, lastTime: performance.now(), velocity: 0 }
+      stopRotation()
+      drag = { id: event.pointerId, startX: event.clientX, lastX: event.clientX, lastTime: performance.now(), velocity: 0, base: position }
       stage.classList.add('is-dragging')
     })
     stage.addEventListener('pointermove', (event) => {
@@ -422,26 +486,28 @@
       drag.lastTime = now
       const distance = event.clientX - drag.startX
       if (Math.abs(distance) > 7) suppressClick = true
-      const step = Math.max(120, Math.min(250, stage.clientWidth * .27))
-      position = active - distance / step
+      const step = Math.max(90, orbitGeometry().rx * 1.15)
+      position = drag.base - distance / step
       layout(position)
     })
     const finishDrag = (event) => {
       if (!drag || drag.id !== event.pointerId) return
       const distance = event.clientX - drag.startX
       const velocity = drag.velocity
+      const base = Math.round(drag.base)
       drag = null
       stage.classList.remove('is-dragging')
-      if (Math.abs(distance) > 55 || Math.abs(velocity) > .45) select(active + (distance < 0 ? 1 : -1), false)
-      else { position = active; layout(position) }
+      let target = Math.round(position)
+      if (target === base && (Math.abs(distance) > 55 || Math.abs(velocity) > .45)) target += distance < 0 ? 1 : -1
+      if (normalizeIndex(target) !== active) select(target, false)
+      else rotateTo(position + wrapOffset(active - position), 360)
     }
     window.addEventListener('pointerup', finishDrag)
     stage.addEventListener('pointercancel', () => {
       drag = null
       suppressClick = false
       stage.classList.remove('is-dragging')
-      position = active
-      layout(position)
+      rotateTo(position + wrapOffset(active - position), 360)
     })
     experience.addEventListener('mouseenter', () => window.clearTimeout(autoTimer))
     experience.addEventListener('mouseleave', scheduleAuto)
@@ -449,6 +515,7 @@
     experience.addEventListener('focusout', (event) => { if (!experience.contains(event.relatedTarget)) scheduleAuto() })
     document.addEventListener('visibilitychange', scheduleAuto)
     window.addEventListener('resize', () => layout(position), { passive: true })
+    document.fonts?.ready?.then(() => layout(position))
     window.addEventListener('meguru:video-catalog-updated', () => updateRoulette(false))
     window.addEventListener('meguru:video-catalog-message', (event) => { assetNotice.textContent = String(event.detail || '') })
 
