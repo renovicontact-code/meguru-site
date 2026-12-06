@@ -1,7 +1,8 @@
 // Cloudflare Workers の設定（公式 CLI「Wrangler」が読む）
-// このサイトはサーバー側の処理を持たない静的サイトなので、Worker のスクリプトは使わず
-// ビルド結果（dist/）を「静的アセット」として配信するだけの構成にしている。
+// このサイトはサーバー側の処理を持たない静的サイト。ビルド結果（dist/）を「静的アセット」として配信する。
 // 静的アセットへのリクエストは無料・無制限（Workers の料金表より）。
+// 例外として、動画・音声（mp4 / webm / mp3）だけは worker/index.js を通して部分読み込みに対応させる
+// （Safari での再生のため）。Worker を通るリクエストは無料プランの「1日 10万リクエスト」に数えられる。
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
 
@@ -10,9 +11,13 @@
   // 公開先の Cloudflare アカウント（ID は秘密情報ではない）
   "account_id": "2ecf2735e8081342f7dac12d63f1c725",
   "compatibility_date": "2026-12-01",
+  "main": "worker/index.js",
 
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    // 動画・音声だけ Worker を先に通す（それ以外は静的アセットとして直接配信）
+    "run_worker_first": ["/*.mp4", "/*.webm", "/*.mp3"],
     // /video-learning/ → video-learning/index.html のように、フォルダの index.html を返す
     "html_handling": "auto-trailing-slash",
     // 存在しない URL は 404（各ページは実ファイルなので、SPA 用の振り分けは不要）

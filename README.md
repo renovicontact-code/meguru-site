@@ -10,7 +10,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | 言語・フレームワーク | TypeScript ＋ React 19 ＋ Vite 7（トップページと「記憶の回廊」）<br>HTML / CSS / JavaScript（`public/` 内の物語シーン・学びの庭など） |
-| サーバー側の処理 | なし（静的サイト）。API・データベース・定期実行・Webhook はありません |
+| サーバー側の処理 | ほぼなし（静的サイト）。API・データベース・定期実行・Webhook はありません<br>例外：動画・音声の部分読み込み（Safari での再生に必要）だけ、小さな Worker（`worker/index.js`）が応答します |
 | 会員ログイン・アクセス制限 | なし。URL を知っている人は誰でも表示できます |
 | データの保存先 | 見ている人のブラウザ内（localStorage）。詳しくは「5. データについて」 |
 | 学習動画 | Vimeo の埋め込みで再生（`public/meguru/site-config.js` で切り替え可能） |
@@ -117,6 +117,7 @@ npm run deploy:production
 | ファイル | 内容 |
 | --- | --- |
 | `wrangler.jsonc` | Cloudflare の公開設定（Worker 名・テスト環境・配信方法） |
+| `worker/index.js` | 動画・音声（mp4 / webm / mp3）の部分読み込みに応える処理 |
 | `public/_headers` | 配信時のヘッダー（テスト URL を検索結果に出さない設定など） |
 | `public/meguru/site-config.js` | 動画の再生方法（`'vimeo'` 既定 / `'local'` 同梱 MP4） |
 | `.claude/launch.json` | Claude Code のプレビュー設定 |
@@ -175,7 +176,8 @@ npm run deploy:production
 | Workers Builds | 月 3,000 分・同時 1 件 | 月 6,000 分（超過 1分 0.005 ドル） |
 | 独自ドメインの DNS | Free プラン 0 円 | — |
 
-このサイトはスクリプトを使わない静的配信なので、現状は無料プランの範囲で運用できます。
+ページ・画像は静的配信なので無料・無制限です。動画・音声（mp4 / webm / mp3）のリクエストだけは Worker を通るため、無料プランの「1日 10万リクエスト」に数えられます（動画1本の再生で数回程度）。
+上限を超えた日は動画・音声だけが表示できなくなるため、利用者が増えてきたら Cloudflare の管理画面「Workers & Pages」→ `meguru-site` →「メトリクス」でリクエスト数を確認してください。
 料金は Cloudflare の管理画面「Manage Account」→「Billing」で確認できます。
 
 ---
@@ -191,5 +193,6 @@ public/                 そのまま公開されるファイル（物語のシ�
 artifact-only/videos/   Vimeo 動画の MP4（'local' 再生用。公開には含まれません）
 tools/                  補助スクリプト
 wrangler.jsonc          Cloudflare の設定
+worker/index.js         動画・音声の部分読み込み（Range リクエスト）への応答
 vite.config.ts          ビルドと開発サーバーの設定
 ```
