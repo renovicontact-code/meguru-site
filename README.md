@@ -29,6 +29,20 @@
 
 ## 3. ローカルで動かす
 
+### Mac で初めて使うとき
+
+ターミナルで、保存したいフォルダに移動してから実行します（GitHub にログインしたブラウザーでの認証を求められることがあります）。
+
+```bash
+git clone https://github.com/renovicontact-code/meguru-site.git
+```
+
+```bash
+cd meguru-site
+```
+
+### 起動
+
 ```bash
 npm install
 ```
@@ -76,7 +90,21 @@ Claude Code に「プレビューを開いて」と伝えるか、ブラウザ�
 | テスト | `meguru-site-test` | https://meguru-site-test.meguru-salon.workers.dev | GitHub の `main` ブランチに push すると自動で公開 |
 | 本番 | `meguru-site` | 独自ドメイン（切り替え前は https://meguru-site.meguru-salon.workers.dev） | `production` ブランチに push すると自動で公開（本番切り替え時に設定） |
 
-公開の仕組みは Cloudflare 公式の **Workers Builds** です。GitHub にコードを送ると、Cloudflare がビルドして公開します。
+公開の仕組みは Cloudflare 公式の **Workers Builds** です。
+
+Workers Builds の設定（Cloudflare 管理画面 → `meguru-site-test` →「設定」→「ビルド」）
+
+| 項目 | 値 |
+| --- | --- |
+| Git リポジトリ | `renovicontact-code/meguru-site` |
+| プロダクションブランチ | `main` |
+| ビルドコマンド | `npm run build` |
+| デプロイコマンド | `npx wrangler deploy --env test` |
+| ルートディレクトリ | `/` |
+
+本番用（`meguru-site`）の設定と独自ドメインへの切り替えは [docs/production-switch.md](docs/production-switch.md) を参照してください。
+
+GitHub にコードを送ると、Cloudflare がビルドして公開します。
 Mac を閉じていても公開・表示に影響はありません。
 
 ### Claude Code への頼み方
@@ -154,6 +182,8 @@ npm run deploy:production
 
 ## 6. 独自ドメインへの切り替え（本番移行時）
 
+詳しい手順・バックアップ・元に戻す方法は [docs/production-switch.md](docs/production-switch.md) にまとめています。
+
 独自ドメインは「買い直し」も「移管（購入先の変更）」も不要です。**ネームサーバー（DNS の管理先）を Cloudflare に向ける**だけで使えます。
 
 1. Cloudflare の管理画面で「ドメインを追加」→ Free プランを選ぶ
@@ -192,6 +222,7 @@ public/                 そのまま公開されるファイル（物語のシ�
   _headers              配信時のヘッダー
 artifact-only/videos/   Vimeo 動画の MP4（'local' 再生用。公開には含まれません）
 tools/                  補助スクリプト
+docs/                   本番切り替え手順など
 wrangler.jsonc          Cloudflare の設定
 worker/index.js         動画・音声の部分読み込み（Range リクエスト）への応答
 vite.config.ts          ビルドと開発サーバーの設定
