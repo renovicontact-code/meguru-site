@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "meguru-site",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 3000,
+      "autoPort": true
+    },
+    {
+      "name": "meguru-site (build preview)",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "preview:build"],
+      "port": 4173,
+      "autoPort": true
+    }
+  ]
+}

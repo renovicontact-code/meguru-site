@@ -1,6 +1,7 @@
 // 配信先によっては外部サイト（Vimeo）の埋め込みを表示できない。
 // そこでサイトに同梱した MP4 を、Vimeo Player API と同じ呼び方で <video> 再生できるようにする。
-//   MeguruLocalVideo.localUrl(vimeoUrl) … 同梱動画があればその URL、なければ null
+// 使うのは meguru/site-config.js の videoSource が 'local' のときだけ（既定の 'vimeo' では何もしない）。
+//   MeguruLocalVideo.localUrl(vimeoUrl) … 同梱動画を使う設定で、対応する MP4 があればその URL、なければ null
 //   new MeguruLocalVideo.Player(iframe, vimeoUrl) … on / ready / play / pause / getCurrentTime など
 (() => {
   'use strict'
@@ -12,6 +13,7 @@
     1247914285: 'videos/vimeo-1247914285.mp4',
   }
 
+  const useLocalVideos = () => window.MEGURU_SITE_CONFIG?.videoSource === 'local'
   const siteRoot = () => window.__SITE_ROOT__ || new URL('/', window.location.href).href
 
   function vimeoId(value) {
@@ -27,6 +29,7 @@
   }
 
   function localUrl(value) {
+    if (!useLocalVideos()) return null
     const path = LOCAL_VIDEOS[vimeoId(value)]
     return path ? siteRoot() + path : null
   }

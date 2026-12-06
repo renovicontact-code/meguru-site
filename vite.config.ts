@@ -3,24 +3,61 @@ import fs from "node:fs"
 import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
 import { viteSingleFile } from "vite-plugin-singlefile"
-import { inspectAttr } from 'kimi-plugin-inspect-react'
 
-// 配信先で dist/assets が欠落しても画面が真っ白にならないよう、JS/CSS はすべて HTML に内包する。
-// 回廊の単独ページも同じアプリをパスで切り替えるだけなので、内包済み HTML を複製して用意する。
-function archiveShellCopy(): Plugin {
+// 記憶の回廊（/echo-archive/）はトップと同じ React アプリを、1 階層下の URL で開くページ。
+// トップの index.html から、タイトルと「サイトルートの算出・相対パス」だけを書き換えて作る。
+function toArchiveHtml(html: string): string {
+  return html
+    .replace('<title>めぐるマネーサロン — エコーと学びのページ</title>', '<title>めぐるマネーサロン — 記憶の回廊</title>')
+    .replace('<title>めぐるマネーサロン — エコーと学びの書</title>', '<title>めぐるマネーサロン — 記憶の回廊</title>')
+    .replace('動画で学び、学びのページをエコーの本に蓄え、日々の問いかけで思い出す体験。', '四つの資産の宝箱から学びの書を見つけ、エコーと記憶を育てる回廊。')
+    .replace('学びの書を作り、エコーに教え、成長と記憶を見返す体験試作。', '四つの資産の宝箱から学びの書を見つけ、エコーと記憶を育てる回廊。')
+    // 1 階層下に置くので、サイトルートの算出と相対パスを ../ 基準にする
+    .replace("window.__SITE_ROOT__=new URL('./',location.href)", "window.__SITE_ROOT__=new URL('../',location.href)")
+    .replace('href="./favicon.png"', 'href="../favicon.png"')
+    .replaceAll('href="./meguru/', 'href="../meguru/')
+    .replaceAll('src="./meguru/', 'src="../meguru/')
+}
+
+const publicDir = path.resolve(__dirname, 'public')
+const hasPublicIndex = (pathname: string) => fs.existsSync(path.join(publicDir, pathname, 'index.html'))
+
+function sitePages(): Plugin {
   return {
-    name: 'archive-shell-copy',
+    name: 'meguru-site-pages',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const url = new URL(req.url || '/', 'http://localhost')
+        // 静的ホスティングと同じく、末尾 / のない階層 URL は / 付きへ転送する
+        if (url.pathname === '/echo-archive' || (url.pathname !== '/' && !path.extname(url.pathname) && !url.pathname.endsWith('/') && hasPublicIndex(url.pathname))) {
+          res.statusCode = 301
+          res.setHeader('Location', url.pathname + '/' + url.search)
+          res.end()
+          return
+        }
+        // public/ 内の各ページ（/video-learning/ など）は、その階層の index.html をそのまま返す
+        if (url.pathname !== '/' && url.pathname.endsWith('/') && hasPublicIndex(url.pathname)) {
+          req.url = url.pathname + 'index.html' + url.search
+          return next()
+        }
+        // 記憶の回廊: /echo-archive/ と /echo-archive/index.html にトップのアプリを返す
+        if (url.pathname !== '/echo-archive/' && url.pathname !== '/echo-archive/index.html') return next()
+        try {
+          const source = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf8')
+          const html = await server.transformIndexHtml(req.url || '/echo-archive/', toArchiveHtml(source), req.originalUrl)
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'text/html; charset=utf-8')
+          res.end(html)
+        } catch (error) {
+          next(error)
+        }
+      })
+    },
+    // ビルド: JS/CSS を内包した dist/index.html を複製して dist/echo-archive/index.html を作る
     closeBundle() {
       const source = path.resolve(__dirname, 'dist/index.html')
       if (!fs.existsSync(source)) return
-      const html = fs.readFileSync(source, 'utf8')
-        .replace('<title>めぐるマネーサロン — エコーと学びの書</title>', '<title>めぐるマネーサロン — 記憶の回廊</title>')
-        .replace('学びの書を作り、エコーに教え、成長と記憶を見返す体験試作。', '四つの資産の宝箱から学びの書を見つけ、エコーと記憶を育てる回廊。')
-        // 1 階層下に置くので、サイトルートの算出と相対パスを ../ 基準にする
-        .replace("window.__SITE_ROOT__=new URL('./',location.href)", "window.__SITE_ROOT__=new URL('../',location.href)")
-        .replace('href="./favicon.png"', 'href="../favicon.png"')
-        .replaceAll('href="./meguru/', 'href="../meguru/')
-        .replaceAll('src="./meguru/', 'src="../meguru/')
+      const html = toArchiveHtml(fs.readFileSync(source, 'utf8'))
       fs.mkdirSync(path.resolve(__dirname, 'dist/echo-archive'), { recursive: true })
       fs.writeFileSync(path.resolve(__dirname, 'dist/echo-archive/index.html'), html)
     },
@@ -29,10 +66,16 @@ function archiveShellCopy(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
+  // 相対パスで出力するので、ドメイン直下でもサブディレクトリでも dist/ をそのまま置ける
   base: './',
-  plugins: [inspectAttr(), react(), viteSingleFile(), archiveShellCopy()],
+  // JS/CSS はすべて HTML に内包する（配信先で dist/assets が欠落しても画面が真っ白にならないように）
+  plugins: [react(), viteSingleFile(), sitePages()],
   server: {
-    port: 3000,
+    // Claude Code のプレビューなどが空きポートを PORT で渡してきたら、それに従う
+    port: Number(process.env.PORT) || 3000,
+  },
+  preview: {
+    port: Number(process.env.PORT) || 4173,
   },
   build: {
     // 公開配信で音声ファイルだけが欠落しても再生できるよう、MP3 もHTMLへ内包する。
