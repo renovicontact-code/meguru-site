@@ -50,6 +50,8 @@
   }
 
   function renderCards() {
+    // 動画リスト欄はページから外したので、欄がなければ何もしない
+    if (!grid || !search || !noResults) return
     const currentIndex = catalog.entries.findIndex((entry) => entry.key === catalog.currentKey)
     let visibleCount = 0
     let lastGroup = ''
@@ -118,7 +120,7 @@
     hasRenderedCards = true
   }
 
-  search.addEventListener('input', renderCards)
+  search?.addEventListener('input', renderCards)
   for (const button of document.querySelectorAll('[data-garden-filter]')) {
     button.addEventListener('click', () => {
       filter = button.dataset.gardenFilter
@@ -129,6 +131,7 @@
   document.getElementById('complete-learning').addEventListener('click', () => window.setTimeout(renderCards, 0))
   window.addEventListener('meguru:video-catalog-updated', renderCards)
   window.addEventListener('meguru:video-catalog-message', (event) => {
+    if (!notice) return
     notice.textContent = String(event.detail || '')
     notice.classList.add('is-visible')
   })
@@ -144,8 +147,8 @@
     dialog.className = kind === 'gallery' ? 'gallery' : ''
     if (kind === 'help') {
       const instructions = catalog.allUnlocked
-        ? '<li>再生したい動画のカードを選びます。シーン4の完了後は、すべての動画を学習できます。</li><li>カードの3枚のページは、獲得済み・次に獲得できる段階・未獲得を示します。</li><li>再学習と復習の回答を保存すると、中級・上級の学びのページを順に獲得できます。</li><li>獲得後は、その画面からエコーに学びのページを与えられます。</li>'
-        : '<li>「学習を再開」または「今回の動画」のカードから、現在の動画を開きます。</li><li>後続の動画はロックされ、今回の動画以外は再生できません。</li><li>動画の再生位置は自動で保存され、あとで続きから再生できます。</li><li>「学習を完了する」を押すと、初級の学びのページを獲得します。</li>'
+        ? '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画を開きます。シーン4の完了後は、すべての動画を学習できます。</li><li>再学習と復習の回答を保存すると、中級・上級の学びのページを順に獲得できます。</li><li>獲得後は、その画面からエコーに学びのページを与えられます。</li>'
+        : '<li>「学習を再開」または上の輪の手前の資産から、現在の動画を開きます。</li><li>後続の動画はロックされ、今回の動画以外は再生できません。</li><li>動画の再生位置は自動で保存され、あとで続きから再生できます。</li><li>「学習を完了する」を押すと、初級の学びのページを獲得します。</li>'
       dialogContent.innerHTML = `<div class="dialog-pad">${dialogHeader('学びの庭の使い方')}<ol>${instructions}<li>獲得したページは、ヘッダーの「学びの書」から読み返せます。</li></ol><p class="dialog-note">動画を最後まで再生しなくても、学習を完了できます。</p></div>`
     } else {
       galleryView = 'garden'
@@ -187,7 +190,6 @@
       const id = button.dataset.assetGenre
       button.classList.toggle('is-active', id === genreFilter)
       button.setAttribute('aria-pressed', String(id === genreFilter))
-      button.setAttribute('aria-controls', 'garden-course-results topic-carousel')
     }
     const title = document.getElementById('asset-current-title')
     const copy = document.getElementById('asset-current-copy')

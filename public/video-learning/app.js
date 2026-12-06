@@ -290,9 +290,11 @@
     videoCover.hidden = false
     updatePlaybackProgress(0)
     try {
-      await loadVimeoSdk()
+      // 同梱の MP4 がある動画は <video> で再生する（外部サイトの埋め込みが使えない配信先向け）
+      const LocalPlayer = window.MeguruLocalVideo?.localUrl(embed) ? window.MeguruLocalVideo.Player : null
+      if (!LocalPlayer) await loadVimeoSdk()
       if (activeEmbed !== embed) return
-      const player = new window.Vimeo.Player(frame)
+      const player = LocalPlayer ? new LocalPlayer(frame, embed) : new window.Vimeo.Player(frame)
       vimeoPlayer = player
       player.on('play', async () => {
         playing = true
@@ -334,6 +336,7 @@
       })
       await player.ready()
       if (activeEmbed !== embed) return
+      loading.hidden = true
       const resume = resumeFor(configuredUrl())
       resumeSeconds = resume?.currentTime ?? null
       playToggle.textContent = resume ? '続きから再生する' : '再生する'
@@ -363,6 +366,7 @@
     if (!ready) {
       loading.hidden = true
       frame.removeAttribute('src')
+      delete frame.dataset.vimeoEmbed
       original.removeAttribute('href')
       videoCover.hidden = true
       resetVimeoPlayer()
@@ -370,9 +374,15 @@
     }
     original.href = url
     playbackControls.hidden = false
-    if (frame.getAttribute('src') !== embed) {
+    if ((frame.dataset.vimeoEmbed || frame.getAttribute('src')) !== embed) {
       loading.hidden = false
-      frame.src = embed
+      if (window.MeguruLocalVideo?.localUrl(embed)) {
+        frame.removeAttribute('src')
+        frame.dataset.vimeoEmbed = embed
+      } else {
+        delete frame.dataset.vimeoEmbed
+        frame.src = embed
+      }
       void setupVimeoPlayer(embed)
     }
   }

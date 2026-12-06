@@ -824,7 +824,7 @@
     // 個別再生では完了状態を保存せず、復帰を示すURLだけを渡す。
     scene.dataset.leaving = 'true'
     window.setTimeout(() => {
-      window.location.replace('/?from=scene3')
+      window.location.replace((window.__SITE_ROOT__||'/')+'?from=scene3')
     }, window.MeguruMotion.reduced() ? 0 : 180)
   }
 

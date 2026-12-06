@@ -20,6 +20,7 @@ import { persistArchiveState, readArchiveState, usePersistentState } from './hoo
 import { playSound, setSoundVolume } from './lib/sound'
 import { useEchoText } from '../lib/echo-name'
 import { vimeoEmbedUrl } from '../lib/video-learning'
+import { localVideoUrl } from '../lib/local-video'
 import type { Book as TeachingBookData } from '../lib/data'
 import './echo-archive.css'
 import type {
@@ -170,7 +171,9 @@ function LearningVideo({ url, title, onEnded, actionLabel, onAction, actionDisab
   const frame = useRef<HTMLIFrameElement>(null)
   const nativeVideo = useRef<HTMLVideoElement>(null)
   const playerRef = useRef<VimeoPlayerInstance | null>(null)
-  const embed = vimeoEmbedUrl(url)
+  // 同梱の MP4 がある動画は、Vimeo の埋め込みではなく <video> で再生する
+  const localSource = localVideoUrl(url)
+  const embed = localSource ? null : vimeoEmbedUrl(url)
 
   useEffect(() => {
     setFailed(false)
@@ -260,7 +263,7 @@ function LearningVideo({ url, title, onEnded, actionLabel, onAction, actionDisab
 
   return <section className="unified-video-player" aria-label="学びの動画">
     <div className="unified-video-frame">
-      {embed ? <iframe ref={frame} src={embed} title={`${title}の動画`} allow="autoplay" sandbox="allow-scripts allow-same-origin allow-forms" referrerPolicy="strict-origin-when-cross-origin" /> : <video ref={nativeVideo} src={url} controls={false} playsInline preload="metadata" />}
+      {embed ? <iframe ref={frame} src={embed} title={`${title}の動画`} allow="autoplay" sandbox="allow-scripts allow-same-origin allow-forms" referrerPolicy="strict-origin-when-cross-origin" /> : <video ref={nativeVideo} src={localSource || url} controls={false} playsInline preload="metadata" />}
     </div>
     <div className="unified-video-controls">
       <button type="button" className="unified-video-play" onClick={togglePlayback} disabled={!ready}>{playing ? '一時停止' : seconds > 0 ? '再生を再開' : '再生する'}</button>

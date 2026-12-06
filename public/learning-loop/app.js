@@ -251,11 +251,14 @@
     playToggle.disabled = true
     playToggle.textContent = '再生する'
     playbackStatus.textContent = '動画を読み込んでいます…'
-    const embed = vimeoEmbedUrl(content.videoUrl)
+    // 同梱の MP4 がある動画は、Vimeo の埋め込みではなく <video> で再生する
+    const localVideo = window.MeguruLocalVideo?.localUrl(content.videoUrl) || null
+    const embed = localVideo ? null : vimeoEmbedUrl(content.videoUrl)
     vimeoFrame.hidden = Boolean(!embed)
     nativeVideo.hidden = Boolean(embed)
     if (!embed) {
-      nativeVideo.src = content.videoUrl
+      vimeoFrame.removeAttribute('src')
+      nativeVideo.src = localVideo || content.videoUrl
       playToggle.disabled = false
       if (progress.videoEnded) enableAcquisition()
       return

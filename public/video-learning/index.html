@@ -21,9 +21,9 @@
   <script src="../meguru/story-audio.js" defer></script>
   <script src="../meguru/learning-pages.js?v=20261201-custom-cloze" defer></script>
   <script src="../meguru/video-catalog-layout.js?v=20261202-video-manager" defer></script>
-  <script src="./app.js?v=20261202-inline-embedded" defer></script>
-  <script src="./garden-ui.js?v=20261206-asset-orbit" defer></script>
-  <script src="./topic-carousel.js?v=20261206-asset-objects" defer></script>
+  <script src="../meguru/local-video.js?v=20261206-local-mp4" defer></script>
+  <script src="./app.js?v=20261206-local-mp4" defer></script>
+  <script src="./garden-ui.js?v=20261206-local-mp4" defer></script>
   <link rel="stylesheet" href="../meguru/text-weight.css">
 </head>
 <body>
@@ -120,42 +120,6 @@
             </div>
           </div>
         </div>
-      </div>
-    </section>
-
-    <section class="topic-carousel-section" aria-labelledby="topic-carousel-title">
-      <div class="wrap">
-        <div class="topic-carousel-heading">
-          <div><span class="topic-carousel-kicker">VIDEO TOPICS</span><h2 id="topic-carousel-title">動画トピックをめぐる</h2><p>画像をめぐり、確認したい動画を選べます。</p></div>
-          <div class="topic-carousel-controls" aria-label="カルーセル操作">
-            <button id="topic-prev" type="button" aria-label="前の動画トピック" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h13"/></svg></button>
-            <button id="topic-auto" type="button" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span>自動でめぐる</span></button>
-            <button id="topic-next" type="button" aria-label="次の動画トピック"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7M17 12H4"/></svg></button>
-          </div>
-        </div>
-        <div id="topic-carousel" class="topic-carousel" tabindex="0" role="region" aria-roledescription="カルーセル" aria-label="動画トピックの画像一覧">
-          <div id="topic-carousel-track" class="topic-carousel-track"></div>
-        </div>
-        <div class="topic-carousel-footer">
-          <div id="topic-carousel-dots" class="topic-carousel-dots" aria-label="表示する動画を選択"></div>
-          <p id="topic-carousel-status" role="status" aria-live="polite"></p>
-        </div>
-      </div>
-    </section>
-
-    <section class="garden-body" aria-labelledby="catalog-title">
-      <div class="wrap">
-        <div class="section-heading">
-          <div class="heading-group"><span class="diamond-flower" aria-hidden="true">✧</span><h2 id="catalog-title">動画リスト</h2></div>
-          <div class="catalog-tools">
-            <label class="search-box"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><path d="m15 15 5 5"/></svg><input type="search" id="garden-search" aria-label="動画教材を検索" placeholder="動画教材を検索"></label>
-            <div class="seg" aria-label="学習の進捗で絞り込み"><button type="button" data-garden-filter="all" aria-pressed="true">すべて</button><button type="button" data-garden-filter="active" aria-pressed="false">学習中</button><button type="button" data-garden-filter="done" aria-pressed="false">完了</button></div>
-          </div>
-        </div>
-        <p class="video-catalog-notice" id="video-catalog-notice" role="status" aria-live="polite"></p>
-        <div class="cardgrid" id="garden-course-results"></div>
-        <p class="none" id="garden-no-results" hidden>該当する動画教材はありません。検索条件を変更してください。</p>
-        <a class="daily-link" href="../echo-archive/index.html?collection=1"><span class="daily-symbol"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2.5-2-6.3-2-9-1v14c3-1.1 6.2-1 9 1 2.8-2 6-2.1 9-1V5c-2.7-1-6.5-1-9 1zM12 6v14"/></svg></span><p>学びの書<small>獲得した初級・中級・上級のページを読み返す</small></p><span class="text-action">コレクションを開く</span></a>
       </div>
     </section>
 
