@@ -1,73 +1,195 @@
-# React + TypeScript + Vite
+# めぐるマネーサロン Web サイト
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+動画で学び、エコーと学びの書を育てる体験サイトです。
+このフォルダには、画面のコード・画像・音声・演出動画・公開設定がすべて入っています。
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## 1. 構成の概要
 
-## React Compiler
+| 項目 | 内容 |
+| --- | --- |
+| 言語・フレームワーク | TypeScript ＋ React 19 ＋ Vite 7（トップページと「記憶の回廊」）<br>HTML / CSS / JavaScript（`public/` 内の物語シーン・学びの庭など） |
+| サーバー側の処理 | なし（静的サイト）。API・データベース・定期実行・Webhook はありません |
+| 会員ログイン・アクセス制限 | なし。URL を知っている人は誰でも表示できます |
+| データの保存先 | 見ている人のブラウザ内（localStorage）。詳しくは「5. データについて」 |
+| 学習動画 | Vimeo の埋め込みで再生（`public/meguru/site-config.js` で切り替え可能） |
+| 画像・音声・演出動画 | `public/` 内（合計約 225 MB・約 390 ファイル） |
+| 公開先 | Cloudflare Workers（静的アセット配信） |
+| 外部サービス | Vimeo（動画）、Cloudflare（公開）、GitHub（コードの保管と自動公開） |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the ESLint configuration
+## 2. 必要なもの
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+- Node.js 22（`.node-version` に記載）と npm
+- 公開作業をする場合：Cloudflare アカウント（アカウント名 `Renovi.contact@gmail.com's Account`）
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+---
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## 3. ローカルで動かす
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+```bash
+npm run dev
+```
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+ブラウザで http://localhost:3000 を開きます。コードを保存すると自動で再読み込みされます。
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+| コマンド | 内容 |
+| --- | --- |
+| `npm run dev` | 開発用サーバー（http://localhost:3000） |
+| `npm run build` | 公開用ファイルを `dist/` に作成 |
+| `npm run preview:build` | ビルドして公開用ファイルを確認（http://localhost:4173） |
+| `npm run cf:dev` | ビルドして、Cloudflare と同じ実行環境で確認（http://localhost:8787） |
+| `npm run lint` | コードの書き方チェック |
+
+**Claude Code（デスクトップ版）のプレビュー**：`.claude/launch.json` に設定済みです。
+Claude Code に「プレビューを開いて」と伝えるか、ブラウザーペインの「Dev servers」から `meguru-site` を起動します。
+
+### 主なページ
+
+| URL | ページ |
+| --- | --- |
+| `/` | トップ（すみか・サロン） |
+| `/echo-archive/` | 記憶の回廊（エコーの学びのページ） |
+| `/video-learning/` | 学びの庭（動画学習・四つの資産） |
+| `/learning-loop/` | 動画で学び、ページを蓄える |
+| `/meguru/` | 序章　託された卵 |
+| `/meguru/act1/` 〜 `/meguru/act4/` | 第1幕〜第4幕 |
+| `/meguru/scene1/` 〜 `/meguru/scene10/` | シーン1〜10 |
+| `/meguru/scene8/hatch/` | エコーエッグ |
+
+物語のページには進行状況による案内があり、未到達のシーンを開くとトップなどへ戻ることがあります。
+
+---
+
+## 4. 公開と更新（Cloudflare）
+
+### 環境
+
+| 環境 | Cloudflare 上の名前 | URL | 反映のしかた |
+| --- | --- | --- | --- |
+| テスト | `meguru-site-test` | https://meguru-site-test.meguru-salon.workers.dev | GitHub の `main` ブランチに push すると自動で公開 |
+| 本番 | `meguru-site` | 独自ドメイン（切り替え前は https://meguru-site.meguru-salon.workers.dev） | `production` ブランチに push すると自動で公開（本番切り替え時に設定） |
+
+公開の仕組みは Cloudflare 公式の **Workers Builds** です。GitHub にコードを送ると、Cloudflare がビルドして公開します。
+Mac を閉じていても公開・表示に影響はありません。
+
+### Claude Code への頼み方
+
+- 「〇〇を修正して」 … コードを修正し、手元（`npm run dev` / `npm run cf:dev`）で確認します
+- 「テスト環境に反映して」 … `main` ブランチに push → テスト URL に自動反映 → 表示を確認します
+- 「本番に反映して」 … テストで確認済みの `main` を `production` ブランチへ反映します
+
+```bash
+git push origin main
+```
+
+```bash
+git push origin main:production
+```
+
+### 手元（Mac）から直接公開する場合
+
+GitHub を経由せずに公開することもできます。初回だけブラウザーで Cloudflare にログインします（パスワードをチャットやファイルに書く必要はありません）。
+
+```bash
+npx wrangler login
+```
+
+```bash
+npm run deploy:test
+```
+
+```bash
+npm run deploy:production
+```
+
+> Claude Code のクラウド環境からは、`wrangler deploy` で素材ファイルをアップロードできません（環境の通信の仕組み上、アップロード用の一時的な鍵が API トークンで上書きされるため）。
+> クラウド環境からは GitHub 経由（Workers Builds）で公開してください。
+
+### 設定ファイル
+
+| ファイル | 内容 |
+| --- | --- |
+| `wrangler.jsonc` | Cloudflare の公開設定（Worker 名・テスト環境・配信方法） |
+| `public/_headers` | 配信時のヘッダー（テスト URL を検索結果に出さない設定など） |
+| `public/meguru/site-config.js` | 動画の再生方法（`'vimeo'` 既定 / `'local'` 同梱 MP4） |
+| `.claude/launch.json` | Claude Code のプレビュー設定 |
+
+秘密情報（API トークンなど）は、このフォルダには置きません。
+- Mac から公開するとき：`npx wrangler login` のログイン情報（Mac 内に保存）
+- Claude Code のクラウド環境：環境設定の「Network secrets」
+- Workers Builds：Cloudflare 側で自動管理
+
+---
+
+## 5. データについて
+
+会員ごとのサーバー側データはありません。進捗やエコーの状態は、**見ている人のブラウザの localStorage** に保存されます。
+
+- 同じ人でも、別の端末・別のブラウザでは進捗が引き継がれません
+- ブラウザのデータを消すと、進捗も消えます
+- テスト環境と本番環境はドメインが違うため、ブラウザ内のデータも自動的に別々です（テストで操作しても本番のデータは変わりません）
+- 管理画面（学びの書・動画の管理）で変えた内容も、その管理者のブラウザにだけ保存されます。ほかの会員の画面には反映されません
+
+主な保存キー（すべて `meguru-` で始まります）
+
+| キー | 内容 |
+| --- | --- |
+| `meguru-echo-prototype-v1` | エコーの状態・学びの書 |
+| `meguru-echo-archive-v1` / `meguru-echo-inheritance-v1` | 記憶の回廊・受け継いだ学び |
+| `meguru-video-learning-v1` / `meguru-video-playback-v1` | 動画学習の進み具合・再生位置 |
+| `meguru-learning-loop-v1` | 学びのループ（復習） |
+| `meguru-scene2-progress-v1` 〜 `meguru-scene10-progress-v1` | 各シーンの進行 |
+| `meguru-salon-profile-v1` / `meguru-self-analysis-v1` | サロンのプロフィール・自己分析 |
+| `meguru-story-layout-v1` / `meguru-story-motion-v1` / 音量設定 | 表示・音の設定 |
+
+---
+
+## 6. 独自ドメインへの切り替え（本番移行時）
+
+独自ドメインは「買い直し」も「移管（購入先の変更）」も不要です。**ネームサーバー（DNS の管理先）を Cloudflare に向ける**だけで使えます。
+
+1. Cloudflare の管理画面で「ドメインを追加」→ Free プランを選ぶ
+2. 自動で読み込まれた DNS レコードを、現在の DNS 設定と照らし合わせる（メールの MX・TXT〔SPF / DKIM / DMARC〕などを必ず残す）
+3. 現在の DNS 設定をすべて控えておく（元に戻すときに使います）
+4. ドメインの購入先で DNSSEC を無効にしてから、ネームサーバーを Cloudflare 指定の 2 つに変更
+5. Cloudflare でドメインが「有効」になったら、`wrangler.jsonc` に本番の `routes`（`custom_domain: true`）を追加して本番を公開
+
+元に戻すときは、ドメインの購入先でネームサーバーを元の値に戻します。
+
+---
+
+## 7. 費用の目安（2026年12月時点の Cloudflare 公式ドキュメントより）
+
+| 項目 | 無料プラン | 有料（Workers Paid） |
+| --- | --- | --- |
+| 静的ファイルの配信 | 無料・無制限 | 無料・無制限 |
+| 1ファイルの上限 / ファイル数 | 25 MiB / 20,000 | 25 MiB / 100,000 |
+| Worker スクリプトの実行 | 1日 10万リクエスト | 月額 5 ドル〜（月1,000万リクエスト込み、超過 100万ごとに 0.30 ドル） |
+| Workers Builds | 月 3,000 分・同時 1 件 | 月 6,000 分（超過 1分 0.005 ドル） |
+| 独自ドメインの DNS | Free プラン 0 円 | — |
+
+このサイトはスクリプトを使わない静的配信なので、現状は無料プランの範囲で運用できます。
+料金は Cloudflare の管理画面「Manage Account」→「Billing」で確認できます。
+
+---
+
+## 8. フォルダ構成
+
+```
+index.html              トップと記憶の回廊の入口（React）
+src/                    React のコード
+public/                 そのまま公開されるファイル（物語のシーン、学びの庭、画像・音声・動画）
+  meguru/site-config.js 動画の再生方法の設定
+  _headers              配信時のヘッダー
+artifact-only/videos/   Vimeo 動画の MP4（'local' 再生用。公開には含まれません）
+tools/                  補助スクリプト
+wrangler.jsonc          Cloudflare の設定
+vite.config.ts          ビルドと開発サーバーの設定
 ```
