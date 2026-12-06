@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { ArrowRight, ChevronLeft, Home, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
@@ -28,25 +29,25 @@ type StoryScene = {
 const STORY_SCENES: StoryScene[] = [
   {
     id: 'meeting',
-    src: '/learning-story/01-meeting.webp',
+    src: siteUrl('learning-story/01-meeting.webp'),
     alt: '一人称の手元で学びの書を持ち、少し元気のないEchoがその本を見つめている',
     duration: 9000,
   },
   {
     id: 'learning',
-    src: '/learning-story/02-learning.webp',
+    src: siteUrl('learning-story/02-learning.webp'),
     alt: '一人称の手元に開いた本と書き留めたノート。スマホでは学習動画を再生し、Echoはまだ元気がない',
     duration: 11000,
   },
   {
     id: 'sharing',
-    src: '/learning-story/03-sharing.webp',
+    src: siteUrl('learning-story/03-sharing.webp'),
     alt: '一人称の膝の上に座ったEchoが同じ開いた本を見ながら、金色の光をまとって成長していく',
     duration: 11000,
   },
   {
     id: 'realizing',
-    src: '/learning-story/04-realizing.webp',
+    src: siteUrl('learning-story/04-realizing.webp'),
     alt: '一人称の手元の本の向こうで、元気を取り戻したEchoが自分の手と体を確かめている',
     duration: 8000,
   },

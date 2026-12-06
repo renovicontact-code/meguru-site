@@ -124,15 +124,15 @@
     const after = Number.isFinite(progress.resultAfter) ? progress.resultAfter : currentVitality()
     // シーン5へは、ページをエコーへ与える映像の完了後にだけ進める。
     if (progress.stage !== 'result' || !progress.confirmedAt || after < 51 || scene5Completed()) return
-    window.location.assign('/meguru/scene5/index.html')
+    window.location.assign(((window.__SITE_ROOT__||'/')+'meguru/scene5/index.html'))
   }
 
   function echoAppearance(vitality) {
-    if (vitality <= 25) return { src: '/meguru/assets/illustrations/dragon-vitality-0-25.webp', alt: '翼を畳み、うずくまって浅く眠る幼いドラゴン' }
-    if (vitality <= 50) return { src: '/meguru/assets/illustrations/dragon-vitality-26-50.webp', alt: '翼を広げ、座って回復を待つ幼いドラゴン' }
-    if (vitality <= 75) return { src: '/meguru/assets/illustrations/dragon-vitality-51-75.webp', alt: '翼を開き、瞳に光が戻った幼いドラゴン' }
-    if (vitality < 100) return { src: '/meguru/assets/illustrations/dragon-vitality-76-99.webp', alt: '大きな虹色の翼を広げて微笑む幼いドラゴン' }
-    return { src: '/meguru/assets/illustrations/dragon-vitality-100-egg.webp', alt: '虹色の卵を両手で抱える、虹色の翼を持つ幼いドラゴン' }
+    if (vitality <= 25) return { src: ((window.__SITE_ROOT__||'/')+'meguru/assets/illustrations/dragon-vitality-0-25.webp'), alt: '翼を畳み、うずくまって浅く眠る幼いドラゴン' }
+    if (vitality <= 50) return { src: ((window.__SITE_ROOT__||'/')+'meguru/assets/illustrations/dragon-vitality-26-50.webp'), alt: '翼を広げ、座って回復を待つ幼いドラゴン' }
+    if (vitality <= 75) return { src: ((window.__SITE_ROOT__||'/')+'meguru/assets/illustrations/dragon-vitality-51-75.webp'), alt: '翼を開き、瞳に光が戻った幼いドラゴン' }
+    if (vitality < 100) return { src: ((window.__SITE_ROOT__||'/')+'meguru/assets/illustrations/dragon-vitality-76-99.webp'), alt: '大きな虹色の翼を広げて微笑む幼いドラゴン' }
+    return { src: ((window.__SITE_ROOT__||'/')+'meguru/assets/illustrations/dragon-vitality-100-egg.webp'), alt: '虹色の卵を両手で抱える、虹色の翼を持つ幼いドラゴン' }
   }
 
   function pageId() { return `${ACTIVE_BOOK_ID}-LOOP-${String(progress.sequence).padStart(2, '0')}` }
@@ -301,7 +301,7 @@
     const ownedStage = PREVIEW_MODE ? previewOwnedStage : Number(archiveState().books?.find((item) => item.id === ACTIVE_BOOK_ID)?.acquiredStage) || 0
     if (ownedStage >= 3) {
       // すべて獲得済みの動画は再視聴だけに留め、ページと生命力を重複付与しない。
-      window.location.assign('/video-learning/index.html?mode=loop')
+      window.location.assign(((window.__SITE_ROOT__||'/')+'video-learning/index.html?mode=loop'))
       return
     }
     acquireButton.disabled = true
@@ -628,7 +628,7 @@
       return
     }
     // 次の動画を開ける状態を保存してから、学びの庭の動画一覧へ戻る。
-    window.location.assign('/video-learning/index.html?mode=loop')
+    window.location.assign(((window.__SITE_ROOT__||'/')+'video-learning/index.html?mode=loop'))
   }
 
   playToggle.addEventListener('click', async () => {
@@ -665,8 +665,8 @@
   })
   nextButton.addEventListener('click', startNext)
   scene5Button.addEventListener('click', openScene5)
-  scene6Button.addEventListener('click', () => window.location.assign('/meguru/scene6/index.html'))
-  homeButton.addEventListener('click', () => window.location.assign('/'))
+  scene6Button.addEventListener('click', () => window.location.assign(((window.__SITE_ROOT__||'/')+'meguru/scene6/index.html')))
+  homeButton.addEventListener('click', () => window.location.assign((window.__SITE_ROOT__||'/')))
   reviewSubmit.addEventListener('click', submitReviewAnswer)
   reviewAnswer.addEventListener('input', () => {
     progress.reviewDraft = reviewAnswer.value

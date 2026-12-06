@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowRight, BookOpen, ExternalLink, ListVideo, Plus, ShieldCheck, X } from 'lucide-react'
@@ -69,7 +70,7 @@ export default function OverallManagementDialog({
                 </div>
                 <div className="overall-management-book-actions">
                   <button type="button" className="overall-management-book-open is-create" onClick={onOpenVideoManager}><ListVideo size={16} /><span>動画一覧を管理</span></button>
-                  <a className="overall-management-book-open" href="/video-learning/index.html" target="_blank" rel="noopener"><span>会員サイトを開く</span><ExternalLink size={15} /></a>
+                  <a className="overall-management-book-open" href={siteUrl('video-learning/index.html')} target="_blank" rel="noopener"><span>会員サイトを開く</span><ExternalLink size={15} /></a>
                 </div>
               </div>
               <p className="settings-admin-note">並び順とリスト分けは、このブラウザに保存されます。会員側の動画一覧にも同じ設定を反映します。</p>

@@ -109,8 +109,8 @@
   }
 
   function destination(scene) {
-    if (scene === 2) return '/meguru/scene2/index.html?start=scene1&restart=1'
-    return `/meguru/scene${scene}/index.html?restart=1`
+    if (scene === 2) return ((window.__SITE_ROOT__||'/')+'meguru/scene2/index.html?start=scene1&restart=1')
+    return `${(window.__SITE_ROOT__||'/')}meguru/scene${scene}/index.html?restart=1`
   }
 
   window.MeguruSceneReturn = Object.freeze({ mark, clear })
@@ -129,7 +129,8 @@
     return
   }
 
-  if (location.pathname !== '/') return
+  const siteRootPath = new URL(window.__SITE_ROOT__ || '/', location.href).pathname
+  if (location.pathname !== siteRootPath && location.pathname !== siteRootPath + 'index.html') return
   try { if (localStorage.getItem(REGISTERED_KEY) !== 'true') return } catch { return }
   const scene = activeScene()
   if (!scene) return

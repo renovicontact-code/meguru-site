@@ -25,9 +25,9 @@
     overlay.setAttribute('aria-label', '回想')
     overlay.hidden = true
     overlay.innerHTML = `
-      <img class="memory-echo-background" src="/meguru/assets/morning-garden.webp" alt="" width="1024" height="1536" draggable="false">
+      <img class="memory-echo-background" src="${(window.__SITE_ROOT__||'/')}meguru/assets/morning-garden.webp" alt="" width="1024" height="1536" draggable="false">
       <div class="memory-echo-book open-book-layer" data-smudged="false">
-        <img class="open-book-source" src="/meguru/scene2/assets/open-book-reference.png" alt="" width="1536" height="1024" draggable="false">
+        <img class="open-book-source" src="${(window.__SITE_ROOT__||'/')}meguru/scene2/assets/open-book-reference.png" alt="" width="1536" height="1024" draggable="false">
         <span class="memory-echo-page-text">学べば、生きる。</span>
       </div>
     `

@@ -37,7 +37,7 @@
   function imageFor(entry) {
     if (entry.key === 'scene2') return './assets/garden.webp'
     if (entry.key === 'scene4') return './assets/video-book-cover.png'
-    return `/echo-archive-images/book-${entryGenre(entry)}.webp`
+    return `${(window.__SITE_ROOT__||'/')}echo-archive-images/book-${entryGenre(entry)}.webp`
   }
 
   function scheduleAuto() {

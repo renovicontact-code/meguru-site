@@ -24,7 +24,7 @@
   const ASSETS = Object.freeze({
     book: '../scene2/assets/learning-book.png',
     openBookImage: '../scene2/assets/open-book-reference.png',
-    deskEmpty: '/meguru/assets/morning-garden.webp',
+    deskEmpty: ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp'),
     page: './assets/learning-page.webp',
     dragon: './assets/dragon-weak.webp',
   })
@@ -198,7 +198,7 @@
 
   const learningContent = resolveLearningContent()
   if (!PREVIEW_MODE && !SCENE2_HANDOFF && (progress.learningCompleted !== true || progress.contentId !== INITIAL_CONTENT_ID || !learningContent?.body?.trim())) {
-    window.location.replace('/echo-archive/index.html?story-learning=1')
+    window.location.replace(((window.__SITE_ROOT__||'/')+'echo-archive/index.html?story-learning=1'))
     return
   }
 

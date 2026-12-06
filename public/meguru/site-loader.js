@@ -130,7 +130,7 @@
   loader.setAttribute('aria-live', 'polite')
   loader.setAttribute('aria-label', 'サイトを読み込んでいます')
   loader.innerHTML = `
-    <div class="meguru-site-loader__mark" aria-hidden="true"><img src="/meguru-salon-icon.png" alt="" width="58" height="58"></div>
+    <div class="meguru-site-loader__mark" aria-hidden="true"><img src="${(window.__SITE_ROOT__||'/')}meguru-salon-icon.png" alt="" width="58" height="58"></div>
     <div class="meguru-site-loader__copy">
       <span>MEGURU MONEY SALON</span>
       <strong>めぐるマネーサロン</strong>

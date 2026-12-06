@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { ArrowRight, ChevronLeft, Volume2, VolumeX, X } from 'lucide-react'
@@ -30,7 +31,7 @@ type StoryScene = {
 const STORY_SCENES: StoryScene[] = [
   {
     id: 'concern',
-    src: '/evolution-prelude/01-unwell.webp',
+    src: siteUrl('evolution-prelude/01-unwell.webp'),
     alt: '夜のすみかで、葉や耳を少ししおらせてうつむくエコーへ、一人称の両手を心配そうに伸ばしている',
     speaker: 'player',
     title: 'え、どうしたの？　体調悪いの？',
@@ -39,7 +40,7 @@ const STORY_SCENES: StoryScene[] = [
   },
   {
     id: 'awakening',
-    src: '/evolution-prelude/02-learning-power.webp',
+    src: siteUrl('evolution-prelude/02-learning-power.webp'),
     alt: '一人称の手元の開いた学びの書から金色の光が立ちのぼり、エコーの胸に満ちて葉が持ち上がっていく',
     speaker: 'echo',
     title: 'ううん、だいじょうぶ。……ねえ、不思議なんだ。',
@@ -48,7 +49,7 @@ const STORY_SCENES: StoryScene[] = [
   },
   {
     id: 'radiance',
-    src: '/evolution-prelude/03-growing-radiance.webp',
+    src: siteUrl('evolution-prelude/03-growing-radiance.webp'),
     alt: '教えてもらった学びの光を胸に満たしたエコーが、葉を開き、少し大きくなりながら金色に輝いている',
     speaker: 'echo',
     title: 'もっと、成長できそうな気がする。',

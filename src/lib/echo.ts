@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import type { GenreId } from './data'
 import { EVOLUTION_NAMES } from './data'
 
@@ -7,15 +8,15 @@ export type EchoAppearance = { src: string; alt: string }
 
 export const ECHO_APPEARANCES: Record<EchoStage, EchoAppearance> = {
   0: {
-    src: '/meguru/assets/echo-egg-v2.webp',
+    src: siteUrl('meguru/assets/echo-egg-v2.webp'),
     alt: '淡い金の筋が走る、虹色の卵',
   },
   1: {
-    src: '/echo-base.webp',
+    src: siteUrl('echo-base.webp'),
     alt: '葉の冠と小さな花をまとったエコー',
   },
   2: {
-    src: '/echo-evolved.webp',
+    src: siteUrl('echo-evolved.webp'),
     alt: '大きな翼に星座の光をまとったエコー',
   },
 }
@@ -33,16 +34,16 @@ const ECHO_VARIANT_APPEARANCES: Record<GenreId, Record<EvolvedEchoStage, EchoApp
     2: ECHO_APPEARANCES[2],
   },
   human: {
-    1: { src: '/echo-animal.webp', alt: '星の輝きをまとったアニマルエコー' },
-    2: { src: '/echo-animal.webp', alt: '光をまとって進化したアニマルエコー' },
+    1: { src: siteUrl('echo-animal.webp'), alt: '星の輝きをまとったアニマルエコー' },
+    2: { src: siteUrl('echo-animal.webp'), alt: '光をまとって進化したアニマルエコー' },
   },
   relationship: {
-    1: { src: '/echo-dragon.webp', alt: '赤い翼と金の角をもつドラゴンエコー' },
-    2: { src: '/echo-dragon.webp', alt: '光をまとって進化したドラゴンエコー' },
+    1: { src: siteUrl('echo-dragon.webp'), alt: '赤い翼と金の角をもつドラゴンエコー' },
+    2: { src: siteUrl('echo-dragon.webp'), alt: '光をまとって進化したドラゴンエコー' },
   },
   experience: {
-    1: { src: '/echo-spirit.webp', alt: '星雲のような薄布をまとった精霊エコー' },
-    2: { src: '/echo-spirit.webp', alt: '光をまとって進化した精霊エコー' },
+    1: { src: siteUrl('echo-spirit.webp'), alt: '星雲のような薄布をまとった精霊エコー' },
+    2: { src: siteUrl('echo-spirit.webp'), alt: '光をまとって進化した精霊エコー' },
   },
 }
 
@@ -86,22 +87,22 @@ export type FinancialEchoVitalityState = {
 export const FINANCIAL_ECHO_VITALITY_STATES: FinancialEchoVitalityState[] = [
   {
     id: 'normal', label: '通常', min: 75, max: 100,
-    image: '/echo-vitality/financial_echo_vitality_01_normal.webp',
+    image: siteUrl('echo-vitality/financial_echo_vitality_01_normal.webp'),
     quote: '「今日は、どんなことを見つけた？ 君の話を聞きたいな。」',
   },
   {
     id: 'low', label: 'しょんぼり', min: 51, max: 74,
-    image: '/echo-vitality/financial_echo_vitality_02_low.webp',
+    image: siteUrl('echo-vitality/financial_echo_vitality_02_low.webp'),
     quote: '「ちょっと元気が出ないな…。君が学んだこと、聞かせてくれる？」',
   },
   {
     id: 'tired', label: 'ぐったり', min: 26, max: 50,
-    image: '/echo-vitality/financial_echo_vitality_03_tired.webp',
+    image: siteUrl('echo-vitality/financial_echo_vitality_03_tired.webp'),
     quote: '「少し、力が弱くなってきたみたい…。前に教えてくれたお話を、一緒に思い出したいな。」',
   },
   {
     id: 'curled', label: 'うずくまり', min: 0, max: 25,
-    image: '/echo-vitality/financial_echo_vitality_04_curled.webp',
+    image: siteUrl('echo-vitality/financial_echo_vitality_04_curled.webp'),
     quote: '「今は、ここで少し丸まっているね…。君の言葉は、ちゃんと届いているよ。」',
   },
 ]

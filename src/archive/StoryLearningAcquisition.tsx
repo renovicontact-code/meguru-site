@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 type StoryLearningAcquisitionProps = {
@@ -55,7 +56,7 @@ export default function StoryLearningAcquisition({ title, continueLabel, reduced
         <div className="story-acquisition-reveal" />
         <div ref={pageRef} className="story-acquisition-page">
           <div className="story-acquisition-page-aura" />
-          <img src="/meguru/scene3/assets/learning-page.webp" alt="" width="600" height="800" draggable="false" />
+          <img src={siteUrl('meguru/scene3/assets/learning-page.webp')} alt="" width="600" height="800" draggable="false" />
           <i className="glint glint-one" /><i className="glint glint-two" /><i className="glint glint-three" /><i className="glint glint-four" />
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
@@ -85,7 +86,7 @@ function Header({ screen, soundOn, onSound, onHome, onLibrary, onManage, onSetti
   return (
     <header className="app-header">
       <button className="brand" onClick={onHome} aria-label={echoText('めぐるマネーサロン、エコーのそばへ戻る')}>
-        <span className="brand-mark"><img src="/meguru-salon-icon.png" alt="" /></span>
+        <span className="brand-mark"><img src={siteUrl('meguru-salon-icon.png')} alt="" /></span>
         <span><b>めぐるマネーサロン</b><small>LEARNING PAGES</small></span>
       </button>
       <nav className="main-nav" aria-label="メインメニュー">
@@ -587,7 +588,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     navigate('reading')
     sound('paper')
   }
-  const startLearning = () => window.location.assign('/video-learning/index.html')
+  const startLearning = () => window.location.assign(siteUrl('video-learning/index.html'))
   const sound = (kind: Parameters<typeof playSound>[0]) => { if (state.soundOn) playSound(kind, state.soundVolume) }
   const toggleSound = () => { const next = !state.soundOn; setState((prev) => ({ ...prev, soundOn: next })); if (next) playSound('tap', state.soundVolume) }
 

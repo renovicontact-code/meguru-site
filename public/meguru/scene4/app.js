@@ -11,8 +11,8 @@
   const PREVIEW_MODE = new URLSearchParams(window.location.search).get('preview') === '1'
 
   const ASSETS = Object.freeze({
-    deskEmpty: '/meguru/assets/morning-garden.webp',
-    deskWithMonitor: '/meguru/assets/wall-emblem-monitor.webp',
+    deskEmpty: ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp'),
+    deskWithMonitor: ((window.__SITE_ROOT__||'/')+'meguru/assets/wall-emblem-monitor.webp'),
     weakDragon: '../scene3/assets/dragon-weak.webp',
     recoveredDragon: './assets/dragon-recovered.webp',
     book: '../scene2/assets/learning-book-ground.png',
@@ -209,7 +209,7 @@
       previousComplete = previous.completed === true && previous.bound === true
     } catch { previousComplete = false }
     if (!previousComplete) {
-      window.location.replace('/meguru/scene3/index.html')
+      window.location.replace(((window.__SITE_ROOT__||'/')+'meguru/scene3/index.html'))
       return
     }
   }
@@ -844,7 +844,7 @@
     }
     writeProgress({ stage: 's4', lineIndex: 0 })
     leaving = true
-    window.location.assign('/echo-archive/index.html?story-learning=1&story-task=next')
+    window.location.assign(((window.__SITE_ROOT__||'/')+'echo-archive/index.html?story-learning=1&story-task=next'))
   }
 
   function performAction() {
@@ -915,7 +915,7 @@
     if (PREVIEW_MODE) {
       try { sessionStorage.setItem('meguru-salon-learning-ready-v1', 'true') } catch { /* タブ内の解禁が使えない場合も、すみかへ戻れる。 */ }
     }
-    window.location.assign('/')
+    window.location.assign((window.__SITE_ROOT__||'/'))
   })
   sceneImage.addEventListener('load', layoutImageControls)
   window.addEventListener('resize', layoutImageControls, { passive: true })

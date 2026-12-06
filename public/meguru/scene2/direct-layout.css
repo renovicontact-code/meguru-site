@@ -1,7 +1,7 @@
 /* シーン2専用の全画面レイアウト。文字と地の文はシーン1のスタイルを共有する。 */
 /* シーン1からの遷移中は、本文の初期化を待つ間も同じ庭を表示して黒画面を作らない。 */
 html.story-booting.scene1-handoff {
-  background: #102d1c url('/meguru/assets/morning-garden.webp') 50% 52% / cover no-repeat;
+  background: #102d1c url('../../meguru/assets/morning-garden.webp') 50% 52% / cover no-repeat;
 }
 
 .visual-stage {

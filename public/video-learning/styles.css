@@ -27,7 +27,7 @@ body::before {
   position: fixed;
   z-index: -1;
   inset: -24px;
-  background: linear-gradient(rgba(32, 25, 20, 0.86), rgba(32, 25, 20, 0.96)), url('/meguru/assets/wall-emblem-close.png') 50% 50% / cover;
+  background: linear-gradient(rgba(32, 25, 20, 0.86), rgba(32, 25, 20, 0.96)), url('../meguru/assets/wall-emblem-close.png') 50% 50% / cover;
   filter: blur(3px);
   transform: scale(1.02);
 }

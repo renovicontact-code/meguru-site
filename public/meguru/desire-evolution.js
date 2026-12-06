@@ -10,10 +10,10 @@
   ])
 
   const forms = Object.freeze({
-    financial: Object.freeze({ label: '森系', src: '/echo-base.webp' }),
-    human: Object.freeze({ label: '獣系', src: '/echo-animal.webp' }),
-    relationship: Object.freeze({ label: 'ドラゴン系', src: '/echo-dragon.webp' }),
-    experience: Object.freeze({ label: '精霊系', src: '/echo-spirit.webp' }),
+    financial: Object.freeze({ label: '森系', src: ((window.__SITE_ROOT__||'/')+'echo-base.webp') }),
+    human: Object.freeze({ label: '獣系', src: ((window.__SITE_ROOT__||'/')+'echo-animal.webp') }),
+    relationship: Object.freeze({ label: 'ドラゴン系', src: ((window.__SITE_ROOT__||'/')+'echo-dragon.webp') }),
+    experience: Object.freeze({ label: '精霊系', src: ((window.__SITE_ROOT__||'/')+'echo-spirit.webp') }),
   })
 
   // 添付表どおり。行が1位、列が2位の基本欲求。

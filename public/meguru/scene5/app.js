@@ -12,7 +12,7 @@
   const VOLUMES = { 1: '初級', 2: '中級', 3: '上級' }
 
   const ASSETS = Object.freeze({
-    desk: '/meguru/assets/morning-garden.webp',
+    desk: ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp'),
     oldPages: '../scene2/assets/04-open-smudged-pages.webp',
     weakDragon: '../scene3/assets/dragon-weak.webp',
     recoveredDragon: '../scene4/assets/dragon-recovered.webp',
@@ -116,7 +116,7 @@
 
   if (!PREVIEW_MODE) {
     let allowed = false
-    let destination = '/meguru/scene4/index.html'
+    let destination = ((window.__SITE_ROOT__||'/')+'meguru/scene4/index.html')
     try {
       const previous = JSON.parse(localStorage.getItem(SCENE4_STORAGE_KEY) || '{}')
       const loop = JSON.parse(localStorage.getItem(LOOP_STORAGE_KEY) || '{}')
@@ -127,7 +127,7 @@
       // ページ獲得だけでは開放せず、エコーへの付与演出を終えた結果画面まで必須にする。
       const giftCompleted = loop.stage === 'result' && typeof loop.confirmedAt === 'string' && Boolean(loop.confirmedAt) && resultAfter >= 51
       allowed = scene4Completed && (scene5Completed || giftCompleted)
-      if (scene4Completed) destination = '/learning-loop/index.html'
+      if (scene4Completed) destination = ((window.__SITE_ROOT__||'/')+'learning-loop/index.html')
     } catch { allowed = false }
     if (!allowed) {
       window.location.replace(destination)
@@ -490,10 +490,10 @@
   function chooseInteraction(id) {
     if (transitioning || typing) return
     if (id === 'open') goToStage(1)
-    else if (id === 'later' || id === 'home') window.location.assign('/')
+    else if (id === 'later' || id === 'home') window.location.assign((window.__SITE_ROOT__||'/'))
     else if (id === 'records') goToStage(1)
     else if (id === 'recall') startRecall()
-    else if (id === 'next') window.location.assign('/echo-archive/index.html')
+    else if (id === 'next') window.location.assign(((window.__SITE_ROOT__||'/')+'echo-archive/index.html'))
     else if (id === 'pages') goToStage(1)
     else if (id === 'old') goToStage(3)
     else if (id.startsWith('page:')) {
@@ -638,8 +638,8 @@
   document.getElementById('review-continue').addEventListener('click', () => { writeProgress({ reviewConfirmed: true, reflectionSaved: false }); goToStage(9) })
   for (const button of document.querySelectorAll('#rating-options button')) button.addEventListener('click', () => rateAnswer(button))
   document.getElementById('memo-save').addEventListener('click', saveMemo)
-  document.getElementById('next-learning').addEventListener('click', () => { if (leaving) return; leaving = true; completeScene5(); window.location.assign('/learning-loop/index.html') })
-  document.getElementById('home-return').addEventListener('click', () => { if (leaving) return; leaving = true; completeScene5(); window.location.assign('/') })
+  document.getElementById('next-learning').addEventListener('click', () => { if (leaving) return; leaving = true; completeScene5(); window.location.assign(((window.__SITE_ROOT__||'/')+'learning-loop/index.html')) })
+  document.getElementById('home-return').addEventListener('click', () => { if (leaving) return; leaving = true; completeScene5(); window.location.assign((window.__SITE_ROOT__||'/')) })
   window.addEventListener('resize', layoutImageControls, { passive: true })
   window.addEventListener('orientationchange', layoutImageControls, { passive: true })
   if ('ResizeObserver' in window) new ResizeObserver(layoutImageControls).observe(visualStage)

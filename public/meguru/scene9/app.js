@@ -79,7 +79,7 @@
   }
 
   if (!PREVIEW_MODE && !progress.stage && !invitationEligible()) {
-    window.location.replace('/')
+    window.location.replace((window.__SITE_ROOT__||'/'))
     return
   }
   if (!PREVIEW_MODE && !progress.eligibleAt) writeProgress({ eligibleAt: new Date().toISOString() })
@@ -184,15 +184,15 @@
   function currentEchoSource() {
     const form = main.evolutionForm || 'financial'
     if (main.evolutionStage === 2) {
-      if (form === 'financial') return '/echo-evolved.webp'
-      if (form === 'human') return '/echo-animal.webp'
-      if (form === 'relationship') return '/echo-dragon.webp'
-      return '/echo-spirit.webp'
+      if (form === 'financial') return ((window.__SITE_ROOT__||'/')+'echo-evolved.webp')
+      if (form === 'human') return ((window.__SITE_ROOT__||'/')+'echo-animal.webp')
+      if (form === 'relationship') return ((window.__SITE_ROOT__||'/')+'echo-dragon.webp')
+      return ((window.__SITE_ROOT__||'/')+'echo-spirit.webp')
     }
-    if (form === 'human') return '/echo-animal.webp'
-    if (form === 'relationship') return '/echo-dragon.webp'
-    if (form === 'experience') return '/echo-spirit.webp'
-    return '/echo-base.webp'
+    if (form === 'human') return ((window.__SITE_ROOT__||'/')+'echo-animal.webp')
+    if (form === 'relationship') return ((window.__SITE_ROOT__||'/')+'echo-dragon.webp')
+    if (form === 'experience') return ((window.__SITE_ROOT__||'/')+'echo-spirit.webp')
+    return ((window.__SITE_ROOT__||'/')+'echo-base.webp')
   }
 
   function renderRecording() {
@@ -246,7 +246,7 @@
 
   function renderStage() {
     const current = currentStage()
-    sceneImage.src = '/meguru/assets/morning-garden.webp'
+    sceneImage.src = ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp')
     invitationPaper.hidden = current.id !== 's1' && current.id !== 's2'
     invitationGlow.hidden = invitationPaper.hidden
     originNote.hidden = current.id !== 's2'
@@ -294,7 +294,7 @@
 
   function deferHome() {
     writeProgress({ deferred: true, stage: currentStage().id, lineIndex, deferredAt: new Date().toISOString() })
-    window.location.assign('/')
+    window.location.assign((window.__SITE_ROOT__||'/'))
   }
 
   function advanceNarration() {
@@ -316,9 +316,9 @@
     if (id === 'open') goToStage(2)
     else if (id === 'later') deferHome()
     else if (id === 'workshop') goToStage(5)
-    else if (id === 'layer0') window.location.assign(config.returnUrl === '/echo-archive' ? '/echo-archive/index.html' : config.returnUrl || '/echo-archive/index.html')
+    else if (id === 'layer0') window.location.assign(config.returnUrl === ((window.__SITE_ROOT__||'/')+'echo-archive') ? ((window.__SITE_ROOT__||'/')+'echo-archive/index.html') : config.returnUrl || ((window.__SITE_ROOT__||'/')+'echo-archive/index.html'))
     else if (id === 'again') goToStage(5)
-    else if (id === 'work') window.location.assign(config.selfAnalysisUrl || '/meguru/scene8/index.html')
+    else if (id === 'work') window.location.assign(config.selfAnalysisUrl || ((window.__SITE_ROOT__||'/')+'meguru/scene8/index.html'))
   }
 
   function viewWorkshopDetails() {

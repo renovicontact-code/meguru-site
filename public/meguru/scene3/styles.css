@@ -121,7 +121,7 @@
   position: fixed;
   inset: -24px;
   z-index: -1;
-  background: url('/meguru/assets/morning-garden.webp') 50% 40% / cover;
+  background: url('../../meguru/assets/morning-garden.webp') 50% 40% / cover;
   filter: blur(5px) brightness(0.54);
 }
 

@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 export const SANCTUARY_THEMES = [
   { id: 'dawn', label: '早朝', description: '薄明の光', special: false },
   { id: 'day', label: '昼', description: '晴れた青空', special: false },
@@ -32,8 +33,8 @@ export function dragonVitalityAppearance(vitality: number): DragonVitalityAppear
   if (value <= 25) {
     return {
       band: '0-25',
-      src: '/meguru/assets/illustrations/dragon-vitality-0-25.webp',
-      fallbackSrc: '/meguru/assets/illustrations/dragon-vitality-0-25.webp',
+      src: siteUrl('meguru/assets/illustrations/dragon-vitality-0-25.webp'),
+      fallbackSrc: siteUrl('meguru/assets/illustrations/dragon-vitality-0-25.webp'),
       width: 1351,
       height: 1164,
       alt: '翼を畳み、うずくまって浅く眠る幼いドラゴン',
@@ -43,8 +44,8 @@ export function dragonVitalityAppearance(vitality: number): DragonVitalityAppear
   if (value <= 50) {
     return {
       band: '26-50',
-      src: '/meguru/assets/illustrations/dragon-vitality-26-50.webp',
-      fallbackSrc: '/meguru/assets/illustrations/dragon-vitality-26-50.webp',
+      src: siteUrl('meguru/assets/illustrations/dragon-vitality-26-50.webp'),
+      fallbackSrc: siteUrl('meguru/assets/illustrations/dragon-vitality-26-50.webp'),
       width: 1351,
       height: 1164,
       alt: '翼を広げ、座って回復を待つ幼いドラゴン',
@@ -54,8 +55,8 @@ export function dragonVitalityAppearance(vitality: number): DragonVitalityAppear
   if (value <= 75) {
     return {
       band: '51-75',
-      src: '/meguru/assets/illustrations/dragon-vitality-51-75.webp',
-      fallbackSrc: '/meguru/assets/illustrations/dragon-vitality-51-75.webp',
+      src: siteUrl('meguru/assets/illustrations/dragon-vitality-51-75.webp'),
+      fallbackSrc: siteUrl('meguru/assets/illustrations/dragon-vitality-51-75.webp'),
       width: 1351,
       height: 1164,
       alt: '翼を開き、瞳に光が戻った幼いドラゴン',
@@ -65,8 +66,8 @@ export function dragonVitalityAppearance(vitality: number): DragonVitalityAppear
   if (value < 100) {
     return {
       band: '76-99',
-      src: '/meguru/assets/illustrations/dragon-vitality-76-99.webp',
-      fallbackSrc: '/meguru/assets/illustrations/dragon-vitality-76-99.webp',
+      src: siteUrl('meguru/assets/illustrations/dragon-vitality-76-99.webp'),
+      fallbackSrc: siteUrl('meguru/assets/illustrations/dragon-vitality-76-99.webp'),
       width: 1351,
       height: 1164,
       alt: '大きな虹色の翼を広げて微笑む幼いドラゴン',
@@ -75,8 +76,8 @@ export function dragonVitalityAppearance(vitality: number): DragonVitalityAppear
 
   return {
     band: '100',
-    src: '/meguru/assets/illustrations/dragon-vitality-100-egg.webp',
-    fallbackSrc: '/meguru/assets/illustrations/dragon-vitality-100-egg.webp',
+    src: siteUrl('meguru/assets/illustrations/dragon-vitality-100-egg.webp'),
+    fallbackSrc: siteUrl('meguru/assets/illustrations/dragon-vitality-100-egg.webp'),
     width: 1351,
     height: 1164,
     alt: '虹色の卵を両手で抱える、虹色の翼を持つ幼いドラゴン',

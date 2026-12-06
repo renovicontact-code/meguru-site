@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react'
@@ -214,7 +215,7 @@ const STORY_SCENE_LINKS = Array.from({ length: 10 }, (_, index) => {
   const scene = index + 1
   return {
     scene,
-    href: scene <= 2 ? '/meguru/scene2/index.html?start=scene1' : `/meguru/scene${scene}/index.html?preview=1`,
+    href: scene <= 2 ? siteUrl('meguru/scene2/index.html?start=scene1') : siteUrl(`meguru/scene${scene}/index.html?preview=1`),
   }
 })
 
@@ -487,8 +488,8 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
     image.src = nextDragonAppearance.src
   }, [weakDragonCompanion, dragonAppearance.src, nextDragonAppearance.src])
   const dragonAct2Href = weakDragonCompanion && dragonAct2Stage === 'complete'
-    ? '/meguru/act2/index.html?resume=recovery'
-    : '/meguru/act2/index.html'
+    ? siteUrl('meguru/act2/index.html?resume=recovery')
+    : siteUrl('meguru/act2/index.html')
   // 現在の進行から、次に必要な一つの操作を案内する。
   const nextTask = (() => {
     if (storyLearningStep === 'video') return { kind: 'video', title: '次の動画を学んでみよう', body: '「場所を選ぶ」から「動画で学習する」を選んでください。次の動画学習が開きます。' } as const
@@ -550,8 +551,8 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
       <AtmosphereCanvas reduced={reduced} theme={theme} />
       <FluidSceneArtwork
         className="habitat-lakeside"
-        landscapeSrc="/meguru/assets/morning-garden.webp"
-        portraitSrc="/meguru/assets/morning-garden.webp"
+        landscapeSrc={siteUrl('meguru/assets/morning-garden.webp')}
+        portraitSrc={siteUrl('meguru/assets/morning-garden.webp')}
         objectPositionY={54}
         onLayout={handleArtworkLayout}
       />
@@ -575,7 +576,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
             {showStoryBook && (
               <img
                 className="habitat-story-book"
-                src="/meguru/scene2/assets/learning-book.png"
+                src={siteUrl('meguru/scene2/assets/learning-book.png')}
                 alt="手に入れた学びの書"
                 width="1254"
                 height="1254"
@@ -646,7 +647,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
           ) : weakDragonCompanion ? (
             <div className="habitat-dragon-controls">
               {scene6Available && (
-                <a className={`habitat-touch-button habitat-scene6-entry${nextTask.kind === 'scene6' ? ' is-next-task' : ''}`} href="/meguru/scene6/index.html" aria-label="ドラゴンと回復後の記憶をひらく"><BookOpen size={16} /> 回復後の記憶{nextTask.kind === 'scene6' && nextTaskCue}</a>
+                <a className={`habitat-touch-button habitat-scene6-entry${nextTask.kind === 'scene6' ? ' is-next-task' : ''}`} href={siteUrl('meguru/scene6/index.html')} aria-label="ドラゴンと回復後の記憶をひらく"><BookOpen size={16} /> 回復後の記憶{nextTask.kind === 'scene6' && nextTaskCue}</a>
               )}
               {dragonAct2Stage === 'awaiting-learning' && (
                 <button type="button" className="habitat-touch-button" onClick={onVideoLearning}><BookOpen size={16} /> 書架で動画を学ぶ</button>
@@ -704,12 +705,12 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
 
       <header className={`sanctuary-header habitat-header${sceneMenuOpen ? ' is-scene-menu-open' : ''}`}>
         <div className="brand-mark">
-          <img className="brand-site-icon" src="/meguru-salon-icon.png" alt="めぐるマネーサロン" />
+          <img className="brand-site-icon" src={siteUrl('meguru-salon-icon.png')} alt="めぐるマネーサロン" />
         </div>
         <div className="sanctuary-header-actions">
           {LEGACY_STORY_ACTS_VISIBLE && (
             <>
-              <a className="icon-text-button habitat-act-link habitat-act1-link" href="/meguru/act1/index.html" aria-label="第1幕「朝靄の出会い」を再生する">
+              <a className="icon-text-button habitat-act-link habitat-act1-link" href={siteUrl('meguru/act1/index.html')} aria-label="第1幕「朝靄の出会い」を再生する">
                 <Play size={17} /><span>第1幕</span>
               </a>
               <a className="icon-text-button habitat-act-link habitat-act2-link" href={dragonAct2Href} aria-label="第2幕「触れた記憶」を再生する">
@@ -720,11 +721,11 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
                   <LockKeyhole size={16} /><span>第3幕</span>
                 </button>
               ) : (
-                <a className="icon-text-button habitat-act-link habitat-act3-link" href="/meguru/act3/index.html" aria-label="第3幕「事故の記憶」を再生する">
+                <a className="icon-text-button habitat-act-link habitat-act3-link" href={siteUrl('meguru/act3/index.html')} aria-label="第3幕「事故の記憶」を再生する">
                   <Play size={17} /><span>第3幕</span>
                 </a>
               )}
-              <a className="icon-text-button habitat-act-link habitat-act4-link" href="/meguru/act4/index.html" aria-label="第4幕「卵を託され、竜を見送る」を再生する">
+              <a className="icon-text-button habitat-act-link habitat-act4-link" href={siteUrl('meguru/act4/index.html')} aria-label="第4幕「卵を託され、竜を見送る」を再生する">
                 <Play size={17} /><span>第4幕</span>
               </a>
             </>
@@ -838,13 +839,13 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
               <p className="habitat-place-empty">物語を進めると、動画学習と新しい場所が開きます。</p>
             )}
             {scene7Available && (
-              <a className={`habitat-place-story-link${nextTask.kind === 'scene7' ? ' is-next-task' : ''}`} href="/meguru/scene7/index.html" aria-label="シーン7の続きを再生する" onClick={() => closePlaceMenu(false)}><BookOpen size={18} /><span>物語の続き</span><ArrowRight size={14} />{nextTask.kind === 'scene7' && nextTaskCue}</a>
+              <a className={`habitat-place-story-link${nextTask.kind === 'scene7' ? ' is-next-task' : ''}`} href={siteUrl('meguru/scene7/index.html')} aria-label="シーン7の続きを再生する" onClick={() => closePlaceMenu(false)}><BookOpen size={18} /><span>物語の続き</span><ArrowRight size={14} />{nextTask.kind === 'scene7' && nextTaskCue}</a>
             )}
             {scene9Available && (
-              <a className={`habitat-place-story-link${nextTask.kind === 'scene9' ? ' is-next-task' : ''}`} href="/meguru/scene9/index.html" aria-label="Mr.Sからの招待を開く" onClick={() => closePlaceMenu(false)}><BookOpen size={18} /><span>Mr.Sからの招待</span><ArrowRight size={14} />{nextTask.kind === 'scene9' && nextTaskCue}</a>
+              <a className={`habitat-place-story-link${nextTask.kind === 'scene9' ? ' is-next-task' : ''}`} href={siteUrl('meguru/scene9/index.html')} aria-label="Mr.Sからの招待を開く" onClick={() => closePlaceMenu(false)}><BookOpen size={18} /><span>Mr.Sからの招待</span><ArrowRight size={14} />{nextTask.kind === 'scene9' && nextTaskCue}</a>
             )}
             {scene10Available && (
-              <a className={`habitat-place-story-link${nextTask.kind === 'scene10' ? ' is-next-task' : ''}`} href="/meguru/scene10/index.html" aria-label="成長を見届ける" onClick={() => closePlaceMenu(false)}><BookOpen size={18} /><span>成長を見届ける</span><ArrowRight size={14} />{nextTask.kind === 'scene10' && nextTaskCue}</a>
+              <a className={`habitat-place-story-link${nextTask.kind === 'scene10' ? ' is-next-task' : ''}`} href={siteUrl('meguru/scene10/index.html')} aria-label="成長を見届ける" onClick={() => closePlaceMenu(false)}><BookOpen size={18} /><span>成長を見届ける</span><ArrowRight size={14} />{nextTask.kind === 'scene10' && nextTaskCue}</a>
             )}
             {scene7HomeReady && !scene8HomeReady && (
               <section className="habitat-self-analysis" aria-label="次の主要タスク">
@@ -852,11 +853,11 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
                 <h2>自己分析ワーク</h2>
                 <p>あなたが大切にしたいことや、望む暮らしを見つめてみましょう。<br />ワークを終えると、卵が孵化します。</p>
                 {scene8Available ? (
-                  <a className={nextTask.kind === 'self-analysis' ? 'is-next-task' : ''} href="/meguru/scene8/index.html" onClick={() => closePlaceMenu(false)}>{selfAnalysisCompleted ? '卵の様子を見る' : '自己分析ワークを開く'}{nextTask.kind === 'self-analysis' && nextTaskCue}</a>
+                  <a className={nextTask.kind === 'self-analysis' ? 'is-next-task' : ''} href={siteUrl('meguru/scene8/index.html')} onClick={() => closePlaceMenu(false)}>{selfAnalysisCompleted ? '卵の様子を見る' : '自己分析ワークを開く'}{nextTask.kind === 'self-analysis' && nextTaskCue}</a>
                 ) : (
                   <button type="button" disabled title="卵を受け取ると開きます">自己分析ワークを開く</button>
                 )}
-                {inheritanceAvailable && <a href="/echo-archive/index.html" onClick={() => closePlaceMenu(false)}>受け継いだ学びを見る</a>}
+                {inheritanceAvailable && <a href={siteUrl('echo-archive/index.html')} onClick={() => closePlaceMenu(false)}>受け継いだ学びを見る</a>}
               </section>
             )}
             {scene8HomeReady && (

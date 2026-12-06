@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowUpRight, Film } from 'lucide-react'
@@ -62,7 +63,7 @@ export default function VideoLearningSettings() {
       </form>
       <p id="video-learning-settings-note" className="settings-admin-note">通常の動画URLと、非公開リンクを含むURLに対応します。空欄で保存すると設定を削除します。この設定は現在のブラウザに保存されます。</p>
       {savedUrl && vimeoEmbedUrl(savedUrl) && (
-        <a className="video-learning-settings-open" href="/video-learning/index.html">
+        <a className="video-learning-settings-open" href={siteUrl('video-learning/index.html')}>
           動画ページを確認<ArrowUpRight size={15} aria-hidden="true" />
         </a>
       )}

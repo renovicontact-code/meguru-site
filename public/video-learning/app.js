@@ -145,7 +145,7 @@
       window.dispatchEvent(new Event('meguru:video-catalog-updated'))
     }
     if (currentEntry.flow === 'loop') {
-      window.location.assign(`/learning-loop/index.html?from=garden&book=${encodeURIComponent(currentEntry.bookId)}&content=${encodeURIComponent(currentEntry.contentId)}`)
+      window.location.assign(`${(window.__SITE_ROOT__||'/')}learning-loop/index.html?from=garden&book=${encodeURIComponent(currentEntry.bookId)}&content=${encodeURIComponent(currentEntry.contentId)}`)
       return true
     }
     openPlayer()
@@ -597,7 +597,7 @@
   })
 
   chestSkip.addEventListener('click', showChestReward)
-  chestComplete.addEventListener('click', () => window.location.assign(currentEntry.flow === 'next' ? '/meguru/scene4/index.html' : '/meguru/scene3/index.html?from=scene2'))
+  chestComplete.addEventListener('click', () => window.location.assign(currentEntry.flow === 'next' ? ((window.__SITE_ROOT__||'/')+'meguru/scene4/index.html') : ((window.__SITE_ROOT__||'/')+'meguru/scene3/index.html?from=scene2')))
   frame.addEventListener('pointerdown', () => { videoCover.hidden = true })
   frame.addEventListener('load', () => { loading.hidden = true })
   playToggle.addEventListener('click', async () => {

@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import bookTakeUrl from '../assets/audio/book-take.mp3'
 import bookPageTurnUrl from '../assets/audio/book-page-turn.mp3'
 
@@ -35,7 +36,7 @@ let sharedContext: AudioContext | null = null
 const SANCTUARY_TRACK_URLS = [
   'sanctuary-bgm-01.mp3',
   'sanctuary-bgm-02.mp3',
-].map((filename) => `/audio/sanctuary/${filename}`)
+].map((filename) => siteUrl(`audio/sanctuary/${filename}`))
 // 旧すみかBGM（-17.0 LUFS・基準0.273）と同じ聴こえ方の音量になるよう、
 // 各曲のラウドネス（01: -15.0 LUFS、02: -14.6 LUFS）から差分を補正した基準音量。
 const SANCTUARY_BGM_BASE_VOLUMES = [0.217, 0.207]
@@ -45,9 +46,9 @@ const LEARNING_BOOK_TRACK_URLS = [
   'learning-book-01.mp3',
   'learning-book-02.mp3',
   'learning-book-03.mp3',
-].map((filename) => `/audio/learning-book/${filename}`)
+].map((filename) => siteUrl(`audio/learning-book/${filename}`))
 const SCORE_BGM_BASE_VOLUME = 0.78
-const SCENE_JOURNEY_SOUND_URL = '/audio/scene-journey.mp3'
+const SCENE_JOURNEY_SOUND_URL = siteUrl('audio/scene-journey.mp3')
 let sceneJourneyAudio: HTMLAudioElement | null = null
 const activeScoreGains = new Set<{ context: AudioContext; gain: GainNode; base: number }>()
 

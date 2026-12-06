@@ -1,3 +1,4 @@
+import { siteUrl, sitePathname } from '@/lib/site-root'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import './App.css'
@@ -134,14 +135,14 @@ function SceneJourney({ destination, reduced, onComplete }: { destination: Scene
     <div className={`scene-journey ${deskDestination ? 'is-salon' : 'is-quadrant2'}${reduced ? ' is-reduced' : ''}`} role="status" aria-live="polite">
       <JourneyArtwork
         className="scene-journey-origin"
-        landscapeSrc="/meguru/assets/morning-garden.webp"
-        portraitSrc="/meguru/assets/morning-garden.webp"
+        landscapeSrc={siteUrl('meguru/assets/morning-garden.webp')}
+        portraitSrc={siteUrl('meguru/assets/morning-garden.webp')}
         objectPositionY={48}
       />
       <JourneyArtwork
         className="scene-journey-destination"
-        landscapeSrc={deskDestination ? '/meguru/assets/wall-emblem-monitor.webp' : '/quadrant2/second-quadrant-garden.webp'}
-        portraitSrc={deskDestination ? '/meguru/assets/wall-emblem-monitor.webp' : '/quadrant2/second-quadrant-garden.webp'}
+        landscapeSrc={deskDestination ? siteUrl('meguru/assets/wall-emblem-monitor.webp') : siteUrl('quadrant2/second-quadrant-garden.webp')}
+        portraitSrc={deskDestination ? siteUrl('meguru/assets/wall-emblem-monitor.webp') : siteUrl('quadrant2/second-quadrant-garden.webp')}
         objectPositionX={deskDestination ? 22 : 50}
       />
       <div className="scene-journey-shade" aria-hidden="true" />
@@ -379,7 +380,7 @@ export default function App() {
     }
   })
   const [showSalonLearning, setShowSalonLearning] = useState(() => (
-    window.location.pathname === '/' && new URLSearchParams(window.location.search).get('learning') === 'library'
+    sitePathname() === '/' && new URLSearchParams(window.location.search).get('learning') === 'library'
   ))
   const [learningDraft, setLearningDraft] = useState<SalonLearningDraft | null>(null)
   const [dragonGiftBook, setDragonGiftBook] = useState<Book | null>(null)
@@ -433,8 +434,8 @@ export default function App() {
   // 初回表示が終わるまでは遷移先を読まず、トップのHTMLと背景を最優先にする。
   useEffect(() => {
     const sources = [
-      '/meguru/assets/wall-emblem-monitor.webp',
-      '/quadrant2/second-quadrant-garden.webp',
+      siteUrl('meguru/assets/wall-emblem-monitor.webp'),
+      siteUrl('quadrant2/second-quadrant-garden.webp'),
     ]
     let timer: number | undefined
     const prefetch = () => {
@@ -681,10 +682,10 @@ export default function App() {
     setSceneJourney('salon')
   }, [soundOn])
   const videoLearningHref = storyLearningStep === 'loop'
-    ? '/video-learning/index.html?mode=loop'
+    ? siteUrl('video-learning/index.html?mode=loop')
     : storyLearningStep === 'video'
-      ? '/video-learning/index.html?mode=next'
-      : '/video-learning/index.html?mode=first'
+      ? siteUrl('video-learning/index.html?mode=next')
+      : siteUrl('video-learning/index.html?mode=first')
   const startVideoLearning = useCallback(() => {
     playSceneJourneySound(soundOn)
     // 机からはチャットを挟まず、進行に対応した動画会員サイトへ進む。
@@ -941,7 +942,7 @@ export default function App() {
       setResetProgressError('進行をリセットできませんでした。元の保存データは維持されています。もう一度お試しください。')
       return
     }
-    window.location.href = '/'
+    window.location.href = siteUrl('')
   }, [motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode, echoCustomName, archiveSoundOn])
   const clearFinancialVitalityReaction = useCallback(() => setFinancialVitalityReaction(null), [])
   const commitFinancialEchoVitality = useCallback((value: number) => {
@@ -982,14 +983,14 @@ export default function App() {
       <EchoNameContext.Provider value={displayEchoName}>
         <Suspense fallback={<div className="archive-route-loading" role="status">記憶の回廊をひらいています…</div>}>
           <EchoArchiveApp
-            onExit={storyLearning ? () => window.location.assign(nextStoryTask ? '/meguru/scene4/index.html' : '/meguru/scene2/index.html') : closeArchive}
+            onExit={storyLearning ? () => window.location.assign(nextStoryTask ? siteUrl('meguru/scene4/index.html') : siteUrl('meguru/scene2/index.html')) : closeArchive}
             onSoundOnChange={setArchiveSoundOn}
             onTeachBook={teachArchiveBook}
             resumeBookId={archiveResumeBookId}
             initialScreen={new URLSearchParams(location.search).get('book-manager') === '1' ? 'manage' : new URLSearchParams(location.search).get('collection') === '1' ? 'collection' : 'home'}
             storyLearning={storyLearning}
             storyTask={nextStoryTask ? 'next' : 'first'}
-            onStoryLearningComplete={() => window.location.assign(nextStoryTask ? '/meguru/scene4/index.html' : '/meguru/scene3/index.html')}
+            onStoryLearningComplete={() => window.location.assign(nextStoryTask ? siteUrl('meguru/scene4/index.html') : siteUrl('meguru/scene3/index.html'))}
           />
         </Suspense>
       </EchoNameContext.Provider>

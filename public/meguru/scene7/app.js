@@ -11,7 +11,7 @@
 
   const ASSETS = Object.freeze({
     tree: './assets/tree-root.webp',
-    desk: '/meguru/assets/morning-garden.webp',
+    desk: ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp'),
     dragon: '../scene6/assets/dragon-full.webp',
     afterEgg: './assets/dragon-after-egg.png',
     book: '../scene2/assets/learning-book.png',
@@ -125,7 +125,7 @@
       allowed = allowed || previous.nextSceneReady === true
     } catch { /* allowedのまま */ }
     if (!allowed) {
-      window.location.replace('/meguru/scene6/index.html')
+      window.location.replace(((window.__SITE_ROOT__||'/')+'meguru/scene6/index.html'))
       return
     }
   }
@@ -684,7 +684,7 @@
       actionError.textContent = '保存できませんでした。もう一度お試しください。'
       return
     }
-    window.location.assign('/meguru/scene8/index.html')
+    window.location.assign(((window.__SITE_ROOT__||'/')+'meguru/scene8/index.html'))
   }
 
   function departDragon(fromVideo = false) {
@@ -725,7 +725,7 @@
       return
     }
     window.MeguruSceneReturn?.clear()
-    window.location.assign('/')
+    window.location.assign((window.__SITE_ROOT__||'/'))
   }
 
   function performAction() {

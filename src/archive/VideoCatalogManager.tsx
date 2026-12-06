@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useMemo, useState, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -195,7 +196,7 @@ export default function VideoCatalogManager({ books, onAdd, onEdit, reduced }: V
           <p>実際に登録した動画を対象に、表示順とリスト分けを管理できます。</p>
         </div>
         <div className="video-manager-primary-actions">
-          <a className="secondary-button" href="/video-learning/index.html" target="_blank" rel="noopener"><ExternalLink size={17} />会員サイトを開く</a>
+          <a className="secondary-button" href={siteUrl('video-learning/index.html')} target="_blank" rel="noopener"><ExternalLink size={17} />会員サイトを開く</a>
           <button type="button" className="primary-button ink" onClick={onAdd}><Plus size={18} />動画を追加</button>
         </div>
       </div>

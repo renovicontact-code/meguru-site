@@ -5,12 +5,12 @@
 
   // 画像を差し替える場合は、この対応表と各場面の原画像内座標を変更する。
   const SCENE_ASSETS = Object.freeze({
-    garden: '/meguru/assets/morning-garden.webp',
+    garden: ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp'),
     book: './assets/learning-book.png',
     groundBook: './assets/learning-book-ground.png',
     openBook: './assets/open-book-reference.png',
-    wallClose: '/meguru/assets/wall-emblem-close.png',
-    wallWithMonitor: '/meguru/assets/wall-emblem-monitor.webp',
+    wallClose: ((window.__SITE_ROOT__||'/')+'meguru/assets/wall-emblem-close.png'),
+    wallWithMonitor: ((window.__SITE_ROOT__||'/')+'meguru/assets/wall-emblem-monitor.webp'),
   })
   const BOOK_PAGE_TEXT = '学べば、生きる。'
   const STORAGE_KEY = 'meguru-scene2-progress-v1'
@@ -810,7 +810,7 @@
     scene.dataset.leaving = 'true'
     const reducedMotion = window.MeguruMotion.reduced()
     window.setTimeout(() => {
-      window.location.assign('/video-learning/index.html')
+      window.location.assign(((window.__SITE_ROOT__||'/')+'video-learning/index.html'))
     }, reducedMotion ? 0 : 180)
   }
 

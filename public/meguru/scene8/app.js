@@ -11,15 +11,15 @@
   const RESTART_MODE = new URLSearchParams(window.location.search).get('restart') === '1'
 
   const ASSETS = Object.freeze({
-    desk: '/meguru/assets/morning-garden.webp',
+    desk: ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp'),
     egg: '../scene6/assets/egg.webp',
-    echo: '/echo-base.webp',
+    echo: ((window.__SITE_ROOT__||'/')+'echo-base.webp'),
   })
   const ECHO_FORMS = Object.freeze({
-    financial: { src: '/echo-base.webp', label: '森系エコー', genre: '森系' },
-    human: { src: '/echo-animal.webp', label: '獣系エコー', genre: '獣系' },
-    relationship: { src: '/echo-dragon.webp', label: 'ドラゴン系エコー', genre: 'ドラゴン系' },
-    experience: { src: '/echo-spirit.webp', label: '精霊系エコー', genre: '精霊系' },
+    financial: { src: ((window.__SITE_ROOT__||'/')+'echo-base.webp'), label: '森系エコー', genre: '森系' },
+    human: { src: ((window.__SITE_ROOT__||'/')+'echo-animal.webp'), label: '獣系エコー', genre: '獣系' },
+    relationship: { src: ((window.__SITE_ROOT__||'/')+'echo-dragon.webp'), label: 'ドラゴン系エコー', genre: 'ドラゴン系' },
+    experience: { src: ((window.__SITE_ROOT__||'/')+'echo-spirit.webp'), label: '精霊系エコー', genre: '精霊系' },
   })
   const ECHO_BOOKS = Object.freeze({
     financial: [
@@ -168,11 +168,11 @@
       allowed = (previous.selfAnalysisReady === true || previous.homeReturned === true) && mainState().eggReceived === true
     } catch { allowed = false }
     if (!allowed) {
-      window.location.replace('/meguru/scene7/index.html')
+      window.location.replace(((window.__SITE_ROOT__||'/')+'meguru/scene7/index.html'))
       return
     }
     if (progress.completed) {
-      window.location.replace('/')
+      window.location.replace((window.__SITE_ROOT__||'/'))
       return
     }
   }
@@ -983,7 +983,7 @@
       actionError.textContent = '保存できませんでした。もう一度お試しください。'
       return
     }
-    window.location.assign('/')
+    window.location.assign((window.__SITE_ROOT__||'/'))
   }
 
   function performAction() {

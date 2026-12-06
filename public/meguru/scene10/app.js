@@ -8,10 +8,10 @@
   const RESTART_MODE = new URLSearchParams(window.location.search).get('restart') === '1'
 
   const GENRES = {
-    financial: { label: '金融資産', name: '黄金環のエコー', stage1: '/echo-base.webp', stage2: '/echo-evolved.webp' },
-    human: { label: '人的資産', name: '新芽冠のエコー', stage1: '/echo-animal.webp', stage2: '/echo-animal.webp' },
-    relationship: { label: '関係資産', name: '絆星のエコー', stage1: '/echo-dragon.webp', stage2: '/echo-dragon.webp' },
-    experience: { label: '経験資産', name: '星巡りのエコー', stage1: '/echo-spirit.webp', stage2: '/echo-spirit.webp' },
+    financial: { label: '金融資産', name: '黄金環のエコー', stage1: ((window.__SITE_ROOT__||'/')+'echo-base.webp'), stage2: ((window.__SITE_ROOT__||'/')+'echo-evolved.webp') },
+    human: { label: '人的資産', name: '新芽冠のエコー', stage1: ((window.__SITE_ROOT__||'/')+'echo-animal.webp'), stage2: ((window.__SITE_ROOT__||'/')+'echo-animal.webp') },
+    relationship: { label: '関係資産', name: '絆星のエコー', stage1: ((window.__SITE_ROOT__||'/')+'echo-dragon.webp'), stage2: ((window.__SITE_ROOT__||'/')+'echo-dragon.webp') },
+    experience: { label: '経験資産', name: '星巡りのエコー', stage1: ((window.__SITE_ROOT__||'/')+'echo-spirit.webp'), stage2: ((window.__SITE_ROOT__||'/')+'echo-spirit.webp') },
   }
   const ECHO = { x: 300, y: 570, width: 600, height: 600 }
   const BOOK = { x: 390, y: 680, width: 420, height: 330 }
@@ -88,11 +88,11 @@
 
   if (!PREVIEW_MODE) {
     if (main.evolutionStage !== 1 && !progress.evolutionSaved) {
-      window.location.replace('/')
+      window.location.replace((window.__SITE_ROOT__||'/'))
       return
     }
     if (progress.completed) {
-      window.location.replace('/')
+      window.location.replace((window.__SITE_ROOT__||'/'))
       return
     }
   }
@@ -284,7 +284,7 @@
 
   function renderStage() {
     const current = currentStage()
-    sceneImage.src = '/meguru/assets/morning-garden.webp'
+    sceneImage.src = ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp')
     const step = progress.evolutionStep ?? 0
     echoLayer.src = currentEchoSource()
     echoLayer.classList.toggle('is-before', current.id === 's3' && step === 3)
@@ -389,7 +389,7 @@
       actionError.textContent = '保存できませんでした。もう一度お試しください。'
       return
     }
-    window.location.assign('/')
+    window.location.assign((window.__SITE_ROOT__||'/'))
   }
 
   function performAction() {
@@ -404,7 +404,7 @@
     if (id === 'grow') goToStage(1)
     else if (id === 'later') {
       writeProgress({ deferred: true, stage: 's1', lineIndex: 0 })
-      window.location.assign('/')
+      window.location.assign((window.__SITE_ROOT__||'/'))
     }
   }
 

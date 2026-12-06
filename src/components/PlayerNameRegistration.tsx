@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight, BookOpen, Check, UserRound } from 'lucide-react'
@@ -91,7 +92,7 @@ export default function PlayerNameRegistration({ initialName, error, onRegister 
     const siteReduced = document.documentElement.classList.contains('motion-reduced')
     if (siteReduced) {
       const navigationTimer = window.setTimeout(() => {
-        window.location.replace('/meguru/scene2/index.html?start=scene1')
+        window.location.replace(siteUrl('meguru/scene2/index.html?start=scene1'))
       }, 3000)
       return () => window.clearTimeout(navigationTimer)
     }
@@ -108,7 +109,7 @@ export default function PlayerNameRegistration({ initialName, error, onRegister 
     let frame = 0
     let fallbackTimer = 0
     const navigate = () => {
-      window.location.replace('/meguru/scene2/index.html?start=scene1')
+      window.location.replace(siteUrl('meguru/scene2/index.html?start=scene1'))
     }
     const started = performance.now()
     element.style.opacity = '0'
@@ -228,7 +229,7 @@ export default function PlayerNameRegistration({ initialName, error, onRegister 
     >
       {phase === 'entry' && (
         <section className="player-name-entry">
-          <img src="/meguru-salon-icon.png" alt="" width="72" height="72" />
+          <img src={siteUrl('meguru-salon-icon.png')} alt="" width="72" height="72" />
           <span>MEGURU MONEY SALON</span>
           <h1 id="player-name-entry-title">めぐるマネーサロン</h1>
           <button type="button" className="player-name-entry-button" onClick={joinSalon} disabled={joining}>

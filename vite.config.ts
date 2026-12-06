@@ -16,9 +16,11 @@ function archiveShellCopy(): Plugin {
       const html = fs.readFileSync(source, 'utf8')
         .replace('<title>めぐるマネーサロン — エコーと学びの書</title>', '<title>めぐるマネーサロン — 記憶の回廊</title>')
         .replace('学びの書を作り、エコーに教え、成長と記憶を見返す体験試作。', '四つの資産の宝箱から学びの書を見つけ、エコーと記憶を育てる回廊。')
+        // 1 階層下に置くので、サイトルートの算出と相対パスを ../ 基準にする
+        .replace("window.__SITE_ROOT__=new URL('./',location.href)", "window.__SITE_ROOT__=new URL('../',location.href)")
         .replace('href="./favicon.png"', 'href="../favicon.png"')
         .replaceAll('href="./meguru/', 'href="../meguru/')
-        .replaceAll('src="./meguru/', 'src="/meguru/')
+        .replaceAll('src="./meguru/', 'src="../meguru/')
       fs.mkdirSync(path.resolve(__dirname, 'dist/echo-archive'), { recursive: true })
       fs.writeFileSync(path.resolve(__dirname, 'dist/echo-archive/index.html'), html)
     },

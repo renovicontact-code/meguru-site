@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useEffect, useMemo } from 'react'
 import { CHEST_DESIGNS, GENRES } from '../data'
 import type { ChestDesignId, GenreId } from '../types'
@@ -153,7 +154,7 @@ export function Chest({ opening = false, opened = false, design = 'financial-rin
   useEffect(() => {
     for (const layer of ['base', 'lid']) {
       const image = new Image()
-      image.src = `/echo-archive-images/${design}-${layer}.webp`
+      image.src = siteUrl(`echo-archive-images/${design}-${layer}.webp`)
     }
   }, [design])
   return (
@@ -161,11 +162,11 @@ export function Chest({ opening = false, opened = false, design = 'financial-rin
       <div className="chest-ground-glow" />
       <div className="chest-artwork">
         <picture className="chest-image chest-base-art">
-          <img src={`/echo-archive-images/${design}-base.webp`} alt="" draggable={false} />
+          <img src={siteUrl(`echo-archive-images/${design}-base.webp`)} alt="" draggable={false} />
         </picture>
         <div className="chest-lid-moving">
           <picture className="chest-image chest-closed-lid-art">
-            <img src={`/echo-archive-images/${design}-lid.webp`} alt="" draggable={false} />
+            <img src={siteUrl(`echo-archive-images/${design}-lid.webp`)} alt="" draggable={false} />
           </picture>
         </div>
         <div className="chest-seam-light" />

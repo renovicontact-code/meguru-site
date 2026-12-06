@@ -6,7 +6,7 @@
   const PREVIEW_MODE = new URLSearchParams(window.location.search).get('preview') === '1'
 
   const ASSETS = Object.freeze({
-    desk: '/meguru/assets/morning-garden.webp',
+    desk: ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp'),
     fullDragon: './assets/dragon-scene6.png',
     book: '../scene2/assets/learning-book.png',
     valleyFlight: './assets/memory-valley-flight.png',
@@ -102,7 +102,7 @@
     try { return JSON.parse(localStorage.getItem(MAIN_STORAGE_KEY) || '{}') } catch { return {} }
   }
   if (!PREVIEW_MODE && mainState().dragonVitality !== 100 && progress.recoverySnapshot !== 100) {
-    window.location.replace('/')
+    window.location.replace((window.__SITE_ROOT__||'/'))
     return
   }
 
@@ -445,7 +445,7 @@
     if (id === 'open') goToStage(2)
     else if (id === 'later') {
       if (!progress.completed) writeProgress({ completed: true, completedAt: new Date().toISOString() })
-      window.location.assign('/')
+      window.location.assign((window.__SITE_ROOT__||'/'))
     } else if (id === 'follow') {
       if (!progress.completed) writeProgress({ completed: true, completedAt: new Date().toISOString() })
       if (!progress.nextSceneReady) writeProgress({ nextSceneReady: true, nextScene: 'egg-gift' })
@@ -455,7 +455,7 @@
         }))
       }
       scene.dataset.leaving = 'true'
-      const destination = PREVIEW_MODE ? '/meguru/scene7/index.html?preview=1' : '/meguru/scene7/index.html'
+      const destination = PREVIEW_MODE ? ((window.__SITE_ROOT__||'/')+'meguru/scene7/index.html?preview=1') : ((window.__SITE_ROOT__||'/')+'meguru/scene7/index.html')
       window.setTimeout(() => window.location.assign(destination), window.MeguruMotion.reduced() ? 0 : 180)
     }
   }

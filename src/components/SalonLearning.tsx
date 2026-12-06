@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent } from 'react'
 import {
@@ -728,10 +729,10 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
   const renderVideoEntry = () => {
     const nextStoryVideo = storyLearningStep === 'video' || storyLearningStep === 'loop'
     const videoHref = storyLearningStep === 'loop'
-      ? '/learning-loop/index.html'
+      ? siteUrl('learning-loop/index.html')
       : nextStoryVideo
-        ? '/echo-archive/index.html?story-learning=1&story-task=next'
-        : '/video-learning/index.html'
+        ? siteUrl('echo-archive/index.html?story-learning=1&story-task=next')
+        : siteUrl('video-learning/index.html')
     return (
       <>
         {nextStoryVideo && (
@@ -867,8 +868,8 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
     <main className={`dragon-salon ${learningMode ? 'is-learning' : 'is-room-lobby is-discord-salon'}`} aria-labelledby="dragon-salon-title">
       <FluidSceneArtwork
         className="dragon-salon-backdrop"
-        landscapeSrc="/meguru/assets/wall-emblem-monitor.webp"
-        portraitSrc="/meguru/assets/wall-emblem-monitor.webp"
+        landscapeSrc={siteUrl('meguru/assets/wall-emblem-monitor.webp')}
+        portraitSrc={siteUrl('meguru/assets/wall-emblem-monitor.webp')}
         objectPositionX={22}
       />
       <header className="dragon-salon-header">

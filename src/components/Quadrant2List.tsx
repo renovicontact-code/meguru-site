@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import { ArrowLeft, Leaf, Sprout } from 'lucide-react'
@@ -27,8 +28,8 @@ export default function Quadrant2List({ onBack }: { onBack: () => void }) {
     <main className="quadrant2-screen" aria-labelledby="quadrant2-title">
       <FluidSceneArtwork
         className="dragon-salon-backdrop"
-        landscapeSrc="/quadrant2/second-quadrant-garden.webp"
-        portraitSrc="/quadrant2/second-quadrant-garden.webp"
+        landscapeSrc={siteUrl('quadrant2/second-quadrant-garden.webp')}
+        portraitSrc={siteUrl('quadrant2/second-quadrant-garden.webp')}
       />
       <header className="quadrant2-header">
         <button type="button" className="quadrant2-back" onClick={onBack}>

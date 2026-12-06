@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { ArrowLeft, BookOpen, LayoutDashboard, Settings2, ShieldCheck } from 'lucide-react'
 
 type AdminDashboardProps = {
@@ -13,14 +14,14 @@ export default function AdminDashboard({ reduced, onOpenSettings, onExit }: Admi
     <main className={`admin-dashboard ${reduced ? 'reduce-motion' : ''}`} aria-labelledby="admin-dashboard-title">
       <div className="admin-backdrop" aria-hidden="true">
         <picture>
-          <source media="(max-width: 700px)" srcSet="/salon/atelier-portrait.webp" />
-          <img src="/salon/atelier-landscape.webp" alt="" />
+          <source media="(max-width: 700px)" srcSet={siteUrl('salon/atelier-portrait.webp')} />
+          <img src={siteUrl('salon/atelier-landscape.webp')} alt="" />
         </picture>
       </div>
 
       <header className="admin-topbar">
         <div className="admin-brand">
-          <img src="/meguru-salon-icon.png" alt="" />
+          <img src={siteUrl('meguru-salon-icon.png')} alt="" />
           <div><small>MEGURU MONEY SALON</small><strong>管理者画面</strong></div>
         </div>
         <div className="admin-topbar-actions">

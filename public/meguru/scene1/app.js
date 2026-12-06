@@ -240,7 +240,7 @@
 
     // 同じ庭の背景を引き継ぎ、黒画面を挟まずシーン2へ接続する。
     try { sessionStorage.setItem('meguru-scene1-to-scene2-handoff-v1', 'true') } catch { /* 保存できない場合も遷移は継続する。 */ }
-    window.location.assign('/meguru/scene2/index.html')
+    window.location.assign(((window.__SITE_ROOT__||'/')+'meguru/scene2/index.html'))
   }
 
   narration.addEventListener('click', advanceNarration)

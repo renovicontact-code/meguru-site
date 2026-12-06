@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site-root'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Feather, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
@@ -62,7 +63,7 @@ export default function Tutorial({ stats, reduced, canCreate, onClose, onCreate 
       <AtmosphereCanvas reduced={reduced} />
       <header className="tutorial-topbar">
         <div className="brand-mark">
-          <img className="brand-site-icon" src="/meguru-salon-icon.png" alt="" />
+          <img className="brand-site-icon" src={siteUrl('meguru-salon-icon.png')} alt="" />
           <div><strong>{echoText('エコーと過ごすために')}</strong><span>A SMALL GUIDE</span></div>
         </div>
         <button type="button" className="icon-text-button" onClick={onClose} aria-label="チュートリアルを閉じる" autoFocus><X size={19} /><span>閉じる</span></button>
@@ -81,7 +82,7 @@ export default function Tutorial({ stats, reduced, canCreate, onClose, onCreate 
               <div className="tutorial-teaching-scene">
                 <div className="tutorial-gift-book"><BookVisual compact book={{ title: 'あなたの学び', body: '', genre: 'human', origin: '自分で作った' }} /></div>
                 <div className="tutorial-light-path"><i /><i /><i /><i /><i /></div>
-                <img src="/echo-base.webp" alt="" />
+                <img src={siteUrl('echo-base.webp')} alt="" />
               </div>
             )}
             {step === 2 && <AssetInstruments stats={stats} reduced={reduced} compact />}
