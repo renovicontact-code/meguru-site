@@ -16211,16 +16211,13 @@ html.motion-reduced .discord-chat::before {
   transition: none !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .app-view > *,
-  .dragon-salon *,
-  .sanctuary-habitat *,
-  .discord-chat::before {
-    scroll-behavior: auto !important;
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .app-view > *,
+html.motion-reduced .dragon-salon *,
+html.motion-reduced .sanctuary-habitat *,
+html.motion-reduced .discord-chat::before { scroll-behavior: auto !important;
     animation: none !important;
-    transition: none !important;
-  }
-}
+    transition: none !important; }
 
 
 /* サロン最上部の動画コンテンツ入口。 */
@@ -16375,12 +16372,9 @@ html.motion-reduced .discord-video-entry {
   transition: none !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .discord-video-entry {
-    animation: none !important;
-    transition: none !important;
-  }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .discord-video-entry { animation: none !important;
+    transition: none !important; }
 
 
 /* すみかのサロン入口を、背景の文字ではなく明確なボタンとして示す。 */
@@ -16467,11 +16461,8 @@ html.motion-reduced .sanctuary-habitat .habitat-library-hint {
   transition: none !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sanctuary-habitat .habitat-library-hint {
-    transition: none !important;
-  }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .sanctuary-habitat .habitat-library-hint { transition: none !important; }
 
 
 /* 添付の読書室を背景にした、学びが集う憩いのサロン。 */
@@ -17290,14 +17281,11 @@ html.motion-reduced .admin-dashboard *::after {
   transition: none !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .admin-dashboard *,
-  .admin-dashboard *::before,
-  .admin-dashboard *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .admin-dashboard *,
+html.motion-reduced .admin-dashboard *::before,
+html.motion-reduced .admin-dashboard *::after { animation: none !important;
+    transition: none !important; }
 
 
 /* スマホはルーム一覧の上にチャットを重ね、右スワイプで画面ごと動かして一覧へ戻る。 */
@@ -17474,11 +17462,8 @@ html.motion-reduced .discord-chat {
   transition: none !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .discord-chat {
-    transition: none !important;
-  }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .discord-chat { transition: none !important; }
 
 
 /* サロン内の横スワイプを、ブラウザの履歴戻りより優先する。 */
@@ -18815,15 +18800,12 @@ html.motion-reduced .discord-composer-reply {
   transition: none !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .discord-message-menu,
-  .discord-message-menu-emoji,
-  .discord-message-menu-action,
-  .discord-composer-reply {
-    animation: none !important;
-    transition: none !important;
-  }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .discord-message-menu,
+html.motion-reduced .discord-message-menu-emoji,
+html.motion-reduced .discord-message-menu-action,
+html.motion-reduced .discord-composer-reply { animation: none !important;
+    transition: none !important; }
 
 
 @media (max-width: 700px) {
@@ -19590,11 +19572,8 @@ html.motion-reduced .salon-role-name.is-holographic {
   animation: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .salon-role-name.is-holographic {
-    animation: none;
-  }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .salon-role-name.is-holographic { animation: none; }
 
 @media (max-width: 700px) {
   .dragon-salon-header > span {
@@ -20092,9 +20071,7 @@ html.motion-reduced .habitat-area-cue { animation: none; }
 .player-name-join-curtain.is-hold { opacity: 1; }
 
 html.motion-reduced .player-name-join-curtain { display: none; }
-@media (prefers-reduced-motion: reduce) {
-  .player-name-join-curtain { display: none; }
-}
+html.motion-reduced .player-name-join-curtain{display: none;}
 
 .player-name-registration-entry-curtain {
   position: fixed;
@@ -20122,10 +20099,9 @@ html.motion-reduced .player-name-join-curtain { display: none; }
 html.motion-reduced .player-name-registration-entry-curtain { display: none; }
 html.motion-reduced .player-name-registration.is-intro-entering .player-name-registration-panel { animation: none; }
 
-@media (prefers-reduced-motion: reduce) {
-  .player-name-registration-entry-curtain { display: none; }
-  .player-name-registration.is-intro-entering .player-name-registration-panel { animation: none; }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .player-name-registration-entry-curtain { display: none; }
+html.motion-reduced .player-name-registration.is-intro-entering .player-name-registration-panel { animation: none; }
 
 .player-name-registration-panel {
   width: min(520px, 100%);
@@ -20302,11 +20278,7 @@ html.motion-reduced .player-name-registration-caret { animation: none; }
   pointer-events: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  /* OS側が静止設定でも、サイト内がフル設定なら物語開始の黒幕フェードは維持する。
-     サイト内の静止設定では html.motion-reduced 側の非表示ルールが引き続き優先される。 */
-  .player-name-departure-curtain { display: block; }
-}
+/* 物語開始の黒幕フェードは、サイト内の静止設定（html.motion-reduced）のときだけ省く。 */
 
 .player-name-registration-departure-note {
   margin: 12px 0 0;
@@ -20372,16 +20344,13 @@ html .habitat-weak-dragon-whisper {
 }
 
 
-@media (prefers-reduced-motion: reduce) {
-  .habitat-dragon-vital-card,
-  .habitat-dragon-vital-card::before,
-  .habitat-dragon-vital-card::after,
-  .habitat-dragon-vital-kicker > i,
-  .habitat-dragon-vital-kicker::after {
-    animation: none !important;
-  }
-  .habitat-dragon-vital-meter > i { transition: none; }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .habitat-dragon-vital-card,
+html.motion-reduced .habitat-dragon-vital-card::before,
+html.motion-reduced .habitat-dragon-vital-card::after,
+html.motion-reduced .habitat-dragon-vital-kicker > i,
+html.motion-reduced .habitat-dragon-vital-kicker::after { animation: none !important; }
+html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
 
 
 /* スマホのすみかは、固定パネルを重ねず、上部の操作と次の一歩をコンパクトに並べる。 */
@@ -20810,17 +20779,14 @@ html.motion-reduced .habitat-next-step-dock { transition: none; animation: none;
 html.motion-reduced .habitat-place-orbit .habitat-place-orbit-glow,
 html.motion-reduced .habitat-place-orbit .habitat-place-orbit-track,
 html.motion-reduced .habitat-place-orbit .habitat-place-orbit-item { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  .habitat-place-trigger,
-  .habitat-place-plus,
-  .habitat-place-trigger > em,
-  .habitat-place-pill-blob,
-  .habitat-next-step-dock { transition: none; animation: none; }
-  .habitat-place-orbit .habitat-place-orbit-glow,
-  .habitat-place-orbit .habitat-place-orbit-track,
-  .habitat-place-orbit .habitat-place-orbit-item { animation: none; }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .habitat-place-trigger,
+html.motion-reduced .habitat-place-plus,
+html.motion-reduced .habitat-place-trigger > em,
+html.motion-reduced .habitat-place-pill-blob,
+html.motion-reduced .habitat-next-step-dock { transition: none; animation: none; }
+html.motion-reduced .habitat-place-orbit .habitat-place-orbit-glow,
+html.motion-reduced .habitat-place-orbit .habitat-place-orbit-track,
+html.motion-reduced .habitat-place-orbit .habitat-place-orbit-item { animation: none; }
 
-@media (prefers-reduced-motion: reduce) {
-  .habitat-learning-signifier::before { animation: none; }
-}
+html.motion-reduced .habitat-learning-signifier::before{animation: none;}

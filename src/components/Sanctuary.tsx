@@ -415,7 +415,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
       root.style.setProperty('--ui-pointer-x', '0px')
       root.style.setProperty('--ui-pointer-y', '0px')
     }
-    if (reduced || !window.matchMedia('(pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (reduced || !window.matchMedia('(pointer: fine)').matches) {
       reset()
       return
     }

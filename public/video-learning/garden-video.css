@@ -240,13 +240,9 @@ body.is-video-player-open .video-breadcrumb-band { display: none; }
   0%,100% { transform: translateY(0); filter: brightness(1); }
   50% { transform: translateY(-3px); filter: brightness(1.35); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .stage-page.is-next { animation: none; }
-}
+html.motion-reduced .stage-page.is-next{animation: none;}
 
-@media (prefers-reduced-motion: reduce) {
-  #lesson { scroll-behavior: auto; }
-}
+html.motion-reduced #lesson{scroll-behavior: auto;}
 
 
 /* 実動画から作る画像トピックカルーセル */
@@ -341,13 +337,12 @@ html.motion-reduced .topic-slide-action > img,
 html.motion-reduced .topic-slide-open::after,
 html.motion-reduced .topic-carousel-controls button,
 html.motion-reduced .topic-carousel-dot::before { transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  .topic-slide,
-  .topic-slide-action > img,
-  .topic-slide-open::after,
-  .topic-carousel-controls button,
-  .topic-carousel-dot::before { transition: none; }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .topic-slide,
+html.motion-reduced .topic-slide-action > img,
+html.motion-reduced .topic-slide-open::after,
+html.motion-reduced .topic-carousel-controls button,
+html.motion-reduced .topic-carousel-dot::before { transition: none; }
 @media (max-width: 650px) {
   .topic-carousel-heading { align-items: stretch; flex-direction: column; gap: 14px; }
   .topic-carousel-heading p { font-size: 12px; }
@@ -383,6 +378,6 @@ html.motion-reduced .topic-carousel-dot::before { transition: none; }
 .topic-carousel-empty span{color:#b7c8d1;font-size:13px}
 html.motion-reduced .topic-slide.is-active::after{animation:none}
 html.motion-reduced .topic-slide{box-shadow:none}
-@media(prefers-reduced-motion:reduce){.topic-slide.is-active::after{animation:none}.topic-slide{box-shadow:none}}
+html.motion-reduced .topic-slide.is-active::after{animation:none}html.motion-reduced .topic-slide{box-shadow:none}
 @media(max-width:650px){.topic-carousel-empty{min-height:320px;padding:22px}.topic-carousel-empty strong{font-size:19px}.topic-carousel-empty span{font-size:12px}}
 @media(max-height:500px) and (orientation:landscape){.topic-slide{width:min(70vw,620px);min-height:280px}.topic-slide-content{padding:18px 22px}.topic-slide-summary{-webkit-line-clamp:1}.topic-carousel-heading{margin-bottom:12px}}

@@ -2,8 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "meguru-story-motion-v1";
-  const systemQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let binding = null;
+    let binding = null;
   let button = null;
 
   function readOverride() {
@@ -32,14 +31,14 @@
   function isReduced(preference) {
     const override = currentOverride();
     if (override) return override === "reduced";
-    return preference === "reduced" || systemQuery.matches;
+    // 端末の「視差効果を減らす」ではなく、すみかの演出設定と物語ごとの設定だけで決める。
+    return preference === "reduced";
   }
 
   function sourceLabel(preference) {
     const override = currentOverride();
     if (override) return "この物語の設定";
     if (preference === "reduced") return "すみかの設定";
-    if (systemQuery.matches) return "端末の設定";
     return "標準";
   }
 
@@ -105,9 +104,6 @@
     sync();
   }
 
-  if (typeof systemQuery.addEventListener === "function") {
-    systemQuery.addEventListener("change", sync);
-  }
   window.addEventListener("storage", (event) => {
     if (event.key !== STORAGE_KEY && event.key !== "meguru-echo-prototype-v1") return;
     if (event.key === STORAGE_KEY) sessionOverride = null;

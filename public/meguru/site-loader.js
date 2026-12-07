@@ -115,10 +115,7 @@
     html.motion-reduced .meguru-site-loader * { animation: none !important; transition: none !important; }
     html.motion-reduced .meguru-site-loader__mark::before,
     html.motion-reduced .meguru-site-loader__mark::after { animation: none !important; }
-    @media (prefers-reduced-motion: reduce) {
-      .meguru-site-loader, .meguru-site-loader * { animation: none !important; transition: none !important; }
-      .meguru-site-loader__mark::before, .meguru-site-loader__mark::after { animation: none !important; }
-    }
+    
   `
     root.appendChild(style)
   }

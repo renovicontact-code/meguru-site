@@ -69,7 +69,6 @@ export default function PlayerNameRegistration({ initialName, error, onRegister 
   useEffect(() => {
     if (phase !== 'intro') return
     const reduced = document.documentElement.classList.contains('motion-reduced')
-      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
     // ディゾルブ完了イベントを優先し、環境によってイベントが来ない場合だけ時間で補完する。
     const timer = window.setTimeout(() => setIntroReady(true), reduced ? 0 : 1300)
     return () => window.clearTimeout(timer)
@@ -190,7 +189,6 @@ export default function PlayerNameRegistration({ initialName, error, onRegister 
     if (joining) return
     playDigitalPop()
     const reduced = document.documentElement.classList.contains('motion-reduced')
-      || window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (reduced) {
       setPhase('input')
       return

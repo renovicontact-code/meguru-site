@@ -728,7 +728,7 @@
     hatchAnimationOverlay.hidden = false
     hatchAnimationOverlay.setAttribute('aria-hidden', 'false')
     const form = currentEchoForm()
-    hatchAnimationFrame.src = `./hatch/index.html?embed=1&sound=off&form=${encodeURIComponent(form)}`
+    hatchAnimationFrame.src = `./hatch/index.html?embed=1&sound=off&form=${encodeURIComponent(form)}${window.MeguruMotion?.reduced() ? '&static=1' : ''}`
     // 読み込みやWebGLの失敗だけで物語が止まらないよう、必ず完了へ進める。
     window.clearTimeout(hatchAnimationTimer)
     hatchAnimationTimer = window.setTimeout(completeHatchView, 22000)

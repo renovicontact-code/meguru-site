@@ -530,7 +530,6 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [toast, setToast] = useState('')
-  const [systemReduced, setSystemReduced] = useState(false)
   const [shellElement, setShellElement] = useState<HTMLDivElement | null>(null)
   const [activeQuestion, setActiveQuestion] = useState<ActiveQuestion | null>(null)
   const [activeAnswerId, setActiveAnswerId] = useState<string>()
@@ -542,14 +541,9 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const activeAnswer = activeAnswerId ? state.answers.find((answer) => answer.id === activeAnswerId) : undefined
   const activeLearningQuestion = activeQuestionBook && activeQuestion ? questionFor(activeQuestionBook, activeQuestion.questionId) ?? activeAnswer?.questionSnapshot : undefined
   const activeReviewSession = activeReviewSessionId ? state.reviewSessions.find((session) => session.id === activeReviewSessionId) : undefined
-  const reduced = state.reducedMotion || systemReduced
+  // 端末の「視差効果を減らす」ではなく、アーカイブ内の静止設定だけで動きを止める。
+  const reduced = state.reducedMotion
 
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => setSystemReduced(media.matches)
-    update(); media.addEventListener('change', update)
-    return () => media.removeEventListener('change', update)
-  }, [])
   useEffect(() => setSoundVolume(state.soundVolume), [state.soundVolume])
   useEffect(() => { onSoundOnChange?.(state.soundOn) }, [onSoundOnChange, state.soundOn])
   useEffect(() => {

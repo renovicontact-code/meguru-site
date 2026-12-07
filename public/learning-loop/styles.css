@@ -360,18 +360,15 @@ body:has(#loop-review:not([hidden])) .loop-header { border-bottom: 1px solid rgb
   to { opacity: 1; transform: translateY(0); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #loop-result.is-celebrating .loop-panel,
-  #loop-result.is-celebrating .loop-panel::before,
-  #loop-result.is-celebrating .loop-result-layout::after,
-  #loop-result.is-celebrating .loop-result-layout .loop-echo-image,
-  #loop-result.is-celebrating .loop-result-copy,
-  #loop-result.is-celebrating .loop-vitality-values i,
-  #loop-result.is-celebrating .loop-vitality-meter,
-  #loop-result.is-celebrating .loop-vitality-meter > i,
-  #loop-result.is-celebrating .loop-vitality-meter > i::after,
-  #loop-result.is-celebrating .loop-result-actions {
-    animation: none !important;
-    transform: none !important;
-  }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced #loop-result.is-celebrating .loop-panel,
+html.motion-reduced #loop-result.is-celebrating .loop-panel::before,
+html.motion-reduced #loop-result.is-celebrating .loop-result-layout::after,
+html.motion-reduced #loop-result.is-celebrating .loop-result-layout .loop-echo-image,
+html.motion-reduced #loop-result.is-celebrating .loop-result-copy,
+html.motion-reduced #loop-result.is-celebrating .loop-vitality-values i,
+html.motion-reduced #loop-result.is-celebrating .loop-vitality-meter,
+html.motion-reduced #loop-result.is-celebrating .loop-vitality-meter > i,
+html.motion-reduced #loop-result.is-celebrating .loop-vitality-meter > i::after,
+html.motion-reduced #loop-result.is-celebrating .loop-result-actions { animation: none !important;
+    transform: none !important; }

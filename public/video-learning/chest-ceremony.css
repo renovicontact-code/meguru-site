@@ -621,13 +621,23 @@
 
 @keyframes echo-archive-memoryTravelMobile { 0% { opacity: 0; transform: translate(0,0) scale(.5); } 20% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(15px,130px) scale(1.3); } }
 
-@media (prefers-reduced-motion: reduce) {
-  .chest-ceremony-app { scroll-behavior: auto; }
-  .chest-ceremony-app *, .chest-ceremony-app *::before, .chest-ceremony-app *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-  .chest-ceremony-app .reduce-scene .chest-lid-moving, .chest-ceremony-app .reduce-scene .chest-emblem-light, .chest-ceremony-app .reduce-scene .chest-seam-light, .chest-ceremony-app .reduce-scene .chest-inner-radiance, .chest-ceremony-app .reduce-scene .chest-ground-glow, .chest-ceremony-app .reduce-scene .chest-rays i, .chest-ceremony-app .reduce-scene .reveal-light { animation-duration: 1.55s !important; }
-  .chest-ceremony-app .reduce-scene .opening-book, .chest-ceremony-app .reduce-scene .opening-book-aura { animation-duration: 1.1s !important; }
-  .chest-ceremony-app .parallax-far, .chest-ceremony-app .parallax-mid, .chest-ceremony-app .parallax-near { transform: none !important; }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .chest-ceremony-app { scroll-behavior: auto; }
+html.motion-reduced .chest-ceremony-app *,
+html.motion-reduced .chest-ceremony-app *::before,
+html.motion-reduced .chest-ceremony-app *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+html.motion-reduced .chest-ceremony-app .reduce-scene .chest-lid-moving,
+html.motion-reduced .chest-ceremony-app .reduce-scene .chest-emblem-light,
+html.motion-reduced .chest-ceremony-app .reduce-scene .chest-seam-light,
+html.motion-reduced .chest-ceremony-app .reduce-scene .chest-inner-radiance,
+html.motion-reduced .chest-ceremony-app .reduce-scene .chest-ground-glow,
+html.motion-reduced .chest-ceremony-app .reduce-scene .chest-rays i,
+html.motion-reduced .chest-ceremony-app .reduce-scene .reveal-light { animation-duration: 1.55s !important; }
+html.motion-reduced .chest-ceremony-app .reduce-scene .opening-book,
+html.motion-reduced .chest-ceremony-app .reduce-scene .opening-book-aura { animation-duration: 1.1s !important; }
+html.motion-reduced .chest-ceremony-app .parallax-far,
+html.motion-reduced .chest-ceremony-app .parallax-mid,
+html.motion-reduced .chest-ceremony-app .parallax-near { transform: none !important; }
 .chest-ceremony-app .reduced-motion .parallax-far, .chest-ceremony-app .reduced-motion .parallax-mid, .chest-ceremony-app .reduced-motion .parallax-near { transform: none !important; }
 .chest-ceremony-app .reduced-motion .chest-wrap, .chest-ceremony-app .reduced-motion .chest-emblem-light, .chest-ceremony-app .reduced-motion .echo-character, .chest-ceremony-app .reduced-motion .echo-body, .chest-ceremony-app .reduced-motion .reward-book, .chest-ceremony-app .reduced-motion .mist { animation: none !important; }
 
@@ -1165,15 +1175,10 @@
   to { opacity: 1; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  /* 先の共通ルールが全アニメーションを0.01秒にするため、透明度だけの獲得フェードは
-     静止設定の端末でも本来の再生時間を維持する。移動・拡大は行わない。 */
-  .chest-ceremony-app.opening-screen.is-reduced-ceremony .opening-book,
-  .chest-ceremony-app.opening-screen.is-reduced-ceremony .opening-book-aura,
-  .chest-ceremony-app.opening-screen.is-reduced-ceremony .reveal-light {
-    animation-duration: .65s !important;
-  }
-}
+/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
+html.motion-reduced .chest-ceremony-app.opening-screen.is-reduced-ceremony .opening-book,
+html.motion-reduced .chest-ceremony-app.opening-screen.is-reduced-ceremony .opening-book-aura,
+html.motion-reduced .chest-ceremony-app.opening-screen.is-reduced-ceremony .reveal-light { animation-duration: .65s !important; }
 
 @media (max-width: 640px) {
   .chest-ceremony-app.opening-screen .opening-book { width: min(38vw, 145px); }

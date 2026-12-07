@@ -120,6 +120,4 @@
   .unified-video-controls { align-items: flex-start; flex-direction: column; gap: 10px; }
   .unified-video-play { width: 100%; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .unified-primary-button { transition: none; }
-}
+html.motion-reduced .unified-primary-button{transition: none;}

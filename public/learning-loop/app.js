@@ -534,7 +534,7 @@
     resultAnimationKey = key
     window.cancelAnimationFrame(resultAnimationFrame)
     resultScreen.classList.remove('is-celebrating')
-    const reduced = window.MeguruMotion.reduced() || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduced = window.MeguruMotion.reduced()
     if (reduced) {
       vitalityAfter.textContent = `${after}％`
       vitalityFill.style.width = `${after}%`

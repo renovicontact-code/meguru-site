@@ -295,6 +295,4 @@ a { -webkit-tap-highlight-color: transparent; }
   .video-learning-actions > a { justify-content: center; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #complete-learning { transition: none; }
-}
+html.motion-reduced #complete-learning{transition: none;}

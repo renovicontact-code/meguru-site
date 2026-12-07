@@ -490,7 +490,6 @@
     if (ceremonyActive || ceremonyCompleted) return
     ceremonyActive = true
     const reduced = window.MeguruMotion.reduced()
-    const systemReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     chestCeremony.classList.add('is-preparing')
     chestCeremony.hidden = false
     chestCeremony.setAttribute('aria-hidden', 'false')
@@ -514,7 +513,7 @@
       : Promise.resolve()
     await Promise.race([decoded, new Promise((resolve) => window.setTimeout(resolve, 2500))])
     if (ceremonyCompleted) return
-    if (reduced || systemReduced) {
+    if (reduced) {
       // 静止条件でも獲得を見落とさないよう、移動を伴わない短いフェードだけを再生する。
       chestCeremony.classList.remove('is-preparing')
       chestCeremony.classList.add('is-page-emerging', 'is-reduced-ceremony')

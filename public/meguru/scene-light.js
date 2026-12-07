@@ -30,7 +30,7 @@
     ].map((selectors) => selectors.map((selector) => document.querySelector(selector)).filter(Boolean)).filter((elements) => elements.length > 1)
     if (!groups.length) return
 
-    const reduced = window.MeguruMotion?.reduced() ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduced = window.MeguruMotion?.reduced() ?? document.documentElement.classList.contains('motion-reduced')
     const state = new Map()
     const snapshot = (element) => ({
       element,
@@ -179,7 +179,7 @@
     for (const canvas of document.querySelectorAll('canvas.komorebi-canvas')) {
       if (canvas.dataset.lightMounted === 'true') continue
       const image = canvas.closest('.visual-stage')?.querySelector('.scene-image') ?? document.getElementById('garden-image')
-      const reduced = window.MeguruMotion?.reduced() ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const reduced = window.MeguruMotion?.reduced() ?? document.documentElement.classList.contains('motion-reduced')
       const cleanup = window.MeguruSanctuaryLight.mount(canvas, {
         reduced,
         pondPositionY: () => pondPositionFor(image),

@@ -32,7 +32,7 @@
     const value = entry?.content?.genre || entry?.genre || 'financial'
     return validGenres.includes(value) ? value : 'financial'
   }
-  const reduced = () => Boolean(window.MeguruMotion?.reduced()) || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const reduced = () => Boolean(window.MeguruMotion?.reduced())
 
   function imageFor(entry) {
     if (entry.key === 'scene2') return './assets/garden.webp'

@@ -208,6 +208,4 @@ body.is-embed-open { overflow: hidden; }
   .vs-embed-bar .primary, .vs-embed-bar .secondary { flex: 1 1 0; font-size: 13px; padding-inline: 8px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .vs-progress i, .vs-watch-bar i, .vs-topic-chevron, .vs-task-arrow, .vs-toast { transition: none; }
-}
+html.motion-reduced .vs-progress i,html.motion-reduced .vs-watch-bar i,html.motion-reduced .vs-topic-chevron,html.motion-reduced .vs-task-arrow,html.motion-reduced .vs-toast{transition: none;}

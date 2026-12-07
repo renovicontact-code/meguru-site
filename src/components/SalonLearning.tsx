@@ -425,7 +425,7 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
     const frame = window.requestAnimationFrame(() => {
       document.getElementById(`reaction-picker-${reactionPickerFor}`)?.scrollIntoView({
         block: 'nearest',
-        behavior: reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        behavior: reduced ? 'auto' : 'smooth',
       })
     })
     return () => window.cancelAnimationFrame(frame)
@@ -455,7 +455,7 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
   }, [reactionPickerFor])
 
   useEffect(() => {
-    if (reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (reduced) return
     chatHeaderRef.current?.animate(
       [
         { opacity: 0, transform: 'translateY(-8px)' },

@@ -193,7 +193,7 @@
   window.addEventListener('meguru:video-catalog-updated', updateGenreSelector)
 
   function motionIsReduced() {
-    return Boolean(window.MeguruMotion?.reduced()) || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    return Boolean(window.MeguruMotion?.reduced())
   }
 
   function animateElements(elements, duration = 480, stagger = 60) {

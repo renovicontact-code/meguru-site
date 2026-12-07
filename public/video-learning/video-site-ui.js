@@ -49,7 +49,7 @@
   const esc = site.escapeHtml
   const rich = (html) => site.sanitizeHtml(html)
   const assetInfo = (id) => site.ASSETS.find((asset) => asset.id === id) || site.ASSETS[0]
-  const reduced = () => Boolean(window.MeguruMotion?.reduced?.()) || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const reduced = () => Boolean(window.MeguruMotion?.reduced?.())
   const normalizeText = (value) => String(value || '').normalize('NFKC').toLowerCase().trim()
 
   function showToast(message) {
