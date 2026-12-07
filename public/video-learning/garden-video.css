@@ -124,12 +124,6 @@ body.is-video-player-open .video-breadcrumb-band { display: none; }
 .dialog-pad ol { padding-left: 1.6em; line-height: 2; }
 .dialog-pad > p, .dialog-pad li, .dialog-note { color: #b6cad7; font-size: 15px; }
 .dialog-note { margin-top: 15px; }
-.gallery { width: min(790px, calc(100% - 28px)); }
-.gallery .dialog-pad { padding: 14px 18px 18px; }
-.gallery-frame { display: grid; place-items: center; overflow: hidden; border-radius: 6px; background: #0a141c; }
-.gallery-frame img { width: 100%; height: 59dvh; object-fit: contain; }
-.gallery-tabs { display: flex; justify-content: center; gap: 9px; margin-top: 12px; }
-.gallery-tabs button[aria-pressed="true"] { background: #354e60; color: white; }
 .video-catalog-notice {
   margin: 0 0 16px;
   padding: 12px 15px;

@@ -3,14 +3,12 @@
   const dialog = document.getElementById('garden-dialog')
   const dialogContent = document.getElementById('garden-dialog-content')
   const helpButton = document.getElementById('garden-help')
-  const galleryButton = document.getElementById('garden-gallery')
   const grid = document.getElementById('garden-course-results')
   const notice = document.getElementById('video-catalog-notice')
   const search = document.getElementById('garden-search')
   const noResults = document.getElementById('garden-no-results')
   let filter = 'all'
   let genreFilter = 'all'
-  let galleryView = 'garden'
   let dialogTrigger = null
   let hasRenderedCards = false
   const catalog = window.MeguruVideoCatalog
@@ -144,34 +142,17 @@
   }
   function openDialog(kind, trigger) {
     dialogTrigger = trigger
-    dialog.className = kind === 'gallery' ? 'gallery' : ''
     if (kind === 'help') {
       const instructions = catalog.allUnlocked
         ? '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画を開きます。シーン4の完了後は、すべての動画を学習できます。</li><li>再学習と復習の回答を保存すると、中級・上級の学びのページを順に獲得できます。</li><li>獲得後は、その画面からエコーに学びのページを与えられます。</li>'
-        : '<li>「学習を再開」または上の輪の手前の資産から、現在の動画を開きます。</li><li>後続の動画はロックされ、今回の動画以外は再生できません。</li><li>動画の再生位置は自動で保存され、あとで続きから再生できます。</li><li>「学習を完了する」を押すと、初級の学びのページを獲得します。</li>'
+        : '<li>上の輪の手前の資産をタップすると、現在の動画を開きます。</li><li>後続の動画はロックされ、今回の動画以外は再生できません。</li><li>動画の再生位置は自動で保存され、あとで続きから再生できます。</li><li>「学習を完了する」を押すと、初級の学びのページを獲得します。</li>'
       dialogContent.innerHTML = `<div class="dialog-pad">${dialogHeader('学びの庭の使い方')}<ol>${instructions}<li>獲得したページは、ヘッダーの「学びの書」から読み返せます。</li></ol><p class="dialog-note">動画を最後まで再生しなくても、学習を完了できます。</p></div>`
-    } else {
-      galleryView = 'garden'
-      dialogContent.innerHTML = `<div class="dialog-pad">${dialogHeader('学びの庭')}<div id="garden-gallery-body"></div></div>`
-      updateGallery()
     }
     if (!dialog.open) dialog.showModal()
   }
-  function updateGallery() {
-    const garden = galleryView === 'garden'
-    const body = document.getElementById('garden-gallery-body')
-    if (!body) return
-    body.innerHTML = `<div class="gallery-frame"><img src="./assets/${garden ? 'garden.webp' : 'emblem-wall.webp'}" alt="${garden ? '木漏れ日に包まれた学びの庭。木造の学習室と池、苗木がある。' : '学習机の正面の壁に彫られた亀と円環の紋章。'}"></div><div class="gallery-tabs"><button class="secondary" type="button" data-gallery-view="garden" aria-pressed="${garden}">庭全体</button><button class="secondary" type="button" data-gallery-view="wall" aria-pressed="${!garden}">亀の紋章</button></div>`
-  }
   helpButton.addEventListener('click', () => openDialog('help', helpButton))
-  galleryButton.addEventListener('click', () => openDialog('gallery', galleryButton))
   dialog.addEventListener('click', (event) => {
-    if (event.target === dialog || event.target.closest('[data-dialog-close]')) { dialog.close(); return }
-    const tab = event.target.closest('[data-gallery-view]')
-    if (!tab) return
-    galleryView = tab.dataset.galleryView
-    updateGallery()
-    dialog.querySelector(`[data-gallery-view="${galleryView}"]`)?.focus()
+    if (event.target === dialog || event.target.closest('[data-dialog-close]')) dialog.close()
   })
   dialog.addEventListener('close', () => dialogTrigger?.focus({ preventScroll: true }))
   const genreButtons = [...document.querySelectorAll('[data-asset-genre]')]
@@ -243,7 +224,6 @@
     const transition = document.getElementById('asset-page-transition')
     const transitionTitle = document.getElementById('asset-transition-title')
     const transitionImage = document.getElementById('asset-transition-image')
-    const dots = [...document.querySelectorAll('[data-asset-dot]')]
     if (!section || !experience || !stage || !openButton || !autoButton || !previous || !next || !positionLabel || !assetNotice || !transition || !transitionTitle || !transitionImage || genreButtons.length !== 4) return
 
     let active = Math.max(0, validGenres.indexOf(genreFilter))
@@ -294,7 +274,6 @@
           ? `${genreLabels[genre]}。手前で選択中。${hasEntry ? 'エンターまたはタップで動画へ進みます' : '動画は準備中です'}`
           : `${genreLabels[genre]}。回して選択`)
       }
-      for (const [index, dot] of dots.entries()) dot.setAttribute('aria-current', String(index === active))
       if (animate) animateElements([document.getElementById('asset-current-title'), document.getElementById('asset-current-copy'), positionLabel], 280, 35)
     }
 
@@ -471,7 +450,6 @@
     })
     previous.addEventListener('click', () => select(active - 1))
     next.addEventListener('click', () => select(active + 1))
-    dots.forEach((dot, index) => dot.addEventListener('click', () => select(index)))
     openButton.addEventListener('click', openSelected)
     autoButton.addEventListener('click', () => setAuto(!auto))
     autoButton.disabled = motionIsReduced()

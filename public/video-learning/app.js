@@ -591,8 +591,6 @@
   function renderOverview() {
     document.querySelectorAll('[data-learning-title]').forEach((element) => { element.textContent = currentEntry.title })
     document.querySelectorAll('[data-learning-summary]').forEach((element) => { element.textContent = currentEntry.summary })
-    const completed = entries.filter((entry) => entry.completed).length
-    document.getElementById('garden-progress-caption').textContent = `動画 ${currentIndex + 1} / ${entries.length}・${completed}件完了`
   }
 
   function openPlayer() {
@@ -612,10 +610,6 @@
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
-  document.getElementById('garden-resume').addEventListener('click', (event) => {
-    event.preventDefault()
-    openEntry(currentEntry.key)
-  })
   document.getElementById('video-catalog-back').addEventListener('click', (event) => {
     event.preventDefault()
     backToCatalog()
