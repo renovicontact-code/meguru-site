@@ -36,6 +36,7 @@
     close: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
     external: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M18 14v5H5V6h5"/></svg>',
     sparkle: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 13.8 10l6.7 2-6.7 2L12 20.5 10.2 14l-6.7-2 6.7-2z"/></svg>',
+    lock: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
   }
 
   let data = site.read()
@@ -45,6 +46,62 @@
   let search = { query: '', status: 'all', topic: 'all' }
   let player = null
   let toastTimer = 0
+
+  // 物語（シーン4）を終えるまでは、どの資産の動画一覧も見られるが、再生できるのは1つ目の動画だけにする。
+  // 1つ目の動画は、シーン2のあとに見る物語の最初の動画と同じ。物語の途中では物語の動画の画面で再生し、
+  // 学習を終えると、これまでどおり獲得の演出からシーン3へ進む。
+  const catalog = window.MeguruVideoCatalog || null
+  const LOCKED_MESSAGE = 'この動画はまだ見れません。物語を進めると見られるようになります。'
+  const storyLocked = () => Boolean(catalog && !catalog.allUnlocked)
+  const storyEntry = () => catalog?.entries?.find((entry) => entry.key === catalog.currentKey) || null
+  // シーン2のあと、最初の動画をまだ学習中（シーン3より前）か
+  const storyAtFirst = () => storyLocked() && catalog.currentKey === 'scene2'
+
+  // 1つ目の動画：物語の最初の動画と同じ Vimeo 動画のタスク。見つからなければ、一覧のいちばん最初のタスク
+  function firstTask() {
+    const story = site.vimeo(catalog?.entries?.find((entry) => entry.key === 'scene2')?.url || '')
+    if (story) {
+      const match = data.tasks.find((task) => site.vimeo(task.vimeoEmbedCode)?.id === story.id)
+      if (match) return match
+    }
+    for (const asset of ASSET_IDS) {
+      for (const category of site.categoriesForAsset(data, asset)) {
+        const tasks = site.orderedTasks(data, category.id)
+        if (tasks.length) return tasks[0]
+      }
+    }
+    return null
+  }
+  const isFirstTask = (task) => Boolean(task) && site.sameId(task.id, firstTask()?.id)
+  const isPlayable = (task) => !storyLocked() || isFirstTask(task)
+  const opensStory = (task) => storyAtFirst() && isFirstTask(task)
+
+  // 物語の動画の画面を開く（ブラウザの「戻る」で、開く前の一覧へ戻れる）
+  function openStoryLesson({ replace = false } = {}) {
+    if (!catalog) return
+    destroyPlayer()
+    currentTask = null
+    if (window.location.hash !== '#lesson') window.history[replace ? 'replaceState' : 'pushState'](null, '', '#lesson')
+    setView('home')
+    catalog.openEntry(catalog.currentKey)
+  }
+
+  // 物語の最初の動画を学習済みなら、一覧の1つ目の動画も完了にしておく（一度だけ。あとで未完了に戻すこともできる）
+  function syncStoryProgress() {
+    const scene2 = catalog?.entries?.find((entry) => entry.key === 'scene2')
+    const first = firstTask()
+    if (!scene2?.completed || !first) return
+    const progress = site.taskProgress(first.id)
+    if (progress.fromStoryAt) return
+    const now = new Date().toISOString()
+    try {
+      site.updateTaskProgress(first.id, {
+        completedAt: progress.completedAt || now,
+        videoWatchedAt: progress.videoWatchedAt || now,
+        fromStoryAt: now,
+      })
+    } catch { /* 表示の完了印だけなので、保存できなくても続ける */ }
+  }
 
   const esc = site.escapeHtml
   const rich = (html) => site.sanitizeHtml(html)
@@ -126,8 +183,18 @@
       document.querySelector('[data-vs-task-name]').textContent = 'タスクが見つかりません'
       return
     }
+    const taskAsset = site.findCategory(data, task.categoryId)?.asset || currentAsset || 'financial'
+    if (!isPlayable(task)) {
+      showToast(LOCKED_MESSAGE)
+      window.location.replace(`#asset=${taskAsset}`)
+      return
+    }
+    if (opensStory(task)) {
+      openStoryLesson({ replace: true })
+      return
+    }
     currentTask = task
-    currentAsset = site.findCategory(data, task.categoryId)?.asset || currentAsset || 'financial'
+    currentAsset = taskAsset
     setView('task')
     renderTask(task)
   }
@@ -161,15 +228,35 @@
     const done = site.isCompleted(task.id)
     const estimate = site.estimatedDisplay(data, task)
     const color = category?.iconColor || assetInfo(currentAsset).color
-    return `<a class="vs-task-row${done ? ' is-complete' : ''}" href="#task=${encodeURIComponent(task.id)}" data-task-id="${esc(task.id)}" style="--vs-icon:${esc(color)}">
-      <span class="vs-task-status" aria-hidden="true">${done ? icon.check : icon.help}</span>
+    const locked = !isPlayable(task)
+    const story = opensStory(task)
+    const playableNow = storyLocked() && !locked
+    return `<a class="vs-task-row${done ? ' is-complete' : ''}${locked ? ' is-locked' : ''}${playableNow ? ' is-now' : ''}" href="#task=${encodeURIComponent(task.id)}" data-task-id="${esc(task.id)}"${locked ? ' data-locked="true" aria-disabled="true"' : ''}${story ? ' data-story-open' : ''} style="--vs-icon:${esc(color)}">
+      <span class="vs-task-status" aria-hidden="true">${locked ? icon.lock : done ? icon.check : icon.help}</span>
       <span class="vs-task-main">
         <span class="vs-task-titleline"><span class="vs-task-number">${String(number).padStart(2, '0')}</span><span class="vs-task-title">${esc(task.title)}</span></span>
-        <span class="vs-task-meta"><span class="vs-estimate" data-estimate-for="${esc(task.id)}"${estimate ? '' : ' hidden'}>${icon.clock}目安 ${esc(estimate)}</span>${done ? '<span class="vs-done-chip">完了</span>' : ''}</span>
+        <span class="vs-task-meta">${playableNow ? `<span class="vs-now-chip">${icon.play}${story ? '今回の動画' : '再生できます'}</span>` : ''}<span class="vs-estimate" data-estimate-for="${esc(task.id)}"${estimate ? '' : ' hidden'}>${icon.clock}目安 ${esc(estimate)}</span>${done ? '<span class="vs-done-chip">完了</span>' : ''}${locked ? `<span class="vs-lock-chip">${icon.lock}まだ見れません</span>` : ''}</span>
       </span>
-      <span class="vs-task-arrow" aria-hidden="true">${icon.right}</span>
-      <span class="sr-only">${done ? '（完了）' : ''}</span>
+      <span class="vs-task-arrow" aria-hidden="true">${locked ? icon.lock : icon.right}</span>
+      <span class="sr-only">${done ? '（完了）' : ''}${locked ? '（まだ見れません）' : ''}</span>
     </a>`
+  }
+
+  // 物語の途中だけ、一覧の上に「今回の動画」を出す（物語の続きの動画は一覧にないため、ここから開く）
+  function storyPanelHtml() {
+    if (!storyLocked()) return ''
+    const first = firstTask()
+    const title = storyAtFirst() ? first?.title || storyEntry()?.title : storyEntry()?.title
+    if (!title) return ''
+    const copy = storyAtFirst()
+      ? '今は、この動画だけ再生できます。ほかの動画も一覧で確かめられ、物語を進めると見られるようになります。'
+      : '物語の続きの動画です。一覧の動画は、物語を進めると見られるようになります。'
+    return `<section class="panel vs-story-now" aria-labelledby="vs-story-now-title" data-motion-item>
+      <p class="level">${icon.play}今回の動画</p>
+      <h2 id="vs-story-now-title">${esc(title)}</h2>
+      <p class="vs-story-now-copy">${copy}</p>
+      <button type="button" class="primary vs-story-now-button" data-story-open>${icon.play}<span>動画を見る</span></button>
+    </section>`
   }
 
   function percentBlock(done, total, compact = false) {
@@ -259,6 +346,11 @@
     } else if (!restoring) {
       collapsed = new Map()
       search = { query: '', status: 'all', topic: 'all' }
+      const first = storyLocked() ? firstTask() : null
+      if (first && categories.some((category) => site.sameId(category.id, first.categoryId))) {
+        const topicKnown = first.topicId !== null && site.findTopic(data, first.topicId)
+        collapsed.set(`${first.categoryId}:${topicKnown ? first.topicId : 'other'}`, false)
+      }
     }
     menuSection.dataset.asset = asset.id
     document.querySelectorAll('[data-vs-asset-name]').forEach((element) => { element.textContent = asset.label })
@@ -271,6 +363,7 @@
         ${single?.headerText ? `<div class="vs-header-text vs-rich">${rich(single.headerText)}</div>` : ''}
         ${percentBlock(done, tasks.length)}
       </header>
+      ${storyPanelHtml()}
       ${tasks.length ? `<form class="vs-search panel" role="search" data-motion-item>
         <label class="vs-search-label" for="vs-search-input">タスクを探す</label>
         <div class="vs-search-field">${icon.search}<input id="vs-search-input" type="search" value="${esc(search.query)}" placeholder="キーワードを入力" autocomplete="off"><button type="button" class="vs-search-clear" aria-label="検索文字を消す"${search.query ? '' : ' hidden'}>${icon.close}</button></div>
@@ -487,7 +580,7 @@
         </div>
         <p class="video-learning-error" id="vs-acquire-error" role="alert"></p>
       </section>
-      ${next && done ? `<div class="vs-next" data-motion-item><a class="secondary vs-next-button" href="#task=${encodeURIComponent(next.id)}">次のタスクへ${icon.right}</a></div>` : ''}
+      ${next && done && isPlayable(next) ? `<div class="vs-next" data-motion-item><a class="secondary vs-next-button" href="#task=${encodeURIComponent(next.id)}">次のタスクへ${icon.right}</a></div>` : ''}
       <p class="video-learning-note vs-storage-note">再生位置と完了の記録は、このブラウザに保存されます。</p>`
     bindTask(task)
   }
@@ -788,6 +881,17 @@
   embedOverlay?.querySelectorAll('[data-embed-close]').forEach((button) => button.addEventListener('click', closeEmbed))
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeEmbed() })
   window.addEventListener('hashchange', route)
+  menuRoot.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('.vs-task-row[data-locked], [data-story-open]') : null
+    if (!target) return
+    event.preventDefault()
+    if (target.matches('[data-locked]')) {
+      showToast(LOCKED_MESSAGE)
+      return
+    }
+    saveRestore()
+    openStoryLesson()
+  })
   window.addEventListener('storage', (event) => {
     if (event.key !== site.DRAFT_KEY) return
     data = site.read()
@@ -796,5 +900,6 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void savePosition(true) })
 
   window.MeguruVideoSiteUI = Object.freeze({ openAsset, route })
+  syncStoryProgress()
   route()
 })()

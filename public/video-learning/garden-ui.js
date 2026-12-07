@@ -145,7 +145,7 @@
     if (kind === 'help') {
       const instructions = catalog.allUnlocked
         ? '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画一覧を開きます。一覧の動画を選ぶと、動画・概要・実践プランニングを確認できます。</li><li>再学習と復習の回答を保存すると、中級・上級の学びのページを順に獲得できます。</li><li>獲得後は、その画面からエコーに学びのページを与えられます。</li>'
-        : '<li>上の輪の手前の資産をタップすると、現在の動画を開きます。</li><li>後続の動画はロックされ、今回の動画以外は再生できません。</li><li>動画の再生位置は自動で保存され、あとで続きから再生できます。</li><li>「学習を完了する」を押すと、初級の学びのページを獲得します。</li>'
+        : '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画一覧を開きます。</li><li>一覧の動画はすべて確かめられますが、今は「今回の動画」だけ再生できます。ほかの動画は、物語を進めると見られるようになります。</li><li>動画の再生位置は自動で保存され、あとで続きから再生できます。</li><li>「学習を完了する」を押すと、初級の学びのページを獲得します。</li>'
       dialogContent.innerHTML = `<div class="dialog-pad">${dialogHeader('学びの庭の使い方')}<ol>${instructions}<li>獲得したページは、ヘッダーの「学びの書」から読み返せます。</li></ol><p class="dialog-note">動画を最後まで再生しなくても、学習を完了できます。</p></div>`
     }
     if (!dialog.open) dialog.showModal()
@@ -244,8 +244,9 @@
       const candidates = entriesFor(id)
       return candidates.find((entry) => entry.key === catalog.currentKey) || candidates.find((entry) => !entry.completed) || candidates[0] || null
     }
-    // 物語（シーン4）を終えたあとは、資産を選ぶと動画会員サイトのタスク一覧を開く
-    const memberSite = () => (catalog.allUnlocked && window.MeguruVideoSiteUI) || null
+    // 資産を選ぶと、動画会員サイトのタスク一覧を開く。物語（シーン4）を終えるまでは、
+    // 一覧はすべて見られるが、再生できるのは1つ目の動画（と物語の続きの動画）だけ（video-site-ui.js）
+    const memberSite = () => window.MeguruVideoSiteUI || null
     const canOpen = (id) => Boolean(memberSite() || entryFor(id))
 
     function scheduleAuto() {
