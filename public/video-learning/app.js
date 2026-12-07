@@ -275,6 +275,7 @@
       try { vimeoPlayer.destroy().catch(() => {}) } catch { /* 既存の埋め込みはページ側で更新する。 */ }
     }
     vimeoPlayer = null
+    window.MeguruVideoBgm?.videoStopped('lesson')
   }
 
   function loadVimeoSdk() {
@@ -309,6 +310,7 @@
       try { await vimeoPlayer.destroy() } catch { /* 次の動画を初期化する。 */ }
       vimeoPlayer = null
     }
+    window.MeguruVideoBgm?.videoStopped('lesson')
     activeEmbed = embed
     playing = false
     lastPlaybackSave = 0
@@ -327,6 +329,8 @@
       player.on('volumechange', () => { void updateSoundHint(player) })
       player.on('play', async () => {
         playing = true
+        // 動画の音と重ならないよう、再生中は背景BGMをフェードアウトする
+        window.MeguruVideoBgm?.videoStarted('lesson', frame)
         videoCover.hidden = true
         void updateSoundHint(player)
         playToggle.textContent = '一時停止'
@@ -339,6 +343,7 @@
       })
       player.on('pause', () => {
         playing = false
+        window.MeguruVideoBgm?.videoStopped('lesson')
         playToggle.textContent = '再生を再開'
         player.getCurrentTime().then((seconds) => {
           updatePlaybackProgress(seconds, readPlayback().duration)
@@ -355,6 +360,7 @@
       })
       player.on('ended', () => {
         playing = false
+        window.MeguruVideoBgm?.videoStopped('lesson')
         resumeSeconds = null
         videoCover.hidden = false
         playToggle.textContent = 'もう一度再生する'
@@ -667,10 +673,14 @@
     if (!vimeoPlayer) return
     playToggle.disabled = true
     error.textContent = ''
+    const startingPlayback = !playing
+    // 再生の通知を待たずにBGMを下げ始め、動画の冒頭とBGMが重ならないようにする
+    if (startingPlayback) window.MeguruVideoBgm?.videoStarted('lesson', frame)
     try {
       if (playing) await vimeoPlayer.pause()
       else await vimeoPlayer.play()
     } catch {
+      if (startingPlayback) window.MeguruVideoBgm?.videoStopped('lesson')
       error.textContent = '再生できませんでした。Vimeoの画面にある再生ボタンもお試しください。'
     } finally {
       playToggle.disabled = false

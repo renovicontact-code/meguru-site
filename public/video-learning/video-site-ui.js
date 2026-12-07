@@ -656,6 +656,7 @@
     const active = player
     if (!active) return
     player = null
+    window.MeguruVideoBgm?.videoStopped('task-video')
     window.clearInterval(active.poll)
     window.removeEventListener('pagehide', active.onHide)
     if (active.api) {
@@ -727,18 +728,27 @@
         if (Number(duration) > 0) active.duration = Number(duration)
         observe(seconds, percent)
       })
-      listen('play', () => { void updateSound() })
+      listen('play', () => {
+        // 動画の音と重ならないよう、再生中は背景BGMをフェードアウトする
+        window.MeguruVideoBgm?.videoStarted('task-video', iframe)
+        void updateSound()
+      })
       listen('volumechange', () => { void updateSound() })
       listen('pause', ({ seconds } = {}) => {
+        window.MeguruVideoBgm?.videoStopped('task-video')
         if (typeof seconds === 'number') {
           active.lastSeconds = seconds
           if (!active.watched) recordPosition(active, seconds, true)
         }
       })
       listen('ended', () => {
+        window.MeguruVideoBgm?.videoStopped('task-video')
         markWatched(active)
       })
-      listen('error', () => setWatch(0, 'error'))
+      listen('error', () => {
+        window.MeguruVideoBgm?.videoStopped('task-video')
+        setWatch(0, 'error')
+      })
       active.onHide = () => { if (active.lastSeconds !== null && !active.watched) recordPosition(active, active.lastSeconds, true) }
       window.addEventListener('pagehide', active.onHide)
       await api.ready()
