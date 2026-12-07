@@ -87,6 +87,7 @@ const PROGRESS_STORAGE_KEYS = [
   'meguru-video-playback-v1',
   'meguru-learning-loop-v1',
   'meguru-video-site-progress-v1',
+  'meguru-quadrant2-v1',
 ] as const
 
 // ズーム遷移専用の軽い背景。ぼかし層を持たず、縦横2枚を不透明度で混ぜるだけにして、
@@ -1075,7 +1076,7 @@ export default function App() {
         />
       )}
       {view === 'quadrant2' && (
-        <Quadrant2List onBack={goHome} />
+        <Quadrant2List onBack={goHome} soundOn={soundOn} />
       )}
       {view === 'library' && (
         <Library

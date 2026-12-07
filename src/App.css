@@ -17611,147 +17611,14 @@ html.motion-reduced .discord-chat {
   backdrop-filter: blur(10px);
 }
 
-.quadrant2-panel-heading {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  color: #cfe3b2;
-}
-
-.quadrant2-panel-eyebrow {
-  margin: 0 0 4px;
-  color: #d8ceac;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-}
-
-.quadrant2-panel h1 {
-  margin: 0;
-  color: #f4efd9;
-  font-size: 26px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-}
-
-.quadrant2-panel-lead {
-  margin: 14px 0 22px;
-  color: #d9d3bd;
-  font-size: 14px;
-  line-height: 1.8;
-}
-
-.quadrant2-items {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.quadrant2-item {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border: 1px solid rgba(238, 214, 159, 0.18);
-  border-radius: 12px;
-  background: rgba(238, 214, 159, 0.06);
-  color: inherit;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 160ms ease-out, border-color 160ms ease-out;
-}
-
-.quadrant2-item:hover,
-.quadrant2-item:focus-visible {
-  border-color: rgba(238, 214, 159, 0.4);
-  background: rgba(238, 214, 159, 0.12);
-}
-
-.quadrant2-item-check {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid rgba(238, 214, 159, 0.5);
-  border-radius: 50%;
-  color: #2c3a22;
-  font-size: 14px;
-}
-
-.quadrant2-item.is-done .quadrant2-item-check {
-  border-color: #cfe3b2;
-  background: #cfe3b2;
-}
-
-.quadrant2-item.is-done .quadrant2-item-copy {
-  opacity: 0.6;
-}
-
-.quadrant2-item-copy {
-  display: grid;
-  gap: 5px;
-}
-
-.quadrant2-item-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.quadrant2-item-top strong {
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-}
-
-.quadrant2-item-top em {
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: rgba(207, 227, 178, 0.16);
-  color: #cfe3b2;
-  font-size: 11px;
-  font-style: normal;
-  letter-spacing: 0.06em;
-}
-
-.quadrant2-item-copy small {
-  color: #cfc8b0;
-  font-size: 12px;
-  line-height: 1.7;
-}
-
-.quadrant2-note {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 20px 0 0;
-  color: #b9b39c;
-  font-size: 12px;
-  line-height: 1.7;
-}
-
 @media (max-width: 700px) {
   .quadrant2-panel {
     margin: 22px auto 40px;
-    padding: 22px 18px 18px;
-  }
-
-  .quadrant2-panel h1 {
-    font-size: 22px;
   }
 
   .quadrant2-header {
     padding: 12px 14px;
   }
-}
-
-html.motion-reduced .quadrant2-item {
-  transition: none !important;
 }
 
 
@@ -18277,9 +18144,9 @@ html.motion-reduced .habitat-learning-signifier::before {
     object-position: 86% 48% !important;
   }
 
-  /* 中央に寄せた芽をパネルで隠さないよう、上部の表示領域を残す。 */
+  /* 中央に寄せた芽が少し見えるよう、上部に表示領域を残す。 */
   .quadrant2-panel {
-    margin-top: min(55vh, 430px);
+    margin-top: min(30vh, 230px);
   }
 }
 
@@ -18291,13 +18158,6 @@ html.motion-reduced .habitat-learning-signifier::before {
   animation: salonListArrive 340ms 230ms backwards;
 }
 
-.quadrant2-items > li {
-  animation: salonListArrive 320ms calc(390ms + var(--quadrant-index) * 65ms) backwards;
-}
-
-.quadrant2-note {
-  animation: salonSoftArrive 280ms 680ms backwards;
-}
 
 html.motion-reduced .scene-journey-origin,
 .scene-journey.is-reduced .scene-journey-origin {
@@ -18322,9 +18182,7 @@ html.motion-reduced .scene-journey-caption,
 html.motion-reduced .scene-journey-caption > i,
 .scene-journey.is-reduced .scene-journey-caption > i,
 html.motion-reduced .quadrant2-header,
-html.motion-reduced .quadrant2-panel,
-html.motion-reduced .quadrant2-items > li,
-html.motion-reduced .quadrant2-note {
+html.motion-reduced .quadrant2-panel {
   opacity: 1;
   transform: none;
   animation: none !important;
