@@ -103,7 +103,6 @@
   const bookTransformLayer = document.getElementById('book-transform-layer')
   const echoBookPlaceholder = document.getElementById('echo-book-placeholder')
   const pageBundle = document.getElementById('page-bundle')
-  const deskMonitor = document.getElementById('desk-monitor')
   const recordEditor = document.getElementById('record-editor')
   const recordTitle = document.getElementById('record-title')
   const recordBody = document.getElementById('record-body')
@@ -560,7 +559,6 @@
     echoBookPlaceholder.hidden = !current.book
     pageBundle.hidden = !((current.id === 's6') || (current.id === 's7' && !progress.inherited)) || (current.id === 's6' && (!progress.bookFormSelected || bookTransformAnimating))
     hatchGlow.hidden = !(current.hatch || current.book)
-    deskMonitor.hidden = current.id !== 's1'
     recordEditor.hidden = !current.record
     scene.inert = false
     if (current.id === 's6' && !progress.bookFormSelected) renderBookFormChoices()

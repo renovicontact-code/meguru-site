@@ -180,3 +180,7 @@
 }
 
 html.motion-reduced .loop-cue { animation: none; }
+
+/* シーン5は最初から最後まで同じ庭。ドラゴンが本になっても背景は動かさず、芝生の位置を保つ。 */
+.scene[data-dragon] .scene-image { object-position: 50% 90%; }
+.visual-stage.is-changing .scene-image { opacity: 1; }

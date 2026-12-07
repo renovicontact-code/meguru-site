@@ -383,3 +383,7 @@ html.motion-reduced .egg-intro-overlay { transition: none; }
 }
 .egg-intro-error p { margin: 0; font-size: 14px; line-height: 1.65; }
 .egg-intro-error .action-button { position: static; width: 100%; }
+
+/* 冒頭の動画が終わるまでは、背後の庭とセリフを描画しない。
+   動画の準備中や再生直前に、セリフの文字や背景が一瞬透けて見えないようにする。 */
+.scene[data-intro-video]:not([data-intro-video="complete"]) { visibility: hidden; }

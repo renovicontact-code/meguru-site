@@ -17,9 +17,8 @@
   <link rel="stylesheet" href="../scene2/styles.css?v=20261207-echo-caption-match">
   <link rel="stylesheet" href="../scene3/styles.css?v=20261202-soft-memory">
   <link rel="stylesheet" href="../scene4/styles.css?v=20261202-echo-caption">
-  <link rel="stylesheet" href="./styles.css?v=20261202-echo-page-gift">
+  <link rel="stylesheet" href="./styles.css?v=20261207-intro-cover">
   <link rel="stylesheet" href="../fullscreen-story.css">
-  <link rel="stylesheet" href="../desk-monitor.css">
   <script src="../inline-video.js?v=20261202-inline-muted-audio"></script>
   <script src="../site-loader.js?v=20261201-content-start"></script>
   <script src="../scene-return.js"></script>
@@ -28,8 +27,8 @@
   <script src="../story-audio.js?v=20261201-type-stable" defer></script>
   <script src="../memory-echo.js?v=20261202-soft-memory" defer></script>
   <script src="../sanctuary-light.js" defer></script>
-  <script src="../scene-light.js?v=20261130-boot-init" defer></script>
-  <script src="./app.js?v=20261202-scene7-home-return" defer></script>
+  <script src="../scene-light.js?v=20261207-placed-dissolve" defer></script>
+  <script src="./app.js?v=20261207-intro-cover" defer></script>
   <script src="../tap-anywhere.js" defer></script>
   <link rel="stylesheet" href="../direct-controls.css">
   <link rel="stylesheet" href="../ground-book.css">
@@ -38,17 +37,12 @@
   <link rel="stylesheet" href="../video-fullscreen.css">
 </head>
 <body>
-  <main id="scene" class="scene" data-stage="s1" aria-label="シーン7">
+  <main id="scene" class="scene" data-stage="s1" data-intro-video="loading" aria-label="シーン7">
     <h1 class="sr-only">シーン7</h1>
     <a class="home-link" href="../../" aria-label="すみかにもどる">すみかにもどる</a>
     <section id="visual-stage" class="visual-stage" aria-label="場面画像">
       <img id="scene-image" class="scene-image" src="../../meguru/assets/morning-garden.webp" alt="庭の学び舎で、元気になったドラゴンが守っていた卵を取り出している" width="1024" height="1536" draggable="false" fetchpriority="high">
       <canvas class="komorebi-canvas sanctuary-scene-light" aria-hidden="true" data-effect="sunlight-wind-motes" data-frame="0"></canvas>
-      <div id="desk-monitor" class="scene-desk-monitor" aria-hidden="true" hidden>
-        <img class="digital-monitor-image" src="../scene2/assets/floating-glass-monitor.png" alt="" width="1858" height="846" draggable="false">
-        <span class="monitor-back" aria-hidden="true"></span>
-        <span class="monitor-base" aria-hidden="true"></span>
-      </div>
       <div id="binding-glow" class="binding-glow" aria-hidden="true" hidden></div>
       <img id="dragon-layer" class="dragon-layer" src="../scene6/assets/dragon-full.webp" alt="" draggable="false">
       <img id="book-layer" class="book-layer is-ground-book" src="../scene2/assets/learning-book-ground.png" alt="" width="1536" height="1024" draggable="false" hidden>
@@ -79,7 +73,7 @@
       <source src="../scene6/assets/egg-intro.webm" type="video/webm">
       <source src="../scene6/assets/egg-intro.mp4" type="video/mp4">
     </video>
-    <div id="egg-intro-loading" class="egg-intro-loading" role="status">
+    <div id="egg-intro-loading" class="egg-intro-loading" role="status" hidden>
       <span class="egg-intro-loading-mark" aria-hidden="true"></span>
       <p>映像を読み込んでいます…</p>
       <small>映像の準備ができてから再生します</small>
@@ -104,7 +98,7 @@
       <source src="./assets/farewell.webm" type="video/webm">
       <source src="./assets/farewell.mp4" type="video/mp4">
     </video>
-    <p id="farewell-video-loading" class="farewell-video-loading" role="status">映像を読み込んでいます…</p>
+    <p id="farewell-video-loading" class="farewell-video-loading" role="status" hidden>映像を読み込んでいます…</p>
     <div id="farewell-video-error" class="farewell-video-error" hidden>
       <p id="farewell-video-error-text">映像を再生できない場合は、このまま旅立ちの演出へ進めます。</p>
       <button id="farewell-video-play" class="action-button" type="button">動画を再生する</button>

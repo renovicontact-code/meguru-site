@@ -329,7 +329,8 @@
       height,
       imageWidth: sceneImage.naturalWidth || 1200,
       imageHeight: sceneImage.naturalHeight || 1600,
-      positionY: currentStage().dragon ? 0.9 : 0.4,
+      // ドラゴンが本になる場面でも庭の位置を動かさず、同じ芝生の上で姿だけを変える。
+      positionY: 0.9,
       rects,
       enabled: width >= 900 || width / height >= 1.2,
     })
@@ -461,7 +462,7 @@
     typing = false
     transitioning = true
     updateControls()
-    visualStage.classList.add('is-changing')
+    // シーン5はずっと同じ庭のため、背景は暗くせず、イラストとセリフだけを切り替える。
     const duration = window.MeguruMotion.reduced() ? 0 : 180
     window.setTimeout(() => {
       stageIndex = nextIndex
@@ -470,7 +471,6 @@
       if (currentStage().id === 's5') patch.guideSeen = true
       writeProgress(patch)
       renderStage()
-      window.requestAnimationFrame(() => visualStage.classList.remove('is-changing'))
       window.setTimeout(() => {
         transitioning = false
         updateControls()

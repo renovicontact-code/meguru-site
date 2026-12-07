@@ -59,7 +59,6 @@
   const bookLayer = document.getElementById('book-layer')
   const eggLayer = document.getElementById('egg-layer')
   const pageBundle = document.getElementById('page-bundle')
-  const deskMonitor = document.getElementById('desk-monitor')
   const titleLogoWrap = document.getElementById('title-logo-wrap')
   const titleLogo = document.getElementById('title-logo')
   const titleFallback = document.getElementById('title-fallback')
@@ -104,6 +103,42 @@
   let introLoadTimer = 0
   let scene7BgmStarted = false
   scene.dataset.introVideo = 'loading'
+
+  // 「映像を読み込んでいます…」は、準備に時間がかかった時だけ出す。
+  // すぐ再生できる時に出すと、動画の直前にセリフ欄のような枠が一瞬だけ映ってしまう。
+  const LOADING_NOTICE_DELAY = 1200
+  // 待ち時間は、ロード画面が消えて動画の画面が見えてから数える。
+  function delayedNotice(element, isDone) {
+    let timer = 0
+    let token = 0
+    return {
+      show() {
+        window.clearTimeout(timer)
+        element.hidden = true
+        const current = ++token
+        const arm = () => {
+          if (current !== token) return
+          timer = window.setTimeout(() => {
+            if (current === token && !isDone()) element.hidden = false
+          }, LOADING_NOTICE_DELAY)
+        }
+        if (document.documentElement.classList.contains('meguru-content-waiting')) {
+          window.addEventListener('meguru:site-loader-hidden', arm, { once: true })
+        } else arm()
+      },
+      hide() {
+        token += 1
+        window.clearTimeout(timer)
+        element.hidden = true
+      },
+    }
+  }
+  const introNotice = delayedNotice(introLoading, () => introVideoFinished || introFramePresented)
+  const farewellNotice = delayedNotice(farewellLoading, () => farewellVideoFinished || farewellFramePresented)
+  const showIntroLoadingLater = () => introNotice.show()
+  const hideIntroLoading = () => introNotice.hide()
+  const showFarewellLoadingLater = () => farewellNotice.show()
+  const hideFarewellLoading = () => farewellNotice.hide()
 
   function writeProgress(patch) {
     progress = { ...progress, ...patch, updatedAt: new Date().toISOString() }
@@ -167,7 +202,7 @@
     window.clearTimeout(introLoadTimer)
     introLoadTimer = 0
     introVideo.pause()
-    introLoading.hidden = true
+    hideIntroLoading()
     introError.hidden = true
     document.removeEventListener('pointerdown', enableIntroSound)
     document.removeEventListener('keydown', enableIntroSound)
@@ -184,7 +219,7 @@
   }
 
   function showIntroError(message, canRetry = true) {
-    introLoading.hidden = true
+    hideIntroLoading()
     introPlay.hidden = !canRetry
     introErrorText.textContent = message
     introError.hidden = false
@@ -217,7 +252,7 @@
       window.clearTimeout(introLoadTimer)
       introLoadTimer = 0
       introOverlay.classList.add('is-frame-ready')
-      introLoading.hidden = true
+      hideIntroLoading()
       introError.hidden = true
       introPlay.hidden = false
       scene.dataset.introVideo = 'playing'
@@ -238,7 +273,7 @@
     introPlayRequested = true
     introError.hidden = true
     introPlay.hidden = false
-    introLoading.hidden = false
+    showIntroLoadingLater()
     scene.dataset.introVideo = 'loading'
     window.clearTimeout(introLoadTimer)
     introLoadTimer = window.setTimeout(() => {
@@ -412,7 +447,6 @@
       pageBundle.removeAttribute('aria-label')
     }
     bindingGlow.hidden = current.eggOnly || !(current.book || current.departure || current.pageGift)
-    deskMonitor.hidden = !current.task
     titleLogoWrap.hidden = !current.title
     if (current.title && LOGO_SOURCE) {
       titleLogo.src = LOGO_SOURCE
@@ -623,7 +657,7 @@
       if (!farewellVideo.videoWidth || !farewellVideo.videoHeight) throw new Error('映像フレームを確認できません')
       farewellFramePresented = true
       farewellOverlay.classList.add('is-frame-ready')
-      farewellLoading.hidden = true
+      hideFarewellLoading()
       farewellError.hidden = true
       scene.dataset.farewellVideo = 'playing'
       farewellVideo.muted = mainState().soundOn === false
@@ -631,7 +665,7 @@
       if (farewellVideoFinished) return
       farewellVideoRequested = false
       farewellVideo.pause()
-      farewellLoading.hidden = true
+      hideFarewellLoading()
       farewellErrorText.textContent = '自動再生できませんでした。「動画を再生する」を使うか、このまま進んでください。'
       farewellError.hidden = false
       scene.dataset.farewellVideo = 'error'
@@ -649,7 +683,7 @@
     effectRunning = true
     transitioning = true
     farewellError.hidden = true
-    farewellLoading.hidden = false
+    showFarewellLoadingLater()
     farewellOverlay.hidden = false
     farewellOverlay.setAttribute('aria-hidden', 'false')
     scene.dataset.farewellVideo = 'loading'
@@ -668,7 +702,7 @@
     farewellVideoRequested = false
     farewellVideoStarting = false
     farewellVideo.pause()
-    farewellLoading.hidden = true
+    hideFarewellLoading()
     farewellError.hidden = true
     farewellOverlay.hidden = true
     farewellOverlay.setAttribute('aria-hidden', 'true')
@@ -762,7 +796,7 @@
   farewellVideo.addEventListener('ended', finishFarewellVideo)
   farewellVideo.addEventListener('error', () => {
     farewellVideoRequested = false
-    farewellLoading.hidden = true
+    hideFarewellLoading()
     farewellErrorText.textContent = '映像を読み込めませんでした。「動画を再生する」で再試行するか、このまま進んでください。'
     farewellError.hidden = false
     scene.dataset.farewellVideo = 'error'

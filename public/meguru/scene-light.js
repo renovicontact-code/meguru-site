@@ -64,6 +64,7 @@
       activeToken += 1
       if (!active) return
       window.clearTimeout(active.timer)
+      window.cancelAnimationFrame(active.frame)
       restoreVisibility(active)
       active.clones.forEach((clone) => clone.remove())
       active = null
@@ -89,11 +90,12 @@
       if (reduced) return
       cancelTransition()
       const token = activeToken
-      const oldClone = makeClone(previous, 1)
-      const newClone = makeClone(next, 0)
+      // 消えていく姿は、いま画面に置かれている位置のまま複製する。
+      const oldClone = makeClone({ ...previous, cssText: previous.element.style.cssText || previous.cssText }, 1)
       active = {
-        clones: [oldClone, newClone],
+        clones: [oldClone],
         timer: 0,
+        frame: 0,
         visibility: {
           element: next.element,
           value: next.element.style.visibility,
@@ -101,32 +103,48 @@
         },
       }
       next.element.style.setProperty('visibility', 'hidden', 'important')
-      stage.append(oldClone, newClone)
+      stage.append(oldClone)
       stage.dataset.entityDissolve = 'preparing'
       stage.dataset.entityDissolveFrom = previous.kind
       stage.dataset.entityDissolveTo = next.kind
 
-      const images = newClone instanceof HTMLImageElement ? [newClone] : [...newClone.querySelectorAll('img')]
-      const decoded = Promise.all(images.map((image) => {
-        if (image.complete && image.naturalWidth > 0) return Promise.resolve()
-        if (typeof image.decode === 'function') return image.decode().catch(() => {})
-        return Promise.resolve()
-      }))
-      Promise.race([decoded, new Promise((resolve) => window.setTimeout(resolve, 1600))]).then(() => {
+      // 現れる姿は、各シーンが次の描画で大きさと位置を決めてから複製する。
+      // 切り替えた瞬間に複製すると、配置前の原寸画像（画面いっぱいの本など）が映ってしまう。
+      active.frame = window.requestAnimationFrame(() => {
         if (token !== activeToken || !active) return
-        oldClone.style.transition = 'opacity 1000ms ease-in-out'
-        newClone.style.transition = 'opacity 1000ms ease-in-out'
-        void oldClone.offsetWidth
-        oldClone.style.opacity = '0'
-        newClone.style.opacity = '1'
-        stage.dataset.entityDissolve = 'running'
-        active.timer = window.setTimeout(() => {
+        const placed = {
+          ...next,
+          className: next.element.className,
+          cssText: next.element.style.cssText,
+          src: next.element.currentSrc || next.element.getAttribute('src') || next.src,
+        }
+        const newClone = makeClone(placed, 0)
+        newClone.style.removeProperty('visibility')
+        active.clones.push(newClone)
+        stage.append(newClone)
+
+        const images = newClone instanceof HTMLImageElement ? [newClone] : [...newClone.querySelectorAll('img')]
+        const decoded = Promise.all(images.map((image) => {
+          if (image.complete && image.naturalWidth > 0) return Promise.resolve()
+          if (typeof image.decode === 'function') return image.decode().catch(() => {})
+          return Promise.resolve()
+        }))
+        Promise.race([decoded, new Promise((resolve) => window.setTimeout(resolve, 1600))]).then(() => {
           if (token !== activeToken || !active) return
-          restoreVisibility(active)
-          active.clones.forEach((clone) => clone.remove())
-          active = null
-          stage.dataset.entityDissolve = 'complete'
-        }, 1040)
+          oldClone.style.transition = 'opacity 1000ms ease-in-out'
+          newClone.style.transition = 'opacity 1000ms ease-in-out'
+          void oldClone.offsetWidth
+          oldClone.style.opacity = '0'
+          newClone.style.opacity = '1'
+          stage.dataset.entityDissolve = 'running'
+          active.timer = window.setTimeout(() => {
+            if (token !== activeToken || !active) return
+            restoreVisibility(active)
+            active.clones.forEach((clone) => clone.remove())
+            active = null
+            stage.dataset.entityDissolve = 'complete'
+          }, 1040)
+        })
       })
     }
 

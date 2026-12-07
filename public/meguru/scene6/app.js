@@ -220,7 +220,8 @@
     const width = visualStage.clientWidth
     const height = visualStage.clientHeight
     const wideView = width >= 900 || width / height >= 1.2
-    const positionY = current.dragon ? 0.9 : 0.4
+    // 庭の場面は、ドラゴンでも本でも同じ位置の芝生を映す（記憶の原画だけは別の構図）。
+    const positionY = current.memory ? 0.4 : 0.9
     const rects = current.book ? [BOOK] : []
     const transform = sceneTransform(rects, positionY)
     placeRect(bindingGlow, GLOW, transform)
@@ -239,7 +240,8 @@
       })
       placeRect(dragonEmblem, EMBLEM, transform)
     }
-    if (current.book) window.MeguruSceneLayout.placeGroundBook(bookLayer, visualStage, document.querySelector('.story-panel'))
+    // 本が表示される前から位置を決めておき、切り替えの瞬間に原寸の本が映らないようにする。
+    window.MeguruSceneLayout.placeGroundBook(bookLayer, visualStage, document.querySelector('.story-panel'))
   }
 
   function renderMemoryNoise() {
@@ -404,14 +406,16 @@
       void runMemoryDissolve(nextIndex)
       return
     }
-    visualStage.classList.add('is-changing')
+    const sameBackground = (currentStage().image || ASSETS.desk) === (STAGES[nextIndex].image || ASSETS.desk)
+    // 同じ庭が続く場面では背景を暗くせず、イラストとセリフだけを切り替える。
+    visualStage.classList.toggle('is-changing', !sameBackground)
     const duration = window.MeguruMotion.reduced() ? 0 : 180
     window.setTimeout(() => {
       stageIndex = nextIndex
       lineIndex = 0
       writeProgress({ stage: currentStage().id, lineIndex: 0 })
       renderStage()
-      window.requestAnimationFrame(() => visualStage.classList.remove('is-changing'))
+      if (!sameBackground) window.requestAnimationFrame(() => visualStage.classList.remove('is-changing'))
       window.setTimeout(() => {
         transitioning = false
         updateControls()

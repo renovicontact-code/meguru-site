@@ -242,9 +242,13 @@ html.motion-reduced .egg-intro-overlay { transition: none; }
 .memory-backdrop-dissolve-clone { z-index: 0; transition: none !important; pointer-events: none !important; }
 .memory-backdrop-dissolve-clone.is-new { opacity: 0; }
 
+/* 庭の場面は、ドラゴンが本になっても背景を動かさず、同じ芝生の位置を保つ。 */
+.scene:not([data-memory="true"]) .scene-image,
+.scene .memory-image-dissolve-clone:not(.is-memory-artwork) { object-position: 50% 90%; }
+
 @media (min-width: 900px) and (orientation: landscape) {
   /* 縦長の原画を字幕の手前へ全体表示し、左右は同じ絵のぼかしで繋げる。 */
-  .scene[data-memory="true"] .scene-image,
+  .scene[data-memory="true"] .scene-image:not(.memory-image-dissolve-clone),
   .memory-image-dissolve-clone.is-memory-artwork {
     top: 0;
     bottom: auto;
