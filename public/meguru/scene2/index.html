@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" href="../../favicon.png">
   <link rel="preload" as="image" href="../../meguru/assets/morning-garden.webp" fetchpriority="high">
   <link rel="stylesheet" href="../scene1/styles.css?v=20261202-dialogue-theme-v2">
-  <link rel="stylesheet" href="./direct-layout.css?v=20261202-black-awakening">
+  <link rel="stylesheet" href="./direct-layout.css?v=20261207-dark-first">
   <link rel="stylesheet" href="./monitor-video.css?v=20261201-video-color">
   <script src="../inline-video.js?v=20261202-inline-muted-audio"></script>
   <script src="../site-loader.js?v=20261207-site-motion"></script>
@@ -30,6 +30,15 @@
 </head>
 <body>
   <main id="scene" class="scene" data-scene="1" aria-label="シーン1・2">
+    <script>
+      // シーン1から始めるときは、最初の表示から暗転にしておく（app.js を待つと、明るい庭が一瞬見えてから暗くなるため）
+      (() => {
+        if (new URLSearchParams(location.search).get('start') === 'scene2') return
+        const scene = document.getElementById('scene')
+        scene.dataset.scene1Intro = 'dark'
+        scene.dataset.awakening = 'dark'
+      })()
+    </script>
     <h1 class="sr-only">シーン1・2</h1>
     <a class="home-link" href="../../" aria-label="すみかにもどる">すみかにもどる</a>
 
