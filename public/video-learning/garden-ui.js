@@ -146,7 +146,7 @@
       const instructions = catalog.allUnlocked
         ? '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画一覧を開きます。一覧の動画を選ぶと、動画・概要・実践プランニングを確認できます。</li><li>再学習と復習の回答を保存すると、中級・上級の学びのページを順に獲得できます。</li><li>獲得後は、その画面からエコーに学びのページを与えられます。</li>'
         : '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画一覧を開きます。</li><li>一覧の動画はすべて確かめられますが、今は「今回の動画」だけ再生できます。ほかの動画は、物語を進めると見られるようになります。</li><li>動画の再生位置は自動で保存され、あとで続きから再生できます。</li><li>「学習を完了する」を押すと、初級の学びのページを獲得します。</li>'
-      dialogContent.innerHTML = `<div class="dialog-pad">${dialogHeader('学びの庭の使い方')}<ol>${instructions}<li>獲得したページは、ヘッダーの「学びの書」から読み返せます。</li></ol><p class="dialog-note">動画を最後まで再生しなくても、学習を完了できます。</p></div>`
+      dialogContent.innerHTML = `<div class="dialog-pad">${dialogHeader('学びの庭の使い方')}<ol>${instructions}<li>獲得したページは、すみかの「＋」から開く「学びの書」で読み返せます。</li></ol><p class="dialog-note">動画を最後まで再生しなくても、学習を完了できます。</p></div>`
     }
     if (!dialog.open) dialog.showModal()
   }

@@ -400,7 +400,8 @@
     document.querySelectorAll('[data-learning-summary]').forEach((element) => { element.textContent = content?.summary || '' })
     empty.hidden = ready
     frame.hidden = !ready
-    original.hidden = !ready
+    // 元動画（外部サイト）へのリンクは出さない。ページの移動はすみかの「＋」からに統一する。
+    original.hidden = true
     complete.disabled = !ready
     error.textContent = ''
     if (!ready) {

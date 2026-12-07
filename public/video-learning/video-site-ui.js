@@ -46,6 +46,10 @@
   let search = { query: '', status: 'all', topic: 'all' }
   let player = null
   let toastTimer = 0
+  // 一覧で「次はここ」と示す動画（物語を終えたあと、開けるカテゴリーで最初の未完了の動画）
+  let nextUpId = null
+  // 「次のタスクへ」を、完了したあとに横から出すための記録
+  let nextShown = { id: null, shown: false }
 
   // 物語（シーン3）を終えるまでは、どの資産の動画一覧も見られるが、再生できるのは1つ目の動画だけにする。
   // 1つ目の動画は、シーン2のあとに見る物語の最初の動画と同じ。物語の途中では物語の動画の画面で再生し、
@@ -122,6 +126,8 @@
   const rich = (html) => site.sanitizeHtml(html)
   const assetInfo = (id) => site.ASSETS.find((asset) => asset.id === id) || site.ASSETS[0]
   const reduced = () => Boolean(window.MeguruMotion?.reduced?.())
+  // 画面の切り替え・登場・折りたたみなどの動き（video-site-motion.js）。読み込めなくても表示はそのまま動く
+  const motion = window.MeguruVideoSiteMotion || null
   const normalizeText = (value) => String(value || '').normalize('NFKC').toLowerCase().trim()
 
   function showToast(message) {
@@ -139,6 +145,7 @@
   }
 
   function revealItems(root) {
+    if (motion) { motion.enter(root); return }
     if (reduced()) return
     const items = [...root.querySelectorAll('[data-motion-item]')]
     items.forEach((element, index) => {
@@ -247,11 +254,12 @@
     const locked = !isPlayable(task)
     const story = opensStory(task)
     const playableNow = storyLocked() && !locked
-    return `<a class="vs-task-row${done ? ' is-complete' : ''}${locked ? ' is-locked' : ''}${playableNow ? ' is-now' : ''}" href="#task=${encodeURIComponent(task.id)}" data-task-id="${esc(task.id)}"${locked ? ' data-locked="true" aria-disabled="true"' : ''}${story ? ' data-story-open' : ''} style="--vs-icon:${esc(color)}">
+    const upNext = !playableNow && !done && !locked && nextUpId !== null && site.sameId(task.id, nextUpId)
+    return `<a class="vs-task-row${done ? ' is-complete' : ''}${locked ? ' is-locked' : ''}${playableNow ? ' is-now' : ''}${upNext ? ' is-next' : ''}" href="#task=${encodeURIComponent(task.id)}" data-task-id="${esc(task.id)}"${locked ? ' data-locked="true" aria-disabled="true"' : ''}${story ? ' data-story-open' : ''} style="--vs-icon:${esc(color)}">
       <span class="vs-task-status" aria-hidden="true">${locked ? icon.lock : done ? icon.check : icon.play}</span>
       <span class="vs-task-main">
         <span class="vs-task-titleline"><span class="vs-task-number">${String(number).padStart(2, '0')}</span><span class="vs-task-title">${esc(task.title)}</span></span>
-        <span class="vs-task-meta">${playableNow ? `<span class="vs-now-chip">${story ? '今回の動画' : '再生できます'}</span>` : ''}<span class="vs-estimate" data-estimate-for="${esc(task.id)}" title="目安の所要時間"${estimate ? '' : ' hidden'}>${icon.clock}${esc(estimate)}</span>${done ? '<span class="vs-done-chip">完了</span>' : ''}</span>
+        <span class="vs-task-meta">${playableNow ? `<span class="vs-now-chip">${story ? '今回の動画' : '再生できます'}</span>` : ''}${upNext ? '<span class="vs-now-chip is-next">次はここ</span>' : ''}${locked ? `<span class="vs-lock-reason">${icon.lock}物語を進めると見られます</span>` : ''}<span class="vs-estimate" data-estimate-for="${esc(task.id)}" title="目安の所要時間"${estimate ? '' : ' hidden'}>${icon.clock}${esc(estimate)}</span>${done ? '<span class="vs-done-chip">完了</span>' : ''}</span>
       </span>
       <span class="vs-task-arrow" aria-hidden="true">${locked ? '' : icon.right}</span>
       <span class="sr-only">${done ? '（完了）' : ''}${locked ? '（まだ見れません）' : ''}</span>
@@ -285,13 +293,13 @@
   // カテゴリー・トピックの見出しに出す完了率
   function rateHtml(done, total, className) {
     const percent = completionRate(done, total)
-    return `<span class="${className}${percent === 100 ? ' is-done' : ''}" title="完了率"><span class="sr-only">完了率</span>${percent}%</span>`
+    return `<span class="${className}${percent === 100 ? ' is-done' : ''}" title="完了率"><span class="sr-only">完了率</span><span data-count="${percent}">${percent}</span>%</span>`
   }
 
   function percentBlock(done, total) {
     const percent = completionRate(done, total)
     return `<div class="vs-progress-row">
-      <span class="vs-count${percent === 100 ? ' is-done' : ''}">${percent === 100 ? icon.check : ''}完了率 <b>${percent}%</b></span>
+      <span class="vs-count${percent === 100 ? ' is-done' : ''}">${percent === 100 ? icon.check : ''}完了率 <b><span data-count="${percent}">${percent}</span>%</b></span>
       <span class="vs-progress" role="progressbar" aria-label="完了率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="transform:scaleX(${percent / 100})"></i></span>
     </div>`
   }
@@ -399,6 +407,11 @@
     const done = tasks.filter((task) => site.isCompleted(task.id)).length
     const topics = openCategories.flatMap((category) => site.topicsForCategory(data, category.id))
     const restore = restoring ? readRestore() : null
+    nextUpId = null
+    if (!storyLocked()) {
+      const upNext = openTasks.find((task) => !site.isCompleted(task.id) && isPlayable(task))
+      nextUpId = upNext ? upNext.id : null
+    }
     if (restore?.asset === asset.id) {
       collapsed = new Map()
       for (const key of restore.open || []) collapsed.set(key, false)
@@ -412,8 +425,14 @@
         collapsed.set(`cat:${first.categoryId}`, false)
         collapsed.set(`${first.categoryId}:${topicKnown ? first.topicId : 'other'}`, false)
       } else {
-        const target = openCategories.find((category) => site.orderedTasks(data, category.id).some((task) => !site.isCompleted(task.id))) || openCategories[0]
+        const upNext = nextUpId !== null ? openTasks.find((task) => site.sameId(task.id, nextUpId)) : null
+        const target = (upNext && openCategories.find((category) => site.sameId(category.id, upNext.categoryId))) || openCategories.find((category) => site.orderedTasks(data, category.id).some((task) => !site.isCompleted(task.id))) || openCategories[0]
         if (target) collapsed.set(`cat:${target.id}`, false)
+        // 「次はここ」の動画が入っているトピックも開いておく
+        if (upNext && target && site.sameId(target.id, upNext.categoryId)) {
+          const topicKnown = upNext.topicId !== null && site.findTopic(data, upNext.topicId)
+          collapsed.set(`${upNext.categoryId}:${topicKnown ? upNext.topicId : 'other'}`, false)
+        }
       }
     }
     menuSection.dataset.asset = asset.id
@@ -421,6 +440,7 @@
     const searching = Boolean(search.query.trim()) || search.status !== 'all' || search.topic !== 'all'
     menuRoot.innerHTML = `
       <header class="vs-menu-head" data-motion-item>
+        <span class="vs-head-glints" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
         <a class="vs-back" href="#garden-home">${icon.left}<span>資産を選びなおす</span></a>
         <h1 id="vs-menu-title" tabindex="-1">${esc(single ? single.name : asset.label)}</h1>
         ${single?.description ? `<div class="vs-rich vs-menu-description">${rich(single.description)}</div>` : ''}
@@ -477,6 +497,7 @@
         button.setAttribute('aria-expanded', String(!nowCollapsed))
         button.closest('.vs-category')?.classList.toggle('is-open', !nowCollapsed)
         if (!panel) return
+        if (motion) { motion.toggle(panel, !nowCollapsed); return }
         panel.hidden = nowCollapsed
         if (!nowCollapsed && !reduced()) {
           panel.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' })
@@ -491,6 +512,7 @@
         collapsed.set(key, nowCollapsed)
         button.setAttribute('aria-expanded', String(!nowCollapsed))
         if (!panel) return
+        if (motion) { motion.toggle(panel, !nowCollapsed); return }
         panel.hidden = nowCollapsed
         if (!nowCollapsed && !reduced()) {
           panel.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' })
@@ -578,6 +600,7 @@
         <span id="vs-toolbar-state"></span>
       </div>
       <div class="lesson-head vs-task-head" data-motion-item>
+        <span class="vs-head-glints" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
         ${category ? `<p class="vs-task-category">${esc(category.name)}${topic ? ` ／ ${esc(topic.name)}` : ''}</p>` : ''}
         <h1 id="vs-task-title" tabindex="-1">${esc(task.title)}</h1>
       </div>
@@ -599,9 +622,11 @@
       ${task.description && rich(task.description) ? `<section class="panel vs-description vs-rich" aria-label="概要" data-motion-item>${rich(task.description)}</section>` : ''}
       <div id="vs-task-dynamic"></div>`
     document.querySelector('[data-vs-back]')?.addEventListener('click', () => { void savePosition(true) })
+    nextShown = { id: null, shown: false }
     renderTaskDynamic(task)
     window.scrollTo({ top: 0, behavior: 'instant' })
     revealItems(taskRoot)
+    motion?.videoEntrance(taskRoot.querySelector('.vs-video-frame'))
     if (video) void setupPlayer(task, video)
   }
 
@@ -645,7 +670,7 @@
         </div>` : ''}
         ${task.showNextGuide ? `<div class="vs-next-guide vs-rich">${rich(task.nextGuideText || site.DEFAULTS.nextGuideText)}</div>` : ''}
         <div class="vs-complete-row">
-          <button type="button" class="secondary vs-complete-toggle" id="vs-complete-toggle">${done ? `${icon.circle}未完了に戻す` : `${icon.check}タスクを完了する`}</button>
+          <button type="button" class="secondary vs-complete-toggle${!done && watched ? ' is-ready' : ''}" id="vs-complete-toggle">${done ? `${icon.circle}未完了に戻す` : `${icon.check}タスクを完了する`}</button>
         </div>
       </section>
       <section class="panel vs-page${page.owned ? ' is-owned' : ''}" aria-labelledby="vs-page-title" data-motion-item>
@@ -661,6 +686,15 @@
         <p class="video-learning-error" id="vs-acquire-error" role="alert"></p>
       </section>
       ${next && done && isPlayable(next) ? `<div class="vs-next" data-motion-item><a class="secondary vs-next-button" href="#task=${encodeURIComponent(next.id)}">次のタスクへ${icon.right}</a></div>` : ''}`
+    // 「次のタスクへ」：完了して新しく出たときだけ、横から滑り込ませる（完了の演出中は、演出を閉じたあと）
+    const nextRow = root.querySelector('.vs-next')
+    const sameTask = nextShown.id === String(task.id)
+    if (nextRow) {
+      if (!celebration && sameTask && !nextShown.shown) motion?.slideIn(nextRow, 220)
+      nextShown = { id: String(task.id), shown: !celebration }
+    } else {
+      nextShown = { id: String(task.id), shown: false }
+    }
     bindTask(task)
   }
 
@@ -1155,7 +1189,11 @@
       badge.classList.add('is-video')
       badge.querySelector('b').textContent = '🎥'
       badge.querySelector('small').textContent = '完了'
+      motion?.pop(badge)
     })
+    // 動画を見終えたら、「タスクを完了する」をやさしく光らせて、次にやることを示す
+    const toggleButton = document.getElementById('vs-complete-toggle')
+    if (toggleButton && !site.isCompleted(active.taskId)) toggleButton.classList.add('is-ready')
   }
 
   function destroyPlayer() {
@@ -1293,16 +1331,32 @@
 
   embedOverlay?.querySelectorAll('[data-embed-close]').forEach((button) => button.addEventListener('click', closeEmbed))
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeEmbed() })
-  window.addEventListener('hashchange', route)
+  // 画面の切り替えは、奥へ進むときは右から、戻るときは左から（video-site-motion.js）
+  function viewAsset(next) {
+    if (next.view === 'menu') return next.asset
+    if (next.view === 'task') {
+      const task = site.findTask(site.read(), next.id)
+      return (task && site.findCategory(site.read(), task.categoryId)?.asset) || currentAsset || ''
+    }
+    return ''
+  }
+  function navigateRoute() {
+    const next = parseHash()
+    if (motion) motion.navigate(next.view, route, { asset: viewAsset(next) })
+    else route()
+  }
+  window.addEventListener('hashchange', navigateRoute)
   menuRoot.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target.closest('.vs-task-row[data-locked], [data-category-locked], [data-story-open]') : null
     if (!target) return
     event.preventDefault()
     if (target.matches('[data-category-locked]')) {
+      motion?.shake(target.closest('.vs-category') || target)
       showToast(CATEGORY_LOCKED_MESSAGE)
       return
     }
     if (target.matches('[data-locked]')) {
+      motion?.shake(target)
       showToast(LOCKED_MESSAGE)
       return
     }
@@ -1318,5 +1372,5 @@
 
   window.MeguruVideoSiteUI = Object.freeze({ openAsset, route })
   syncStoryProgress()
-  route()
+  navigateRoute()
 })()

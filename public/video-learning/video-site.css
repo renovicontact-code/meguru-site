@@ -381,3 +381,113 @@ html.motion-reduced .vs-progress i,html.motion-reduced .vs-mini-progress i,html.
   .vs-video-stamp { left: 10px; top: 10px; font-size: 12px; }
 }
 html.motion-reduced .vs-celebrate *, html.motion-reduced .vs-celebrate *::after { animation: none !important; transition: none !important; }
+
+/* ─── 動きと手ごたえ（video-site-motion.js） ───
+   画面の切り替え・登場・押したときの光・まだ開けない行のゆれ・「次はここ」の脈動・ヘッダーの縮み・先頭へ戻る。
+   見えない状態から始める指定は、JS が付けるクラス（.vs-reveal-wait など）の下だけに書く。 */
+
+/* 画面の切り替え（View Transitions）。ヘッダーは動かさず、中身だけを奥へ・手前へ滑らせる */
+.video-site-header { view-transition-name: vs-mast; }
+::view-transition-group(vs-mast) { animation: none; }
+::view-transition-old(vs-mast) { display: none; }
+::view-transition-new(vs-mast) { animation: none; }
+:root[data-vs-nav]::view-transition-old(root) { animation: vs-vt-out .24s cubic-bezier(.4, 0, 1, 1) both; }
+:root[data-vs-nav]::view-transition-new(root) { animation: vs-vt-in .44s cubic-bezier(.22, 1, .36, 1) both; }
+:root[data-vs-nav="back"]::view-transition-old(root) { animation-name: vs-vt-out-back; }
+:root[data-vs-nav="back"]::view-transition-new(root) { animation-name: vs-vt-in-back; }
+@keyframes vs-vt-out { to { opacity: 0; transform: translateX(-34px); } }
+@keyframes vs-vt-in { from { opacity: 0; transform: translateX(46px); } }
+@keyframes vs-vt-out-back { to { opacity: 0; transform: translateX(34px); } }
+@keyframes vs-vt-in-back { from { opacity: 0; transform: translateX(-46px); } }
+
+/* 切り替えのときにヘッダーの下を走る、資産の色の光 */
+.vs-mast-sweep { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: linear-gradient(90deg, transparent, rgba(var(--sweep-rgb, 242, 210, 138), .95) 50%, transparent); box-shadow: 0 0 12px rgba(var(--sweep-rgb, 242, 210, 138), .6); opacity: 0; pointer-events: none; }
+
+/* 広い画面では、ヘッダーを上に残し、スクロールすると少し縮める（高さは変えず、位置と大きさだけを動かす） */
+@media (min-width: 701px) {
+  html { scroll-padding-top: 86px; }
+  .video-site-header { position: sticky; top: 0; z-index: 60; transition: transform .34s cubic-bezier(.22, 1, .36, 1), background-color .3s, box-shadow .3s; }
+  .video-site-header .mast-inner, .video-site-header .brand img { transition: transform .34s cubic-bezier(.22, 1, .36, 1); }
+  .video-site-header.is-condensed { transform: translateY(-10px); background: rgba(5, 18, 35, .9); box-shadow: 0 10px 28px rgba(0, 0, 0, .38); -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1); }
+  .video-site-header.is-condensed .mast-inner { transform: translateY(5px); }
+  .video-site-header.is-condensed .brand img { transform: scale(.84); }
+}
+
+/* スクロールで見えたときに出す項目（JS が付けるクラス） */
+.vs-reveal-wait { opacity: 0; transform: translateY(18px); }
+html.motion-reduced .vs-reveal-wait { opacity: 1; transform: none; }
+
+/* 押したところから広がる光 */
+.has-ripple:not(.vs-to-top) { position: relative; overflow: hidden; isolation: isolate; }
+.vs-ripple { position: absolute; z-index: -1; border-radius: 50%; background: radial-gradient(circle, rgba(255, 246, 218, .5), rgba(255, 246, 218, 0) 68%); pointer-events: none; transform: scale(0); }
+.primary > .vs-ripple { background: radial-gradient(circle, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 68%); }
+
+/* ボタン：少し浮いて、押すと沈む */
+.vs-section .primary, .vs-section .secondary, .vs-back, .vs-celebrate-actions .primary, .vs-celebrate-actions .secondary { transition: transform .2s cubic-bezier(.22, 1, .36, 1), filter .2s, background-color .2s, border-color .2s, box-shadow .2s; }
+.vs-section .primary:not(:disabled):hover, .vs-section .secondary:not(:disabled):hover, .vs-back:hover, .vs-celebrate-actions .primary:hover, .vs-celebrate-actions .secondary:hover { transform: translateY(-2px); }
+.vs-section .primary:not(:disabled):active, .vs-section .secondary:not(:disabled):active, .vs-back:active, .vs-celebrate-actions .primary:active, .vs-celebrate-actions .secondary:active { transform: translateY(0) scale(.97); transition-duration: .08s; }
+.vs-back .ic { transition: transform .22s cubic-bezier(.22, 1, .36, 1); }
+.vs-back:hover .ic { transform: translateX(-3px); }
+
+/* 一覧の行・見出し：光が横切り、押すと少し沈む */
+.vs-task-row, .vs-category-head, .vs-topic-head { position: relative; isolation: isolate; overflow: hidden; }
+.vs-task-row::before, .vs-category-head::before, .vs-topic-head::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(var(--vs-rgb), .13) 50%, transparent 70%); transform: translateX(-105%); transition: transform .75s cubic-bezier(.22, 1, .36, 1); pointer-events: none; }
+.vs-task-row:not(.is-locked):hover::before, .vs-category:not(.is-locked) .vs-category-head:hover::before, .vs-topic-head:hover::before { transform: translateX(105%); }
+.vs-task-row { transition: background .18s, transform .18s; }
+.vs-task-main { transition: transform .26s cubic-bezier(.22, 1, .36, 1); }
+.vs-task-row:not(.is-locked):hover .vs-task-main { transform: translateX(3px); }
+.vs-task-row:not(.is-locked):active, .vs-category:not(.is-locked) .vs-category-head:active, .vs-topic-head:active { transform: scale(.992); }
+.vs-task-status { transition: transform .3s cubic-bezier(.22, 1, .36, 1); }
+.vs-task-row:not(.is-locked):hover .vs-task-status { transform: scale(1.1); }
+.vs-category-mark { transition: transform .3s cubic-bezier(.22, 1, .36, 1); }
+.vs-category-head[aria-expanded="true"] .vs-category-mark { transform: scale(1.06); }
+
+/* 「次はここ」（物語のあと、最初の未完了の動画）と「今回の動画」：やさしく脈打つ */
+.vs-task-row.is-next { background: linear-gradient(90deg, rgba(var(--vs-rgb), .1), transparent 72%); box-shadow: inset 3px 0 0 rgba(var(--vs-rgb), .72); }
+.vs-task-row.is-now::after, .vs-task-row.is-next::after { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, rgba(var(--vs-rgb), .22), transparent 78%); opacity: 0; animation: vs-row-pulse 2.8s ease-in-out infinite; pointer-events: none; }
+@keyframes vs-row-pulse { 50% { opacity: 1; } }
+.vs-now-chip::before { content: ""; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; animation: vs-chip-dot 1.9s ease-in-out infinite; }
+@keyframes vs-chip-dot { 0%, 100% { opacity: .45; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+
+/* まだ開けない行：押すと、ゆれて理由を出す */
+.vs-lock-reason { display: none; align-items: center; gap: 4px; padding: 1px 9px 1px 7px; border: 1px solid rgba(242, 234, 210, .28); border-radius: 999px; color: #ece3c9; background: rgba(242, 234, 210, .07); font-size: 12px; line-height: 1.6; white-space: nowrap; }
+.vs-lock-reason .ic { width: 12px; height: 12px; }
+.vs-task-row.is-nudged .vs-lock-reason { display: inline-flex; animation: vs-reason-in .32s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes vs-reason-in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* 見出しのまわりに浮かぶ、資産の色の小さな光 */
+.vs-menu-head, .vs-task-head { position: relative; isolation: isolate; }
+.vs-head-glints { position: absolute; z-index: -1; top: -26px; right: 0; width: min(340px, 72%); height: 170px; pointer-events: none; }
+.vs-head-glints i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: rgb(var(--vs-rgb)); box-shadow: 0 0 10px rgba(var(--vs-rgb), .9); opacity: 0; animation: vs-glint 6.2s ease-in-out infinite; }
+.vs-head-glints i:nth-child(1) { left: 8%; top: 62%; animation-delay: -.4s; }
+.vs-head-glints i:nth-child(2) { left: 26%; top: 30%; width: 3px; height: 3px; animation-delay: -1.9s; }
+.vs-head-glints i:nth-child(3) { left: 44%; top: 70%; animation-delay: -3.1s; }
+.vs-head-glints i:nth-child(4) { left: 61%; top: 22%; width: 6px; height: 6px; border-radius: 0; background: rgba(var(--vs-rgb), .95); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation-delay: -4.6s; }
+.vs-head-glints i:nth-child(5) { left: 78%; top: 56%; width: 3px; height: 3px; animation-delay: -2.4s; }
+.vs-head-glints i:nth-child(6) { left: 90%; top: 34%; animation-delay: -5.4s; }
+.vs-head-glints i:nth-child(7) { left: 52%; top: 46%; width: 7px; height: 7px; border-radius: 0; background: rgba(var(--vs-rgb), .9); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation-delay: -1.1s; }
+@keyframes vs-glint { 0% { opacity: 0; transform: translateY(12px) scale(.6); } 28% { opacity: .85; } 72% { opacity: .45; } 100% { opacity: 0; transform: translateY(-30px) scale(1); } }
+
+/* 動画の枠：登場するときに、やわらかい光が横切る */
+.vs-video-sweep { position: absolute; z-index: 3; top: -10%; bottom: -10%; left: 0; width: 46%; background: linear-gradient(90deg, rgba(255, 246, 220, 0), rgba(255, 246, 220, .2) 50%, rgba(255, 246, 220, 0)); mix-blend-mode: screen; pointer-events: none; }
+
+/* 「タスクを完了する」：動画を見終えたら、やさしく光って押せることを示す */
+.vs-complete-toggle { position: relative; isolation: isolate; overflow: hidden; }
+.vs-complete-toggle.is-ready { border-color: rgba(var(--vs-rgb), .8); color: #fff8e6; background: linear-gradient(120deg, rgba(var(--vs-rgb), .16), rgba(7, 24, 44, .78) 70%); box-shadow: 0 0 0 1px rgba(var(--vs-rgb), .2), 0 8px 22px rgba(var(--vs-rgb), .14); }
+.vs-complete-toggle.is-ready::after { content: ""; position: absolute; z-index: -1; inset: 0; background: radial-gradient(ellipse at 50% 50%, rgba(var(--vs-rgb), .3), transparent 72%); opacity: 0; animation: vs-ready-glow 2.4s ease-in-out infinite; pointer-events: none; }
+.vs-complete-toggle.is-ready::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 0; width: 40%; background: linear-gradient(100deg, transparent, rgba(255, 248, 225, .22), transparent); transform: translateX(-120%); animation: vs-ready-sheen 3.6s ease-in-out 1s infinite; pointer-events: none; }
+@keyframes vs-ready-glow { 50% { opacity: 1; } }
+@keyframes vs-ready-sheen { 0%, 55% { transform: translateX(-120%); } 100% { transform: translateX(330%); } }
+
+/* 先頭へ戻るボタン */
+.vs-to-top { position: fixed; z-index: 90; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 8px 15px 8px 11px; border: 1px solid rgba(242, 210, 138, .42); border-radius: 999px; color: #f2ead2; background: rgba(7, 24, 44, .94); box-shadow: 0 10px 26px rgba(0, 0, 0, .42); font-size: 13px; letter-spacing: .04em; opacity: 0; transform: translateY(14px) scale(.9); transition: opacity .24s ease-out, transform .32s cubic-bezier(.22, 1, .36, 1), border-color .2s; overflow: hidden; isolation: isolate; }
+.vs-to-top[hidden] { display: none; }
+.vs-to-top.is-visible { opacity: 1; transform: none; }
+.vs-to-top:hover { border-color: rgba(242, 210, 138, .8); }
+.vs-to-top.is-visible:hover { transform: translateY(-2px); }
+.vs-to-top .ic { width: 18px; height: 18px; }
+body.is-embed-open .vs-to-top { display: none; }
+
+html.motion-reduced .vs-task-row.is-now::after, html.motion-reduced .vs-task-row.is-next::after { opacity: .6; }
+html.motion-reduced .vs-head-glints { display: none; }
+html.motion-reduced .vs-complete-toggle.is-ready::after { opacity: .7; }
