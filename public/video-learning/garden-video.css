@@ -101,6 +101,8 @@ body.is-video-player-open .video-breadcrumb-band { display: none; }
 .garden-external { display: inline-flex; align-items: center; min-height: 44px; color: var(--ice); font-size: 14px; text-decoration: underline; text-underline-offset: 4px; }
 .video-learning-error { margin: 12px 0 0; color: #ffc1b5; font-size: 14px; }
 .video-learning-error:empty { display: none; }
+.video-sound-hint { margin: 10px 0 0; color: #f3d9a4; font-size: 14px; line-height: 1.6; }
+.video-sound-hint[hidden] { display: none; }
 .video-learning-note { margin: 14px 0 0; color: var(--muted); font-size: 12px; line-height: 1.75; }
 .video-learning-noscript { padding: 24px; color: var(--text); text-align: center; }
 #garden-no-results { margin-top: 20px; color: var(--muted); }

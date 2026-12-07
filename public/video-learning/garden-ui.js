@@ -418,6 +418,8 @@
     function openSelected() {
       if (departing) return
       const id = validGenres[active]
+      // 決定の音（資産ごとに専用）。手前の資産を決定した時点で、動画の有無にかかわらず鳴らす
+      window.MeguruStory?.playOrbitDecide?.({ genre: id })
       const entry = entryFor(id)
       if (!entry) {
         assetNotice.textContent = `${genreLabels[id]}の動画はまだありません。別の資産を選んでください。`

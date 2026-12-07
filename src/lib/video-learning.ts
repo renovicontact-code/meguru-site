@@ -27,7 +27,12 @@ export function vimeoEmbedUrl(value: string): string | null {
     if (hash && !/^[a-z0-9]+$/i.test(hash)) return null
     const params = new URLSearchParams({
       playsinline: '1',
-      controls: '0',
+      // Vimeo の再生・音量ボタンを表示する。Safari などでは動画の中を直接タップしないと
+      // 音声つきで再生できず（自動で消音される）、ボタンがないと音を戻せないため。
+      controls: '1',
+      title: '0',
+      byline: '0',
+      portrait: '0',
       keyboard: '0',
       fullscreen: '0',
       pip: '0',

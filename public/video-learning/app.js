@@ -15,6 +15,7 @@
   const original = document.getElementById('vimeo-original')
   const complete = document.getElementById('complete-learning')
   const error = document.getElementById('video-learning-error')
+  const soundHint = document.getElementById('video-sound-hint')
   const playbackControls = document.getElementById('playback-controls')
   const playToggle = document.getElementById('play-toggle')
   const videoProgress = document.getElementById('video-progress')
@@ -193,7 +194,12 @@
       if (hash && !/^[a-z0-9]+$/i.test(hash)) return null
       const params = new URLSearchParams({
         playsinline: '1',
-        controls: '0',
+        // Vimeo の再生・音量ボタンを表示する。Safari などでは動画の中を直接タップしないと
+        // 音声つきで再生できず（自動で消音される）、ボタンがないと音を戻せないため。
+        controls: '1',
+        title: '0',
+        byline: '0',
+        portrait: '0',
         keyboard: '0',
         fullscreen: '0',
         pip: '0',
@@ -276,6 +282,18 @@
     return sdkLoading
   }
 
+  // ブラウザの自動再生の制限で、Vimeo が消音のまま再生を始めることがある（Safari など）。
+  // そのときは、動画の中の音量ボタンで音を戻せることを案内する。
+  async function updateSoundHint(player) {
+    if (!soundHint) return
+    try {
+      const [muted, volume] = await Promise.all([player.getMuted(), player.getVolume()])
+      soundHint.hidden = !(muted || volume === 0)
+    } catch {
+      soundHint.hidden = true
+    }
+  }
+
   async function setupVimeoPlayer(embed) {
     if (activeEmbed === embed && vimeoPlayer) return
     if (vimeoPlayer && typeof vimeoPlayer.destroy === 'function') {
@@ -296,9 +314,12 @@
       if (activeEmbed !== embed) return
       const player = LocalPlayer ? new LocalPlayer(frame, embed) : new window.Vimeo.Player(frame)
       vimeoPlayer = player
+      if (soundHint) soundHint.hidden = true
+      player.on('volumechange', () => { void updateSoundHint(player) })
       player.on('play', async () => {
         playing = true
         videoCover.hidden = true
+        void updateSoundHint(player)
         playToggle.textContent = '一時停止'
         const target = resumeSeconds
         resumeSeconds = null

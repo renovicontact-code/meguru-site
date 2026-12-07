@@ -15,16 +15,16 @@
   <link rel="icon" href="./assets/crest.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="../meguru/scene3/assets/learning-page.webp">
   <link rel="stylesheet" href="./garden-ui.css?v=20261206-asset-orbit">
-  <link rel="stylesheet" href="./garden-video.css?v=20261206-asset-objects">
+  <link rel="stylesheet" href="./garden-video.css?v=20261207-sound-hint">
   <link rel="stylesheet" href="./chest-ceremony.css?v=20261202-quoted-page-term">
   <script src="../meguru/motion-preference.js" defer></script>
-  <script src="../meguru/story-audio.js?v=20261206-orbit-sound" defer></script>
+  <script src="../meguru/story-audio.js?v=20261207-decide-sound" defer></script>
   <script src="../meguru/learning-pages.js?v=20261201-custom-cloze" defer></script>
   <script src="../meguru/video-catalog-layout.js?v=20261202-video-manager" defer></script>
   <script src="../meguru/site-config.js?v=20261206-site-config"></script>
   <script src="../meguru/local-video.js?v=20261206-site-config" defer></script>
-  <script src="./app.js?v=20261206-local-mp4" defer></script>
-  <script src="./garden-ui.js?v=20261206-orbit-sound" defer></script>
+  <script src="./app.js?v=20261207-vimeo-controls" defer></script>
+  <script src="./garden-ui.js?v=20261207-decide-sound" defer></script>
   <link rel="stylesheet" href="../meguru/text-weight.css">
 </head>
 <body>
@@ -158,6 +158,7 @@
             <button id="play-toggle" class="secondary garden-play-toggle" type="button" disabled>再生する</button>
             <div class="video-playback-progress garden-progress"><progress id="video-progress" max="1" value="0" aria-label="動画の再生位置"></progress><span id="playback-status">動画の準備をしています…</span></div>
           </div>
+          <p id="video-sound-hint" class="video-sound-hint" role="status" hidden>音が出ないときは、動画の中の音量ボタン（スピーカーの印）をタップしてください。</p>
           <div class="video-learning-actions garden-actions">
             <a id="vimeo-original" class="garden-external" href="../video-learning/index.html" target="_blank" rel="noopener noreferrer" hidden>Vimeoで元動画を開く</a>
             <button id="complete-learning" class="primary" type="button" disabled>学習を完了する</button>

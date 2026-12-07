@@ -240,6 +240,157 @@
     }
     return true
   }
+
+  // 資産を決定したときの、資産ごとの専用音（約 1.5 秒）。
+  //   金融資産 … 硬貨が鳴り、黄金の鐘が駆け上がってきらめく
+  //   人的資産 … 芽が出る音から、木琴が上へ伸び、温かい和音が支える
+  //   関係資産 … 鼓動のあと、左右の二つの音が寄り添って一つの和音になる
+  //   経験資産 … 羽ばたきの風、舞い上がる笛の音、星のきらめき
+  function orbitDecideGraph(context, destination, options = {}) {
+    const level = Math.max(0, Math.min(1, options.level ?? 1))
+    const start = context.currentTime + 0.01
+    const nodes = []
+    const keep = (node) => { nodes.push(node); return node }
+    // 決定の音は回転の音より一段はっきり聞こえる大きさにする（サイトのクリック音と同程度）
+    const output = keep(context.createGain())
+    output.gain.value = 1.7
+    output.connect(destination)
+    const pan = (value) => {
+      if (!value || typeof context.createStereoPanner !== 'function') return output
+      const panner = keep(context.createStereoPanner())
+      panner.pan.value = value
+      panner.connect(output)
+      return panner
+    }
+
+    // 基本の音：attack で立ち上がり、duration で消える。glide で音程を滑らせ、vibrato で揺らす
+    const tone = (frequency, at, duration, volume, settings = {}) => {
+      const oscillator = keep(context.createOscillator())
+      const gain = keep(context.createGain())
+      const attack = settings.attack ?? 0.006
+      oscillator.type = settings.type || 'sine'
+      oscillator.frequency.setValueAtTime(frequency, at)
+      if (settings.glide) oscillator.frequency.exponentialRampToValueAtTime(settings.glide, at + (settings.glideTime ?? duration * 0.5))
+      if (settings.vibrato) {
+        const lfo = keep(context.createOscillator())
+        const depth = keep(context.createGain())
+        lfo.frequency.value = settings.vibrato
+        depth.gain.value = frequency * 0.006
+        lfo.connect(depth)
+        depth.connect(oscillator.frequency)
+        lfo.start(at)
+        lfo.stop(at + duration + 0.02)
+      }
+      gain.gain.setValueAtTime(0.0001, at)
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, volume * level), at + attack)
+      if (settings.hold) gain.gain.setValueAtTime(Math.max(0.0001, volume * level), at + attack + settings.hold)
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+      let last = gain
+      if (settings.lowpass) {
+        const filter = keep(context.createBiquadFilter())
+        filter.type = 'lowpass'
+        filter.frequency.value = settings.lowpass
+        gain.connect(filter)
+        last = filter
+      }
+      oscillator.connect(gain)
+      last.connect(pan(settings.pan))
+      oscillator.start(at)
+      oscillator.stop(at + duration + 0.03)
+    }
+    // 鐘：基音に、鐘らしい少しずれた倍音を重ねる
+    const bell = (frequency, at, duration, volume, settings = {}) => {
+      tone(frequency, at, duration, volume, settings)
+      tone(frequency * 2.76, at, duration * 0.45, volume * 0.32, settings)
+      tone(frequency * 5.4, at, duration * 0.22, volume * 0.14, settings)
+    }
+    // 風・こすれる音：帯域を動かしたノイズ
+    const air = (at, duration, volume, from, to, settings = {}) => {
+      const frames = Math.max(1, Math.floor(context.sampleRate * (duration + 0.04)))
+      const buffer = context.createBuffer(1, frames, context.sampleRate)
+      const data = buffer.getChannelData(0)
+      for (let index = 0; index < frames; index += 1) data[index] = Math.random() * 2 - 1
+      const noise = keep(context.createBufferSource())
+      const band = keep(context.createBiquadFilter())
+      const gain = keep(context.createGain())
+      noise.buffer = buffer
+      band.type = settings.type || 'bandpass'
+      band.Q.value = settings.q ?? 1.2
+      band.frequency.setValueAtTime(from, at)
+      band.frequency.exponentialRampToValueAtTime(to, at + duration * 0.8)
+      gain.gain.setValueAtTime(0.0001, at)
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, volume * level), at + duration * (settings.peak ?? 0.35))
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+      noise.connect(band)
+      band.connect(gain)
+      gain.connect(pan(settings.pan))
+      noise.start(at)
+      noise.stop(at + duration + 0.03)
+    }
+
+    const genre = ['financial', 'human', 'relationship', 'experience'].includes(options.genre) ? options.genre : 'financial'
+    let end = start + 1.5
+    if (genre === 'financial') {
+      // 硬貨が二度鳴る（高く短い金属音と、ごく短いこすれ）
+      for (const [at, root, side] of [[start, 2350, -0.25], [start + 0.09, 2760, 0.25]]) {
+        air(at, 0.05, 0.16, 6000, 9000, { type: 'highpass', q: 0.7, peak: 0.1, pan: side })
+        ;[[1, 0.07, 0.34], [1.48, 0.045, 0.26], [2.11, 0.03, 0.2], [2.9, 0.018, 0.14]].forEach(([ratio, volume, duration]) => {
+          tone(root * ratio, at, duration, volume, { pan: side })
+        })
+      }
+      // 黄金の鐘が駆け上がる（ソ・シ・レ・ソ）
+      ;[[783.99, 0.16, 0.9, 0.055], [987.77, 0.24, 0.9, 0.05], [1174.66, 0.32, 0.95, 0.05], [1567.98, 0.42, 1.25, 0.065]].forEach(([frequency, offset, duration, volume], index) => {
+        bell(frequency, start + offset, duration, volume, { pan: (index - 1.5) * 0.18 })
+      })
+      // 余韻のきらめき
+      tone(3135.96, start + 0.46, 1.0, 0.012, { attack: 0.08, vibrato: 7 })
+      end = start + 1.7
+    } else if (genre === 'human') {
+      // 芽が出る「ぽん」
+      tone(320, start, 0.13, 0.11, { glide: 920, glideTime: 0.07 })
+      // 木琴が上へ伸びていく（ド・レ・ファ・ソ・ラ・ド）
+      ;[523.25, 587.33, 698.46, 783.99, 880, 1046.5].forEach((frequency, index) => {
+        const at = start + 0.09 + index * 0.075
+        const last = index === 5
+        tone(frequency, at, last ? 0.75 : 0.34, last ? 0.09 : 0.075, { pan: -0.3 + index * 0.12 })
+        tone(frequency * 4, at, 0.06, 0.018, { pan: -0.3 + index * 0.12 })
+      })
+      // 温かい和音が下から支える（ファ・ラ・ド）
+      ;[349.23, 440, 523.25].forEach((frequency) => {
+        tone(frequency, start + 0.12, 1.3, 0.028, { type: 'triangle', attack: 0.28, lowpass: 1600 })
+      })
+      end = start + 1.5
+    } else if (genre === 'relationship') {
+      // 鼓動のような柔らかい二拍
+      tone(118, start, 0.16, 0.12, { glide: 82, glideTime: 0.14 })
+      tone(108, start + 0.17, 0.2, 0.09, { glide: 76, glideTime: 0.18 })
+      // 左右から二つの音が寄り添い、真ん中で一つの和音になる（ラ・ド♯・ミ・ラ）
+      tone(440, start + 0.2, 1.25, 0.045, { attack: 0.06, pan: -0.55, vibrato: 5.2 })
+      tone(659.25, start + 0.32, 1.13, 0.04, { attack: 0.06, pan: 0.55, vibrato: 5.6 })
+      ;[440, 554.37, 659.25, 880].forEach((frequency, index) => {
+        tone(frequency, start + 0.5 + index * 0.02, 1.0, 0.032 - index * 0.004, { attack: 0.12, vibrato: 5.4 })
+        tone(frequency * 2, start + 0.5, 0.6, 0.008, { attack: 0.1 })
+      })
+      bell(1318.51, start + 0.56, 0.9, 0.022)
+      end = start + 1.6
+    } else {
+      // 鶴の羽ばたき（風が二度、上へ抜ける）
+      air(start, 0.24, 0.42, 500, 2400, { pan: -0.3 })
+      air(start + 0.2, 0.26, 0.38, 650, 3200, { pan: 0.3 })
+      // 舞い上がる笛の音（レから一オクターブ上のレへ）と、五度上の響き
+      tone(587.33, start + 0.15, 0.95, 0.06, { attack: 0.05, glide: 1174.66, glideTime: 0.45, vibrato: 6, lowpass: 3500 })
+      tone(880, start + 0.25, 0.8, 0.022, { attack: 0.08, glide: 1760, glideTime: 0.4, vibrato: 6, lowpass: 4200 })
+      // 星のきらめき
+      ;[[1318.51, 0.55, -0.5], [1975.53, 0.66, 0.4], [2637.02, 0.76, -0.2], [2349.32, 0.88, 0.55], [3135.96, 1.0, -0.4]].forEach(([frequency, offset, side]) => {
+        bell(frequency, start + offset, 0.32, 0.03, { pan: side })
+      })
+      end = start + 1.5
+    }
+
+    const cleanupAt = (end - context.currentTime + 0.3) * 1000
+    window.setTimeout(() => nodes.forEach((node) => { try { node.disconnect() } catch { /* 停止済み */ } }), Math.max(400, cleanupAt))
+    return true
+  }
   // ORBIT-SOUND-END
 
   function playOrbitRotate(options = {}) {
@@ -254,6 +405,13 @@
     const context = ensureAudio()
     if (!context || !masterGain || context.state !== 'running' || document.hidden) return false
     return orbitTickGraph(context, masterGain, options)
+  }
+
+  // 資産を決定したとき（動画の画面へ進むとき）の専用音
+  function playOrbitDecide(options = {}) {
+    const context = ensureAudio()
+    if (!context || !masterGain || context.state === 'closed' || document.hidden) return false
+    return orbitDecideGraph(context, masterGain, options)
   }
 
   function playBookOpen() {
@@ -675,6 +833,7 @@
     playGlowReveal,
     playOrbitRotate,
     playOrbitTick,
+    playOrbitDecide,
     startSandstorm,
     stopSandstorm,
     audioState: () => audioContext?.state ?? 'not-created',
