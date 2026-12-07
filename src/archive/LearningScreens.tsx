@@ -96,7 +96,6 @@ export function DailyQuestions({ state, onAnswer, onBack, onLibrary }: {
   onBack: () => void
   onLibrary: () => void
 }) {
-  const echoText = useEchoText()
   const slot = useMemo(() => learningPages().currentSlot(), [])
   const assignment = state.dailyAssignments.find((item) => item.slotKey === slot.key)
   const book = assignment ? state.books.find((item) => item.id === assignment.bookId) : undefined
@@ -107,7 +106,7 @@ export function DailyQuestions({ state, onAnswer, onBack, onLibrary }: {
 
   return (
     <main className="daily-screen screen" id="main-content">
-      <button className="back-button" onClick={onBack}><ArrowLeft size={18} />{echoText('エコーのそばにもどる')}</button>
+      <button className="back-button" onClick={onBack}><ArrowLeft size={18} />コレクションにもどる</button>
       <section className="daily-heading"><span className="chapter-label"><span /> DAILY QUESTIONS</span><h1 tabIndex={-1} data-screen-heading>日々の問いかけ</h1><p>獲得済みページの解放済み質問から、全分類をまたいで一様ランダムに一問を提示します。日本時間03:00〜15:00・15:00〜翌03:00の各枠で一問です。</p></section>
 
       <section className="daily-slots" aria-label="現在の出題枠">

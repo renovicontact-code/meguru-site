@@ -395,7 +395,8 @@ export default function App() {
   const vitalityReactionId = useRef(0)
   const [soundOn, setSoundOn] = useState(initial.soundOn)
   const [bgmVolume, setBgmVolume] = useState(initial.bgmVolume)
-  const [sanctuaryTheme, setSanctuaryTheme] = useState<SanctuaryTheme>(initial.sanctuaryTheme)
+  // 「すみかの空」の設定はなくした。空は既定の夜で固定する（以前に選んだ空は使わない）。
+  const sanctuaryTheme: SanctuaryTheme = 'night'
   const [salonProfile, setSalonProfile] = useState(loadSalonProfile)
   const [salonProfileStorageError, setSalonProfileStorageError] = useState('')
   const [needsPlayerName] = useState(() => {
@@ -1159,7 +1160,6 @@ export default function App() {
           soundOn={soundOn}
           reduced={reduced}
           bgmVolume={bgmVolume}
-          theme={sanctuaryTheme}
           financialVitality={financialEchoVitality}
           customName={echoCustomName}
           defaultName={getEchoName(evolutionStage, evolutionForm ?? dominantGenre(stats))}
@@ -1171,7 +1171,6 @@ export default function App() {
           onSoundChange={setSoundOn}
           onBgmVolumeChange={changeBgmVolume}
           onReducedChange={(value) => changeMotionPreference(value ? 'reduced' : 'full')}
-          onThemeChange={setSanctuaryTheme}
           onClose={closeSettings}
         />
       )}

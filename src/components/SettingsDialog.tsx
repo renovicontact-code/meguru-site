@@ -1,11 +1,8 @@
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import * as RadioGroup from '@radix-ui/react-radio-group'
-import { Check, Settings2, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
+import { Settings2, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
 import type { SalonProfile } from '../lib/salon-profile'
 import { SALON_DISPLAY_NAME_MAX_LENGTH } from '../lib/salon-profile'
-import type { SanctuaryTheme } from '../lib/sanctuary'
-import { SANCTUARY_THEMES } from '../lib/sanctuary'
 import { useEchoText } from '../lib/echo-name'
 import { ECHO_APPEARANCES, ECHO_NAME_MAX_LENGTH, financialEchoVitalityState } from '../lib/echo'
 
@@ -13,7 +10,6 @@ type SettingsDialogProps = {
   soundOn: boolean
   reduced: boolean
   bgmVolume: number
-  theme: SanctuaryTheme
   financialVitality: number
   customName: string | null
   defaultName: string
@@ -25,7 +21,6 @@ type SettingsDialogProps = {
   onSoundChange: (enabled: boolean) => void
   onBgmVolumeChange: (volume: number) => void
   onReducedChange: (reduced: boolean) => void
-  onThemeChange: (theme: SanctuaryTheme) => void
   onClose: () => void
 }
 
@@ -36,7 +31,7 @@ const FINANCIAL_VITALITY_PRESETS = [
   { value: 10, label: 'うずくまり' },
 ]
 
-export default function SettingsDialog({ soundOn, reduced, bgmVolume, theme, financialVitality, customName, defaultName, canRename, salonProfile, onSalonProfileChange, onRename, onFinancialVitalityCommit, onSoundChange, onBgmVolumeChange, onReducedChange, onThemeChange, onClose }: SettingsDialogProps) {
+export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialVitality, customName, defaultName, canRename, salonProfile, onSalonProfileChange, onRename, onFinancialVitalityCommit, onSoundChange, onBgmVolumeChange, onReducedChange, onClose }: SettingsDialogProps) {
   const echoText = useEchoText()
   const [draftVitality, setDraftVitality] = useState(financialVitality)
   const [vitalityInput, setVitalityInput] = useState(String(financialVitality))
@@ -315,27 +310,6 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, theme, fin
               </div>
             </section>
 
-            <section className="settings-theme-section" aria-labelledby="settings-theme-title">
-              <div className="settings-section-heading">
-                <div>
-                  <h2 id="settings-theme-title">すみかの空</h2>
-                  <p>時間帯と、特別な空を切り替えられます。</p>
-                </div>
-                <span>7 SCENES</span>
-              </div>
-              <RadioGroup.Root className="settings-theme-grid" value={theme} onValueChange={(value) => onThemeChange(value as SanctuaryTheme)} aria-label="すみかの空">
-                {SANCTUARY_THEMES.map((item) => (
-                  <RadioGroup.Item key={item.id} value={item.id} className="settings-theme-option" data-theme={item.id}>
-                    <span className={`settings-theme-swatch swatch-${item.id}`} aria-hidden="true"><i /><b /></span>
-                    <span className="settings-theme-copy">
-                      <strong>{item.label}</strong>
-                      <small>{item.description}</small>
-                    </span>
-                    <span className="settings-theme-check" aria-hidden="true"><Check size={13} /></span>
-                  </RadioGroup.Item>
-                ))}
-              </RadioGroup.Root>
-            </section>
 
           </div>
 
