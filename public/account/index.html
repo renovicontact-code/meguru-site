@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#061426">
+  <title>会員情報｜めぐるマネーサロン</title>
+  <link rel="icon" href="../favicon.png">
+  <link rel="stylesheet" href="../login/member.css?v=20261207-member">
+  <script src="../login/passkey.js?v=20261207-member" defer></script>
+  <script src="./account.js?v=20261207-member" defer></script>
+</head>
+<body class="member-page">
+  <header class="member-top">
+    <a class="member-brand" href="../"><img src="../video-learning/assets/crest.svg" alt="" width="40" height="40"><span>めぐるマネーサロン</span></a>
+    <a class="member-back" href="../"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-7 7 7 7M3 12h13a5 5 0 0 0 5-5V4"/></svg>すみかへ戻る</a>
+  </header>
+
+  <main class="member-shell is-wide">
+    <h1>会員情報</h1>
+    <p class="member-error" id="page-error" role="alert"></p>
+
+    <section class="member-card" aria-label="ログイン中の会員">
+      <div class="member-me">
+        <div>
+          <p class="member-label">お名前</p>
+          <p class="member-name"><span id="me-name">読み込んでいます…</span></p>
+        </div>
+        <span class="member-badge" id="me-admin" hidden>管理者</span>
+      </div>
+      <button type="button" class="member-secondary" id="logout-button">ログアウト</button>
+    </section>
+
+    <section class="member-card" aria-labelledby="devices-title">
+      <h2 id="devices-title">登録している端末</h2>
+      <ul class="member-list" id="device-list" data-empty="登録している端末はありません。"></ul>
+      <button type="button" class="member-secondary" id="device-code-button">別の端末を追加する</button>
+      <div id="device-code"></div>
+    </section>
+
+    <div id="admin" class="member-stack" hidden>
+      <section class="member-card" aria-labelledby="invite-title">
+        <h2 id="invite-title">招待コードを発行する</h2>
+        <form class="member-inline" id="invite-form" novalidate>
+          <div class="member-field">
+            <label for="invite-name">お名前</label>
+            <input class="member-input" id="invite-name" maxlength="40" autocomplete="off" placeholder="例：山田 花子">
+          </div>
+          <div class="member-field">
+            <label for="invite-days">有効期限</label>
+            <select class="member-select" id="invite-days">
+              <option value="7">7日</option>
+              <option value="14" selected>14日</option>
+              <option value="30">30日</option>
+            </select>
+          </div>
+          <button type="submit" class="member-primary" id="invite-button">発行する</button>
+        </form>
+        <p class="member-error" id="invite-error" role="alert"></p>
+        <div id="invite-code"></div>
+      </section>
+
+      <section class="member-card" aria-labelledby="members-title">
+        <h2 id="members-title">会員</h2>
+        <p class="member-error" id="members-error" role="alert"></p>
+        <div id="recovery-code"></div>
+        <ul class="member-list" id="member-list" data-empty="会員はまだいません。"></ul>
+      </section>
+
+      <section class="member-card" aria-labelledby="invites-title">
+        <h2 id="invites-title">発行したコード</h2>
+        <ul class="member-list" id="invite-list" data-empty="発行したコードはありません。"></ul>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

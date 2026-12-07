@@ -1,8 +1,10 @@
 // Cloudflare Workers の設定（公式 CLI「Wrangler」が読む）
-// このサイトはサーバー側の処理を持たない静的サイト。ビルド結果（dist/）を「静的アセット」として配信する。
-// 静的アセットへのリクエストは無料・無制限（Workers の料金表より）。
-// 例外として、動画・音声（mp4 / webm / mp3）だけは worker/index.js を通して部分読み込みに対応させる
-// （Safari での再生のため）。Worker を通るリクエストは無料プランの「1日 10万リクエスト」に数えられる。
+// ビルド結果（dist/）を「静的アセット」として配信し、会員だけが入れるようにする。
+// ページ（HTML）・スクリプト（JS）・動画と音声は worker/index.js を通し、ログイン中の会員にだけ返す
+// （動画・音声は Safari での再生のため、部分読み込みにも対応させる）。
+// 画像と CSS は Worker を通さず直接配信する（静的アセットへのリクエストは無料・無制限）。
+// Worker を通るリクエストは無料プランの「1日 10万リクエスト」に数えられる。
+// 会員の記録は Durable Object（SQLite・無料プランで利用可）に置く。
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
 
@@ -16,13 +18,19 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    // 動画・音声だけ Worker を先に通す（それ以外は静的アセットとして直接配信）
-    "run_worker_first": ["/*.mp4", "/*.webm", "/*.mp3"],
+    // 画像・CSS・フォント以外は Worker を先に通し、会員かどうかを確かめる（! の付いたものは直接配信）
+    "run_worker_first": ["/*", "!/*.webp", "!/*.png", "!/*.jpg", "!/*.jpeg", "!/*.gif", "!/*.svg", "!/*.ico", "!/*.css", "!/*.woff", "!/*.woff2"],
     // /video-learning/ → video-learning/index.html のように、フォルダの index.html を返す
     "html_handling": "auto-trailing-slash",
     // 存在しない URL は 404（各ページは実ファイルなので、SPA 用の振り分けは不要）
     "not_found_handling": "none"
   },
+
+  // 会員の記録（members / credentials / invites / sessions）。テスト環境と本番は別々の記録を持つ
+  "durable_objects": {
+    "bindings": [{ "name": "MEMBERS", "class_name": "MemberStore" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MemberStore"] }],
 
   // 本番も最初は https://meguru-site.meguru-salon.workers.dev で確認できるようにしておく。
   // 独自ドメインへ切り替えるときに、ここへ routes（custom_domain: true）を追加する。
@@ -31,7 +39,11 @@
   "env": {
     // テスト環境: npm run deploy:test で公開 → https://meguru-site-test.meguru-salon.workers.dev
     "test": {
-      "workers_dev": true
+      "workers_dev": true,
+      // durable_objects は環境ごとに書く必要がある（最上位の設定は引き継がれない）
+      "durable_objects": {
+        "bindings": [{ "name": "MEMBERS", "class_name": "MemberStore" }]
+      }
     }
   }
 }

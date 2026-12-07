@@ -19894,6 +19894,8 @@ html.motion-reduced .salon-role-name.is-holographic { animation: none; }
   cursor: pointer;
 }
 
+.scene-playback-management + .scene-playback-account { margin-top: 6px; }
+
 @keyframes scenePlaybackMenuIn {
   from { opacity: 0; transform: translateY(-6px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
