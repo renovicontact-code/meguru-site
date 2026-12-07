@@ -1036,6 +1036,7 @@ export default function App() {
           form={evolutionForm ?? dominantGenre(stats)}
           theme={sanctuaryTheme}
           reduced={reduced}
+          soundOn={soundOn}
           customName={echoCustomName}
           financialVitality={financialEchoVitality}
           financialVitalityReaction={financialVitalityReaction}

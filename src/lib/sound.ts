@@ -636,6 +636,83 @@ export function playBookSound(enabled: boolean, kind: 'take' | 'turn') {
   void audio.play().catch(() => {})
 }
 
+// すみかの「＋」メニューの効果音。ファイルを使わずに合成する。
+// 開く：風が回り上がる音に合わせて、行き先が一つずつ「ぽん」と飛び出す（画面の出現間隔60msに合わせる）。
+// 閉じる：風が吸い込まれるように下がり、音も下がって「＋」に収まる。
+export function playPlaceMenuSound(enabled: boolean, kind: 'open' | 'close', count = 3) {
+  if (!enabled) return
+  const ctx = context()
+  const now = ctx.currentTime + 0.01
+  const open = kind === 'open'
+  const master = ctx.createGain()
+  master.gain.value = open ? 1.5 : 1.6
+  master.connect(ctx.destination)
+
+  // 風切り音（帯域を絞ったノイズを掃引し、左右にも少し流して回転感を出す）
+  const length = open ? 0.46 : 0.32
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate)
+  const samples = buffer.getChannelData(0)
+  for (let index = 0; index < samples.length; index += 1) samples[index] = Math.random() * 2 - 1
+  const noise = ctx.createBufferSource()
+  noise.buffer = buffer
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.Q.value = 1.8
+  band.frequency.setValueAtTime(open ? 520 : 2900, now)
+  band.frequency.exponentialRampToValueAtTime(open ? 3400 : 420, now + length * 0.9)
+  const airGain = ctx.createGain()
+  airGain.gain.setValueAtTime(0.0001, now)
+  airGain.gain.exponentialRampToValueAtTime(open ? 0.2 : 0.16, now + (open ? 0.07 : 0.04))
+  airGain.gain.exponentialRampToValueAtTime(0.0001, now + length)
+  const pan = ctx.createStereoPanner()
+  pan.pan.setValueAtTime(open ? -0.45 : 0.45, now)
+  pan.pan.linearRampToValueAtTime(open ? 0.45 : -0.35, now + length)
+  noise.connect(band)
+  band.connect(airGain)
+  airGain.connect(pan)
+  pan.connect(master)
+  noise.start(now)
+  noise.stop(now + length + 0.02)
+
+  // 行き先の「ぽん」。開くときは上がる音階、閉じるときは下がる音階
+  const scale = [659.25, 783.99, 987.77, 1174.66, 1318.51, 1567.98]
+  const pops = open ? Math.max(1, Math.min(count, scale.length)) : 3
+  for (let index = 0; index < pops; index += 1) {
+    const frequency = open ? scale[index] : [1174.66, 880, 587.33][index]
+    const at = now + (open ? 0.1 + index * 0.06 : index * 0.05)
+    const tone = ctx.createOscillator()
+    const toneGain = ctx.createGain()
+    tone.type = 'sine'
+    tone.frequency.setValueAtTime(frequency * (open ? 0.72 : 1.18), at)
+    tone.frequency.exponentialRampToValueAtTime(frequency, at + 0.045)
+    toneGain.gain.setValueAtTime(0.0001, at)
+    toneGain.gain.exponentialRampToValueAtTime(open ? 0.14 : 0.09, at + 0.012)
+    toneGain.gain.exponentialRampToValueAtTime(0.0001, at + (open ? 0.3 : 0.18))
+    tone.connect(toneGain)
+    toneGain.connect(master)
+    tone.start(at)
+    tone.stop(at + 0.34)
+    if (open) bell(ctx, master, frequency * 2, at + 0.02, 0.5, 0.035)
+  }
+  // 閉じたあと、「＋」に収まる小さな低い音
+  if (!open) {
+    const at = now + 0.2
+    const thud = ctx.createOscillator()
+    const thudGain = ctx.createGain()
+    thud.type = 'sine'
+    thud.frequency.setValueAtTime(392, at)
+    thud.frequency.exponentialRampToValueAtTime(240, at + 0.1)
+    thudGain.gain.setValueAtTime(0.0001, at)
+    thudGain.gain.exponentialRampToValueAtTime(0.12, at + 0.01)
+    thudGain.gain.exponentialRampToValueAtTime(0.0001, at + 0.16)
+    thud.connect(thudGain)
+    thudGain.connect(master)
+    thud.start(at)
+    thud.stop(at + 0.2)
+  }
+  window.setTimeout(() => master.disconnect(), 1400)
+}
+
 // ズーム専用の効果音。BGMのAudio要素・GainNodeとは独立させ、BGMを止めずに重ねる。
 export function playSceneJourneySound(enabled: boolean) {
   if (!enabled) return

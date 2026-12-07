@@ -15,6 +15,7 @@ import { echoAppearance, echoName as getEchoName, financialEchoVitalityState } f
 import { useEchoText } from '../lib/echo-name'
 import type { SanctuaryTheme } from '../lib/sanctuary'
 import { dragonVitalityAppearance } from '../lib/sanctuary'
+import { playPlaceMenuSound } from '../lib/sound'
 
 const PORTRAIT_SIZE = { width: 941, height: 1672 }
 const LANDSCAPE_SIZE = { width: 1672, height: 941 }
@@ -140,6 +141,7 @@ type SanctuaryProps = {
   form: GenreId
   theme: SanctuaryTheme
   reduced: boolean
+  soundOn: boolean
   customName: string | null
   financialVitality: number
   financialVitalityReaction: FinancialEchoVitalityReaction | null
@@ -253,7 +255,7 @@ const STORY_SCENE_LINKS = Array.from({ length: 10 }, (_, index) => {
   }
 })
 
-export default function Sanctuary({ stats, memories, stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene6Available, scene7Available, scene7HomeReady, inheritanceAvailable, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene10Available, form, theme, reduced, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onVideoLearning, onQuadrant2, onMemory, onEvolution, onLearningStory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
+export default function Sanctuary({ stats, memories, stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene6Available, scene7Available, scene7HomeReady, inheritanceAvailable, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene10Available, form, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onVideoLearning, onQuadrant2, onMemory, onEvolution, onLearningStory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
   const weakDragonCompanion = dragonCompanion && !eggReceived && !evolved
@@ -305,6 +307,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   const [artworkLayout, setArtworkLayout] = useState<FluidArtworkLayout | null>(null)
   const responseTimer = useRef<number | null>(null)
   const placeMenuTimer = useRef<number | null>(null)
+  const placeMenuOpenRef = useRef(false)
   const eggImgRef = useRef<HTMLImageElement | null>(null)
   const rootRef = useRef<HTMLElement | null>(null)
   const deskLayerRef = useRef<HTMLDivElement | null>(null)
@@ -319,8 +322,11 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
     if (placeMenuTimer.current) window.clearTimeout(placeMenuTimer.current)
   }, [])
 
-  const closePlaceMenu = useCallback((restoreFocus = false) => {
+  // 閉じる音は、×・Esc・メニューの外を押して閉じたときだけ鳴らす（行き先を選んだときは移動先の演出に任せる）。
+  const closePlaceMenu = useCallback((restoreFocus = false, withSound = true) => {
     if (placeMenuTimer.current) window.clearTimeout(placeMenuTimer.current)
+    if (withSound && placeMenuOpenRef.current) playPlaceMenuSound(soundOn, 'close')
+    placeMenuOpenRef.current = false
     setPlaceMenuOpen(false)
     if (reduced) {
       setPlaceMenuMounted(false)
@@ -328,22 +334,24 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
       placeMenuTimer.current = window.setTimeout(() => setPlaceMenuMounted(false), 420)
     }
     if (restoreFocus) placeMenuTriggerRef.current?.focus({ preventScroll: true })
-  }, [reduced])
+  }, [reduced, soundOn])
 
-  const openPlaceMenu = useCallback(() => {
+  const openPlaceMenu = useCallback((pillCount: number) => {
     if (placeMenuTimer.current) window.clearTimeout(placeMenuTimer.current)
+    playPlaceMenuSound(soundOn, 'open', pillCount)
+    placeMenuOpenRef.current = true
     setSceneMenuOpen(false)
     setPlaceMenuMounted(true)
     if (reduced) setPlaceMenuOpen(true)
     else window.requestAnimationFrame(() => setPlaceMenuOpen(true))
-  }, [reduced])
+  }, [reduced, soundOn])
 
   const togglePlaceMenu = () => {
     if (placeMenuOpen) closePlaceMenu(true)
-    else openPlaceMenu()
+    else openPlaceMenu(placePills.length)
   }
   const choosePlace = (action: () => void) => {
-    closePlaceMenu(false)
+    closePlaceMenu(false, false)
     action()
   }
 
@@ -918,7 +926,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
                   } as CSSProperties}
                 >
                   {pill.href ? (
-                    <a className={className} href={pill.href} aria-label={pill.ariaLabel} title={pill.title} onClick={() => closePlaceMenu(false)}>{content}</a>
+                    <a className={className} href={pill.href} aria-label={pill.ariaLabel} title={pill.title} onClick={() => closePlaceMenu(false, false)}>{content}</a>
                   ) : (
                     <button
                       type="button"
