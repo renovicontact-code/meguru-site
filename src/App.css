@@ -18052,81 +18052,6 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
 }
 
 
-/* すみかの場所メニュー。PCでは左下、狭い画面では上の空に置き、
-   既存の卵・エコー・資産ドックを遮らない。 */
-.habitat-place-menu {
-  position: absolute;
-  z-index: 24;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  padding: 6px;
-  border: 1px solid rgba(237, 220, 207, 0.24);
-  border-radius: 18px;
-  background: rgba(7, 24, 44, 0.68);
-  box-shadow: 0 14px 36px rgba(7, 18, 32, 0.24);
-  backdrop-filter: blur(14px);
-}
-
-.habitat-place-menu > button {
-  display: flex;
-  min-height: 50px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 8px 13px;
-  border: 1px solid rgba(237, 220, 207, 0.12);
-  border-radius: 12px;
-  background: rgba(245, 230, 184, 0.07);
-  color: #f1eee7;
-  font-family: var(--font-serif);
-  font-size: 12px;
-  letter-spacing: 0.035em;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: transform 160ms ease-out, background-color 160ms ease-out, border-color 160ms ease-out;
-}
-
-.habitat-place-menu > button:hover,
-.habitat-place-menu > button:focus-visible {
-  border-color: rgba(237, 220, 207, 0.38);
-  background: rgba(245, 230, 184, 0.14);
-  transform: translateY(-2px);
-}
-
-.habitat-place-menu > button:active {
-  transform: scale(0.98);
-}
-
-.habitat-place-menu > button:focus-visible {
-  outline: 2px solid #eddccf;
-  outline-offset: 3px;
-}
-
-.habitat-place-menu > button > svg {
-  flex: 0 0 auto;
-  color: #e8c987;
-}
-
-.habitat-place-menu > .habitat-overall-management-link {
-  grid-column: 1 / -1;
-}
-
-.habitat-place-menu > button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.habitat-place-menu > button.is-learning-ready {
-  position: relative;
-  padding-right: 42px;
-  border-color: rgba(242, 210, 138, 0.64);
-  box-shadow: 0 0 20px rgba(242, 210, 138, 0.16);
-}
-
-.habitat-place-menu > button.is-learning-ready > svg:last-child { display: none; }
-
 .habitat-learning-signifier {
   position: absolute;
   top: 50%;
@@ -18169,79 +18094,6 @@ html.motion-reduced .habitat-learning-signifier::before {
   animation: none;
   opacity: 1;
   transform: none;
-}
-
-.habitat-place-menu > button.is-video-resume {
-  border-color: rgba(170, 229, 255, 0.72);
-  box-shadow: 0 0 20px rgba(118, 215, 255, 0.18);
-}
-
-.habitat-place-menu > button.is-video-resume .habitat-learning-signifier::before {
-  border-color: #bdeeff;
-  box-shadow: 0 0 12px rgba(118, 215, 255, 0.76);
-}
-
-/* 第2象限リストは、紙色の面と深い緑の文字でほかの場所より少しだけ目立たせる。 */
-.habitat-place-menu > button.is-quadrant2 {
-  border-color: rgba(244, 236, 216, 0.72);
-  border-radius: 999px;
-  background: #f4ecd8;
-  color: #2f3d29;
-  box-shadow: 5px 5px 20px rgba(7, 18, 32, 0.16);
-  font-weight: 600;
-  transition: transform 160ms ease-out, border-color 160ms ease-out;
-}
-
-.habitat-place-menu > button.is-quadrant2 > svg { color: #384732; }
-
-.habitat-place-menu > button.is-quadrant2:hover,
-.habitat-place-menu > button.is-quadrant2:focus-visible {
-  border-color: #384732;
-  background: #384732;
-  color: #f4ecd8;
-}
-
-.habitat-place-menu > button.is-quadrant2:hover > svg,
-.habitat-place-menu > button.is-quadrant2:focus-visible > svg { color: #f4ecd8; }
-
-@media (max-width: 959px) {
-  /* 見出しをなくした分だけ、ヘッダーのすぐ下へ詰める。 */
-  .habitat-place-menu {
-    top: 82px;
-    right: 14px;
-    left: 14px;
-    bottom: auto;
-  }
-
-  .motion-restore-notice + .habitat-place-menu {
-    top: 142px;
-  }
-}
-
-@media (max-width: 420px) {
-  .habitat-place-menu > button {
-    gap: 6px;
-    padding-right: 8px;
-    padding-left: 8px;
-    font-size: 11px;
-    letter-spacing: 0;
-  }
-
-  .habitat-place-menu > button > svg:last-child {
-    display: none;
-  }
-}
-
-@media (min-width: 960px) {
-  .habitat-place-menu {
-    top: 82px;
-    left: var(--habitat-desktop-gutter);
-    bottom: auto;
-  }
-
-  .has-evolved .habitat-place-menu {
-    bottom: auto;
-  }
 }
 
 
@@ -18680,11 +18532,6 @@ html.motion-reduced .fluid-scene-main > img {
 @media (min-width: 700px) and (max-width: 959px) and (max-height: 599px) {
   .habitat-title {
     display: none;
-  }
-
-  .habitat-place-menu,
-  .motion-restore-notice + .habitat-place-menu {
-    top: 76px;
   }
 
   html .sanctuary-habitat .habitat-companion,
@@ -20060,23 +19907,6 @@ html.motion-reduced .salon-role-name.is-holographic {
 }
 
 
-.habitat-place-story-link {
-  grid-column: 1 / -1;
-  display: flex;
-  min-height: 48px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 9px 13px;
-  border: 1px solid rgba(242, 210, 138, 0.38);
-  border-radius: 12px;
-  color: #f2d28a;
-  background: rgba(242, 210, 138, 0.08);
-  font-family: var(--font-serif);
-  font-size: 12px;
-  text-decoration: none;
-}
-
 .habitat-self-analysis {
   grid-column: 1 / -1;
   padding: 14px 12px 10px;
@@ -20698,31 +20528,6 @@ html .habitat-weak-dragon-whisper {
 
 /* スマホのすみかは、固定パネルを重ねず、上部の操作と次の一歩をコンパクトに並べる。 */
 @media (max-width: 699px) {
-  .habitat-place-menu {
-    top: 74px;
-    right: 12px;
-    left: 12px;
-    gap: 4px;
-    padding: 5px;
-    border-radius: 14px;
-  }
-
-  .motion-restore-notice + .habitat-place-menu { top: 132px; }
-
-  .habitat-place-menu > button {
-    min-height: 44px;
-    gap: 6px;
-    padding: 7px 8px;
-    font-size: 11px;
-    letter-spacing: 0;
-  }
-
-  .habitat-place-story-link {
-    min-height: 42px;
-    padding: 7px 10px;
-    font-size: 11px;
-  }
-
   .habitat-self-analysis {
     padding: 8px 9px 7px;
   }
@@ -20776,24 +20581,7 @@ html .habitat-weak-dragon-whisper {
 
 /* スマホの横向きでは、操作は左、エコーと生命力は右に分けて圧迫を防ぐ。 */
 @media (min-width: 700px) and (max-width: 959px) and (max-height: 560px) {
-  .habitat-place-menu {
-    top: 64px;
-    right: auto;
-    left: 12px;
-    width: min(340px, 44vw);
-    max-height: calc(100dvh - 76px);
-    overflow-y: auto;
-  }
-
-  .habitat-place-menu > button {
-    min-height: 38px;
-    padding: 6px 8px;
-    font-size: 10px;
-  }
-
   .habitat-dragon-vital-card { width: 240px; }
-
-  .habitat-place-story-link { min-height: 36px; }
 
   .habitat-self-analysis { padding: 6px 8px; }
   .habitat-self-analysis h2 { margin: 2px 0 4px; font-size: 15px; }
@@ -20806,165 +20594,300 @@ html .habitat-weak-dragon-whisper {
 }
 
 
-/* 行き先はボタンから展開し、「次の一歩」は開閉とは独立して常に表示する。 */
+/* 行き先は左上の「＋」から回転しながら扇形に開く。「次の一歩」は「＋」の右に常に表示し、開いている間だけ退く。 */
 .habitat-place-launcher {
+  --place-plus-size: 58px;
+  --place-pill-size: 78px;
+  --place-orbit-r1: 120px;
+  --place-orbit-r2: 214px;
   position: absolute;
   z-index: 30;
   top: 82px;
   left: var(--habitat-desktop-gutter, 40px);
-  width: min(368px, calc(100vw - 28px));
+  display: grid;
+  grid-template-columns: var(--place-plus-size) minmax(0, 1fr);
+  align-items: start;
+  column-gap: 12px;
+  width: min(400px, calc(100vw - 28px));
   isolation: isolate;
 }
 .habitat-place-launcher.is-open { z-index: 46; }
+
 .habitat-place-trigger {
   position: relative;
+  z-index: 4;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  min-height: 60px;
-  padding: 10px 14px;
-  overflow: visible;
-  border: 1px solid rgba(242, 210, 138, .42);
-  border-radius: 16px;
-  color: #f4efd9;
-  background: rgba(7, 24, 44, .82);
-  box-shadow: 0 14px 36px rgba(7, 18, 32, .25), inset 0 1px rgba(255, 255, 255, .05);
-  backdrop-filter: blur(16px);
-  font-family: var(--font-serif);
-  text-align: left;
+  place-items: center;
+  width: var(--place-plus-size);
+  height: var(--place-plus-size);
+  padding: 0;
+  border: 1px solid rgba(242, 210, 138, .56);
+  border-radius: 50%;
+  color: #f6e2a8;
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 236, 180, .2), rgba(255, 236, 180, 0) 62%),
+    rgba(7, 24, 44, .86);
+  box-shadow: 0 12px 30px rgba(7, 18, 32, .34), 0 0 0 5px rgba(242, 210, 138, .09), inset 0 1px rgba(255, 255, 255, .08);
+  backdrop-filter: blur(14px);
   cursor: pointer;
-  transition: transform 180ms ease-out, border-color 180ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 260ms cubic-bezier(.34, 1.56, .64, 1), border-color 180ms ease-out, background-color 220ms ease-out, color 220ms ease-out, box-shadow 220ms ease-out;
 }
-.habitat-place-trigger::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(ellipse at 12% 50%, rgba(242, 210, 138, .18), transparent 58%);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 180ms ease-out;
-}
-.habitat-place-trigger > svg,
-.habitat-place-trigger > span:not(.habitat-learning-signifier),
-.habitat-place-trigger > em { position: relative; z-index: 1; }
-.habitat-place-trigger > svg:first-child { color: #f2d28a; }
-.habitat-place-trigger > span { display: grid; gap: 1px; }
-.habitat-place-trigger small {
-  color: #b9c9cf;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .12em;
-}
-.habitat-place-trigger strong {
-  color: #f6efd9;
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: .07em;
-}
-.habitat-place-trigger > em {
-  padding: 2px 6px;
-  border: 1px solid rgba(139, 221, 187, .5);
-  border-radius: 4px;
-  color: #bce8cf;
-  font-family: var(--font-sans);
-  font-size: 10px;
-  font-style: normal;
-  white-space: nowrap;
-}
-.habitat-place-plus { transition: transform 220ms ease-out; }
-.habitat-place-launcher.is-open .habitat-place-plus { transform: rotate(45deg); }
 .habitat-place-trigger:hover,
-.habitat-place-trigger:focus-visible { border-color: rgba(255, 226, 154, .78); transform: translateY(-2px); }
-.habitat-place-trigger:hover::before,
-.habitat-place-trigger:focus-visible::before,
-.habitat-place-launcher.is-open .habitat-place-trigger::before { opacity: 1; }
-.habitat-place-trigger:active { transform: scale(.985); }
-.habitat-place-trigger:focus-visible { outline: 2px solid #eddccf; outline-offset: 3px; }
-.habitat-place-trigger.is-next-task > .habitat-learning-signifier { top: -8px; right: -8px; transform: none; }
-.habitat-place-launcher.has-quadrant2 .habitat-place-trigger > em { animation: habitatNewPlaceBadge 2.8s ease-in-out infinite; }
+.habitat-place-trigger:focus-visible { border-color: rgba(255, 226, 154, .92); transform: scale(1.06); }
+.habitat-place-trigger:active { transform: scale(.93); }
+.habitat-place-trigger:focus-visible { outline: 2px solid #eddccf; outline-offset: 4px; }
+.habitat-place-launcher.is-open .habitat-place-trigger {
+  border-color: #f6dc9c;
+  color: #13263d;
+  background: radial-gradient(circle at 34% 28%, #fff1c9, #f2d28a 58%, #d9b261);
+  box-shadow: 0 12px 30px rgba(7, 18, 32, .38), 0 0 0 6px rgba(242, 210, 138, .16), 0 0 26px rgba(242, 210, 138, .35);
+}
+.habitat-place-plus { transition: transform 460ms cubic-bezier(.34, 1.56, .64, 1); }
+.habitat-place-launcher.is-open .habitat-place-plus { transform: rotate(135deg); }
+.habitat-place-trigger > em {
+  position: absolute;
+  right: -7px;
+  bottom: -3px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  color: #10301f;
+  background: #bce8cf;
+  box-shadow: 0 2px 6px rgba(4, 12, 24, .32);
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: .06em;
+  line-height: 1.45;
+}
+.habitat-place-launcher.has-quadrant2:not(.is-open) .habitat-place-trigger > em { animation: habitatNewPlaceBadge 2.8s ease-in-out infinite; }
+.habitat-place-launcher.is-open .habitat-place-trigger > em { opacity: 0; }
+.habitat-place-trigger.is-next-task > .habitat-learning-signifier { top: -7px; right: -7px; transform: none; }
+.habitat-place-launcher.is-open .habitat-place-trigger > .habitat-learning-signifier { opacity: 0; }
 
-.habitat-place-launcher .habitat-place-menu {
+/* 回転メニュー本体。「＋」の中心を原点にして、各行き先を円周上へ置く。 */
+.habitat-place-orbit {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--place-plus-size) / 2);
+  left: calc(var(--place-plus-size) / 2);
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.habitat-place-orbit-glow,
+.habitat-place-orbit-track {
   position: absolute;
   top: 0;
-  right: auto;
-  bottom: auto;
-  left: calc(100% + 12px);
-  width: 380px;
-  max-height: calc(100dvh - 104px);
-  margin: 0;
-  padding: 8px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  transform-origin: top left;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(242, 210, 138, .36) transparent;
-}
-.habitat-place-menu.is-open { animation: habitatPlaceMenuIn 260ms cubic-bezier(.22, 1, .36, 1) both; }
-.habitat-place-menu.is-closing {
-  opacity: 0;
+  left: 0;
+  border-radius: 50%;
   pointer-events: none;
-  animation: habitatPlaceMenuOut 180ms ease-in both;
 }
-.habitat-place-menu.is-open > * {
-  animation: habitatPlaceChoiceIn 280ms cubic-bezier(.22, 1, .36, 1) both;
+.habitat-place-orbit-glow {
+  width: calc((var(--place-orbit-r1) + 120px) * 2);
+  height: calc((var(--place-orbit-r1) + 120px) * 2);
+  background: radial-gradient(circle, rgba(5, 18, 34, .66) 0%, rgba(5, 18, 34, .5) 42%, rgba(5, 18, 34, 0) 70%);
+  transform: translate(-50%, -50%);
 }
-.habitat-place-menu.is-open > *:nth-child(1) { animation-delay: 30ms; }
-.habitat-place-menu.is-open > *:nth-child(2) { animation-delay: 70ms; }
-.habitat-place-menu.is-open > *:nth-child(3) { animation-delay: 110ms; }
-.habitat-place-menu.is-open > *:nth-child(4) { animation-delay: 150ms; }
-.habitat-place-menu.is-open > *:nth-child(5) { animation-delay: 190ms; }
-.habitat-place-menu.is-open > *:nth-child(6) { animation-delay: 230ms; }
-.habitat-place-menu.is-open > *:nth-child(n+7) { animation-delay: 270ms; }
-.habitat-place-menu > button.is-quadrant2.is-newly-unlocked { position: relative; }
-.habitat-place-menu > button.is-quadrant2 > small {
-  margin-left: auto;
-  color: #4b6442;
+.habitat-place-orbit.has-outer-ring .habitat-place-orbit-glow {
+  width: calc((var(--place-orbit-r2) + 110px) * 2);
+  height: calc((var(--place-orbit-r2) + 110px) * 2);
+}
+.habitat-place-orbit-track {
+  width: calc(var(--place-orbit-r1) * 2);
+  height: calc(var(--place-orbit-r1) * 2);
+  border: 1px solid rgba(242, 210, 138, .46);
+  transform: translate(-50%, -50%);
+  /* 円のうち、行き先が並ぶ右下の弧だけを見せる（上が0°の時計回り）。 */
+  -webkit-mask-image: conic-gradient(from 50deg, transparent 0deg, #000 24deg, #000 122deg, transparent 146deg, transparent 360deg);
+  mask-image: conic-gradient(from 50deg, transparent 0deg, #000 24deg, #000 122deg, transparent 146deg, transparent 360deg);
+}
+.habitat-place-orbit-track.is-outer {
+  width: calc(var(--place-orbit-r2) * 2);
+  height: calc(var(--place-orbit-r2) * 2);
+  border-color: rgba(242, 210, 138, .3);
+  border-style: dashed;
+}
+.habitat-place-orbit-item {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--place-pill-size);
+  height: var(--place-pill-size);
+  margin: calc(var(--place-pill-size) / -2) 0 0 calc(var(--place-pill-size) / -2);
+  transform: rotate(var(--a)) translateX(var(--r)) rotate(calc(var(--a) * -1));
+  pointer-events: auto;
+}
+.habitat-place-orbit.is-open .habitat-place-orbit-glow { animation: habitatOrbitGlowIn 320ms ease-out both; }
+.habitat-place-orbit.is-open .habitat-place-orbit-track { animation: habitatOrbitTrackIn 640ms cubic-bezier(.22, 1, .36, 1) both; }
+.habitat-place-orbit.is-open .habitat-place-orbit-track.is-outer { animation-delay: 90ms; }
+.habitat-place-orbit.is-open .habitat-place-orbit-item {
+  animation:
+    habitatOrbitPillIn 640ms cubic-bezier(.2, 1.22, .42, 1) both,
+    habitatOrbitPillBlur 460ms ease-out both;
+  animation-delay: calc(var(--i) * 60ms);
+}
+.habitat-place-orbit.is-closing .habitat-place-orbit-glow { animation: habitatOrbitGlowOut 300ms ease-in both; }
+.habitat-place-orbit.is-closing .habitat-place-orbit-track { animation: habitatOrbitTrackOut 260ms ease-in both; }
+.habitat-place-orbit.is-closing .habitat-place-orbit-item {
+  pointer-events: none;
+  animation: habitatOrbitPillOut 250ms cubic-bezier(.55, 0, .75, .2) both;
+  animation-delay: calc((var(--place-orbit-count, 1) - 1 - var(--i)) * 28ms);
+}
+
+.habitat-place-pill {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  color: #fffaf0;
+  background: none;
+  font-family: var(--font-serif);
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.habitat-place-pill.is-amber { --pill-a: #ffc96e; --pill-b: #e0762a; --pill-glow: rgba(255, 168, 78, .34); }
+.habitat-place-pill.is-sage { --pill-a: #95e0a4; --pill-b: #2e8b5c; --pill-glow: rgba(110, 210, 140, .3); }
+.habitat-place-pill.is-violet { --pill-a: #bba1ff; --pill-b: #6744d4; --pill-glow: rgba(160, 120, 255, .32); }
+.habitat-place-pill.is-rose { --pill-a: #ffa3b4; --pill-b: #d4426b; --pill-glow: rgba(255, 118, 150, .32); }
+.habitat-place-pill.is-azure { --pill-a: #92d2ff; --pill-b: #3271c6; --pill-glow: rgba(110, 180, 255, .32); }
+.habitat-place-pill:disabled { --pill-a: #8e99a5; --pill-b: #4d5864; --pill-glow: rgba(0, 0, 0, 0); opacity: 1; cursor: not-allowed; }
+.habitat-place-pill-blob {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding-top: 2px;
+  border-radius: 56% 44% 52% 48% / 46% 54% 46% 54%;
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 48%),
+    linear-gradient(150deg, var(--pill-a), var(--pill-b));
+  box-shadow:
+    0 10px 22px rgba(4, 12, 24, .44),
+    0 0 24px var(--pill-glow),
+    inset 0 -7px 12px rgba(0, 0, 0, .14),
+    inset 0 1px 1px rgba(255, 255, 255, .4);
+  transition: transform 240ms cubic-bezier(.34, 1.56, .64, 1);
+  animation: habitatPillMorph 7.2s ease-in-out infinite;
+}
+.habitat-place-orbit-item.is-shape-1 .habitat-place-pill-blob { animation-delay: -2.4s; }
+.habitat-place-orbit-item.is-shape-2 .habitat-place-pill-blob { animation-delay: -4.8s; }
+.habitat-place-pill:disabled .habitat-place-pill-blob { opacity: .9; }
+.habitat-place-pill-blob > svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .28)); }
+.habitat-place-pill-blob > small {
+  position: absolute;
+  top: -6px;
+  left: -9px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  color: #1f4a31;
+  background: #f6efd9;
+  box-shadow: 0 2px 6px rgba(4, 12, 24, .32);
   font-family: var(--font-sans);
-  font-size: 10px;
-  letter-spacing: .08em;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  line-height: 1.45;
 }
-.habitat-place-menu > button.is-quadrant2:hover > small,
-.habitat-place-menu > button.is-quadrant2:focus-visible > small { color: #f4ecd8; }
-.habitat-place-menu > button.is-quadrant2.is-next-task { border-color: #f2d28a; }
-.habitat-place-empty {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 9px 10px;
-  color: #c0ced2;
-  font-size: 12px;
-  line-height: 1.65;
-  text-align: center;
+.habitat-place-pill:not(:disabled):hover .habitat-place-pill-blob,
+.habitat-place-pill:focus-visible .habitat-place-pill-blob { transform: scale(1.1); }
+.habitat-place-pill:not(:disabled):active .habitat-place-pill-blob { transform: scale(.94); }
+.habitat-place-pill:focus-visible { outline: none; }
+.habitat-place-pill:focus-visible .habitat-place-pill-blob { outline: 2px solid #f6efd9; outline-offset: 4px; }
+.habitat-place-pill-text {
+  display: grid;
+  justify-items: center;
+  color: #fffdf6;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  line-height: 1.22;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .38);
+  white-space: nowrap;
 }
+.habitat-place-pill:disabled .habitat-place-pill-text { color: #eef2f4; }
+.habitat-place-pill-note {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  padding: 3px 10px 4px;
+  border: 1px solid rgba(242, 210, 138, .3);
+  border-radius: 999px;
+  color: #d6e0e3;
+  background: rgba(7, 24, 44, .88);
+  box-shadow: 0 6px 16px rgba(4, 12, 24, .32);
+  font-size: 11px;
+  letter-spacing: .03em;
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.habitat-place-pill > .habitat-learning-signifier { top: -8px; right: -8px; transform: none; }
+.habitat-place-pill.is-video-resume > .habitat-learning-signifier::before {
+  border-color: #bdeeff;
+  box-shadow: 0 0 12px rgba(118, 215, 255, .76);
+}
+
 .habitat-next-step-dock {
   position: relative;
   z-index: 2;
-  margin-top: 10px;
-  padding: 13px 15px 12px;
+  grid-column: 2;
+  margin-top: 0;
+  padding: 12px 15px 12px;
   border: 1px solid rgba(242, 210, 138, .28);
   border-radius: 14px;
   background: rgba(7, 24, 44, .84);
   box-shadow: 0 12px 32px rgba(7, 18, 32, .22);
   backdrop-filter: blur(14px);
   pointer-events: none;
-  animation: habitatNextTaskIn 260ms ease-out both;
+  /* 終了後は開閉時の退避（opacity / transform）が効くよう、入場アニメーションの値を残さない。 */
+  animation: habitatNextTaskIn 260ms ease-out backwards;
+  transition: opacity 200ms ease-out, transform 260ms ease-out;
 }
+.habitat-place-launcher.is-open .habitat-next-step-dock { opacity: 0; transform: translateX(14px); }
 .habitat-next-step-dock > span { font-size: 11px; }
-.habitat-next-step-dock h2 { margin: 4px 0 6px; font-size: 19px; line-height: 1.45; }
+.habitat-next-step-dock h2 { margin: 3px 0 6px; font-size: 18px; line-height: 1.45; }
 .habitat-next-step-dock p { margin: 0; color: #d5dfe0; font-size: 12px; line-height: 1.65; }
-@keyframes habitatPlaceMenuIn {
-  from { opacity: 0; transform: translateX(-14px) translateY(-4px) scale(.96); }
-  to { opacity: 1; transform: translateX(0) translateY(0) scale(1); }
+
+@keyframes habitatOrbitPillIn {
+  from { opacity: 0; transform: rotate(calc(var(--a) - 150deg)) translateX(calc(var(--r) * .12)) rotate(calc(150deg - var(--a))) scale(.3); }
+  to { opacity: 1; transform: rotate(var(--a)) translateX(var(--r)) rotate(calc(var(--a) * -1)) scale(1); }
 }
-@keyframes habitatPlaceMenuOut {
-  from { opacity: 1; transform: translateX(0) scale(1); }
-  to { opacity: 0; transform: translateX(-8px) scale(.97); }
+@keyframes habitatOrbitPillOut {
+  from { opacity: 1; transform: rotate(var(--a)) translateX(var(--r)) rotate(calc(var(--a) * -1)) scale(1); }
+  to { opacity: 0; transform: rotate(calc(var(--a) - 100deg)) translateX(calc(var(--r) * .1)) rotate(calc(100deg - var(--a))) scale(.3); }
 }
-@keyframes habitatPlaceChoiceIn {
-  from { opacity: 0; transform: translateY(10px) scale(.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+@keyframes habitatOrbitPillBlur {
+  from { filter: blur(5px); }
+  to { filter: blur(0); }
+}
+@keyframes habitatOrbitTrackIn {
+  from { opacity: 0; transform: translate(-50%, -50%) rotate(-150deg) scale(.35); }
+  to { opacity: 1; transform: translate(-50%, -50%) rotate(0deg) scale(1); }
+}
+@keyframes habitatOrbitTrackOut {
+  from { opacity: 1; transform: translate(-50%, -50%) rotate(0deg) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -50%) rotate(-90deg) scale(.4); }
+}
+@keyframes habitatOrbitGlowIn {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(.5); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes habitatOrbitGlowOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes habitatPillMorph {
+  0%, 100% { border-radius: 56% 44% 52% 48% / 46% 54% 46% 54%; }
+  33% { border-radius: 44% 56% 46% 54% / 56% 44% 56% 44%; }
+  66% { border-radius: 52% 48% 58% 42% / 44% 58% 42% 56%; }
 }
 @keyframes habitatNextTaskIn {
   from { opacity: 0; transform: translateY(7px); }
@@ -20980,88 +20903,65 @@ html .habitat-weak-dragon-whisper {
     top: 82px;
     right: auto;
     left: 14px;
-    width: min(360px, calc(100vw - 28px));
+    width: min(380px, calc(100vw - 28px));
   }
   .motion-restore-notice + .habitat-place-launcher { top: 142px; }
-  .habitat-place-launcher .habitat-place-menu { width: min(340px, calc(100vw - 412px)); }
 }
 @media (max-width: 699px) {
   .habitat-place-launcher {
+    --place-plus-size: 52px;
+    --place-pill-size: 72px;
+    --place-orbit-r1: 110px;
+    --place-orbit-r2: 196px;
     top: 74px;
     right: 12px;
     left: 12px;
+    column-gap: 10px;
     width: auto;
   }
   .motion-restore-notice + .habitat-place-launcher { top: 132px; }
-  .habitat-place-trigger { min-height: 56px; padding: 9px 12px; border-radius: 14px; }
-  .habitat-place-trigger small { font-size: 12px; }
-  .habitat-place-trigger strong { font-size: 17px; }
-  .habitat-place-trigger > em { font-size: 11px; }
-  .habitat-place-launcher .habitat-place-menu {
-    position: relative;
-    top: auto;
-    left: auto;
-    width: 100%;
-    max-height: min(42dvh, 330px);
-    margin-top: 8px;
-    transform-origin: top center;
-  }
-  .habitat-place-menu.is-open { animation-name: habitatPlaceMenuInMobile; }
-  .habitat-place-menu.is-closing { animation-name: habitatPlaceMenuOutMobile; }
-  .habitat-next-step-dock { margin-top: 8px; padding: 10px 12px; }
+  .habitat-place-pill-text { font-size: 11px; }
+  .habitat-next-step-dock { padding: 10px 12px; }
   .habitat-next-step-dock > span { font-size: 12px; }
-  .habitat-next-step-dock h2 { margin: 3px 0 5px; font-size: 17px; }
+  .habitat-next-step-dock h2 { margin: 2px 0 4px; font-size: 16px; }
   .habitat-next-step-dock p { font-size: 12px; }
-}
-@keyframes habitatPlaceMenuInMobile {
-  from { opacity: 0; transform: translateY(-10px) scale(.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes habitatPlaceMenuOutMobile {
-  from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(-7px) scale(.97); }
 }
 @media (min-width: 700px) and (max-width: 959px) and (max-height: 599px) {
   .habitat-place-launcher,
-  .motion-restore-notice + .habitat-place-launcher { top: 64px; left: 12px; width: min(340px, 44vw); }
-  .motion-restore-notice + .habitat-place-launcher { top: 118px; }
-  .habitat-place-trigger { min-height: 52px; padding: 7px 10px; }
-  .habitat-place-trigger strong { font-size: 15px; }
-  .habitat-place-trigger > em { display: none; }
-  .habitat-place-launcher .habitat-place-menu {
-    position: relative;
-    top: auto;
-    left: auto;
-    width: 100%;
-    max-height: max(64px, calc(100dvh - 250px));
-    margin-top: 7px;
-    transform-origin: top center;
+  .motion-restore-notice + .habitat-place-launcher {
+    --place-plus-size: 50px;
+    --place-pill-size: 66px;
+    --place-orbit-r1: 100px;
+    --place-orbit-r2: 178px;
+    top: 64px;
+    left: 12px;
+    width: min(360px, 46vw);
   }
-  .habitat-place-menu.is-open { animation-name: habitatPlaceMenuInMobile; }
-  .habitat-place-menu.is-closing { animation-name: habitatPlaceMenuOutMobile; }
-  .habitat-next-step-dock { margin-top: 7px; padding: 7px 10px; }
+  .motion-restore-notice + .habitat-place-launcher { top: 118px; }
+  .habitat-place-pill-text { font-size: 10.5px; }
+  .habitat-next-step-dock { padding: 7px 10px; }
   .habitat-next-step-dock > span { font-size: 11px; }
-  .habitat-next-step-dock h2 { margin: 2px 0 0; font-size: 16px; }
+  .habitat-next-step-dock h2 { margin: 2px 0 0; font-size: 15px; }
   .habitat-next-step-dock p { display: none; }
 }
 html.motion-reduced .habitat-place-trigger,
-html.motion-reduced .habitat-place-trigger::before,
 html.motion-reduced .habitat-place-plus,
-html.motion-reduced .habitat-place-trigger > em { transition: none; animation: none; }
-html.motion-reduced .habitat-place-menu,
-html.motion-reduced .habitat-place-menu > *,
-html.motion-reduced .habitat-next-step-dock { animation: none; }
+html.motion-reduced .habitat-place-trigger > em,
+html.motion-reduced .habitat-place-pill-blob,
+html.motion-reduced .habitat-next-step-dock { transition: none; animation: none; }
+html.motion-reduced .habitat-place-orbit .habitat-place-orbit-glow,
+html.motion-reduced .habitat-place-orbit .habitat-place-orbit-track,
+html.motion-reduced .habitat-place-orbit .habitat-place-orbit-item { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .habitat-place-trigger,
-  .habitat-place-trigger::before,
   .habitat-place-plus,
-  .habitat-place-trigger > em { transition: none; animation: none; }
-  .habitat-place-menu,
-  .habitat-place-menu > *,
-  .habitat-next-step-dock { animation: none; }
+  .habitat-place-trigger > em,
+  .habitat-place-pill-blob,
+  .habitat-next-step-dock { transition: none; animation: none; }
+  .habitat-place-orbit .habitat-place-orbit-glow,
+  .habitat-place-orbit .habitat-place-orbit-track,
+  .habitat-place-orbit .habitat-place-orbit-item { animation: none; }
 }
-
-.habitat-place-launcher .habitat-place-menu.is-single-place > button:first-child { grid-column: 1 / -1; }
 
 @media (prefers-reduced-motion: reduce) {
   .habitat-learning-signifier::before { animation: none; }

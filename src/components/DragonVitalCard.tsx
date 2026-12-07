@@ -31,7 +31,7 @@ export default function DragonVitalCard({ name, vitality, band, reduced }: { nam
       let left = Math.max(16, Math.min(viewportWidth - width - 16, dragon.left + dragon.width / 2 - width / 2))
       let top = Math.max(18, dragon.top - height - 8)
       if (mobile) {
-        const guideBottom = document.querySelector('.habitat-place-menu')?.getBoundingClientRect().bottom ?? 0
+        const guideBottom = document.querySelector('.habitat-place-orbit')?.getBoundingClientRect().bottom ?? 0
         // 上部パネルの下、エコーの上に収まる場合だけ、その空間を優先する。
         const aboveTop = Math.max(guideBottom + 12, dragon.top - height - 8)
         if (aboveTop + height <= dragon.top) top = aboveTop

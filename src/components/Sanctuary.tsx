@@ -1,8 +1,8 @@
 import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react'
-import { Archive, ArrowRight, BookOpen, CircleHelp, Compass, HeartPulse, LayoutDashboard, LockKeyhole, Menu, Play, Plus, Settings2, Sparkles, Sprout, X } from 'lucide-react'
+import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
+import { Archive, ArrowRight, BookOpen, CircleHelp, CirclePlay, Egg, HeartPulse, LayoutDashboard, LockKeyhole, Mail, Menu, Play, Plus, ScrollText, Settings2, Sparkles, Sprout, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
 import AssetInstruments from './AssetInstruments'
@@ -208,6 +208,40 @@ const DRAGON_TOUCH_LINES = {
   ],
 } as const
 
+type PlacePill = {
+  key: string
+  // ボタンの中に2行で表示する名前（つなげると「次の一歩」の案内文と同じ名前になる）
+  lines: [string, string]
+  note?: string
+  tone: 'amber' | 'sage' | 'violet' | 'rose' | 'azure'
+  icon: ReactNode
+  badge?: string
+  disabled?: boolean
+  href?: string
+  onSelect?: () => void
+  ariaLabel: string
+  title?: string
+  cue?: boolean
+  className?: string
+}
+
+// 「＋」の中心から見た各行き先の向き（0°＝右、90°＝真下）と、内側・外側どちらの円に置くか。
+// 左上の「＋」から右下へ扇形に開く。4つ目以降は外側の円へ、内側の行き先の間に並べる。
+const PLACE_ORBIT_INNER: Record<number, number[]> = { 1: [28], 2: [4, 64], 3: [-5, 40, 85] }
+const PLACE_ORBIT_OUTER: Record<number, number[]> = { 1: [22], 2: [18, 62], 3: [5, 42, 79] }
+function placeOrbitLayout(count: number): Array<{ angle: number; ring: 0 | 1 }> {
+  const inner = PLACE_ORBIT_INNER[Math.min(count, 3)] ?? []
+  const outerCount = Math.max(0, count - 3)
+  // 想定（最大5つ）を超えて増えた場合も、外側の円へ均等に並べて表示を保つ。
+  const outer = outerCount <= 3
+    ? PLACE_ORBIT_OUTER[outerCount] ?? []
+    : Array.from({ length: outerCount }, (_, index) => -4 + (86 * index) / (outerCount - 1))
+  return [
+    ...inner.map((angle) => ({ angle, ring: 0 as const })),
+    ...outer.map((angle) => ({ angle, ring: 1 as const })),
+  ]
+}
+
 // 旧第1幕〜第4幕の導線は、新しい物語へ差し替えるまで非公開にする。
 const LEGACY_STORY_ACTS_VISIBLE = false
 
@@ -291,7 +325,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
     if (reduced) {
       setPlaceMenuMounted(false)
     } else {
-      placeMenuTimer.current = window.setTimeout(() => setPlaceMenuMounted(false), 190)
+      placeMenuTimer.current = window.setTimeout(() => setPlaceMenuMounted(false), 420)
     }
     if (restoreFocus) placeMenuTriggerRef.current?.focus({ preventScroll: true })
   }, [reduced])
@@ -492,21 +526,60 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
     : siteUrl('meguru/act2/index.html')
   // 現在の進行から、次に必要な一つの操作を案内する。
   const nextTask = (() => {
-    if (storyLearningStep === 'video') return { kind: 'video', title: '次の動画を学んでみよう', body: '「場所を選ぶ」から「動画で学習する」を選んでください。次の動画学習が開きます。' } as const
-    if (storyLearningStep === 'continue') return { kind: 'video', title: '学習の続きへ進もう', body: '「場所を選ぶ」から動画学習を開き、学びのページをドラゴンに届けましょう。' } as const
-    if (storyLearningStep === 'loop') return { kind: 'video', title: '次の動画で、エコーに力を', body: '「場所を選ぶ」から次の動画を学び、学びのページを与えて生命力を高めましょう。' } as const
-    if (scene7Available) return { kind: 'scene7', title: '物語の続きを見届けよう', body: '「場所を選ぶ」から「物語の続き」を開き、シーン7を再生してください。' } as const
-    if (scene7HomeReady && scene8Available && !scene8HomeReady) return { kind: 'self-analysis', title: '自己分析ワークを始めよう', body: selfAnalysisCompleted ? '「場所を選ぶ」から「卵の様子を見る」を開き、孵化を見届けましょう。' : '「場所を選ぶ」から「自己分析ワークを開く」を選びましょう。' } as const
-    if (scene9Available) return { kind: 'scene9', title: 'Mr.Sからの招待を確認しよう', body: '「場所を選ぶ」から「Mr.Sからの招待」を開いてください。' } as const
-    if (scene10Available) return { kind: 'scene10', title: 'エコーの成長を見届けよう', body: '「場所を選ぶ」から「成長を見届ける」を開いてください。' } as const
+    if (storyLearningStep === 'video') return { kind: 'video', title: '次の動画を学んでみよう', body: '「＋」から「動画で学習する」を選んでください。次の動画学習が開きます。' } as const
+    if (storyLearningStep === 'continue') return { kind: 'video', title: '学習の続きへ進もう', body: '「＋」から動画学習を開き、学びのページをドラゴンに届けましょう。' } as const
+    if (storyLearningStep === 'loop') return { kind: 'video', title: '次の動画で、エコーに力を', body: '「＋」から次の動画を学び、学びのページを与えて生命力を高めましょう。' } as const
+    if (scene7Available) return { kind: 'scene7', title: '物語の続きを見届けよう', body: '「＋」から「物語の続き」を開き、シーン7を再生してください。' } as const
+    if (scene7HomeReady && scene8Available && !scene8HomeReady) return { kind: 'self-analysis', title: '自己分析ワークを始めよう', body: selfAnalysisCompleted ? '「＋」から「卵の様子を見る」を開き、孵化を見届けましょう。' : '「＋」から「自己分析ワーク」を選びましょう。大切にしたいことや望む暮らしを見つめ、ワークを終えると卵が孵化します。' } as const
+    if (scene9Available) return { kind: 'scene9', title: 'Mr.Sからの招待を確認しよう', body: '「＋」から「Mr.Sからの招待」を開いてください。' } as const
+    if (scene10Available) return { kind: 'scene10', title: 'エコーの成長を見届けよう', body: '「＋」から「成長を見届ける」を開いてください。' } as const
     if (scene6Available) return { kind: 'scene6', title: '回復後の記憶を開こう', body: '「回復後の記憶」を押して、エコーの記憶を確認してください。' } as const
     if (eggReceived && !evolved) return { kind: 'birth', title: 'エコーの進化先を選ぼう', body: '「進化先を選ぶ」を押して、卵の様子を確認してください。' } as const
     if (weakDragonCompanion && dragonAct2Stage === 'ready-to-resume') return { kind: 'archive', title: '学びのページを確認しよう', body: '「学びのページを見る」を押して、獲得したページをエコーに届けましょう。' } as const
-    if (videoLearningCompleted && !storyLearningStep && !videoResumeAvailable) return { kind: 'quadrant2', title: '第2象限リストを開いてみよう', body: '「場所を選ぶ」から、新しく開いた「第2象限リスト」を選んでください。' } as const
-    if (salonLearningReady || videoResumeAvailable) return { kind: 'video', title: '次の動画を学んでみよう', body: '「場所を選ぶ」から「動画で学習する」を選んでください。' } as const
+    if (videoLearningCompleted && !storyLearningStep && !videoResumeAvailable) return { kind: 'quadrant2', title: '第2象限リストを開いてみよう', body: '「＋」から、新しく開いた「第2象限リスト」を選んでください。' } as const
+    if (salonLearningReady || videoResumeAvailable) return { kind: 'video', title: '次の動画を学んでみよう', body: '「＋」から「動画で学習する」を選んでください。' } as const
     return { kind: 'scenes', title: '物語を始めよう', body: '右上のメニューから「シーン1」を選び、庭の物語を始めてください。' } as const
   })()
   const nextTaskCue = <span className="habitat-learning-signifier" aria-hidden="true" />
+  // 「＋」から回転して出てくる行き先。進行に応じて増え、並び順がそのまま円周上の順番になる。
+  const videoPlaceEnabled = salonLearningReady || videoResumeAvailable || scene8HomeReady
+  const placePills: PlacePill[] = [
+    {
+      key: 'video',
+      lines: !storyLearningStep && videoResumeAvailable ? ['動画の続き', 'を再生'] : ['動画で', '学習する'],
+      note: videoPlaceEnabled ? undefined : '物語を進めると開きます',
+      tone: 'amber',
+      icon: <CirclePlay size={21} strokeWidth={1.7} aria-hidden="true" />,
+      disabled: !videoPlaceEnabled,
+      onSelect: onVideoLearning,
+      ariaLabel: storyLearningStep === 'video' || storyLearningStep === 'loop' ? 'めぐるマネーサロンで次の動画を学習する' : storyLearningStep === 'continue' ? 'めぐるマネーサロンから学習の続きを進める' : videoResumeAvailable ? '机から、再生途中の動画の続きを開く' : salonLearningReady ? '机へズームして、めぐるマネーサロンで学習する' : scene8HomeReady ? 'エコーと次の学びを開く' : '物語を進めると、めぐるマネーサロンで学習できます',
+      title: storyLearningStep === 'video' || storyLearningStep === 'loop' ? '次の動画を学習する' : storyLearningStep === 'continue' ? '学習の続きを進める' : videoResumeAvailable ? '再生途中の動画の続きを開く' : videoPlaceEnabled ? 'めぐるマネーサロンで学習する' : '物語を進めると開きます',
+      cue: nextTask.kind === 'video',
+      className: !storyLearningStep && videoResumeAvailable ? 'is-video-resume' : undefined,
+    },
+  ]
+  if (videoLearningCompleted) placePills.push({ key: 'quadrant2', lines: ['第2象限', 'リスト'], tone: 'sage', icon: <Sprout size={21} strokeWidth={1.7} aria-hidden="true" />, badge: 'NEW', onSelect: onQuadrant2, ariaLabel: '花壇へズームして、第2象限リストを開く', cue: nextTask.kind === 'quadrant2' })
+  if (scene7Available) placePills.push({ key: 'scene7', lines: ['物語の', '続き'], tone: 'violet', icon: <BookOpen size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene7/index.html'), ariaLabel: 'シーン7の続きを再生する', cue: nextTask.kind === 'scene7' })
+  if (scene9Available) placePills.push({ key: 'scene9', lines: ['Mr.Sから', 'の招待'], tone: 'violet', icon: <Mail size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene9/index.html'), ariaLabel: 'Mr.Sからの招待を開く', cue: nextTask.kind === 'scene9' })
+  if (scene10Available) placePills.push({ key: 'scene10', lines: ['成長を', '見届ける'], tone: 'violet', icon: <Sparkles size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene10/index.html'), ariaLabel: '成長を見届ける', cue: nextTask.kind === 'scene10' })
+  if (scene7HomeReady && !scene8HomeReady) {
+    placePills.push({
+      key: 'self-analysis',
+      lines: selfAnalysisCompleted ? ['卵の様子', 'を見る'] : ['自己分析', 'ワーク'],
+      note: scene8Available ? undefined : '卵を受け取ると開きます',
+      tone: 'rose',
+      icon: <Egg size={21} strokeWidth={1.7} aria-hidden="true" />,
+      href: scene8Available ? siteUrl('meguru/scene8/index.html') : undefined,
+      disabled: !scene8Available,
+      ariaLabel: selfAnalysisCompleted ? '卵の様子を見る' : '自己分析ワークを開く',
+      title: scene8Available ? undefined : '卵を受け取ると開きます',
+      cue: nextTask.kind === 'self-analysis',
+    })
+    if (inheritanceAvailable) placePills.push({ key: 'inheritance', lines: ['受け継いだ', '学び'], tone: 'azure', icon: <ScrollText size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('echo-archive/index.html'), ariaLabel: '受け継いだ学びを見る' })
+  }
+  if (scene8HomeReady) placePills.push({ key: 'memory', lines: ['エコーの', '記録'], tone: 'azure', icon: <Archive size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onMemory, ariaLabel: 'エコーの記録を見る' })
+  const placeOrbit = placeOrbitLayout(placePills.length)
+  const placeNextTaskInMenu = placePills.some((pill) => pill.cue)
   const weakDragonLayout = weakDragonCompanion && artworkLayout ? (() => {
     const { width, height } = artworkLayout
     const positionY = sanctuaryCoverPositionY(width, height) / 100
@@ -790,85 +863,77 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
         </div>
       )}
 
-      <div ref={placeLauncherRef} className={`habitat-place-launcher${placeMenuOpen ? ' is-open' : ''}${videoLearningCompleted ? ' has-quadrant2' : ''}`}>
+      <div
+        ref={placeLauncherRef}
+        className={`habitat-place-launcher${placeMenuOpen ? ' is-open' : ''}${videoLearningCompleted ? ' has-quadrant2' : ''}`}
+        style={{ '--place-orbit-count': placePills.length } as CSSProperties}
+      >
         <button
           ref={placeMenuTriggerRef}
           type="button"
-          className={`habitat-place-trigger${nextTask.kind === 'video' || nextTask.kind === 'quadrant2' ? ' is-next-task' : ''}`}
-          aria-label={placeMenuOpen ? '場所の選択肢を閉じる' : '場所の選択肢を開く'}
+          className={`habitat-place-trigger${placeNextTaskInMenu ? ' is-next-task' : ''}`}
+          aria-label={placeMenuOpen ? '行き先の選択肢を閉じる' : '行き先を選ぶ'}
+          title={placeMenuOpen ? '閉じる' : '行き先を選ぶ'}
           aria-expanded={placeMenuOpen}
           aria-controls="habitat-place-menu"
           onClick={togglePlaceMenu}
         >
-          <Compass size={22} strokeWidth={1.4} aria-hidden="true" />
-          <span><small>行き先メニュー</small><strong>場所を選ぶ</strong></span>
-          {videoLearningCompleted && <em>新しい場所</em>}
-          <Plus className="habitat-place-plus" size={20} aria-hidden="true" />
-          {(nextTask.kind === 'video' || nextTask.kind === 'quadrant2') && nextTaskCue}
+          <Plus className="habitat-place-plus" size={26} strokeWidth={1.6} aria-hidden="true" />
+          {videoLearningCompleted && <em aria-hidden="true">NEW</em>}
+          {placeNextTaskInMenu && nextTaskCue}
         </button>
         {placeMenuMounted && (
           <nav
             ref={placeMenuRef}
             id="habitat-place-menu"
-            className={`habitat-place-menu${placeMenuOpen ? ' is-open' : ' is-closing'}${videoLearningCompleted ? '' : ' is-single-place'}`}
-            aria-label="すみかの場所メニュー"
+            className={`habitat-place-orbit${placeMenuOpen ? ' is-open' : ' is-closing'}${placeOrbit.some((slot) => slot.ring === 1) ? ' has-outer-ring' : ''}`}
+            aria-label="すみかの行き先メニュー"
             aria-hidden={!placeMenuOpen}
           >
-            <button
-              type="button"
-              className={nextTask.kind === 'video' ? `is-learning-ready${!storyLearningStep && videoResumeAvailable ? ' is-video-resume' : ''}` : ''}
-              disabled={!salonLearningReady && !videoResumeAvailable}
-              onClick={salonLearningReady || videoResumeAvailable ? () => choosePlace(onVideoLearning) : undefined}
-              aria-label={storyLearningStep === 'video' || storyLearningStep === 'loop' ? 'めぐるマネーサロンで次の動画を学習する' : storyLearningStep === 'continue' ? 'めぐるマネーサロンから学習の続きを進める' : videoResumeAvailable ? '机から、再生途中の動画の続きを開く' : salonLearningReady ? '机へズームして、めぐるマネーサロンで学習する' : '物語を進めると、めぐるマネーサロンで学習できます'}
-              title={storyLearningStep === 'video' || storyLearningStep === 'loop' ? '次の動画を学習する' : storyLearningStep === 'continue' ? '学習の続きを進める' : videoResumeAvailable ? '再生途中の動画の続きを開く' : salonLearningReady ? 'めぐるマネーサロンで学習する' : '物語を進めると開きます'}
-            >
-              <BookOpen size={18} strokeWidth={1.5} aria-hidden="true" />
-              <span>{!storyLearningStep && videoResumeAvailable ? '動画の続きを再生' : '動画で学習する'}</span>
-              {nextTask.kind === 'video' && nextTaskCue}
-              <ArrowRight size={14} aria-hidden="true" />
-            </button>
-            {videoLearningCompleted && (
-              <button type="button" className={`is-quadrant2 is-newly-unlocked${nextTask.kind === 'quadrant2' ? ' is-next-task' : ''}`} onClick={() => choosePlace(onQuadrant2)} aria-label="花壇へズームして、第2象限リストを開く">
-                <Sprout size={18} strokeWidth={1.5} aria-hidden="true" />
-                <span>第2象限リスト</span><small>NEW</small>
-                {nextTask.kind === 'quadrant2' && nextTaskCue}
-                <ArrowRight size={14} aria-hidden="true" />
-              </button>
-            )}
-            {!salonLearningReady && !videoResumeAvailable && !videoLearningCompleted && (
-              <p className="habitat-place-empty">物語を進めると、動画学習と新しい場所が開きます。</p>
-            )}
-            {scene7Available && (
-              <a className={`habitat-place-story-link${nextTask.kind === 'scene7' ? ' is-next-task' : ''}`} href={siteUrl('meguru/scene7/index.html')} aria-label="シーン7の続きを再生する" onClick={() => closePlaceMenu(false)}><BookOpen size={18} /><span>物語の続き</span><ArrowRight size={14} />{nextTask.kind === 'scene7' && nextTaskCue}</a>
-            )}
-            {scene9Available && (
-              <a className={`habitat-place-story-link${nextTask.kind === 'scene9' ? ' is-next-task' : ''}`} href={siteUrl('meguru/scene9/index.html')} aria-label="Mr.Sからの招待を開く" onClick={() => closePlaceMenu(false)}><BookOpen size={18} /><span>Mr.Sからの招待</span><ArrowRight size={14} />{nextTask.kind === 'scene9' && nextTaskCue}</a>
-            )}
-            {scene10Available && (
-              <a className={`habitat-place-story-link${nextTask.kind === 'scene10' ? ' is-next-task' : ''}`} href={siteUrl('meguru/scene10/index.html')} aria-label="成長を見届ける" onClick={() => closePlaceMenu(false)}><BookOpen size={18} /><span>成長を見届ける</span><ArrowRight size={14} />{nextTask.kind === 'scene10' && nextTaskCue}</a>
-            )}
-            {scene7HomeReady && !scene8HomeReady && (
-              <section className="habitat-self-analysis" aria-label="次の主要タスク">
-                <span>主要タスク</span>
-                <h2>自己分析ワーク</h2>
-                <p>あなたが大切にしたいことや、望む暮らしを見つめてみましょう。<br />ワークを終えると、卵が孵化します。</p>
-                {scene8Available ? (
-                  <a className={nextTask.kind === 'self-analysis' ? 'is-next-task' : ''} href={siteUrl('meguru/scene8/index.html')} onClick={() => closePlaceMenu(false)}>{selfAnalysisCompleted ? '卵の様子を見る' : '自己分析ワークを開く'}{nextTask.kind === 'self-analysis' && nextTaskCue}</a>
-                ) : (
-                  <button type="button" disabled title="卵を受け取ると開きます">自己分析ワークを開く</button>
-                )}
-                {inheritanceAvailable && <a href={siteUrl('echo-archive/index.html')} onClick={() => closePlaceMenu(false)}>受け継いだ学びを見る</a>}
-              </section>
-            )}
-            {scene8HomeReady && (
-              <section className="habitat-self-analysis" aria-label="エコーとのこれからの学び">
-                <span>これからの学び</span>
-                <h2>エコーと学びを続ける</h2>
-                <p>現在の成長段階と記録を保ったまま、次の学びを開けます。</p>
-                <button type="button" onClick={() => choosePlace(onVideoLearning)}>次の学びを開く</button>
-                <button type="button" onClick={() => choosePlace(onMemory)}>エコーの記録を見る</button>
-              </section>
-            )}
+            <span className="habitat-place-orbit-glow" aria-hidden="true" />
+            <span className="habitat-place-orbit-track" aria-hidden="true" />
+            {placeOrbit.some((slot) => slot.ring === 1) && <span className="habitat-place-orbit-track is-outer" aria-hidden="true" />}
+            {placePills.map((pill, index) => {
+              const slot = placeOrbit[index]
+              const content = (
+                <>
+                  <span className="habitat-place-pill-blob">
+                    {pill.icon}
+                    <span className="habitat-place-pill-text">{pill.lines.map((line) => <span key={line}>{line}</span>)}</span>
+                    {pill.badge && <small>{pill.badge}</small>}
+                  </span>
+                  {pill.note && <span className="habitat-place-pill-note">{pill.note}</span>}
+                  {pill.cue && nextTaskCue}
+                </>
+              )
+              const className = `habitat-place-pill is-${pill.tone}${pill.cue ? ' is-next-task' : ''}${pill.className ? ` ${pill.className}` : ''}`
+              return (
+                <div
+                  key={pill.key}
+                  className={`habitat-place-orbit-item is-shape-${index % 3}`}
+                  style={{
+                    '--a': `${slot.angle}deg`,
+                    '--r': slot.ring === 1 ? 'var(--place-orbit-r2)' : 'var(--place-orbit-r1)',
+                    '--i': index,
+                  } as CSSProperties}
+                >
+                  {pill.href ? (
+                    <a className={className} href={pill.href} aria-label={pill.ariaLabel} title={pill.title} onClick={() => closePlaceMenu(false)}>{content}</a>
+                  ) : (
+                    <button
+                      type="button"
+                      className={className}
+                      disabled={pill.disabled}
+                      aria-label={pill.ariaLabel}
+                      title={pill.title}
+                      onClick={pill.disabled || !pill.onSelect ? undefined : () => choosePlace(pill.onSelect!)}
+                    >
+                      {content}
+                    </button>
+                  )}
+                </div>
+              )
+            })}
           </nav>
         )}
         <section key={nextTask.title} className="habitat-self-analysis habitat-next-learning-guide habitat-next-step-dock" aria-label="次にやるべきこと">
