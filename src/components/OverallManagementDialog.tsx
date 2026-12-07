@@ -66,14 +66,14 @@ export default function OverallManagementDialog({
                 <div className="settings-preference-icon" aria-hidden="true"><ListVideo size={20} /></div>
                 <div className="settings-preference-copy">
                   <strong id="overall-video-site-title">動画会員サイト管理</strong>
-                  <span>動画の追加・編集、一覧の並び替え、表示リストの管理を一つの画面で行えます</span>
+                  <span>カテゴリ・トピック・タスク（Vimeo動画・概要・実践プランニング）の追加・編集・並び替えを一つの画面で行えます</span>
                 </div>
                 <div className="overall-management-book-actions">
-                  <button type="button" className="overall-management-book-open is-create" onClick={onOpenVideoManager}><ListVideo size={16} /><span>動画一覧を管理</span></button>
+                  <button type="button" className="overall-management-book-open is-create" onClick={onOpenVideoManager}><ListVideo size={16} /><span>動画・カテゴリを管理</span></button>
                   <a className="overall-management-book-open" href={siteUrl('video-learning/index.html')} target="_blank" rel="noopener"><span>会員サイトを開く</span><ExternalLink size={15} /></a>
                 </div>
               </div>
-              <p className="settings-admin-note">並び順とリスト分けは、このブラウザに保存されます。会員側の動画一覧にも同じ設定を反映します。</p>
+              <p className="settings-admin-note">編集内容はまずこのブラウザに保存され、管理画面の「データの読み込み・公開」から全員の画面へ反映できます。</p>
             </section>
 
             <section className="settings-admin-section" aria-labelledby="overall-admin-title">

@@ -144,7 +144,7 @@
     dialogTrigger = trigger
     if (kind === 'help') {
       const instructions = catalog.allUnlocked
-        ? '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画を開きます。シーン4の完了後は、すべての動画を学習できます。</li><li>再学習と復習の回答を保存すると、中級・上級の学びのページを順に獲得できます。</li><li>獲得後は、その画面からエコーに学びのページを与えられます。</li>'
+        ? '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画一覧を開きます。一覧の動画を選ぶと、動画・概要・実践プランニングを確認できます。</li><li>再学習と復習の回答を保存すると、中級・上級の学びのページを順に獲得できます。</li><li>獲得後は、その画面からエコーに学びのページを与えられます。</li>'
         : '<li>上の輪の手前の資産をタップすると、現在の動画を開きます。</li><li>後続の動画はロックされ、今回の動画以外は再生できません。</li><li>動画の再生位置は自動で保存され、あとで続きから再生できます。</li><li>「学習を完了する」を押すと、初級の学びのページを獲得します。</li>'
       dialogContent.innerHTML = `<div class="dialog-pad">${dialogHeader('学びの庭の使い方')}<ol>${instructions}<li>獲得したページは、ヘッダーの「学びの書」から読み返せます。</li></ol><p class="dialog-note">動画を最後まで再生しなくても、学習を完了できます。</p></div>`
     }
@@ -244,6 +244,9 @@
       const candidates = entriesFor(id)
       return candidates.find((entry) => entry.key === catalog.currentKey) || candidates.find((entry) => !entry.completed) || candidates[0] || null
     }
+    // 物語（シーン4）を終えたあとは、資産を選ぶと動画会員サイトのタスク一覧を開く
+    const memberSite = () => (catalog.allUnlocked && window.MeguruVideoSiteUI) || null
+    const canOpen = (id) => Boolean(memberSite() || entryFor(id))
 
     function scheduleAuto() {
       window.clearTimeout(autoTimer)
@@ -263,11 +266,11 @@
       const entry = entryFor(id)
       stage.dataset.activeGenre = id
       positionLabel.textContent = `${String(active + 1).padStart(2, '0')} / 04`
-      openButton.disabled = !entry || departing
-      openButton.querySelector('span').textContent = entry ? `${genreLabels[id]}の動画へ進む` : `${genreLabels[id]}の動画は準備中`
+      openButton.disabled = !canOpen(id) || departing
+      openButton.querySelector('span').textContent = canOpen(id) ? `${genreLabels[id]}の動画へ進む` : `${genreLabels[id]}の動画は準備中`
       for (const [index, card] of genreButtons.entries()) {
         const genre = validGenres[index]
-        const hasEntry = Boolean(entryFor(genre))
+        const hasEntry = canOpen(genre)
         const isActive = index === active
         card.tabIndex = isActive ? 0 : -1
         card.setAttribute('aria-label', isActive
@@ -399,24 +402,26 @@
       const id = validGenres[active]
       // 決定の音（資産ごとに専用）。手前の資産を決定した時点で、動画の有無にかかわらず鳴らす
       window.MeguruStory?.playOrbitDecide?.({ genre: id })
+      const member = memberSite()
       const entry = entryFor(id)
-      if (!entry) {
+      if (!entry && !member) {
         assetNotice.textContent = `${genreLabels[id]}の動画はまだありません。別の資産を選んでください。`
         animateElements([assetNotice], 240, 0)
         return
       }
       assetNotice.textContent = ''
-      const entryIndex = catalog.entries.findIndex((item) => item.key === entry.key)
+      const entryIndex = entry ? catalog.entries.findIndex((item) => item.key === entry.key) : -1
       const currentIndex = catalog.entries.findIndex((item) => item.key === catalog.currentKey)
-      if (!catalog.allUnlocked && entryIndex !== currentIndex) {
+      if (!member && !catalog.allUnlocked && entryIndex !== currentIndex) {
         catalog.openEntry(entry.key)
         return
       }
       departing = true
       setAuto(false)
       updateRoulette(false)
+      const openTarget = () => (member ? member.openAsset(id) : catalog.openEntry(entry.key))
       if (motionIsReduced()) {
-        catalog.openEntry(entry.key)
+        openTarget()
         departing = false
         updateRoulette(false)
         return
@@ -435,8 +440,8 @@
       }, 720)
       window.setTimeout(() => {
         let opened = false
-        try { opened = catalog.openEntry(entry.key) } catch { opened = false }
-        if (!opened || document.body.classList.contains('is-video-player-open')) hideTransition()
+        try { opened = openTarget() } catch { opened = false }
+        if (!opened || member || document.body.classList.contains('is-video-player-open')) hideTransition()
       }, 1120)
       window.setTimeout(() => { if (departing) hideTransition() }, 1500)
     }

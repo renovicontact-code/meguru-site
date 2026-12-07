@@ -30,6 +30,8 @@
   let ceremonyActive = false
   let ceremonyCompleted = false
   let ceremonyTimers = []
+  // 動画会員サイトのタスクから演出を使うときの「次へ」の行き先。未設定なら物語のシーンへ進む
+  let ceremonyNext = null
   let reducedFadeCancel = null
   let vimeoPlayer = null
   let sdkLoading = null
@@ -160,6 +162,13 @@
     openEntry,
     openCurrent: () => openEntry(currentEntry.key),
     backToCatalog: () => backToCatalog(),
+    // 動画会員サイトのタスクで「学びのページ」を獲得したときも、同じ獲得演出を使う
+    playAcquisitionCeremony: ({ nextLabel, onNext, origin } = {}) => {
+      resetCeremony()
+      ceremonyNext = typeof onNext === 'function' ? onNext : null
+      chestComplete.textContent = nextLabel || '学びの庭へ戻る'
+      void startCeremony(origin || null).catch(() => showChestReward())
+    },
     markCurrentComplete: () => {
       currentEntry.completed = true
       currentEntry.ownedStage = Number(readJson(ARCHIVE_STORAGE_KEY).books?.find((book) => book.id === currentEntry.bookId)?.acquiredStage) || currentEntry.ownedStage || 1
@@ -458,7 +467,26 @@
     chestComplete.focus({ preventScroll: true })
   }
 
-  async function startCeremony() {
+  function resetCeremony() {
+    ceremonyActive = false
+    ceremonyCompleted = false
+    ceremonyTimers.forEach((timer) => window.clearTimeout(timer))
+    ceremonyTimers = []
+    stopReducedPageFade()
+    chestCeremony.classList.remove('is-preparing', 'is-page-emerging', 'is-reward-ready', 'is-reduced-ceremony')
+    acquisitionNext.hidden = true
+    chestSkip.hidden = false
+  }
+
+  function closeCeremony() {
+    resetCeremony()
+    chestCeremony.hidden = true
+    chestCeremony.setAttribute('aria-hidden', 'true')
+    document.getElementById('video-main').inert = false
+    document.querySelector('.video-site-header').inert = false
+  }
+
+  async function startCeremony(originElement = document.querySelector('.video-learning-frame')) {
     if (ceremonyActive || ceremonyCompleted) return
     ceremonyActive = true
     const reduced = window.MeguruMotion.reduced()
@@ -496,13 +524,15 @@
     }
 
     try {
-      const originElement = document.querySelector('.video-learning-frame')
       const destinationElement = chestCeremony.querySelector('.opening-book')
-      if (originElement && destinationElement) {
+      if (originElement && destinationElement && originElement.getClientRects().length) {
         const origin = originElement.getBoundingClientRect()
         const destination = destinationElement.getBoundingClientRect()
         chestCeremony.style.setProperty('--page-from-x', `${origin.left + origin.width / 2 - (destination.left + destination.width / 2)}px`)
         chestCeremony.style.setProperty('--page-from-y', `${origin.top + origin.height / 2 - (destination.top + destination.height / 2)}px`)
+      } else {
+        chestCeremony.style.setProperty('--page-from-x', '0px')
+        chestCeremony.style.setProperty('--page-from-y', '80px')
       }
     } catch {
       // 移動元を計算できない場合は、画面中央から浮かび上がる演出を使用する。
@@ -622,7 +652,16 @@
   })
 
   chestSkip.addEventListener('click', showChestReward)
-  chestComplete.addEventListener('click', () => window.location.assign(currentEntry.flow === 'next' ? ((window.__SITE_ROOT__||'/')+'meguru/scene4/index.html') : ((window.__SITE_ROOT__||'/')+'meguru/scene3/index.html?from=scene2')))
+  chestComplete.addEventListener('click', () => {
+    if (ceremonyNext) {
+      const next = ceremonyNext
+      ceremonyNext = null
+      closeCeremony()
+      next()
+      return
+    }
+    window.location.assign(currentEntry.flow === 'next' ? ((window.__SITE_ROOT__||'/')+'meguru/scene4/index.html') : ((window.__SITE_ROOT__||'/')+'meguru/scene3/index.html?from=scene2'))
+  })
   frame.addEventListener('pointerdown', () => { videoCover.hidden = true })
   frame.addEventListener('load', () => { loading.hidden = true })
   playToggle.addEventListener('click', async () => {

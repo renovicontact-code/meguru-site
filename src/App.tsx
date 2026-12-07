@@ -86,6 +86,7 @@ const PROGRESS_STORAGE_KEYS = [
   'meguru-layer0-invitation-v1',
   'meguru-video-playback-v1',
   'meguru-learning-loop-v1',
+  'meguru-video-site-progress-v1',
 ] as const
 
 // ズーム遷移専用の軽い背景。ぼかし層を持たず、縦横2枚を不透明度で混ぜるだけにして、

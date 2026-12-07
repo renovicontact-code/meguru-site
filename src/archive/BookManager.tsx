@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import AnimatedNumber from './AnimatedNumber'
 import { BookCover, Sigil } from './components/Artwork'
-import VideoCatalogManager from './VideoCatalogManager'
+import VideoSiteManager from './VideoSiteManager'
 import { formatDate, GENRES } from './data'
 import {
   EVALUATION_LABELS, QUESTION_REVIEW_USE, QUESTION_STAGE, VOLUME_LABELS,
@@ -118,13 +118,12 @@ function ClozeBodyPreview({ body, stage, phrases }: { body: string; stage: Volum
   return <>{paragraphs.map((paragraph, index) => <p key={index}>{learningPages().clozeSegments(paragraph, stage, phrases).map((segment, segmentIndex) => <PreviewClozeSegment key={`${segmentIndex}-${segment.text}`} {...segment} />)}</p>)}</>
 }
 
-function Editor({ book, initialGenre, existingIds, onCancel, onSave, videoFocus = false }: {
+function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
   book?: ManagedBook
   initialGenre: GenreId
   existingIds: string[]
   onCancel: () => void
   onSave: (book: Book, publish: boolean) => boolean
-  videoFocus?: boolean
 }) {
   const [draft, setDraft] = useState<EditableBook>(() => createDraft(book, initialGenre))
   const [tab, setTab] = useState<EditorTab>('basic')
@@ -197,7 +196,6 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave, videoFocus 
     if (!publish) return next
     if (!draft.title.trim()) next.title = '学びの名称を入力してください'
     if (!draft.videoTitle?.trim()) next.videoTitle = '元動画または教材名を入力してください'
-    if (videoFocus && !draft.videoUrl?.trim()) next.videoUrl = '動画会員サイトに表示する動画URLを入力してください'
     if (draft.videoUrl?.trim()) {
       try {
         const url = new URL(draft.videoUrl.trim())
@@ -272,7 +270,7 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave, videoFocus 
   return (
     <section className="manager-editor learning-manager-editor" aria-labelledby="manager-editor-title">
       <div className="manager-editor-form">
-        <div className="manager-editor-heading"><span className="chapter-label"><span />{book ? 'EDIT LEARNING PAGES' : 'REGISTER LEARNING PAGES'}</span><h2 id="manager-editor-title">{videoFocus ? (book ? '動画と学びを編集する' : '新しい動画を追加する') : (book ? '学びのページを編集する' : '新しい学びの項目を登録する')}</h2><p>{videoFocus ? '動画URLと、初級・中級・上級・Q1〜Q5をまとめて登録します。公開すると会員側の動画一覧へ追加されます。' : '初級・中級・上級とQ1〜Q5を一つの学びの項目として管理します。下書き保存では入力を保持し、公開時に必須項目を検証します。'}</p></div>
+        <div className="manager-editor-heading"><span className="chapter-label"><span />{book ? 'EDIT LEARNING PAGES' : 'REGISTER LEARNING PAGES'}</span><h2 id="manager-editor-title">{book ? '学びのページを編集する' : '新しい学びの項目を登録する'}</h2><p>初級・中級・上級とQ1〜Q5を一つの学びの項目として管理します。下書き保存では入力を保持し、公開時に必須項目を検証します。</p></div>
         <div className="manager-editor-tabs" role="tablist" aria-label="学びのページの編集区画">{editorTabs.map((item) => <button type="button" role="tab" key={item.id} id={`editor-tab-${item.id}`} aria-selected={tab === item.id} aria-controls={`editor-panel-${item.id}`} className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id)}>{item.label}{tabErrorCount(item.id) > 0 && <span aria-label={`${tabErrorCount(item.id)}件の修正箇所`}>{tabErrorCount(item.id)}</span>}</button>)}</div>
         {Object.keys(errors).length > 0 && <div className="manager-error-summary" role="alert"><AlertCircle size={20} /><div><b>{Object.keys(errors).length}件を確認してください</b><ul>{Object.entries(errors).map(([key, message]) => <li key={key}><button type="button" onClick={() => { setTab(errorTab(key)); const match = key.match(/^question-([1-5])-/); if (match) setActiveQuestion(Number(match[1]) as QuestionNumber) }}>{message}</button></li>)}</ul></div></div>}
         <div className="manager-editor-panel" role="tabpanel" id={`editor-panel-${tab}`} aria-labelledby={`editor-tab-${tab}`}>
@@ -284,7 +282,7 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave, videoFocus 
             <fieldset className="manager-genre-field"><legend>資産分類</legend><div className="manager-genre-choices">{allGenres.map((id) => <button type="button" key={id} className={draft.genre === id ? 'active' : ''} aria-pressed={draft.genre === id} onClick={() => patch({ genre: id })}><Sigil genre={id} size={20} />{GENRES[id].label}</button>)}</div></fieldset>
             <div className="manager-field-row">
               <label className="manager-field"><span>元動画または教材名 <b>公開時に必須</b></span><input value={draft.videoTitle ?? ''} onChange={(event) => patch({ videoTitle: event.target.value })} maxLength={180} aria-invalid={Boolean(errors.videoTitle)} /><FieldError id="manager-video-title-error" message={errors.videoTitle} /></label>
-              <label className="manager-field"><span>元動画URL <small>{videoFocus ? '公開時に必須' : '任意'}</small></span><div className="manager-input-with-icon"><Link2 size={16} /><input type="url" value={draft.videoUrl ?? ''} onChange={(event) => patch({ videoUrl: event.target.value })} maxLength={500} aria-invalid={Boolean(errors.videoUrl)} /></div><FieldError id="manager-video-url-error" message={errors.videoUrl} /></label>
+              <label className="manager-field"><span>元動画URL <small>任意</small></span><div className="manager-input-with-icon"><Link2 size={16} /><input type="url" value={draft.videoUrl ?? ''} onChange={(event) => patch({ videoUrl: event.target.value })} maxLength={500} aria-invalid={Boolean(errors.videoUrl)} /></div><FieldError id="manager-video-url-error" message={errors.videoUrl} /></label>
             </div>
             <label className="manager-field"><span>出典・該当箇所 <small>任意</small></span><textarea value={draft.source ?? ''} onChange={(event) => patch({ source: event.target.value })} rows={3} maxLength={1000} /></label>
             <label className="manager-field"><span>運営用メモ <small>任意・会員側には表示しません</small></span><textarea value={draft.adminMemo ?? ''} onChange={(event) => patch({ adminMemo: event.target.value })} rows={3} maxLength={1000} /></label>
@@ -356,6 +354,7 @@ export default function BookManager({ catalogBooks, ownedBooks, genre, onGenreCh
   const [query, setQuery] = useState('')
   const [editor, setEditor] = useState<EditorState>(() => new URLSearchParams(window.location.search).get('book-editor') === 'new' ? { mode: 'create' } : null)
   const [section, setSection] = useState<'pages' | 'videos'>(() => new URLSearchParams(window.location.search).get('video-manager') === '1' ? 'videos' : 'pages')
+  const [videoCreate, setVideoCreate] = useState(0)
   const books = useMemo<ManagedBook[]>(() => {
     const ownedIds = new Set(ownedBooks.map((book) => book.id))
     const merged = new Map<string, Book>()
@@ -381,15 +380,15 @@ export default function BookManager({ catalogBooks, ownedBooks, genre, onGenreCh
   return (
     <main className="manager-screen screen" id="main-content">
       <section className="manager-heading">
-        <div><span className="chapter-label"><span />{section === 'videos' ? 'VIDEO SITE MANAGEMENT' : 'LEARNING PAGE MANAGEMENT'}</span><h1 tabIndex={-1} data-screen-heading>{section === 'videos' ? '動画会員サイト管理' : '学びのページ管理'}</h1><p>{section === 'videos' ? '動画の追加・編集・表示順・リスト分けを、会員側の一覧と同じ内容で管理します。' : '一つの学びの項目に初級・中級・上級とQ1〜Q5をまとめ、元動画・出典・公開状態を管理します。'}</p></div>
-        <div className="manager-overview" aria-label={`登録${books.length}項目、獲得${acquiredCount}項目`}><span><strong><AnimatedNumber value={books.length} reduced={reduced} /></strong><small>学びの項目</small></span><span><strong><AnimatedNumber value={acquiredCount} reduced={reduced} /></strong><small>獲得済み</small></span><span><strong><AnimatedNumber value={books.filter((book) => book.draft).length} reduced={reduced} /></strong><small>下書きあり</small></span></div>
-        <button className="primary-button manager-new-button" onClick={() => openEditor({ mode: 'create' })}><Plus size={18} />{section === 'videos' ? '動画を追加' : '新しい学びを登録'}</button>
+        <div><span className="chapter-label"><span />{section === 'videos' ? 'VIDEO SITE MANAGEMENT' : 'LEARNING PAGE MANAGEMENT'}</span><h1 tabIndex={-1} data-screen-heading>{section === 'videos' ? '動画会員サイト管理' : '学びのページ管理'}</h1><p>{section === 'videos' ? 'カテゴリ・トピック・タスク（動画）の追加・編集・表示順を、会員側の一覧と同じ内容で管理します。' : '一つの学びの項目に初級・中級・上級とQ1〜Q5をまとめ、元動画・出典・公開状態を管理します。'}</p></div>
+        {section === 'pages' && <div className="manager-overview" aria-label={`登録${books.length}項目、獲得${acquiredCount}項目`}><span><strong><AnimatedNumber value={books.length} reduced={reduced} /></strong><small>学びの項目</small></span><span><strong><AnimatedNumber value={acquiredCount} reduced={reduced} /></strong><small>獲得済み</small></span><span><strong><AnimatedNumber value={books.filter((book) => book.draft).length} reduced={reduced} /></strong><small>下書きあり</small></span></div>}
+        <button className="primary-button manager-new-button" onClick={() => section === 'videos' ? setVideoCreate((count) => count + 1) : openEditor({ mode: 'create' })}><Plus size={18} />{section === 'videos' ? 'タスクを追加' : '新しい学びを登録'}</button>
       </section>
       <div className="manager-view-tabs" role="group" aria-label="管理する項目の種類">
         <button type="button" className={section === 'pages' ? 'active' : ''} aria-pressed={section === 'pages'} onClick={() => { setSection('pages'); setEditor(null) }}>学びのページ管理</button>
-        <button type="button" className={section === 'videos' ? 'active' : ''} aria-pressed={section === 'videos'} onClick={() => { setSection('videos'); setEditor(null) }}>動画一覧管理</button>
+        <button type="button" className={section === 'videos' ? 'active' : ''} aria-pressed={section === 'videos'} onClick={() => { setSection('videos'); setEditor(null) }}>動画会員サイト管理</button>
       </div>
-      {editor ? <Editor key={editor.mode === 'edit' ? editor.id : `create-${genre}-${section}`} book={editingBook} initialGenre={genre} existingIds={books.map((book) => book.id)} onCancel={() => setEditor(null)} onSave={save} videoFocus={section === 'videos'} /> : section === 'videos' ? <VideoCatalogManager books={books} reduced={reduced} onAdd={() => openEditor({ mode: 'create' })} onEdit={(id) => openEditor({ mode: 'edit', id })} /> : <>
+      {section === 'videos' ? <VideoSiteManager books={books} reduced={reduced} createRequest={videoCreate} /> : editor ? <Editor key={editor.mode === 'edit' ? editor.id : `create-${genre}-${section}`} book={editingBook} initialGenre={genre} existingIds={books.map((book) => book.id)} onCancel={() => setEditor(null)} onSave={save} /> : <>
         <section className="manager-asset-tabs" aria-label="資産ごとの獲得状況">{allGenres.map((id) => { const total = books.filter((book) => book.genre === id).length; const acquired = books.filter((book) => book.genre === id && book.acquired).length; const percent = total ? Math.round((acquired / total) * 100) : 0; return <button key={id} className={`manager-asset-tab genre-${id} ${genre === id ? 'active' : ''}`} aria-pressed={genre === id} onClick={() => onGenreChange(id)}><span className="manager-asset-title"><Sigil genre={id} size={23} /><span><b>{GENRES[id].label}</b><small>{GENRES[id].english}</small></span><strong>{acquired}<i>/</i>{total}</strong></span><span className="manager-asset-progress" aria-hidden="true"><i style={{ width: `${percent}%` }} /></span><span className="manager-asset-caption">獲得{acquired}項目・未獲得{total - acquired}項目</span></button> })}</section>
         <section className="manager-catalogue" key={genre} aria-label={`${GENRES[genre].label}の学び`}>
           <div className="manager-catalogue-heading"><div><span className={`asset-english genre-${genre}`}>{GENRES[genre].english} ASSET</span><h2>{GENRES[genre].label}の学びのページ</h2><p>{assetDescriptions[genre]}</p></div><span className="manager-genre-count"><strong>{genreAcquired}</strong><small>獲得済み / 全{genreBooks.length}項目</small></span></div>

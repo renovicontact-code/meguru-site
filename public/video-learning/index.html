@@ -17,14 +17,18 @@
   <link rel="stylesheet" href="./garden-ui.css?v=20261207-simple-heading">
   <link rel="stylesheet" href="./garden-video.css?v=20261207-simple-heading">
   <link rel="stylesheet" href="./chest-ceremony.css?v=20261202-quoted-page-term">
+  <link rel="stylesheet" href="./video-site.css?v=20261207-video-site">
   <script src="../meguru/motion-preference.js" defer></script>
   <script src="../meguru/story-audio.js?v=20261207-decide-sound" defer></script>
   <script src="../meguru/learning-pages.js?v=20261201-custom-cloze" defer></script>
   <script src="../meguru/video-catalog-layout.js?v=20261202-video-manager" defer></script>
   <script src="../meguru/site-config.js?v=20261206-site-config"></script>
   <script src="../meguru/local-video.js?v=20261206-site-config" defer></script>
-  <script src="./app.js?v=20261207-simple-heading" defer></script>
-  <script src="./garden-ui.js?v=20261207-simple-heading" defer></script>
+  <script src="./app.js?v=20261207-video-site" defer></script>
+  <script src="./garden-ui.js?v=20261207-video-site" defer></script>
+  <script src="../meguru/video-site-data.js?v=20261207-video-site" defer></script>
+  <script src="../meguru/video-site.js?v=20261207-video-site" defer></script>
+  <script src="./video-site-ui.js?v=20261207-video-site" defer></script>
   <link rel="stylesheet" href="../meguru/text-weight.css">
 </head>
 <body>
@@ -156,12 +160,53 @@
         </section>
       </div>
     </section>
+
+    <section class="interior garden-lesson vs-section" id="asset-menu" aria-labelledby="vs-menu-title" hidden>
+      <div class="narrow">
+        <div class="crumb video-crumb">
+          <nav class="video-breadcrumb" aria-label="パンくずリスト">
+            <ol>
+              <li><a href="../">すみか</a></li>
+              <li><a href="#garden-home">学びの庭</a></li>
+              <li><span data-vs-asset-name aria-current="page">金融資産</span></li>
+            </ol>
+          </nav>
+        </div>
+        <div id="vs-menu" class="vs-menu"></div>
+      </div>
+    </section>
+
+    <section class="interior garden-lesson vs-section" id="task-detail" aria-labelledby="vs-task-title" hidden>
+      <div class="narrow">
+        <div class="crumb video-crumb">
+          <nav class="video-breadcrumb" aria-label="パンくずリスト">
+            <ol>
+              <li><a href="../">すみか</a></li>
+              <li><a href="#garden-home">学びの庭</a></li>
+              <li><a href="#asset=financial" data-vs-asset-link data-vs-asset-name>金融資産</a></li>
+              <li><span data-vs-task-name aria-current="page">動画学習</span></li>
+            </ol>
+          </nav>
+        </div>
+        <div id="vs-task" class="vs-task"></div>
+      </div>
+    </section>
   </main>
 
   <footer><div class="wrap foot"><span><img src="./assets/crest.svg" alt="">めぐるマネーサロン</span><span>学びの庭</span></div></footer>
   <dialog id="garden-dialog" aria-labelledby="garden-dialog-title"><div id="garden-dialog-content"></div></dialog>
   <div id="asset-page-transition" class="asset-page-transition" aria-hidden="true" hidden>
     <span class="asset-transition-orbit"></span><img id="asset-transition-image" src="./assets/asset-financial.webp" alt=""><p id="asset-transition-title">金融資産へ</p>
+  </div>
+
+  <p id="vs-toast" class="vs-toast" role="status" aria-live="polite" hidden></p>
+  <div id="vs-embed" class="vs-embed" role="dialog" aria-modal="true" aria-labelledby="vs-embed-title" hidden>
+    <div class="vs-embed-bar">
+      <button type="button" class="secondary" data-embed-close><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>動画画面に戻る</button>
+      <strong id="vs-embed-title" data-embed-title>実践プランニング</strong>
+      <button type="button" class="primary" data-embed-close>送信完了・動画画面に戻る</button>
+    </div>
+    <div class="vs-embed-body" data-embed-body></div>
   </div>
 
   <main id="chest-ceremony" class="chest-ceremony-app opening-screen screen" aria-label="「学びのページ」の獲得演出" aria-hidden="true" hidden>
