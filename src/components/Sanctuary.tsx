@@ -2,7 +2,7 @@ import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { Archive, ArrowRight, BookOpen, CircleHelp, CirclePlay, Egg, HeartPulse, LayoutDashboard, LockKeyhole, Mail, Menu, Play, Plus, ScrollText, Settings2, Sparkles, Sprout, UserRound, X } from 'lucide-react'
+import { Archive, ArrowRight, BookOpen, CircleHelp, CirclePlay, Egg, HeartPulse, LayoutDashboard, LockKeyhole, Mail, Menu, Play, Plus, ScrollText, Settings2, Sparkles, Sprout, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
 import AssetInstruments from './AssetInstruments'
@@ -853,15 +853,6 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
                   <span>全体管理</span>
                   <LayoutDashboard size={15} strokeWidth={1.5} aria-hidden="true" />
                 </button>
-                <a
-                  className="scene-playback-link scene-playback-management scene-playback-account"
-                  href={siteUrl('account/')}
-                  aria-label="会員情報（ログイン中の端末・ログアウト）を開く"
-                  onClick={() => setSceneMenuOpen(false)}
-                >
-                  <span>会員情報</span>
-                  <UserRound size={15} strokeWidth={1.5} aria-hidden="true" />
-                </a>
               </nav>
             )}
           </div>
