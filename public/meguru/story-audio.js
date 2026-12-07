@@ -62,7 +62,8 @@
       masterGain.connect(audioContext.destination)
     }
     masterGain.gain.value = settings.effectVolume * 0.48
-    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {})
+    // iPhone では、ほかの音や着信などで 'interrupted'（中断）になることがある。止まっていれば再開する
+    if (audioContext.state === 'suspended' || audioContext.state === 'interrupted') audioContext.resume().catch(() => {})
     return audioContext
   }
 
@@ -151,41 +152,45 @@
     const direction = Number(options.direction) < 0 ? -1 : 1
     const length = Math.max(0.18, Math.min(1.4, Number(options.duration) || 0.64))
     const level = Math.max(0, Math.min(1, options.level ?? 1))
+    // 風切り音の大きさ（ドラッグのあと、残りの動きが小さいときは小さくする。ほぼ動かないときは鳴らさない）
+    const air = Math.max(0, Math.min(1, options.air ?? 1))
     const chimes = { financial: 783.99, human: 659.25, relationship: 880, experience: 987.77 }
     const start = context.currentTime + 0.01
     const nodes = []
     const keep = (node) => { nodes.push(node); return node }
 
     // 風切り音：帯域を上げてから下ろし、左右の位置も回転の向きに流す
-    const frames = Math.max(1, Math.floor(context.sampleRate * (length + 0.08)))
-    const buffer = context.createBuffer(1, frames, context.sampleRate)
-    const data = buffer.getChannelData(0)
-    for (let index = 0; index < frames; index += 1) data[index] = Math.random() * 2 - 1
-    const noise = keep(context.createBufferSource())
-    noise.buffer = buffer
-    const band = keep(context.createBiquadFilter())
-    band.type = 'bandpass'
-    band.Q.value = 1.1
-    band.frequency.setValueAtTime(420, start)
-    band.frequency.exponentialRampToValueAtTime(1700 + steps * 260, start + length * 0.3)
-    band.frequency.exponentialRampToValueAtTime(560, start + length)
-    const airGain = keep(context.createGain())
-    airGain.gain.setValueAtTime(0.0001, start)
-    airGain.gain.exponentialRampToValueAtTime(0.5 * level, start + length * 0.24)
-    airGain.gain.exponentialRampToValueAtTime(0.0001, start + length)
-    noise.connect(band)
-    band.connect(airGain)
-    let airOut = airGain
-    if (typeof context.createStereoPanner === 'function') {
-      const pan = keep(context.createStereoPanner())
-      pan.pan.setValueAtTime(0.45 * direction, start)
-      pan.pan.linearRampToValueAtTime(-0.45 * direction, start + length)
-      airGain.connect(pan)
-      airOut = pan
+    if (air >= 0.1) {
+      const frames = Math.max(1, Math.floor(context.sampleRate * (length + 0.08)))
+      const buffer = context.createBuffer(1, frames, context.sampleRate)
+      const data = buffer.getChannelData(0)
+      for (let index = 0; index < frames; index += 1) data[index] = Math.random() * 2 - 1
+      const noise = keep(context.createBufferSource())
+      noise.buffer = buffer
+      const band = keep(context.createBiquadFilter())
+      band.type = 'bandpass'
+      band.Q.value = 1.1
+      band.frequency.setValueAtTime(420, start)
+      band.frequency.exponentialRampToValueAtTime(1700 + steps * 260, start + length * 0.3)
+      band.frequency.exponentialRampToValueAtTime(560, start + length)
+      const airGain = keep(context.createGain())
+      airGain.gain.setValueAtTime(0.0001, start)
+      airGain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.5 * level * air), start + length * 0.24)
+      airGain.gain.exponentialRampToValueAtTime(0.0001, start + length)
+      noise.connect(band)
+      band.connect(airGain)
+      let airOut = airGain
+      if (typeof context.createStereoPanner === 'function') {
+        const pan = keep(context.createStereoPanner())
+        pan.pan.setValueAtTime(0.45 * direction, start)
+        pan.pan.linearRampToValueAtTime(-0.45 * direction, start + length)
+        airGain.connect(pan)
+        airOut = pan
+      }
+      airOut.connect(output)
+      noise.start(start)
+      noise.stop(start + length + 0.06)
     }
-    airOut.connect(output)
-    noise.start(start)
-    noise.stop(start + length + 0.06)
 
     const note = (frequency, duration, volume, type, at) => {
       const oscillator = keep(context.createOscillator())
@@ -810,6 +815,13 @@
       }
     }, true)
   }
+
+  // 音を再開できるのは、タップ・クリック・キー入力の中だけ（iPhone では指を離したとき）。
+  // スワイプから始めたときや、ほかのアプリの音で止まったときも、次の操作で効果音を鳴らせる状態に戻す
+  const resumeOnGesture = () => {
+    if (audioContext && audioContext.state !== 'running' && audioContext.state !== 'closed') audioContext.resume().catch(() => {})
+  }
+  for (const type of ['touchend', 'pointerup', 'click', 'keydown']) document.addEventListener(type, resumeOnGesture, { capture: true, passive: true })
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

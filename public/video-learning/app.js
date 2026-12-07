@@ -59,6 +59,9 @@
       : requestedMode === 'first' ? 'first' : automaticMode
 
   const allUnlocked = scene4Progress.completed === true && scene4Progress.bound === true
+  // シーン3を終えたら、動画会員サイトのすべての動画（タスク）を見られるようにする。
+  // 物語の続きの動画（シーン4へ進む動画）は、これまでどおり物語の画面から見る
+  const videosUnlocked = allUnlocked || (scene3Progress.completed === true && scene3Progress.bound === true)
 
   function learningContentFor(book, videoUrl) {
     const volume = book.volumes?.find((item) => item.stage === 1)
@@ -159,6 +162,7 @@
     entries,
     currentKey: currentEntry.key,
     allUnlocked,
+    videosUnlocked,
     openEntry,
     openCurrent: () => openEntry(currentEntry.key),
     backToCatalog: () => backToCatalog(),

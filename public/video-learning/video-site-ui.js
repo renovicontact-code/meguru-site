@@ -47,12 +47,16 @@
   let player = null
   let toastTimer = 0
 
-  // 物語（シーン4）を終えるまでは、どの資産の動画一覧も見られるが、再生できるのは1つ目の動画だけにする。
+  // 物語（シーン3）を終えるまでは、どの資産の動画一覧も見られるが、再生できるのは1つ目の動画だけにする。
   // 1つ目の動画は、シーン2のあとに見る物語の最初の動画と同じ。物語の途中では物語の動画の画面で再生し、
   // 学習を終えると、これまでどおり獲得の演出からシーン3へ進む。
+  // シーン3を終えると、すべての動画を再生できる。物語の続きの動画（シーン4へ進む）は、シーン4を終えるまで一覧の上に出す。
   const catalog = window.MeguruVideoCatalog || null
   const LOCKED_MESSAGE = 'この動画はまだ見れません。物語を進めると見られるようになります。'
-  const storyLocked = () => Boolean(catalog && !catalog.allUnlocked)
+  // 物語の途中（シーン4を終えるまで）か
+  const storyInProgress = () => Boolean(catalog && !catalog.allUnlocked)
+  // 動画の再生とカテゴリーを制限している（シーン3を終えるまで）か
+  const storyLocked = () => storyInProgress() && !catalog.videosUnlocked
   const storyEntry = () => catalog?.entries?.find((entry) => entry.key === catalog.currentKey) || null
   // シーン2のあと、最初の動画をまだ学習中（シーン3より前）か
   const storyAtFirst = () => storyLocked() && catalog.currentKey === 'scene2'
@@ -255,7 +259,9 @@
 
   // 物語の途中だけ、一覧の上に「今回の動画」を出す（物語の続きの動画は一覧にないため、ここから開く）
   function storyPanelHtml() {
-    if (!storyLocked()) return ''
+    if (!storyInProgress()) return ''
+    // シーン3のあとは、最初の動画も一覧から見られるので、出すのは物語の続きの動画だけ
+    if (!storyLocked() && catalog.currentKey === 'scene2') return ''
     const first = firstTask()
     const title = storyAtFirst() ? first?.title || storyEntry()?.title : storyEntry()?.title
     if (!title) return ''

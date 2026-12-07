@@ -54,7 +54,6 @@ dialog { background: #0b1d35; border-color: rgba(242, 210, 138, .3); }
 .asset-roulette-nav { background: rgba(7, 24, 44, .86); }
 .asset-selection-readout { justify-content: center; text-align: center; }
 .asset-selection-readout p { color: #ddd4bf; }
-.asset-auto { border-color: rgba(242, 210, 138, .26); color: #ddd4bf; background: rgba(7, 24, 44, .5); }
 
 /* 物語の動画の画面：題名や要約の繰り返しを省く（要素は app.js が使うため残す） */
 #lesson .lesson-head .level,

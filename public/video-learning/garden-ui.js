@@ -216,7 +216,6 @@
     const experience = document.querySelector('.asset-roulette-experience')
     const stage = document.getElementById('asset-stage')
     const openButton = document.getElementById('asset-open')
-    const autoButton = document.getElementById('asset-auto')
     const previous = document.getElementById('asset-prev')
     const next = document.getElementById('asset-next')
     const positionLabel = document.getElementById('asset-position')
@@ -224,12 +223,10 @@
     const transition = document.getElementById('asset-page-transition')
     const transitionTitle = document.getElementById('asset-transition-title')
     const transitionImage = document.getElementById('asset-transition-image')
-    if (!section || !experience || !stage || !openButton || !autoButton || !previous || !next || !positionLabel || !assetNotice || !transition || !transitionTitle || !transitionImage || genreButtons.length !== 4) return
+    if (!section || !experience || !stage || !openButton || !previous || !next || !positionLabel || !assetNotice || !transition || !transitionTitle || !transitionImage || genreButtons.length !== 4) return
 
     let active = Math.max(0, validGenres.indexOf(genreFilter))
     let position = active
-    let auto = false
-    let autoTimer = 0
     let departing = false
     let drag = null
     let suppressClick = false
@@ -244,23 +241,10 @@
       const candidates = entriesFor(id)
       return candidates.find((entry) => entry.key === catalog.currentKey) || candidates.find((entry) => !entry.completed) || candidates[0] || null
     }
-    // 資産を選ぶと、動画会員サイトのタスク一覧を開く。物語（シーン4）を終えるまでは、
+    // 資産を選ぶと、動画会員サイトのタスク一覧を開く。物語（シーン3）を終えるまでは、
     // 一覧はすべて見られるが、再生できるのは1つ目の動画（と物語の続きの動画）だけ（video-site-ui.js）
     const memberSite = () => window.MeguruVideoSiteUI || null
     const canOpen = (id) => Boolean(memberSite() || entryFor(id))
-
-    function scheduleAuto() {
-      window.clearTimeout(autoTimer)
-      if (!auto || departing || document.hidden || motionIsReduced()) return
-      autoTimer = window.setTimeout(() => select(active + 1, false, 'auto'), 4600)
-    }
-
-    function setAuto(value) {
-      auto = Boolean(value) && !motionIsReduced() && !departing
-      autoButton.setAttribute('aria-pressed', String(auto))
-      autoButton.querySelector('span').textContent = auto ? '自動回転を停止' : '自動で回す'
-      scheduleAuto()
-    }
 
     function updateRoulette(animate = false) {
       const id = validGenres[active]
@@ -362,30 +346,31 @@
 
     // 回転に合わせた効果音（風切り音・一つ分ごとの刻み・手前に止まったときの鈴）
     function playRotateSound(delta, duration, source) {
-      if (Math.abs(delta) < .05) return
+      const afterDrag = source === 'drag'
+      // ドラッグで資産が変わったときは、指を離した位置が手前ちょうどでも、止まったときの鈴を必ず鳴らす
+      // （残りの動きが小さいと無音になっていた）
+      if (Math.abs(delta) < .05 && !afterDrag) return
       window.MeguruStory?.playOrbitRotate?.({
         steps: Math.max(1, Math.round(Math.abs(delta))),
         // ドラッグ後は、指で動かした分の刻みを鳴らし済みなので残りの分だけ刻む
-        ticks: source === 'drag' ? Math.round(Math.abs(delta)) : undefined,
-        direction: Math.sign(delta),
+        ticks: afterDrag ? Math.round(Math.abs(delta)) : undefined,
+        direction: Math.sign(delta) || 1,
         duration: (motionIsReduced() ? 200 : duration) / 1000,
         genre: validGenres[active],
-        level: source === 'auto' ? .62 : 1,
-        passive: source === 'auto',
+        // ドラッグ後の風切り音は、残りの動きの分だけにする
+        air: afterDrag ? Math.min(1, Math.abs(delta) * 2) : 1,
       })
     }
 
     function select(index, user = true, source = user ? 'user' : 'drag') {
       if (departing) return
       active = normalizeIndex(index)
-      if (user) setAuto(false)
       applyGenre(validGenres[active], true)
       const delta = wrapOffset(active - position)
       const duration = 460 + Math.abs(delta) * 180
       rotateTo(position + delta, duration)
       playRotateSound(delta, duration, source)
       updateRoulette(true)
-      scheduleAuto()
     }
 
     function hideTransition() {
@@ -418,7 +403,6 @@
         return
       }
       departing = true
-      setAuto(false)
       updateRoulette(false)
       const openTarget = () => (member ? member.openAsset(id) : catalog.openEntry(entry.key))
       if (motionIsReduced()) {
@@ -457,9 +441,6 @@
     previous.addEventListener('click', () => select(active - 1))
     next.addEventListener('click', () => select(active + 1))
     openButton.addEventListener('click', openSelected)
-    autoButton.addEventListener('click', () => setAuto(!auto))
-    autoButton.disabled = motionIsReduced()
-    autoButton.title = motionIsReduced() ? '静止モードでは手動で回せます' : ''
 
     stage.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') suppressClick = false
@@ -478,7 +459,6 @@
     stage.addEventListener('pointerdown', (event) => {
       if (event.button !== 0 || departing || event.target.closest('.asset-roulette-nav')) return
       suppressClick = false
-      setAuto(false)
       stopRotation()
       drag = { id: event.pointerId, startX: event.clientX, lastX: event.clientX, lastTime: performance.now(), velocity: 0, base: position, slot: Math.round(position) }
       stage.classList.add('is-dragging')
@@ -520,11 +500,6 @@
       stage.classList.remove('is-dragging')
       rotateTo(position + wrapOffset(active - position), 360)
     })
-    experience.addEventListener('mouseenter', () => window.clearTimeout(autoTimer))
-    experience.addEventListener('mouseleave', scheduleAuto)
-    experience.addEventListener('focusin', () => window.clearTimeout(autoTimer))
-    experience.addEventListener('focusout', (event) => { if (!experience.contains(event.relatedTarget)) scheduleAuto() })
-    document.addEventListener('visibilitychange', scheduleAuto)
     window.addEventListener('resize', () => layout(position), { passive: true })
     document.fonts?.ready?.then(() => layout(position))
     window.addEventListener('meguru:video-catalog-updated', () => updateRoulette(false))
