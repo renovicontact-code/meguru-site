@@ -268,13 +268,30 @@
     </section>`
   }
 
+  // 完了率（%）。1本でも完了していれば 1% 以上、すべて完了したときだけ 100% にする
+  function completionRate(done, total) {
+    if (!total || done <= 0) return 0
+    if (done >= total) return 100
+    return Math.min(99, Math.max(1, Math.round(done / total * 100)))
+  }
+
+  // カテゴリー・トピックの見出しに出す完了率
+  function rateHtml(done, total, className) {
+    const percent = completionRate(done, total)
+    return `<span class="${className}${percent === 100 ? ' is-done' : ''}" title="完了率"><span class="sr-only">完了率</span>${percent}%</span>`
+  }
+
   function percentBlock(done, total) {
-    const percent = total ? Math.round(done / total * 100) : 0
-    const all = Boolean(total) && done >= total
+    const percent = completionRate(done, total)
     return `<div class="vs-progress-row">
-      <span class="vs-count${all ? ' is-done' : ''}">${all ? `${icon.check}すべて完了` : `完了 <b>${done}</b> / ${total}`}</span>
-      <span class="vs-progress" role="progressbar" aria-label="完了した動画の割合" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="transform:scaleX(${percent / 100})"></i></span>
+      <span class="vs-count${percent === 100 ? ' is-done' : ''}">${percent === 100 ? icon.check : ''}完了率 <b>${percent}%</b></span>
+      <span class="vs-progress" role="progressbar" aria-label="完了率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="transform:scaleX(${percent / 100})"></i></span>
     </div>`
+  }
+
+  function miniBar(done, total) {
+    const percent = completionRate(done, total)
+    return `<span class="vs-mini-progress${percent === 100 ? ' is-done' : ''}" aria-hidden="true"><i style="transform:scaleX(${percent / 100})"></i></span>`
   }
 
   function groupHtml(category, group, offset) {
@@ -292,7 +309,7 @@
     return `<div class="vs-topic${all ? ' is-complete' : ''}" data-motion-item>
       <button type="button" class="vs-topic-head" aria-expanded="${String(!isCollapsed)}" aria-controls="${panelId}" data-topic-key="${esc(key)}">
         <span class="vs-topic-copy">
-          <span class="vs-topic-titleline"><span class="vs-topic-title">${esc(group.topic.name)}</span>${all ? '<span class="vs-done-chip">完了</span>' : `<span class="vs-topic-count">${done ? `${done} / ${total}` : `${total}本`}</span>`}</span>
+          <span class="vs-topic-titleline"><span class="vs-topic-title">${esc(group.topic.name)}</span>${rateHtml(done, total, 'vs-topic-count')}</span>
           ${group.topic.description ? `<span class="vs-topic-description">${rich(group.topic.description)}</span>` : ''}
         </span>
         <span class="vs-topic-chevron" aria-hidden="true">${icon.down}</span>
@@ -317,13 +334,13 @@
     const headId = `vs-category-${String(category.id).replace(/[^A-Za-z0-9_-]/g, '-')}`
     const total = tasks.length
     const all = Boolean(total) && done >= total
-    // 物語の途中で、まだ開けないカテゴリー：名前と本数だけを出し、押すと案内を出す
+    // 物語の途中で、まだ開けないカテゴリー：名前と完了率だけを出し、押すと案内を出す
     if (!categoryOpenable(category)) {
       return `<section class="vs-category is-locked" data-motion-item>
         <h2 class="vs-category-title"><button type="button" class="vs-category-head" id="${headId}" data-category-locked aria-disabled="true">
           <span class="vs-category-mark" aria-hidden="true">${icon.lock}</span>
-          <span class="vs-category-name">${esc(category.name)}</span>
-          <span class="vs-category-meta">${total}本<span class="sr-only">（まだ開けません）</span></span>
+          <span class="vs-category-copy"><span class="vs-category-name">${esc(category.name)}</span>${miniBar(done, total)}</span>
+          ${rateHtml(done, total, 'vs-category-meta')}<span class="sr-only">（まだ開けません）</span>
         </button></h2>
       </section>`
     }
@@ -333,8 +350,8 @@
     return `<section class="vs-category${isCollapsed ? '' : ' is-open'}${all ? ' is-complete' : ''}" style="--vs-icon:${esc(category.iconColor)}" data-motion-item>
       <h2 class="vs-category-title"><button type="button" class="vs-category-head" id="${headId}" aria-expanded="${String(!isCollapsed)}" aria-controls="${headId}-body" data-category-key="${esc(key)}">
         <span class="vs-category-mark" aria-hidden="true">${all ? icon.check : icon.play}</span>
-        <span class="vs-category-name">${esc(category.name)}</span>
-        <span class="vs-category-meta">${all ? 'すべて完了' : done ? `${done} / ${total}` : `${total}本`}</span>
+        <span class="vs-category-copy"><span class="vs-category-name">${esc(category.name)}</span>${miniBar(done, total)}</span>
+        ${rateHtml(done, total, 'vs-category-meta')}
         <span class="vs-category-chevron" aria-hidden="true">${icon.down}</span>
       </button></h2>
       <div class="vs-category-body" id="${headId}-body"${isCollapsed ? ' hidden' : ''}>

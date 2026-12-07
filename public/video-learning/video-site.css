@@ -146,8 +146,13 @@ body.is-embed-open { overflow: hidden; }
 .vs-category-mark { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; color: var(--vs-icon, var(--vs-accent)); background: rgba(var(--vs-rgb), .12); }
 .vs-category-mark .ic { width: 19px; height: 19px; }
 .vs-category.is-complete .vs-category-mark { color: #d3e0b9; background: rgba(164, 182, 137, .16); }
-.vs-category-name { flex: 1 1 auto; min-width: 0; font-size: 17px; font-weight: 700; line-height: 1.5; letter-spacing: .02em; overflow-wrap: anywhere; }
-.vs-category-meta { flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vs-category-copy { display: grid; gap: 7px; flex: 1 1 auto; min-width: 0; }
+.vs-category-name { min-width: 0; font-size: 17px; font-weight: 700; line-height: 1.5; letter-spacing: .02em; overflow-wrap: anywhere; }
+.vs-category-meta { flex: none; color: #ddd4bf; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vs-category-meta.is-done, .vs-topic-count.is-done { color: #cfdcb4; }
+.vs-mini-progress { position: relative; display: block; width: 100%; max-width: 240px; height: 4px; overflow: hidden; border-radius: 999px; background: rgba(242, 210, 138, .13); }
+.vs-mini-progress i { position: absolute; inset: 0; transform-origin: left center; border-radius: inherit; background: linear-gradient(90deg, rgba(var(--vs-rgb), .6), var(--vs-accent)); transition: transform .5s var(--ease-reveal, ease); }
+.vs-mini-progress.is-done i { background: rgba(164, 182, 137, .85); }
 .vs-category-chevron { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 1px solid rgba(242, 210, 138, .25); border-radius: 50%; color: #d8cfb8; transition: transform .3s var(--ease-reveal, ease), border-color .2s; }
 .vs-category-head[aria-expanded="true"] .vs-category-chevron { transform: rotate(180deg); border-color: rgba(var(--vs-rgb), .6); color: var(--vs-accent); }
 .vs-category-body { padding: 0 18px 18px; }
@@ -158,6 +163,8 @@ body.is-embed-open { overflow: hidden; }
 .vs-category.is-locked .vs-category-head { cursor: not-allowed; color: #b4ab95; }
 .vs-category.is-locked .vs-category-mark { color: #a99f8a; background: rgba(242, 234, 210, .05); }
 .vs-category.is-locked .vs-category-meta { color: #a99f8a; }
+.vs-category.is-locked .vs-mini-progress { background: rgba(242, 234, 210, .07); }
+.vs-category.is-locked .vs-mini-progress i { background: rgba(242, 234, 210, .3); }
 .vs-groups { display: grid; gap: 10px; }
 
 /* トピック：カテゴリーの中の折りたたみ */
@@ -170,7 +177,7 @@ body.is-embed-open { overflow: hidden; }
 .vs-topic-copy { display: block; flex: 1 1 auto; min-width: 0; }
 .vs-topic-titleline { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
 .vs-topic-title { color: #f2ead2; font-family: var(--sans); font-size: 15px; font-weight: 700; letter-spacing: .02em; line-height: 1.55; overflow-wrap: anywhere; }
-.vs-topic-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vs-topic-count { color: #ddd4bf; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vs-topic-description { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .vs-topic-description p { margin: 0; }
 .vs-topic-chevron { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 1px solid rgba(242, 210, 138, .22); border-radius: 50%; color: #d8cfb8; transition: transform .3s var(--ease-reveal, ease), border-color .2s; }
@@ -311,4 +318,4 @@ body.is-embed-open { overflow: hidden; }
   .vs-embed-bar .primary, .vs-embed-bar .secondary { flex: 1 1 0; font-size: 13px; padding-inline: 8px; }
 }
 
-html.motion-reduced .vs-progress i,html.motion-reduced .vs-watch-bar i,html.motion-reduced .vs-topic-chevron,html.motion-reduced .vs-category-chevron,html.motion-reduced .vs-task-arrow,html.motion-reduced .vs-toast{transition: none;}
+html.motion-reduced .vs-progress i,html.motion-reduced .vs-mini-progress i,html.motion-reduced .vs-watch-bar i,html.motion-reduced .vs-topic-chevron,html.motion-reduced .vs-category-chevron,html.motion-reduced .vs-task-arrow,html.motion-reduced .vs-toast{transition: none;}
