@@ -1,0 +1,132 @@
+/* すみかの相棒（弱ったドラゴン・エコー・卵）にふれたときの光の演出。
+   動きは Sanctuary.tsx の playCompanionTouch が Web Animations で再生する。
+   ここでは見た目（形・色・にじみ）だけを決め、動かすのは transform と opacity に限る。 */
+
+/* つぶれる・伸びる動きは足もとを支点にする（地面から浮かないように）。 */
+html .sanctuary-habitat .habitat-weak-dragon > img {
+  transform-origin: 50% 86%;
+}
+
+html .sanctuary-habitat.has-evolved .habitat-echo-image {
+  transform-origin: 50% 92%;
+}
+
+/* ふれた反応は個別の transform（translate / scale / rotate）で重ねるため、
+   以前の跳ねるアニメーションは使わず、呼吸の動きをそのまま続ける。 */
+html .sanctuary-habitat.is-responding .habitat-echo-image {
+  animation: habitatEchoBreathe 5.8s ease-in-out infinite;
+}
+
+/* z-index を持たせず（重なりの文脈を作らず）、後光だけを画像の後ろ、ほかの光を画像の前に置く。 */
+.companion-touch-fx {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.companion-touch-fx > span {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* 体の後ろの後光。外側をぼかし、内側を体の形で切り抜くと、輪郭から光があふれて見える。 */
+.companion-touch-fx > .companion-touch-aura {
+  z-index: -1;
+  inset: -4%;
+  filter: blur(9px);
+}
+
+.companion-touch-aura > i {
+  position: absolute;
+  inset: 4%;
+  background:
+    radial-gradient(circle at var(--touch-x, 50%) var(--touch-y, 50%), rgba(255, 236, 178, 1) 0, rgba(255, 199, 105, 0.95) 30%, rgba(214, 170, 255, 0.75) 70%),
+    #ffd88c;
+  -webkit-mask-image: var(--touch-mask);
+  mask-image: var(--touch-mask);
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  transform: scale(1.035);
+}
+
+/* 体の形に沿ってにじむ光。画像そのものを型にし、ふれた場所を中心に温かく光らせる。 */
+.companion-touch-fx > .companion-touch-glow {
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at var(--touch-x, 50%) var(--touch-y, 50%), rgba(255, 226, 160, 0.85) 0, rgba(255, 206, 128, 0.5) 18%, rgba(226, 196, 255, 0.18) 42%, transparent 66%),
+    linear-gradient(180deg, rgba(255, 222, 160, 0.16), rgba(206, 226, 255, 0.08));
+  -webkit-mask-image: var(--touch-mask);
+  mask-image: var(--touch-mask);
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* 毛並みをなでる、斜めのひと筋の光。 */
+.companion-touch-glow > i {
+  position: absolute;
+  inset: -10% 0;
+  background: linear-gradient(104deg, transparent 34%, rgba(255, 228, 170, 0.18) 44%, rgba(255, 238, 200, 0.62) 50%, rgba(255, 228, 170, 0.18) 56%, transparent 66%);
+  transform: translate3d(-70%, 0, 0);
+}
+
+/* ふれた瞬間の中心のきらめき。 */
+.companion-touch-fx > .companion-touch-spark {
+  width: var(--touch-size, 72px);
+  height: var(--touch-size, 72px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 230, 0.95) 0, rgba(255, 214, 140, 0.7) 24%, rgba(255, 190, 100, 0.22) 48%, transparent 70%);
+}
+
+/* 広がる光の輪。少しだけ横長にして、地面に寝そべる体へ沿わせる。 */
+.companion-touch-fx > .companion-touch-ring {
+  width: var(--touch-size, 120px);
+  height: var(--touch-size, 120px);
+  border: 2px solid rgba(255, 214, 138, 0.95);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(122, 82, 30, 0.16), 0 0 16px rgba(255, 186, 86, 0.62), inset 0 0 14px rgba(255, 196, 110, 0.42);
+}
+
+.companion-touch-fx > .companion-touch-ring.is-echo {
+  border-width: 1.5px;
+  border-color: rgba(222, 200, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(80, 60, 130, 0.12), 0 0 14px rgba(190, 160, 255, 0.5);
+}
+
+/* 舞い上がる光の粒・羽・瞬き。 */
+.companion-touch-fx > .companion-touch-mote {
+  width: var(--mote-size, 5px);
+  height: var(--mote-size, 5px);
+}
+
+.companion-touch-mote.is-dot {
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffdf6 0, var(--mote-color, #ffe3a3) 46%, transparent 72%);
+  box-shadow: 0 0 10px var(--mote-color, #ffe3a3), 0 0 3px rgba(255, 170, 70, 0.8);
+}
+
+.companion-touch-mote.is-petal {
+  height: calc(var(--mote-size, 7px) * 1.55) !important;
+  border-radius: 80% 8% 80% 8%;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.96), var(--mote-color, #ffd6e6) 62%, rgba(255, 255, 255, 0.3));
+  box-shadow: 0 0 8px color-mix(in oklch, var(--mote-color, #ffd6e6) 70%, transparent);
+}
+
+.companion-touch-mote.is-twinkle {
+  background:
+    linear-gradient(90deg, transparent 44%, #fffdf4 50%, transparent 56%),
+    linear-gradient(0deg, transparent 44%, #fffdf4 50%, transparent 56%),
+    radial-gradient(circle, var(--mote-color, #ffe3a3) 0, transparent 34%);
+  filter: drop-shadow(0 0 4px var(--mote-color, #ffe3a3));
+}

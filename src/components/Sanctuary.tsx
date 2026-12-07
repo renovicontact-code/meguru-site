@@ -16,6 +16,7 @@ import { useEchoText } from '../lib/echo-name'
 import type { SanctuaryTheme } from '../lib/sanctuary'
 import { dragonVitalityAppearance } from '../lib/sanctuary'
 import { playPlaceMenuSound } from '../lib/sound'
+import './CompanionTouch.css'
 
 const PORTRAIT_SIZE = { width: 941, height: 1672 }
 const LANDSCAPE_SIZE = { width: 1672, height: 941 }
@@ -245,6 +246,269 @@ function placeOrbitLayout(count: number): Array<{ angle: number; ring: 0 | 1 }> 
 }
 
 // 旧第1幕〜第4幕の導線は、新しい物語へ差し替えるまで非公開にする。
+// ─── すみかの相棒（弱ったドラゴン・エコー・卵）にふれたときの反応 ───
+// 体の動き（ため→ふわっと持ち上がる→少し行き過ぎて落ち着く）、ふれた場所から広がる光の輪、
+// 体の形に沿って走る光、舞い上がる光の粒と羽を重ねて再生する。
+// 動かすのは transform（translate / scale / rotate の個別指定）と opacity だけにし、iPhone でも軽く保つ。
+type CompanionTouchTone = 'sleepy' | 'dragon' | 'echo' | 'egg'
+
+type CompanionToneSpec = {
+  duration: number
+  frames: Array<{ offset: number; translate: string; scale: string; rotate: string; easing?: string }>
+  ripple: number
+  rings: number
+  glow: number
+  motes: number
+  rise: [number, number]
+  moteDuration: [number, number]
+  palette: string[]
+}
+
+const COMPANION_TOUCH_TONES: Record<CompanionTouchTone, CompanionToneSpec> = {
+  // 生命力が25％未満の、眠るように弱ったドラゴン。小さく身じろぎして、ゆっくり息をつく。
+  sleepy: {
+    duration: 1500,
+    frames: [
+      { offset: 0, translate: '0px 0px', scale: '1 1', rotate: '0deg', easing: 'cubic-bezier(.3,0,.2,1)' },
+      { offset: 0.14, translate: '0px 1px', scale: '1.012 0.986', rotate: '0deg', easing: 'cubic-bezier(.33,0,.2,1)' },
+      { offset: 0.46, translate: '0px -4px', scale: '0.996 1.018', rotate: '-0.5deg', easing: 'cubic-bezier(.45,0,.3,1)' },
+      { offset: 0.76, translate: '0px 0.5px', scale: '1.004 0.995', rotate: '0.2deg', easing: 'ease-in-out' },
+      { offset: 1, translate: '0px 0px', scale: '1 1', rotate: '0deg' },
+    ],
+    ripple: 118,
+    rings: 1,
+    glow: 0.42,
+    motes: 6,
+    rise: [56, 100],
+    moteDuration: [1700, 2300],
+    palette: ['#ffd98e', '#fff1c9', '#e4d6ff'],
+  },
+  // 回復しはじめたドラゴン。ため→持ち上がる→軽く弾んで落ち着く。
+  dragon: {
+    duration: 1080,
+    frames: [
+      { offset: 0, translate: '0px 0px', scale: '1 1', rotate: '0deg', easing: 'cubic-bezier(.3,0,.2,1)' },
+      { offset: 0.12, translate: '0px 2px', scale: '1.022 0.972', rotate: '0deg', easing: 'cubic-bezier(.2,.7,.25,1)' },
+      { offset: 0.4, translate: '0px -12px', scale: '0.986 1.03', rotate: '-1.2deg', easing: 'cubic-bezier(.5,0,.6,1)' },
+      { offset: 0.62, translate: '0px 2px', scale: '1.014 0.986', rotate: '0.5deg', easing: 'cubic-bezier(.25,.6,.3,1)' },
+      { offset: 0.8, translate: '0px -2.5px', scale: '0.998 1.004', rotate: '-0.2deg', easing: 'ease-in-out' },
+      { offset: 1, translate: '0px 0px', scale: '1 1', rotate: '0deg' },
+    ],
+    ripple: 132,
+    rings: 2,
+    glow: 0.55,
+    motes: 8,
+    rise: [80, 140],
+    moteDuration: [1250, 1750],
+    palette: ['#ffe3a3', '#ffd6e6', '#e7f1ff', '#dccdff'],
+  },
+  // 進化したエコー。しゃがんでから小さく跳ね、着地でつぶれて元に戻る。
+  echo: {
+    duration: 1020,
+    frames: [
+      { offset: 0, translate: '0px 0px', scale: '1 1', rotate: '0deg', easing: 'cubic-bezier(.3,0,.2,1)' },
+      { offset: 0.12, translate: '0px 3px', scale: '1.05 0.94', rotate: '0deg', easing: 'cubic-bezier(.2,.75,.25,1)' },
+      { offset: 0.38, translate: '0px -22px', scale: '0.96 1.06', rotate: '-2deg', easing: 'cubic-bezier(.55,0,.7,1)' },
+      { offset: 0.58, translate: '0px 2px', scale: '1.045 0.955', rotate: '0.8deg', easing: 'cubic-bezier(.2,.7,.3,1)' },
+      { offset: 0.74, translate: '0px -5px', scale: '0.99 1.012', rotate: '-0.3deg', easing: 'ease-in-out' },
+      { offset: 0.88, translate: '0px 0.5px', scale: '1.004 0.996', rotate: '0deg', easing: 'ease-out' },
+      { offset: 1, translate: '0px 0px', scale: '1 1', rotate: '0deg' },
+    ],
+    ripple: 128,
+    rings: 2,
+    glow: 0.6,
+    motes: 10,
+    rise: [96, 168],
+    moteDuration: [1200, 1700],
+    palette: ['#ffe3a3', '#fff4d6', '#cfe9ff', '#dccdff'],
+  },
+  // 卵。根元を支点に、ため→大きく揺れ→小さくなって止まる。
+  egg: {
+    duration: 1150,
+    frames: [
+      { offset: 0, translate: '0px 0px', scale: '1 1', rotate: '0deg', easing: 'cubic-bezier(.3,0,.2,1)' },
+      { offset: 0.1, translate: '0px 1px', scale: '1.016 0.984', rotate: '-3deg', easing: 'cubic-bezier(.3,.6,.3,1)' },
+      { offset: 0.3, translate: '0px -3px', scale: '0.994 1.01', rotate: '6deg', easing: 'ease-in-out' },
+      { offset: 0.5, translate: '0px 0px', scale: '1 1', rotate: '-4.5deg', easing: 'ease-in-out' },
+      { offset: 0.68, translate: '0px 0px', scale: '1 1', rotate: '2.6deg', easing: 'ease-in-out' },
+      { offset: 0.84, translate: '0px 0px', scale: '1 1', rotate: '-1deg', easing: 'ease-in-out' },
+      { offset: 1, translate: '0px 0px', scale: '1 1', rotate: '0deg' },
+    ],
+    ripple: 104,
+    rings: 1,
+    glow: 0.5,
+    motes: 6,
+    rise: [70, 118],
+    moteDuration: [1300, 1800],
+    palette: ['#fff1cc', '#dccdff', '#cfe9ff'],
+  },
+}
+
+// 連続でふれたときは、前の動きの途中の姿勢から次の動きを始め、カクッと戻らないようにする。
+const companionBodyAnimations = new WeakMap<Element, Animation>()
+const MAX_COMPANION_FX_NODES = 48
+
+function randomBetween(min: number, max: number) {
+  return min + Math.random() * (max - min)
+}
+
+function playCompanionTouch({ event, image, layer, tone, reduced }: {
+  event: ReactMouseEvent<HTMLElement>
+  image: HTMLImageElement | null
+  layer: HTMLElement | null
+  tone: CompanionTouchTone
+  reduced: boolean
+}) {
+  if (!layer || typeof layer.animate !== 'function') return
+  const spec = COMPANION_TOUCH_TONES[tone]
+  const box = layer.getBoundingClientRect()
+  if (!box.width || !box.height) return
+  // キーボード操作（clientX が 0）のときは、体の中ほどから広がるようにする。
+  const fromPointer = event.detail > 0 && (event.clientX !== 0 || event.clientY !== 0)
+  const x = fromPointer ? Math.min(box.width, Math.max(0, event.clientX - box.left)) : box.width * 0.5
+  const y = fromPointer ? Math.min(box.height, Math.max(0, event.clientY - box.top)) : box.height * 0.48
+
+  // 古い光が残りすぎないよう、上限を超えた分から片づける。
+  while (layer.childElementCount > MAX_COMPANION_FX_NODES) layer.firstElementChild?.remove()
+  // 続けてふれたときは、前の後光と体の光を短く消してから新しい光を灯す（重なって明るくなりすぎないように）。
+  layer.querySelectorAll<HTMLElement>(':scope > .companion-touch-aura:not([data-fading]), :scope > .companion-touch-glow:not([data-fading])').forEach((node) => {
+    node.dataset.fading = 'true'
+    node.animate([{ opacity: window.getComputedStyle(node).opacity }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' })
+  })
+
+  const spawn = (className: string) => {
+    const node = document.createElement('span')
+    node.className = className
+    layer.appendChild(node)
+    return node
+  }
+  const removeAfter = (node: HTMLElement, animation: Animation) => {
+    const cleanup = () => node.remove()
+    animation.addEventListener('finish', cleanup)
+    animation.addEventListener('cancel', cleanup)
+  }
+
+  // 体の形に沿った光。画像そのものを型（マスク）にして、ふれた場所から温かい光がにじむ。
+  const imageSrc = image?.currentSrc || image?.src || ''
+  if (imageSrc) {
+    const mask = `url("${imageSrc.replace(/"/g, '%22')}")`
+    // 体の後ろに、輪郭からあふれる金色の後光（ぼかした影絵）を灯す。淡い毛並みの上でも光が分かるように。
+    if (!reduced) {
+      const aura = spawn('companion-touch-aura')
+      const shape = document.createElement('i')
+      shape.style.setProperty('--touch-mask', mask)
+      shape.style.setProperty('--touch-x', `${x}px`)
+      shape.style.setProperty('--touch-y', `${y}px`)
+      aura.appendChild(shape)
+      removeAfter(aura, aura.animate(
+        [{ opacity: 0 }, { opacity: spec.glow * 1.6, offset: 0.22 }, { opacity: spec.glow * 0.9, offset: 0.55 }, { opacity: 0 }],
+        { duration: tone === 'sleepy' ? 1700 : 1300, easing: 'ease-out', fill: 'both' },
+      ))
+    }
+    const glow = spawn('companion-touch-glow')
+    glow.style.setProperty('--touch-mask', mask)
+    glow.style.setProperty('--touch-x', `${x}px`)
+    glow.style.setProperty('--touch-y', `${y}px`)
+    if (!reduced) {
+      // 毛並みの上を、斜めの光がひと筋なでていく。
+      const sheen = document.createElement('i')
+      glow.appendChild(sheen)
+      sheen.animate(
+        [{ transform: 'translate3d(-70%, 0, 0)' }, { transform: 'translate3d(70%, 0, 0)' }],
+        { duration: tone === 'sleepy' ? 1300 : 980, delay: 90, easing: 'cubic-bezier(.35,0,.25,1)', fill: 'both' },
+      )
+    }
+    const glowAnimation = glow.animate(
+      reduced
+        ? [{ opacity: 0 }, { opacity: spec.glow * 0.8, offset: 0.3 }, { opacity: 0 }]
+        : [{ opacity: 0 }, { opacity: spec.glow, offset: 0.2 }, { opacity: spec.glow * 0.45, offset: 0.55 }, { opacity: 0 }],
+      { duration: reduced ? 720 : tone === 'sleepy' ? 1500 : 1150, easing: 'ease-out', fill: 'both' },
+    )
+    removeAfter(glow, glowAnimation)
+  }
+
+  // サイト内の演出設定が「静止」のときは、光のにじみだけで応え、動きは加えない。
+  if (reduced) return
+
+  if (image && typeof image.animate === 'function') {
+    const previous = companionBodyAnimations.get(image)
+    const frames = spec.frames.map((frame) => ({ ...frame }))
+    if (previous && previous.playState === 'running') {
+      const computed = window.getComputedStyle(image)
+      frames[0] = {
+        ...frames[0],
+        translate: computed.translate && computed.translate !== 'none' ? computed.translate : '0px 0px',
+        scale: computed.scale && computed.scale !== 'none' ? computed.scale : '1 1',
+        rotate: computed.rotate && computed.rotate !== 'none' ? computed.rotate : '0deg',
+      }
+    }
+    previous?.cancel()
+    const body = image.animate(frames, { duration: spec.duration })
+    companionBodyAnimations.set(image, body)
+  }
+
+  // ふれた場所から広がる光の輪（中心のきらめき＋輪＋遅れて広がる淡い輪）。
+  const spark = spawn('companion-touch-spark')
+  spark.style.left = `${x}px`
+  spark.style.top = `${y}px`
+  spark.style.setProperty('--touch-size', `${spec.ripple * 0.62}px`)
+  removeAfter(spark, spark.animate(
+    [
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(.3)' },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(.82)', offset: 0.24 },
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(1.18)' },
+    ],
+    { duration: tone === 'sleepy' ? 760 : 560, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' },
+  ))
+  for (let ring = 0; ring < spec.rings; ring += 1) {
+    const node = spawn(`companion-touch-ring${ring > 0 ? ' is-echo' : ''}`)
+    const size = spec.ripple * (ring > 0 ? 1.38 : 1)
+    node.style.left = `${x}px`
+    node.style.top = `${y}px`
+    node.style.setProperty('--touch-size', `${size}px`)
+    removeAfter(node, node.animate(
+      [
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(.16, .13)' },
+        { opacity: ring > 0 ? 0.55 : 0.95, transform: 'translate(-50%, -50%) scale(.42, .35)', offset: 0.14 },
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(1, .82)' },
+      ],
+      { duration: (tone === 'sleepy' ? 1250 : 960) + ring * 160, delay: ring * 140, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' },
+    ))
+  }
+
+  // 光の粒と羽が、ゆらぎながら舞い上がって消える。
+  for (let index = 0; index < spec.motes; index += 1) {
+    const kind = index % 3 === 1 ? 'is-petal' : index % 3 === 2 ? 'is-twinkle' : 'is-dot'
+    const mote = spawn(`companion-touch-mote ${kind}`)
+    const startX = x + randomBetween(-0.16, 0.16) * box.width
+    const startY = y + randomBetween(-14, 12)
+    const rise = randomBetween(spec.rise[0], spec.rise[1])
+    const drift = randomBetween(-34, 34)
+    const sway = randomBetween(8, 20) * (Math.random() < 0.5 ? -1 : 1)
+    const spin = kind === 'is-petal' ? randomBetween(-150, 150) : kind === 'is-twinkle' ? randomBetween(-60, 60) : 0
+    const size = kind === 'is-dot' ? randomBetween(4, 7) : kind === 'is-petal' ? randomBetween(7, 10) : randomBetween(11, 15)
+    mote.style.left = `${startX}px`
+    mote.style.top = `${startY}px`
+    mote.style.setProperty('--mote-size', `${size.toFixed(1)}px`)
+    mote.style.setProperty('--mote-color', spec.palette[index % spec.palette.length])
+    const peak = tone === 'sleepy' ? 0.85 : 1
+    removeAfter(mote, mote.animate(
+      [
+        { opacity: 0, transform: 'translate(-50%, -50%) translate(0px, 0px) rotate(0deg) scale(.3)' },
+        { opacity: peak, transform: `translate(-50%, -50%) translate(${drift * 0.3 + sway}px, ${-rise * 0.28}px) rotate(${spin * 0.3}deg) scale(1)`, offset: 0.22 },
+        { opacity: peak * 0.8, transform: `translate(-50%, -50%) translate(${drift * 0.7 - sway * 0.6}px, ${-rise * 0.68}px) rotate(${spin * 0.7}deg) scale(.86)`, offset: 0.62 },
+        { opacity: 0, transform: `translate(-50%, -50%) translate(${drift}px, ${-rise}px) rotate(${spin}deg) scale(.42)` },
+      ],
+      {
+        duration: randomBetween(spec.moteDuration[0], spec.moteDuration[1]),
+        delay: index * 45 + randomBetween(0, 90),
+        easing: 'cubic-bezier(.22,.62,.32,1)',
+        fill: 'both',
+      },
+    ))
+  }
+}
+
 const LEGACY_STORY_ACTS_VISIBLE = false
 
 const STORY_SCENE_LINKS = Array.from({ length: 10 }, (_, index) => {
@@ -307,8 +571,12 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   const [artworkLayout, setArtworkLayout] = useState<FluidArtworkLayout | null>(null)
   const responseTimer = useRef<number | null>(null)
   const placeMenuTimer = useRef<number | null>(null)
+  const lockedNoteTimer = useRef<number | null>(null)
   const placeMenuOpenRef = useRef(false)
   const eggImgRef = useRef<HTMLImageElement | null>(null)
+  // ふれたときの光の演出を重ねる層（中身は playCompanionTouch が直接作る）
+  const echoFxRef = useRef<HTMLSpanElement | null>(null)
+  const dragonFxRef = useRef<HTMLSpanElement | null>(null)
   const rootRef = useRef<HTMLElement | null>(null)
   const deskLayerRef = useRef<HTMLDivElement | null>(null)
   const sceneMenuRef = useRef<HTMLDivElement | null>(null)
@@ -320,6 +588,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   useEffect(() => () => {
     if (responseTimer.current) window.clearTimeout(responseTimer.current)
     if (placeMenuTimer.current) window.clearTimeout(placeMenuTimer.current)
+    if (lockedNoteTimer.current) window.clearTimeout(lockedNoteTimer.current)
   }, [])
 
   // 閉じる音は、×・Esc・メニューの外を押して閉じたときだけ鳴らす（行き先を選んだときは移動先の演出に任せる）。
@@ -353,6 +622,31 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   const choosePlace = (action: () => void) => {
     closePlaceMenu(false, false)
     action()
+  }
+
+  // 鍵のかかった行き先は移動せず、鍵を小さく揺らして「まだ開かない」ことと開く条件（注記）を知らせる。
+  // 注記は重なり合わないよう、ふれた行き先の分だけを少しのあいだ表示する。
+  const nudgeLockedPlace = (pill: HTMLElement) => {
+    const note = pill.querySelector<HTMLElement>('.habitat-place-pill-note')
+    pill.closest('.habitat-place-orbit')?.querySelectorAll<HTMLElement>('.habitat-place-pill[data-note-visible]').forEach((other) => {
+      if (other !== pill) delete other.dataset.noteVisible
+    })
+    pill.dataset.noteVisible = 'true'
+    if (lockedNoteTimer.current) window.clearTimeout(lockedNoteTimer.current)
+    lockedNoteTimer.current = window.setTimeout(() => { delete pill.dataset.noteVisible }, 2800)
+    if (reduced) return
+    pill.querySelector<HTMLElement>('.habitat-place-pill-lock')?.animate(
+      [{ rotate: '0deg' }, { rotate: '-16deg', offset: 0.2 }, { rotate: '13deg', offset: 0.45 }, { rotate: '-7deg', offset: 0.7 }, { rotate: '0deg' }],
+      { duration: 460, easing: 'ease-in-out' },
+    )
+    pill.querySelector<HTMLElement>('.habitat-place-pill-blob')?.animate(
+      [{ translate: '0 0' }, { translate: '-3px 0', offset: 0.2 }, { translate: '3px 0', offset: 0.45 }, { translate: '-1.5px 0', offset: 0.7 }, { translate: '0 0' }],
+      { duration: 380, easing: 'ease-in-out' },
+    )
+    note?.animate(
+      [{ translate: '0 0', opacity: 1 }, { translate: '0 -2px', opacity: 1, offset: 0.35 }, { translate: '0 0', opacity: 1 }],
+      { duration: 420, easing: 'ease-out' },
+    )
   }
 
   useEffect(() => {
@@ -441,21 +735,9 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
     }
   }, [reduced])
 
-  const touchEgg = () => {
+  const touchEgg = (event: ReactMouseEvent<HTMLButtonElement>) => {
     setEggReactionIndex((current) => (current + 1) % EGG_REACTIONS.length)
-    if (reduced) return
-    const img = eggImgRef.current
-    if (!img) return
-    img.animate(
-      [
-        { transform: 'rotate(0deg) scale(1, 1)' },
-        { transform: 'rotate(-5deg) scale(0.97, 1.03)', offset: 0.25 },
-        { transform: 'rotate(4.5deg) scale(1.02, 0.98)', offset: 0.5 },
-        { transform: 'rotate(-2.5deg) scale(0.995, 1.005)', offset: 0.75 },
-        { transform: 'rotate(0deg) scale(1, 1)' },
-      ],
-      { duration: 720, easing: 'ease-in-out' }
-    )
+    playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: 'egg', reduced })
   }
 
   // 進化ボタンは、ひらけないときもタップに応答して理由を知らせる（無反応に見せない）。
@@ -470,7 +752,9 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   // タップのたびに順番に表示する一言。金融エコーは今の調子の一言から始まる。
   const echoLines = financialEcho ? [vitalityState.quote, ...ECHO_REACTIONS] : ECHO_REACTIONS
 
-  const touchEcho = () => {
+  const touchEcho = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    // 生命力0の金融エコーは、弱ったドラゴンと同じ小さな身じろぎで応える。
+    playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: financialEcho && financialVitality === 0 ? 'sleepy' : 'echo', reduced })
     if (financialEcho && financialVitality === 0) {
       // 生命力0では、触れた動きだけを返し、セリフは表示しない。
       setLatchedVitalityText(null)
@@ -497,17 +781,14 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
       setDragonInfoVisible(true)
       setDragonTouchCount((current) => current + 1)
     }
-    if (reduced) return
-    const image = event.currentTarget.querySelector('img')
-    image?.animate(
-      [
-        { transform: 'translateY(0) rotate(0deg)' },
-        { transform: 'translateY(-7px) rotate(-1deg)', offset: 0.32 },
-        { transform: 'translateY(-3px) rotate(1deg)', offset: 0.68 },
-        { transform: 'translateY(0) rotate(0deg)' },
-      ],
-      { duration: 560, easing: 'ease-out' }
-    )
+    // 眠るように弱っているあいだは小さな身じろぎ、回復しはじめたら持ち上がって弾む反応にする。
+    playCompanionTouch({
+      event,
+      image: event.currentTarget.querySelector<HTMLImageElement>(':scope > img'),
+      layer: dragonFxRef.current,
+      tone: dragonVitality < 25 ? 'sleepy' : 'dragon',
+      reduced,
+    })
   }
 
   const defaultEchoName = getEchoName(stage, form)
@@ -567,6 +848,8 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
     },
   ]
   if (videoLearningCompleted) placePills.push({ key: 'quadrant2', lines: ['第2象限', 'リスト'], tone: 'sage', icon: <Sprout size={21} strokeWidth={1.7} aria-hidden="true" />, badge: 'NEW', onSelect: onQuadrant2, ariaLabel: '花壇へズームして、第2象限リストを開く', cue: nextTask.kind === 'quadrant2' })
+  // 開く前の第2象限リストは、鍵のかかった行き先として先に見せておく（最初の動画学習で開く）。
+  else placePills.push({ key: 'quadrant2', lines: ['第2象限', 'リスト'], note: '動画を学ぶと開きます', tone: 'sage', icon: <Sprout size={21} strokeWidth={1.7} aria-hidden="true" />, disabled: true, ariaLabel: '第2象限リスト', title: '動画を学ぶと開きます' })
   if (scene7Available) placePills.push({ key: 'scene7', lines: ['物語の', '続き'], tone: 'violet', icon: <BookOpen size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene7/index.html'), ariaLabel: 'シーン7の続きを再生する', cue: nextTask.kind === 'scene7' })
   if (scene9Available) placePills.push({ key: 'scene9', lines: ['Mr.Sから', 'の招待'], tone: 'violet', icon: <Mail size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene9/index.html'), ariaLabel: 'Mr.Sからの招待を開く', cue: nextTask.kind === 'scene9' })
   if (scene10Available) placePills.push({ key: 'scene10', lines: ['成長を', '見届ける'], tone: 'violet', icon: <Sparkles size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene10/index.html'), ariaLabel: '成長を見届ける', cue: nextTask.kind === 'scene10' })
@@ -587,7 +870,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   }
   if (scene8HomeReady) placePills.push({ key: 'memory', lines: ['エコーの', '記録'], tone: 'azure', icon: <Archive size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onMemory, ariaLabel: 'エコーの記録を見る' })
   const placeOrbit = placeOrbitLayout(placePills.length)
-  const placeNextTaskInMenu = placePills.some((pill) => pill.cue)
+  const placeNextTaskInMenu = placePills.some((pill) => pill.cue && !pill.disabled)
   const weakDragonLayout = weakDragonCompanion && artworkLayout ? (() => {
     const { width, height } = artworkLayout
     const positionY = sanctuaryCoverPositionY(width, height) / 100
@@ -686,6 +969,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
                     if (!image.src.endsWith(fallback)) image.src = fallback
                   } : undefined}
                 />
+                <span className="companion-touch-fx" ref={echoFxRef} aria-hidden="true" />
               </button>
             ) : weakDragonCompanion ? (
               <button
@@ -712,14 +996,10 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
                     if (!image.src.endsWith(dragonAppearance.fallbackSrc)) image.src = dragonAppearance.fallbackSrc
                   }}
                 />
+                <span className="companion-touch-fx" ref={dragonFxRef} aria-hidden="true" />
                 {dragonInfoVisible && <DragonVitalCard name="銀灰のドラゴン" vitality={dragonVitality} band={dragonAppearance.band} reduced={reduced} />}
               </button>
             ) : null}
-            {responding && eggReceived && (
-              <div className="habitat-response-burst" key={reactionIndex} aria-hidden="true">
-                {Array.from({ length: 9 }, (_, index) => <i key={index} style={{ '--response-index': index } as CSSProperties} />)}
-              </div>
-            )}
           </div>
           {eggReceived ? (
             !evolved && (
@@ -903,18 +1183,21 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
             {placeOrbit.some((slot) => slot.ring === 1) && <span className="habitat-place-orbit-track is-outer" aria-hidden="true" />}
             {placePills.map((pill, index) => {
               const slot = placeOrbit[index]
+              // まだ選べない行き先は、灰色にして鍵をかけ、押しても移動しない（リンクにもしない）。
+              const locked = pill.disabled === true
               const content = (
                 <>
                   <span className="habitat-place-pill-blob">
                     {pill.icon}
                     <span className="habitat-place-pill-text">{pill.lines.map((line) => <span key={line}>{line}</span>)}</span>
-                    {pill.badge && <small>{pill.badge}</small>}
+                    {pill.badge && !locked && <small>{pill.badge}</small>}
+                    {locked && <span className="habitat-place-pill-lock" aria-hidden="true"><LockKeyhole size={11} strokeWidth={2.2} /></span>}
                   </span>
-                  {pill.note && <span className="habitat-place-pill-note">{pill.note}</span>}
-                  {pill.cue && nextTaskCue}
+                  {pill.note && <span className="habitat-place-pill-note">{locked && <LockKeyhole size={10} strokeWidth={2.2} aria-hidden="true" />}{pill.note}</span>}
+                  {pill.cue && !locked && nextTaskCue}
                 </>
               )
-              const className = `habitat-place-pill is-${pill.tone}${pill.cue ? ' is-next-task' : ''}${pill.className ? ` ${pill.className}` : ''}`
+              const className = `habitat-place-pill is-${pill.tone}${locked ? ' is-locked' : ''}${pill.cue && !locked ? ' is-next-task' : ''}${pill.className ? ` ${pill.className}` : ''}`
               return (
                 <div
                   key={pill.key}
@@ -925,16 +1208,26 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
                     '--i': index,
                   } as CSSProperties}
                 >
-                  {pill.href ? (
+                  {locked ? (
+                    <button
+                      type="button"
+                      className={className}
+                      aria-disabled="true"
+                      aria-label={`まだ選べません：${pill.lines.join('')}${pill.note ? `。${pill.note}` : ''}`}
+                      title={pill.note ?? 'まだ選べません'}
+                      onClick={(event) => nudgeLockedPlace(event.currentTarget)}
+                    >
+                      {content}
+                    </button>
+                  ) : pill.href ? (
                     <a className={className} href={pill.href} aria-label={pill.ariaLabel} title={pill.title} onClick={() => closePlaceMenu(false, false)}>{content}</a>
                   ) : (
                     <button
                       type="button"
                       className={className}
-                      disabled={pill.disabled}
                       aria-label={pill.ariaLabel}
                       title={pill.title}
-                      onClick={pill.disabled || !pill.onSelect ? undefined : () => choosePlace(pill.onSelect!)}
+                      onClick={pill.onSelect ? () => choosePlace(pill.onSelect!) : undefined}
                     >
                       {content}
                     </button>

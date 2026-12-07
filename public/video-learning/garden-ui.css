@@ -239,3 +239,11 @@ html.motion-reduced .asset-stage::before,html.motion-reduced .asset-roulette.is-
 @media(max-height:500px) and (orientation:landscape){.asset-roulette .asset-stage{--asset-disc:118px;height:330px}.asset-orbit-center img,.asset-orbit-center span{display:none}.asset-roulette .asset-card-label small{display:none}}
 html.motion-reduced .asset-roulette .asset-orb-card.is-active .asset-card-visual img{animation:none!important}
 html.motion-reduced .asset-roulette .asset-orb-card.is-active .asset-card-visual img{animation:none!important}
+
+/* 開いたときの演出：四つの資産が中心の光から回りながら軌道へ広がる（garden-ui.js の playIntro）。
+   始まるまで（読み込み画面の裏）は、軌道・中央の題字・矢印・下の読み上げ欄を隠しておく。 */
+.asset-roulette.is-intro-pending .asset-orbit-floor,.asset-roulette.is-intro-pending .asset-orbit-center,.asset-roulette.is-intro-pending .asset-stage-particles,.asset-roulette.is-intro-pending .asset-roulette-nav,.asset-roulette.is-intro-pending .asset-roulette-heading,.asset-roulette.is-intro-pending .asset-roulette-panel{opacity:0}
+.asset-orbit-burst{position:absolute;z-index:5;left:50%;top:var(--orbit-cy,50%);width:calc(var(--asset-disc,180px) * 1.5);height:calc(var(--asset-disc,180px) * 1.5);border-radius:50%;pointer-events:none;opacity:0;transform:translate(-50%,-50%) scale(.15);background:radial-gradient(circle,rgba(255,251,238,.95) 0,rgba(var(--asset-accent-rgb),.62) 22%,rgba(var(--asset-accent-rgb),.18) 46%,transparent 68%);mix-blend-mode:screen}
+.asset-orbit-shock{position:absolute;z-index:4;left:50%;top:var(--orbit-cy,50%);width:calc(var(--orbit-rx,300px) * 2);height:calc(var(--orbit-ry,120px) * 2);border:2px solid rgba(var(--asset-accent-rgb),.85);border-radius:50%;pointer-events:none;opacity:0;transform:translate(-50%,-50%) scale(.08);box-shadow:0 0 22px rgba(var(--asset-accent-rgb),.55),inset 0 0 22px rgba(var(--asset-accent-rgb),.35)}
+.asset-roulette.is-intro-playing .asset-orb-card .asset-card-halo{opacity:.85}
+html.motion-reduced .asset-orbit-burst,html.motion-reduced .asset-orbit-shock{display:none}

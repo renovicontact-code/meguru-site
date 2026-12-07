@@ -683,11 +683,14 @@ export default function App() {
     // 掲示板からは、進行状況にかかわらずチャットのサロンを開く。
     setSceneJourney('salon')
   }, [soundOn])
+  // 動画会員サイトで最初のページを受け取ったあと（continue）は、シーン4の続きへ直接進む。
   const videoLearningHref = storyLearningStep === 'loop'
     ? siteUrl('video-learning/index.html?mode=loop')
-    : storyLearningStep === 'video'
-      ? siteUrl('video-learning/index.html?mode=next')
-      : siteUrl('video-learning/index.html?mode=first')
+    : storyLearningStep === 'continue'
+      ? siteUrl('meguru/scene4/index.html')
+      : storyLearningStep === 'video'
+        ? siteUrl('video-learning/index.html?mode=next')
+        : siteUrl('video-learning/index.html?mode=first')
   const startVideoLearning = useCallback(() => {
     playSceneJourneySound(soundOn)
     // 机からはチャットを挟まず、進行に対応した動画会員サイトへ進む。

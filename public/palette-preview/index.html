@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>配色の比較（仮）｜めぐるマネーサロン</title>
+  <link rel="icon" href="../favicon.png">
+  <link rel="stylesheet" href="./palette-preview.css?v=20261207-palette">
+  <script src="./palette-preview.js?v=20261207-palette" defer></script>
+</head>
+<body>
+  <header class="pp-head">
+    <p class="pp-eyebrow">確認用・仮のページ</p>
+    <h1>配色の比較</h1>
+    <p class="pp-lead">同じ画面を、5つの配色で並べました。いちばん左の「現在」が今のサイトです。気になる案を選ぶと、色の役割と、文字の読みやすさの数値も確認できます。</p>
+    <ol class="pp-priorities" aria-label="配色で優先したこと">
+      <li><b>①</b>本文の明暗差（読む文字は 7:1 以上をめざす）</li>
+      <li><b>②</b>主なボタンの見つけやすさ（押す場所だけに使う色を決める）</li>
+      <li><b>③</b>図と説明の色の対応（色だけでなく、記号と文字でも伝える）</li>
+      <li><b>④</b>4資産の表示の一貫性（どの画面でも同じ色・同じ記号）</li>
+    </ol>
+  </header>
+
+  <div class="pp-bar" role="group" aria-label="表示の切り替え">
+    <div class="pp-modes" role="radiogroup" aria-label="見かた">
+      <button type="button" role="radio" data-mode="side" aria-checked="true">同じ画面で並べる</button>
+      <button type="button" role="radio" data-mode="detail" aria-checked="false">1案をくわしく</button>
+    </div>
+    <div class="pp-picker" data-for="side" role="radiogroup" aria-label="並べる画面">
+      <button type="button" role="radio" data-screen="home" aria-checked="true">すみか</button>
+      <button type="button" role="radio" data-screen="list" aria-checked="false">動画の一覧</button>
+      <button type="button" role="radio" data-screen="book" aria-checked="false">学びの書</button>
+      <button type="button" role="radio" data-screen="done" aria-checked="false">完了</button>
+    </div>
+    <div class="pp-picker" data-for="detail" role="radiogroup" aria-label="くわしく見る案" hidden></div>
+  </div>
+
+  <main id="pp-main">
+    <p class="pp-swipe" id="pp-swipe">横にスワイプすると、ほかの案を同じ画面で見られます。</p>
+    <section class="pp-side" id="pp-side" aria-label="同じ画面を5つの配色で並べた比較"></section>
+    <section class="pp-detail" id="pp-detail" aria-live="polite" hidden></section>
+  </main>
+
+  <footer class="pp-foot">
+    <p>このページは比較のための仮のページです。選んでいただいた案を、すみか・動画会員サイト・学びの書・物語の画面の文字、ボタン、枠の色に反映します。イラストや背景の絵の色は変えません。</p>
+    <p><a href="../">すみか（トップページ）へ戻る</a></p>
+  </footer>
+</body>
+</html>

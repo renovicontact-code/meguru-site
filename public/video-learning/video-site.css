@@ -318,3 +318,66 @@ body.is-embed-open { overflow: hidden; }
 }
 
 html.motion-reduced .vs-progress i,html.motion-reduced .vs-mini-progress i,html.motion-reduced .vs-watch-bar i,html.motion-reduced .vs-topic-chevron,html.motion-reduced .vs-category-chevron,html.motion-reduced .vs-task-arrow,html.motion-reduced .vs-toast{transition: none;}
+
+/* ─── タスク完了の演出（video-site-ui.js の playCelebration） ───
+   動画の画面の上に少し透ける幕をかけ、完了の印 → 動画への完了印 → 学びのページの獲得、の順に見せる。 */
+.vs-video-stamp { position: absolute; z-index: 4; left: 12px; top: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 13px 5px 8px; border: 1px solid rgba(211, 224, 185, .75); border-radius: 999px; color: #f1f6e6; background: rgba(8, 24, 40, .84); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); font-size: 13px; font-weight: 700; letter-spacing: .08em; line-height: 1.4; pointer-events: none; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.vs-video-stamp[hidden] { display: none; }
+.vs-video-stamp .ic { width: 17px; height: 17px; color: #d3e0b9; stroke-width: 2; }
+
+.vs-celebrate { --vs-rgb: 242, 210, 138; position: fixed; z-index: 170; inset: 0; color: #f2ead2; overscroll-behavior: contain; }
+.vs-celebrate[hidden] { display: none; }
+.vs-celebrate-veil { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, rgba(8, 24, 46, .16), rgba(3, 10, 22, .46) 78%); -webkit-backdrop-filter: blur(1.5px) saturate(.92); backdrop-filter: blur(1.5px) saturate(.92); opacity: 0; transition: opacity .34s ease-out; }
+.vs-celebrate-veil::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 46%, rgba(var(--vs-rgb), .13), rgba(4, 12, 26, .5) 44%, rgba(3, 9, 20, .7) 100%); opacity: 0; transition: opacity .55s ease-out; }
+.vs-celebrate.is-open .vs-celebrate-veil { opacity: 1; }
+.vs-celebrate.is-reward .vs-celebrate-veil::after { opacity: 1; }
+
+.vs-celebrate-check { position: absolute; left: var(--check-x, 50%); top: var(--check-y, 42%); width: var(--check-size, 128px); height: var(--check-size, 128px); transform: translate(-50%, -50%); opacity: 0; pointer-events: none; }
+.vs-celebrate.is-check .vs-celebrate-check { opacity: 1; }
+.vs-celebrate.is-stamped .vs-celebrate-check { opacity: 0; }
+.vs-celebrate-check svg { position: relative; z-index: 1; display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 16px rgba(211, 224, 185, .5)) drop-shadow(0 12px 26px rgba(0, 0, 0, .45)); }
+.vs-check-disc { fill: rgba(9, 27, 44, .84); }
+.vs-check-circle { fill: none; stroke: #d3e0b9; stroke-width: 4.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; transform: rotate(-90deg); transform-box: fill-box; transform-origin: center; }
+.vs-check-mark { fill: none; stroke: #f5f9ec; stroke-width: 7.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.vs-celebrate-ring { position: absolute; inset: 0; border: 2px solid rgba(211, 224, 185, .9); border-radius: 50%; opacity: 0; box-shadow: 0 0 18px rgba(211, 224, 185, .35); }
+.vs-celebrate-spark { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #fbf4d8; box-shadow: 0 0 10px rgba(var(--vs-rgb), .95), 0 0 3px #fff; opacity: 0; }
+.vs-celebrate-spark:nth-child(3n) { width: 5px; height: 5px; margin: -2.5px; background: #e6f1d2; box-shadow: 0 0 9px rgba(211, 224, 185, .95); }
+.vs-celebrate-done { position: absolute; left: var(--check-x, 50%); top: calc(var(--check-y, 42%) + var(--check-size, 128px) / 2 + 14px); display: inline-flex; align-items: center; gap: 6px; padding: 4px 15px 4px 11px; border-radius: 999px; color: #0b1b27; background: #d3e0b9; box-shadow: 0 8px 22px rgba(0, 0, 0, .38); font-size: 14px; font-weight: 800; letter-spacing: .14em; white-space: nowrap; transform: translateX(-50%); opacity: 0; pointer-events: none; }
+.vs-celebrate-done .ic { width: 16px; height: 16px; stroke-width: 2.2; }
+.vs-celebrate.is-check .vs-celebrate-done { opacity: 1; }
+.vs-celebrate.is-stamped .vs-celebrate-done { opacity: 0; }
+
+.vs-celebrate-reward { position: absolute; left: 50%; top: 50%; display: grid; justify-items: center; gap: 12px; width: min(560px, calc(100% - 32px)); transform: translate(-50%, -50%); text-align: center; opacity: 0; visibility: hidden; transition: opacity .3s ease-out, visibility 0s linear .3s; }
+.vs-celebrate.is-reward .vs-celebrate-reward { opacity: 1; visibility: visible; transition: opacity .3s ease-out; }
+.vs-celebrate-page { position: relative; width: clamp(112px, 21vh, 190px); aspect-ratio: 3 / 4; }
+.vs-celebrate-page img { position: relative; z-index: 1; display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 24px rgba(var(--vs-rgb), .55)) drop-shadow(0 18px 30px rgba(0, 0, 0, .45)); }
+.vs-celebrate-rays { position: absolute; z-index: 0; left: 50%; top: 50%; width: 320%; aspect-ratio: 1; border-radius: 50%; background: repeating-conic-gradient(from 0deg, rgba(var(--vs-rgb), .2) 0deg 6deg, transparent 6deg 20deg); -webkit-mask-image: radial-gradient(circle, #000 14%, transparent 64%); mask-image: radial-gradient(circle, #000 14%, transparent 64%); transform: translate(-50%, -50%); opacity: 0; pointer-events: none; }
+.vs-celebrate.is-reward .vs-celebrate-rays { opacity: 1; transition: opacity .9s ease-out .25s; animation: vs-celebrate-rays 22s linear infinite; }
+@keyframes vs-celebrate-rays { to { transform: translate(-50%, -50%) rotate(360deg); } }
+.vs-celebrate-glint { position: absolute; z-index: 2; inset: 7% 12%; overflow: hidden; pointer-events: none; }
+.vs-celebrate-glint::after { content: ""; position: absolute; top: -20%; bottom: -20%; left: -60%; width: 42%; background: linear-gradient(100deg, transparent, rgba(255, 252, 238, .8), transparent); opacity: 0; transform: skewX(-18deg); }
+.vs-celebrate.is-reward .vs-celebrate-glint::after { animation: vs-celebrate-glint 1.15s ease-in-out 1s both; }
+@keyframes vs-celebrate-glint { 0% { opacity: 0; transform: skewX(-18deg) translateX(0); } 20% { opacity: 1; } 100% { opacity: 0; transform: skewX(-18deg) translateX(430%); } }
+.vs-celebrate-text { position: relative; isolation: isolate; display: grid; gap: 5px; padding: 14px 18px 10px; }
+/* 背景の動画ページは見せたまま、文字の後ろだけを暗くして読みやすくする */
+.vs-celebrate-text::before { content: ""; position: absolute; z-index: -1; inset: -18px -26px -14px; border-radius: 40px; background: radial-gradient(ellipse at 50% 50%, rgba(3, 11, 24, .86) 0%, rgba(3, 11, 24, .74) 58%, rgba(3, 11, 24, 0) 100%); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 62%, transparent 100%); mask-image: radial-gradient(ellipse at 50% 50%, #000 62%, transparent 100%); pointer-events: none; }
+.vs-celebrate h2 > span { display: inline-block; }
+.vs-celebrate-book, .vs-celebrate-note { text-wrap: balance; }
+.vs-celebrate-kicker { color: #d3e0b9; font-size: 13px; font-weight: 700; letter-spacing: .14em; text-shadow: 0 1px 10px rgba(0, 0, 0, .7); }
+.vs-celebrate h2 { margin: 0; color: #fff7de; font-family: var(--serif); font-size: clamp(22px, 3.4vw, 30px); font-weight: 600; line-height: 1.45; letter-spacing: .05em; text-shadow: 0 2px 18px rgba(0, 0, 0, .75); outline: none; }
+.vs-celebrate-book { color: #f2d28a; font-family: var(--serif); font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; word-break: auto-phrase; text-shadow: 0 1px 12px rgba(0, 0, 0, .8); }
+.vs-celebrate-note { max-width: 31em; margin-inline: auto; color: #edf1f2; font-size: 14px; line-height: 1.8; text-shadow: 0 1px 12px rgba(0, 0, 0, .85); }
+.vs-celebrate-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 12px; margin-top: 4px; }
+.vs-celebrate-actions .primary, .vs-celebrate-actions .secondary { min-height: 50px; padding-inline: 22px; }
+.vs-celebrate-actions .secondary { background: rgba(7, 24, 44, .88); }
+.vs-celebrate-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); padding: 8px 15px; border: 1px solid rgba(242, 234, 210, .4); border-radius: 999px; color: #f0ead6; background: rgba(6, 18, 33, .78); font-size: 13px; }
+.vs-celebrate.is-ready .vs-celebrate-skip { display: none; }
+.vs-celebrate.is-closing .vs-celebrate-veil, .vs-celebrate.is-closing .vs-celebrate-reward, .vs-celebrate.is-closing .vs-celebrate-check, .vs-celebrate.is-closing .vs-celebrate-done { opacity: 0; transition: opacity .26s ease-out; }
+@media (max-width: 700px) {
+  .vs-celebrate-reward { gap: 10px; }
+  .vs-celebrate-actions { flex-direction: column; width: 100%; }
+  .vs-celebrate-actions > * { width: 100%; }
+  .vs-celebrate-note { font-size: 13px; }
+  .vs-video-stamp { left: 10px; top: 10px; font-size: 12px; }
+}
+html.motion-reduced .vs-celebrate *, html.motion-reduced .vs-celebrate *::after { animation: none !important; transition: none !important; }

@@ -493,6 +493,42 @@
     render()
   }
 
+  // 動画会員サイトのタスクで獲得したページを、エコーに与える準備をする（?from=video-site&give=1）。
+  // 動画の視聴とページの獲得は動画会員サイトで済んでいるので、ここでは生命力の記録だけを行い、
+  // 「エコーに与える」画面（reward）から始める。生命力は、同じページで二重に増えないようにする。
+  function prepareGiftFromVideoSite() {
+    if (progress.stage !== 'video') return
+    const book = archiveState().books?.find((item) => item.id === ACTIVE_BOOK_ID)
+    if (!book || !(Number(book.acquiredStage) >= 1)) return
+    const now = new Date().toISOString()
+    const eventId = pageId()
+    const before = currentVitality()
+    const mainRaw = localStorage.getItem(MAIN_STORAGE_KEY)
+    const loopRaw = localStorage.getItem(LOOP_STORAGE_KEY)
+    try {
+      const main = mainState()
+      const given = Array.isArray(main.dragonGivenBookIds) ? [...main.dragonGivenBookIds] : []
+      const alreadyGiven = given.includes(eventId)
+      const after = alreadyGiven ? before : Math.min(100, before + 25)
+      main.dragonVitality = after
+      main.dragonGivenBookIds = alreadyGiven ? given : [...given, eventId]
+      main.dragonCompanion = true
+      main.dragonAct2Stage = 'complete'
+      main.dragonPendingBookId = null
+      localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(main))
+      const next = { ...progress, stage: 'reward', videoEnded: true, currentPageId: ACTIVE_BOOK_ID, learningEventId: eventId, acquiredAt: now, resultBefore: before, resultAfter: after, givenAt: now, fromVideoSite: true, updatedAt: now }
+      localStorage.setItem(LOOP_STORAGE_KEY, JSON.stringify(next))
+      const savedMain = mainState()
+      const savedLoop = readJson(LOOP_STORAGE_KEY)
+      if (savedMain.dragonVitality !== after || !savedMain.dragonGivenBookIds?.includes(eventId) || savedLoop.stage !== 'reward' || savedLoop.learningEventId !== eventId) throw new Error('verify')
+      progress = next
+    } catch {
+      restoreKey(MAIN_STORAGE_KEY, mainRaw)
+      restoreKey(LOOP_STORAGE_KEY, loopRaw)
+      progress = readProgress()
+    }
+  }
+
   function startBinding() {
     if (progress.stage !== 'reward' || !progress.currentPageId) return
     if (!persistProgress({ stage: 'binding' })) {
@@ -611,6 +647,8 @@
       giftEchoImage.src = appearance.src
       giftEchoImage.alt = appearance.alt
       giftVitality.textContent = `現在の生命力 ${before}％`
+      // 動画会員サイトで獲得を知らせたあとなので、ここでは「与える」ことを見出しにする
+      if (progress.fromVideoSite) document.getElementById('loop-reward-title').innerHTML = 'エコーに<span class="learning-page-term">「学びのページ」</span>を与えよう'
       showScreen('loop-reward')
       return
     }
@@ -687,6 +725,12 @@
     if (scene4.completed !== true || scene4.bound !== true) {
       showScreen('loop-unavailable')
       return
+    }
+    if (pageParams.get('from') === 'video-site' && pageParams.get('give') === '1') {
+      prepareGiftFromVideoSite()
+      // 再読み込みで準備を繰り返さないよう、URL から give を外す
+      pageParams.delete('give')
+      try { window.history.replaceState(null, '', `${window.location.pathname}?${pageParams.toString()}`) } catch { /* 表示は続ける */ }
     }
   }
   render()

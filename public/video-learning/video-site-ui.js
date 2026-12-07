@@ -174,6 +174,7 @@
   }
 
   function route() {
+    if (celebration) closeCelebration()
     const next = parseHash()
     if (next.view !== 'task') destroyPlayer()
     if (next.view === 'home') {
@@ -585,6 +586,7 @@
         <div class="vs-video-sticky">
           <div class="video-panel video-learning-frame vs-video-frame">
             <div class="vs-player" id="vs-player"></div>
+            <span class="vs-video-stamp" id="vs-video-stamp"${site.isCompleted(task.id) ? '' : ' hidden'}>${icon.check}<span>完了</span></span>
             <div class="video-learning-loading" id="vs-video-loading" role="status">動画を読み込んでいます…</div>
           </div>
           <div class="vs-watch${watched ? ' is-watched' : ''}" id="vs-watch">
@@ -619,6 +621,9 @@
     const page = bookState(task)
     const toolbarState = document.getElementById('vs-toolbar-state')
     if (toolbarState) toolbarState.innerHTML = done ? `<span class="vs-done-chip is-large">${icon.check}完了</span>` : ''
+    // 動画の上の完了印。完了の演出中は、演出の印が動画に着いたときに出す
+    const stamp = document.getElementById('vs-video-stamp')
+    if (stamp && !celebration) stamp.hidden = !done
     root.innerHTML = `
       ${showPlanning ? `<section class="panel vs-planning${planningDone ? ' is-done' : ''}" aria-labelledby="vs-planning-title" data-motion-item>
         <div class="vs-planning-head">
@@ -646,12 +651,12 @@
       <section class="panel vs-page${page.owned ? ' is-owned' : ''}" aria-labelledby="vs-page-title" data-motion-item>
         <div class="vs-page-copy">
           <h2 id="vs-page-title">${icon.sparkle}<span>「学びのページ」</span></h2>
-          <p>${page.owned ? 'エコーの本に加わっています。' : '学習を完了すると、エコーの本に加わります。'}</p>
+          <p>${page.owned ? 'エコーの本に加わっています。' : done ? 'まだ受け取っていません。受け取ると、エコーの本に加わります。' : '「タスクを完了する」を押すと、エコーの本に加わります。'}</p>
         </div>
         <div class="vs-page-actions">
           ${page.owned
             ? `<span class="vs-page-owned">${icon.check}獲得済み</span><a class="secondary" href="../echo-archive/index.html?collection=1">${icon.book}学びの書で読む</a>`
-            : '<button type="button" class="primary" id="vs-acquire">学習を完了する</button>'}
+            : done ? '<button type="button" class="primary" id="vs-acquire">「学びのページ」を受け取る</button>' : ''}
         </div>
         <p class="video-learning-error" id="vs-acquire-error" role="alert"></p>
       </section>
@@ -661,19 +666,22 @@
 
   function bindTask(task) {
     document.getElementById('vs-complete-toggle')?.addEventListener('click', () => {
-      const done = site.isCompleted(task.id)
+      if (!site.isCompleted(task.id)) {
+        completeTask(task)
+        return
+      }
       try {
-        site.updateTaskProgress(task.id, { completedAt: done ? undefined : new Date().toISOString() })
+        site.updateTaskProgress(task.id, { completedAt: undefined })
       } catch {
         showToast('完了の記録を保存できませんでした。もう一度お試しください。')
         return
       }
-      showToast(done ? 'タスクを未完了に戻しました' : 'タスクを完了しました')
+      showToast('タスクを未完了に戻しました')
       renderTaskDynamic(task)
       document.getElementById('vs-complete-toggle')?.focus({ preventScroll: true })
     })
     document.getElementById('vs-planning-open')?.addEventListener('click', () => openPlanning(task))
-    document.getElementById('vs-acquire')?.addEventListener('click', () => acquirePage(task))
+    document.getElementById('vs-acquire')?.addEventListener('click', () => completeTask(task))
   }
 
   function openPlanning(task) {
@@ -709,52 +717,383 @@
     if (currentTask) renderTaskDynamic(currentTask)
   }
 
-  function acquirePage(task) {
+  // ─── タスクの完了と「学びのページ」の獲得 ───
+  // 「タスクを完了する」を押すと、完了を記録し、まだ受け取っていなければ「学びのページ」も獲得する。
+  // そのあと、動画の画面の上（少し透ける幕）で、完了の印 → 動画に完了印がつく → 学びのページの獲得、と演出する。
+  // 次の一歩は物語の進み具合で変わる：シーン3のあとに最初に獲得したページはシーン4で届け、
+  // シーン4のあとは、獲得したページをエコーに与える（learning-loop の「与える」画面へ）。
+  const ARCHIVE_KEY = 'meguru-echo-archive-v1'
+  const SCENE3_KEY = 'meguru-scene3-progress-v1'
+  const SCENE4_KEY = 'meguru-scene4-progress-v1'
+  const siteRoot = () => window.__SITE_ROOT__ || '../'
+  const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms))
+  let celebration = null
+
+  function readStore(key) {
+    try { return JSON.parse(localStorage.getItem(key) || '{}') || {} } catch { return {} }
+  }
+
+  // 'echo'：シーン4のあと（エコーにページを与える）／'scene4'：シーン3のあと、シーン4の前／'none'：それ以外
+  function storyNextStep() {
+    const scene4 = readStore(SCENE4_KEY)
+    if (scene4.completed === true && scene4.bound === true) return 'echo'
+    const scene3 = readStore(SCENE3_KEY)
+    if (scene3.completed === true && scene3.bound === true) return 'scene4'
+    return 'none'
+  }
+
+  // 獲得した「学びのページ」の内容（シーン4で、届けるページの本文として使う）
+  function pageContentFor(id, task) {
     const api = window.MeguruLearningPages
-    const button = document.getElementById('vs-acquire')
-    const errorText = document.getElementById('vs-acquire-error')
-    if (!api || !button) return
-    button.disabled = true
-    errorText.textContent = ''
-    const archiveRaw = localStorage.getItem('meguru-echo-archive-v1')
+    let archive = {}
+    try { archive = api.migrateArchive(JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}')) } catch { archive = {} }
+    const book = [...(archive.books || []), ...(archive.catalogBooks || [])].find((item) => item.id === id)
+    if (!book) return null
+    const volume = book.volumes?.find((item) => item.stage === 1)
+    const body = volume?.body ?? (book.paragraphs || []).join('\n\n')
+    if (!book.title || !String(body || '').trim()) return null
+    return {
+      id: book.id,
+      title: book.title,
+      displayTitle: volume?.displayTitle ?? book.title,
+      summary: volume?.keyPoint ?? book.summary ?? '',
+      body,
+      clozePhrases: volume?.clozePhrases,
+      videoTitle: book.videoTitle || task.title,
+      videoUrl: book.videoUrl || '',
+    }
+  }
+
+  function completeTask(task) {
+    if (celebration) return
+    const api = window.MeguruLearningPages
+    const acquire = Boolean(api) && !bookState(task).owned
+    const step = storyNextStep()
+    const archiveRaw = localStorage.getItem(ARCHIVE_KEY)
     const progressRaw = localStorage.getItem(site.PROGRESS_KEY)
+    const scene4Raw = localStorage.getItem(SCENE4_KEY)
+    const errorText = document.getElementById('vs-acquire-error')
+    if (errorText) errorText.textContent = ''
+    let bookId = ''
+    let content = null
+    let firstStoryPage = false
     try {
       const now = new Date()
-      const { id, book } = site.learningBookFor(data, task)
-      let archive = api.migrateArchive(JSON.parse(archiveRaw || '{}'))
-      if (book && !(archive.catalogBooks || []).some((item) => item.id === id)) {
-        archive = { ...archive, catalogBooks: [{ ...book, discoveredAt: now.toISOString() }, ...(archive.catalogBooks || [])] }
+      const iso = now.toISOString()
+      if (acquire) {
+        const { id, book } = site.learningBookFor(data, task)
+        bookId = id
+        let archive = api.migrateArchive(JSON.parse(archiveRaw || '{}'))
+        if (book && !(archive.catalogBooks || []).some((item) => item.id === id)) {
+          archive = { ...archive, catalogBooks: [{ ...book, discoveredAt: iso }, ...(archive.catalogBooks || [])] }
+        }
+        const acquired = api.acquireInitialPage(archive, now, id)
+        if (acquired.error || !acquired.book) throw new Error(acquired.error || '学びのページを保存できません')
+        localStorage.setItem(ARCHIVE_KEY, JSON.stringify(acquired.state))
+        const saved = api.migrateArchive(JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}')).books?.find((item) => item.id === id)
+        if (!saved || api.acquiredStage(saved) < 1) throw new Error('学びのページの保存確認に失敗')
+        content = pageContentFor(id, task)
+        // シーン3のあと、最初に獲得したページを、シーン4で届けるページにする
+        const scene4 = readStore(SCENE4_KEY)
+        if (step === 'scene4' && scene4.learningCompleted !== true) {
+          localStorage.setItem(SCENE4_KEY, JSON.stringify({
+            ...scene4,
+            version: 1,
+            contentId: id,
+            learningCompleted: true,
+            learningCompletedAt: iso,
+            pageReceived: true,
+            pageId: `learning-page-${id}`,
+            pageReceivedAt: iso,
+            fromVideoSiteTask: String(task.id),
+            ...(content ? { learningContent: content } : {}),
+          }))
+          if (readStore(SCENE4_KEY).learningCompleted !== true) throw new Error('物語の保存確認に失敗')
+          firstStoryPage = true
+        }
       }
-      const acquired = api.acquireInitialPage(archive, now, id)
-      if (acquired.error || !acquired.book) throw new Error(acquired.error || '学びのページを保存できません')
-      localStorage.setItem('meguru-echo-archive-v1', JSON.stringify(acquired.state))
-      const saved = api.migrateArchive(JSON.parse(localStorage.getItem('meguru-echo-archive-v1') || '{}')).books?.find((item) => item.id === id)
-      if (!saved || api.acquiredStage(saved) < 1) throw new Error('学びのページの保存確認に失敗')
-      site.updateTaskProgress(task.id, { completedAt: site.taskProgress(task.id).completedAt || now.toISOString(), learningPageAt: now.toISOString() })
+      const progress = site.taskProgress(task.id)
+      site.updateTaskProgress(task.id, { completedAt: progress.completedAt || iso, ...(acquire ? { learningPageAt: iso } : {}) })
     } catch (caught) {
       try {
-        if (archiveRaw === null) localStorage.removeItem('meguru-echo-archive-v1')
-        else localStorage.setItem('meguru-echo-archive-v1', archiveRaw)
-        if (progressRaw === null) localStorage.removeItem(site.PROGRESS_KEY)
-        else localStorage.setItem(site.PROGRESS_KEY, progressRaw)
+        for (const [key, raw] of [[ARCHIVE_KEY, archiveRaw], [site.PROGRESS_KEY, progressRaw], [SCENE4_KEY, scene4Raw]]) {
+          if (raw === null) localStorage.removeItem(key)
+          else localStorage.setItem(key, raw)
+        }
       } catch { /* 元の表示のまま、もう一度試せるようにする */ }
-      button.disabled = false
-      errorText.textContent = caught instanceof Error && caught.message.includes('公開') ? caught.message : '学習の完了と「学びのページ」を保存できませんでした。もう一度お試しください。'
+      const message = caught instanceof Error && caught.message.includes('公開') ? caught.message : 'タスクの完了と「学びのページ」を保存できませんでした。もう一度お試しください。'
+      if (errorText) errorText.textContent = message
+      showToast(message)
       return
     }
     void savePosition(true)
     player?.pause?.()
-    const ceremony = window.MeguruVideoCatalog?.playAcquisitionCeremony
-    const afterCeremony = () => {
-      if (currentTask && site.sameId(currentTask.id, task.id)) renderTaskDynamic(task)
-      document.getElementById('vs-page-title')?.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' })
-    }
-    if (typeof ceremony === 'function') {
-      ceremony({ nextLabel: 'この動画の画面へ戻る', onNext: afterCeremony, origin: document.querySelector('.vs-video-frame') })
+    celebration = { task, acquired: acquire, step, bookId, firstStoryPage, content, animations: [], done: false }
+    renderTaskDynamic(task)
+    void playCelebration(celebration)
+  }
+
+  function celebrateRoot() {
+    let root = document.getElementById('vs-celebrate')
+    if (root) return root
+    root = document.createElement('div')
+    root.id = 'vs-celebrate'
+    root.className = 'vs-celebrate'
+    root.setAttribute('role', 'dialog')
+    root.setAttribute('aria-modal', 'true')
+    root.setAttribute('aria-labelledby', 'vs-celebrate-title')
+    root.hidden = true
+    root.innerHTML = `
+      <div class="vs-celebrate-veil" aria-hidden="true"></div>
+      <div class="vs-celebrate-check" aria-hidden="true">
+        <span class="vs-celebrate-ring"></span><span class="vs-celebrate-ring"></span>
+        <svg viewBox="0 0 120 120"><circle class="vs-check-disc" cx="60" cy="60" r="50"/><circle class="vs-check-circle" cx="60" cy="60" r="50" pathLength="1"/><path class="vs-check-mark" d="M37 62.5 52.5 78 84 45" pathLength="1"/></svg>
+        ${Array.from({ length: 12 }, () => '<i class="vs-celebrate-spark"></i>').join('')}
+      </div>
+      <p class="vs-celebrate-done" aria-hidden="true">${icon.check}タスク完了</p>
+      <div class="vs-celebrate-reward">
+        <div class="vs-celebrate-page" aria-hidden="true">
+          <span class="vs-celebrate-rays"></span>
+          <img src="../meguru/scene3/assets/learning-page.webp" alt="" width="600" height="800" draggable="false">
+          <span class="vs-celebrate-glint"></span>
+        </div>
+        <div class="vs-celebrate-text">
+          <span class="vs-celebrate-kicker">タスク完了・動画学習お疲れ様でした</span>
+          <h2 id="vs-celebrate-title" tabindex="-1"><span class="learning-page-term">「学びのページ」</span><span>を獲得しました！</span></h2>
+          <p class="vs-celebrate-book" data-celebrate-book></p>
+          <p class="vs-celebrate-note" data-celebrate-note></p>
+        </div>
+        <div class="vs-celebrate-actions">
+          <button type="button" class="primary" data-celebrate-next></button>
+          <button type="button" class="secondary" data-celebrate-stay>この動画の画面へ戻る</button>
+        </div>
+      </div>
+      <button type="button" class="vs-celebrate-skip" data-celebrate-skip>演出をスキップ</button>`
+    // 演出の間は、うしろの画面がスクロールで動かないようにする（完了印の着地点がずれないように）
+    root.addEventListener('wheel', (event) => event.preventDefault(), { passive: false })
+    root.addEventListener('touchmove', (event) => event.preventDefault(), { passive: false })
+    root.querySelector('[data-celebrate-skip]').addEventListener('click', () => { if (celebration) finishCelebration(celebration) })
+    root.querySelector('[data-celebrate-stay]').addEventListener('click', () => closeCelebration())
+    root.querySelector('[data-celebrate-next]').addEventListener('click', () => celebration?.next?.())
+    root.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !celebration) return
+      event.preventDefault()
+      if (root.classList.contains('is-ready')) closeCelebration()
+      else finishCelebration(celebration)
+    })
+    document.body.appendChild(root)
+    return root
+  }
+
+  function setCelebrationActions(root, state) {
+    root.querySelector('[data-celebrate-book]').textContent = state.content?.title || state.task.title
+    const note = root.querySelector('[data-celebrate-note]')
+    const next = root.querySelector('[data-celebrate-next]')
+    if (state.step === 'scene4') {
+      next.textContent = 'シーン4へ進む'
+      note.textContent = state.firstStoryPage
+        ? 'はじめて獲得した「学びのページ」です。物語の続き（シーン4）で、このページを届けましょう。'
+        : '物語の続き（シーン4）で、「学びのページ」を届けましょう。'
+      state.next = () => window.location.assign(`${siteRoot()}meguru/scene4/index.html`)
+    } else if (state.step === 'echo') {
+      next.innerHTML = 'エコーに<span class="learning-page-term">「学びのページ」</span>を与える'
+      note.textContent = 'エコーにページを与えると、エコーの生命力が上がります。'
+      state.next = () => window.location.assign(`${siteRoot()}learning-loop/index.html?from=video-site&give=1&book=${encodeURIComponent(state.bookId)}&content=${encodeURIComponent(state.bookId)}`)
     } else {
-      afterCeremony()
-      showToast('「学びのページ」を獲得しました')
+      next.textContent = '学びの書で読む'
+      note.textContent = '獲得したページは、「学びの書」からいつでも読み返せます。'
+      state.next = () => window.location.assign(`${siteRoot()}echo-archive/index.html?collection=1`)
     }
+  }
+
+  // 動画の中央（見えていなければ画面の中央）
+  function celebrationOrigin() {
+    const rect = document.querySelector('.vs-video-frame')?.getBoundingClientRect()
+    if (rect && rect.width && rect.bottom > 0 && rect.top < window.innerHeight) {
+      return { x: rect.left + rect.width / 2, y: Math.max(rect.top, 0) / 2 + Math.min(rect.bottom, window.innerHeight) / 2, rect }
+    }
+    return { x: window.innerWidth / 2, y: window.innerHeight * 0.42, rect: null }
+  }
+
+  async function playCelebration(state) {
+    const root = celebrateRoot()
+    const still = reduced()
+    const alive = () => celebration === state && !state.done
+    const run = (element, keyframes, options) => {
+      if (!element || still || typeof element.animate !== 'function') return null
+      const animation = element.animate(keyframes, { fill: 'backwards', ...options })
+      state.animations.push(animation)
+      return animation
+    }
+    setCelebrationActions(root, state)
+    root.style.setProperty('--vs-rgb', getComputedStyle(taskSection).getPropertyValue('--vs-rgb').trim() || '242, 210, 138')
+    root.className = 'vs-celebrate'
+    root.hidden = false
+    document.getElementById('video-main').inert = true
+    document.querySelector('.video-site-header').inert = true
+    const stamp = document.getElementById('vs-video-stamp')
+    if (stamp) stamp.hidden = true
+    void root.offsetWidth
+    root.classList.add('is-open')
+    root.querySelector('[data-celebrate-skip]').focus({ preventScroll: true })
+    try { window.MeguruStory?.activateAudio?.() } catch { /* 音が使えなくても演出は続ける */ }
+
+    // 動画が画面から外れていれば、動画の位置まで戻す（スマートフォンでは動画が上に固定されている）
+    const frameRect = document.querySelector('.vs-video-frame')?.getBoundingClientRect()
+    if (frameRect && frameRect.height && (frameRect.top < -frameRect.height * 0.2 || frameRect.bottom > window.innerHeight + frameRect.height * 0.2)) {
+      window.scrollTo({ top: Math.max(0, window.scrollY + frameRect.top - Math.max(16, (window.innerHeight - frameRect.height) / 2.4)), behavior: still ? 'auto' : 'smooth' })
+      await wait(still ? 30 : 460)
+      if (!alive()) return
+    }
+
+    // ① 完了の印：円が描かれ、チェックが入り、光の輪と粒が広がる
+    const origin = celebrationOrigin()
+    const size = Math.round(Math.max(92, Math.min(148, (origin.rect?.height || 320) * 0.46)))
+    root.style.setProperty('--check-x', `${origin.x.toFixed(1)}px`)
+    root.style.setProperty('--check-y', `${origin.y.toFixed(1)}px`)
+    root.style.setProperty('--check-size', `${size}px`)
+    const check = root.querySelector('.vs-celebrate-check')
+    const doneText = root.querySelector('.vs-celebrate-done')
+    root.classList.add('is-check')
+    run(check, [
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(.5)' },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(1.07)', offset: 0.68 },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+    ], { duration: 520, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    run(root.querySelector('.vs-check-circle'), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 560, delay: 80, easing: 'cubic-bezier(.65, 0, .35, 1)' })
+    run(root.querySelector('.vs-check-mark'), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 360, delay: 520, easing: 'cubic-bezier(.65, 0, .35, 1)' })
+    root.querySelectorAll('.vs-celebrate-ring').forEach((ring, index) => run(ring, [
+      { opacity: 0.95, transform: 'scale(1)' },
+      { opacity: 0, transform: `scale(${index ? 2.6 : 1.9})` },
+    ], { duration: index ? 1100 : 860, delay: 820 + index * 150, easing: 'cubic-bezier(.2, .7, .3, 1)' }))
+    root.querySelectorAll('.vs-celebrate-spark').forEach((spark, index) => {
+      const angle = index * 30 + (index % 2 ? 9 : -6)
+      const distance = size * (0.78 + (index % 3) * 0.16)
+      run(spark, [
+        { opacity: 0, transform: `rotate(${angle}deg) translateY(${-size * 0.42}px) scale(.4)` },
+        { opacity: 1, transform: `rotate(${angle}deg) translateY(${-size * 0.55}px) scale(1)`, offset: 0.25 },
+        { opacity: 0, transform: `rotate(${angle}deg) translateY(${-distance}px) scale(.6)` },
+      ], { duration: 820, delay: 840 + (index % 4) * 30, easing: 'cubic-bezier(.2, .7, .3, 1)' })
+    })
+    run(doneText, [{ opacity: 0, transform: 'translate(-50%, 8px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 420, delay: 760, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    window.setTimeout(() => {
+      if (!alive()) return
+      try { window.MeguruStory?.playOrbitDecide?.({ genre: taskSection.dataset.asset || 'financial' }) } catch { /* 音なしで続ける */ }
+    }, still ? 0 : 520)
+    await wait(still ? 650 : 1500)
+    if (!alive()) return
+
+    // ② 完了の印が小さくなって動画の左上へ飛び、動画に「完了」の印がつく
+    const target = stamp && origin.rect ? stamp : null
+    if (target) {
+      target.hidden = false
+      target.style.visibility = 'hidden'
+      const box = (target.querySelector('.ic') || target).getBoundingClientRect()
+      const dx = box.left + box.width / 2 - origin.x
+      const dy = box.top + box.height / 2 - origin.y
+      const scale = Math.max(0.1, box.width / size)
+      const flight = run(check, [
+        { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+        { transform: `translate(calc(-50% + ${(dx * 0.5).toFixed(1)}px), calc(-50% + ${(dy * 0.5 - 26).toFixed(1)}px)) scale(${((1 + scale) / 2).toFixed(3)})`, opacity: 1, offset: 0.5 },
+        { transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px)) scale(${scale.toFixed(3)})`, opacity: 0.85 },
+      ], { duration: 560, easing: 'cubic-bezier(.55, 0, .25, 1)', fill: 'forwards' })
+      run(doneText, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' })
+      if (flight) await flight.finished.catch(() => {})
+      if (!alive()) return
+      root.classList.add('is-stamped')
+      flight?.cancel()
+      target.style.visibility = ''
+      run(target, [
+        { opacity: 0, transform: 'scale(1.7)' },
+        { opacity: 1, transform: 'scale(.92)', offset: 0.6 },
+        { opacity: 1, transform: 'scale(1)' },
+      ], { duration: 460, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+      run(target, [
+        { boxShadow: '0 0 0 0 rgba(211, 224, 185, .75), 0 6px 18px rgba(0, 0, 0, .35)' },
+        { boxShadow: '0 0 0 16px rgba(211, 224, 185, 0), 0 6px 18px rgba(0, 0, 0, .35)' },
+      ], { duration: 700, delay: 180, easing: 'ease-out' })
+    } else {
+      root.classList.add('is-stamped')
+      if (stamp) stamp.hidden = false
+    }
+
+    if (!state.acquired) {
+      // すでに受け取っていたページなら、完了の印だけで閉じる
+      await wait(still ? 250 : 520)
+      if (!alive()) return
+      closeCelebration()
+      showToast('タスクを完了しました')
+      return
+    }
+
+    // ③ 動画から「学びのページ」が浮かび上がり、画面の中央で獲得を知らせる
+    await wait(still ? 120 : 300)
+    if (!alive()) return
+    root.classList.add('is-reward')
+    try { window.MeguruStory?.playGlowReveal?.() } catch { /* 音なしで続ける */ }
+    const page = root.querySelector('.vs-celebrate-page')
+    const pageBox = page.getBoundingClientRect()
+    const from = origin.rect ? origin : { x: window.innerWidth / 2, y: window.innerHeight * 0.72 }
+    const px = from.x - (pageBox.left + pageBox.width / 2)
+    const py = from.y - (pageBox.top + pageBox.height / 2)
+    run(page, [
+      { opacity: 0, transform: `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) scale(.16) rotate(-10deg)`, filter: 'brightness(2.4)' },
+      { opacity: 1, transform: `translate(${(px * 0.3).toFixed(1)}px, ${(py * 0.3 - 34).toFixed(1)}px) scale(.86) rotate(4deg)`, filter: 'brightness(1.6)', offset: 0.56 },
+      { opacity: 1, transform: 'translate(0, 0) scale(1) rotate(0deg)', filter: 'brightness(1)' },
+    ], { duration: 1080, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    run(root.querySelector('.vs-celebrate-text'), [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 560, delay: 760, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    run(root.querySelector('.vs-celebrate-actions'), [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 480, delay: 1120, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    await wait(still ? 0 : 1250)
+    if (!alive()) return
+    showCelebrationReady(root, state)
+  }
+
+  function showCelebrationReady(root, state) {
+    state.done = true
+    root.classList.add('is-ready')
+    root.querySelector('[data-celebrate-next]')?.focus({ preventScroll: true })
+  }
+
+  // 「演出をスキップ」：最後の状態（完了印つき・獲得の画面）をすぐに出す
+  function finishCelebration(state) {
+    if (state.done) return
+    state.done = true
+    state.animations.forEach((animation) => { try { animation.cancel() } catch { /* 終わった演出 */ } })
+    state.animations = []
+    const root = celebrateRoot()
+    const stamp = document.getElementById('vs-video-stamp')
+    if (stamp) {
+      stamp.hidden = false
+      stamp.style.visibility = ''
+    }
+    if (!state.acquired) {
+      closeCelebration()
+      showToast('タスクを完了しました')
+      return
+    }
+    root.classList.add('is-open', 'is-check', 'is-stamped', 'is-reward')
+    showCelebrationReady(root, state)
+  }
+
+  function closeCelebration() {
+    const state = celebration
+    celebration = null
+    const root = document.getElementById('vs-celebrate')
+    state?.animations.forEach((animation) => { try { animation.cancel() } catch { /* 終わった演出 */ } })
+    document.getElementById('video-main').inert = false
+    document.querySelector('.video-site-header').inert = false
+    const stamp = document.getElementById('vs-video-stamp')
+    if (stamp) stamp.style.visibility = ''
+    if (currentTask) renderTaskDynamic(currentTask)
+    if (root && !root.hidden) {
+      root.classList.add('is-closing')
+      window.setTimeout(() => {
+        if (celebration) return
+        root.hidden = true
+        root.className = 'vs-celebrate'
+      }, reduced() ? 0 : 280)
+    }
+    document.getElementById('vs-complete-toggle')?.focus({ preventScroll: true })
   }
 
   // ─── 動画プレイヤー（再生位置の保存・続きから再生・98％で視聴完了） ───

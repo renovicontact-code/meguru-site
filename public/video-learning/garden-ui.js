@@ -231,6 +231,12 @@
     let drag = null
     let suppressClick = false
     let tween = 0
+    // 開いたときの演出（四つの資産が中心から回りながら広がる）。0 = 中心に集まる、1 = 軌道上
+    let introSpread = 1
+    let introFade = 1
+    let introFrame = 0
+    let introTimers = []
+    let introAnimations = []
     const count = validGenres.length
     const orbitCenter = stage.querySelector('.asset-orbit-center')
     const normalizeIndex = (index) => (index % count + count) % count
@@ -299,18 +305,167 @@
         const offset = wrapOffset(index - value)
         const angle = offset * (Math.PI * 2 / count)
         const depth = (Math.cos(angle) + 1) / 2
-        const x = Math.sin(angle) * rx
-        const y = cy + Math.cos(angle) * ry
-        const scale = backScale + (1 - backScale) * depth
+        const x = Math.sin(angle) * rx * introSpread
+        const y = cy + Math.cos(angle) * ry * introSpread
+        const scale = (backScale + (1 - backScale) * depth) * (0.2 + 0.8 * Math.min(1, introSpread))
         const slot = Math.round(Math.abs(offset))
         card.style.transform = `translate(-50%, -50%) translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`
         card.style.setProperty('--orbit-depth', depth.toFixed(3))
-        card.style.opacity = ''
+        card.style.opacity = introFade < 1 ? introFade.toFixed(3) : ''
         card.style.zIndex = String(10 + Math.round(depth * 80))
         card.style.pointerEvents = 'auto'
         card.dataset.orbitSlot = slot === 0 ? 'front' : slot >= count / 2 ? 'back' : 'side'
         card.removeAttribute('aria-hidden')
       }
+    }
+
+    // ─── 開いたときの演出 ───
+    // 学びの庭（資産を選ぶ画面）を開くと、中心に光が灯り、四つの資産が回りながら中心から軌道へ広がる。
+    // 触れる・キーを押す・資産を選ぶと、すぐに最後の並びにする。演出設定が「控えめ」のときは行わない。
+    const introParts = () => ({
+      floor: stage.querySelector('.asset-orbit-floor'),
+      particles: stage.querySelector('.asset-stage-particles'),
+      navs: [previous, next],
+      heading: section.querySelector('.asset-roulette-heading'),
+      panel: section.querySelector('.asset-roulette-panel'),
+    })
+
+    function finishIntro() {
+      if (!introFrame && !introTimers.length && !introAnimations.length && introSpread === 1 && introFade === 1) return
+      window.cancelAnimationFrame(introFrame)
+      introFrame = 0
+      introTimers.forEach((timer) => window.clearTimeout(timer))
+      introTimers = []
+      introAnimations.forEach((animation) => { try { animation.cancel() } catch { /* 終わった演出 */ } })
+      introAnimations = []
+      introSpread = 1
+      introFade = 1
+      section.classList.remove('is-intro-pending', 'is-intro-playing')
+      stage.querySelectorAll('.asset-orbit-burst, .asset-orbit-shock').forEach((element) => element.remove())
+      position = active
+      layout(position)
+    }
+
+    function introAnimate(element, keyframes, options) {
+      if (!element) return
+      const animation = element.animate(keyframes, { fill: 'backwards', ...options })
+      introAnimations.push(animation)
+      animation.finished.then(() => { introAnimations = introAnimations.filter((item) => item !== animation) }).catch(() => {})
+    }
+
+    function prepareIntro() {
+      introSpread = 0
+      introFade = 0
+      section.classList.add('is-intro-pending')
+      // 見出しや下の読み上げ欄も、この演出の流れで出す（setupFutureMotion の表示演出とは重ねない）
+      section.dataset.motionRevealed = 'true'
+      layout(active)
+    }
+
+    function playIntro() {
+      if (!section.classList.contains('is-intro-pending')) return
+      const parts = introParts()
+      const burst = document.createElement('div')
+      burst.className = 'asset-orbit-burst'
+      burst.setAttribute('aria-hidden', 'true')
+      const shock = document.createElement('div')
+      shock.className = 'asset-orbit-shock'
+      shock.setAttribute('aria-hidden', 'true')
+      stage.insertBefore(shock, stage.querySelector('.asset-card-deck'))
+      stage.insertBefore(burst, shock)
+      section.classList.remove('is-intro-pending')
+      section.classList.add('is-intro-playing')
+
+      const soft = 'cubic-bezier(.22, 1, .36, 1)'
+      introAnimate(parts.heading, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 620, easing: soft })
+      // 中心に光が灯り、輪が軌道いっぱいまで広がる
+      introAnimate(burst, [
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(.15)' },
+        { opacity: 1, transform: 'translate(-50%, -50%) scale(.9)', offset: .28 },
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(2.3)' },
+      ], { duration: 1150, delay: 60, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: 'both' })
+      introAnimate(shock, [
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(.08)' },
+        { opacity: 1, transform: 'translate(-50%, -50%) scale(.42)', offset: .25 },
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(1.18)' },
+      ], { duration: 1250, delay: 220, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'both' })
+      introAnimate(parts.floor, [
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(.06)' },
+        { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+      ], { duration: 1300, delay: 160, easing: 'cubic-bezier(.16, 1, .3, 1)' })
+      introAnimate(orbitCenter, [
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(.82)', filter: 'blur(6px)' },
+        { opacity: 1, transform: 'translate(-50%, -50%) scale(1)', filter: 'blur(0)' },
+      ], { duration: 760, delay: 820, easing: soft })
+      introAnimate(parts.particles, [{ opacity: 0 }, { opacity: 1 }], { duration: 900, delay: 1100, easing: 'ease-out' })
+      parts.navs.forEach((button) => introAnimate(button, [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 480, delay: 1350, easing: soft }))
+      introAnimate(parts.panel, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 620, delay: 1300, easing: soft })
+
+      // 四つの資産：中心から、1回転半しながら軌道へ広がる（少し行き過ぎてから収まる）
+      const duration = 1550
+      const delay = 180
+      const spin = count * 1.5
+      const startedAt = performance.now()
+      const overshoot = 1.15
+      const frame = (now) => {
+        const t = Math.min(1, Math.max(0, (now - startedAt - delay) / duration))
+        const back = 1 + (overshoot + 1) * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2)
+        introSpread = Math.max(0, back)
+        introFade = Math.min(1, t * 3.4)
+        position = active - spin * Math.pow(1 - t, 3.2)
+        layout(position)
+        if (t < 1) {
+          introFrame = window.requestAnimationFrame(frame)
+          return
+        }
+        introFrame = 0
+        introSpread = 1
+        introFade = 1
+        position = active
+        layout(position)
+        // 手前に来た資産を、ひと呼吸だけ明るく光らせる
+        const front = genreButtons[active]
+        introAnimate(front.querySelector('.asset-card-visual'), [
+          { filter: 'brightness(1.65) saturate(1.25)' },
+          { filter: 'brightness(1) saturate(1)' },
+        ], { duration: 900, easing: 'ease-out' })
+        introAnimate(front.querySelector('.asset-card-halo'), [
+          { opacity: 1, transform: 'translate(-50%, -50%) scale(.85)' },
+          { opacity: 0, transform: 'translate(-50%, -50%) scale(1.5)' },
+        ], { duration: 1000, easing: 'cubic-bezier(.2, .7, .3, 1)' })
+        introTimers.push(window.setTimeout(() => {
+          introTimers = []
+          section.classList.remove('is-intro-playing')
+          stage.querySelectorAll('.asset-orbit-burst, .asset-orbit-shock').forEach((element) => element.remove())
+        }, 1100))
+      }
+      introFrame = window.requestAnimationFrame(frame)
+    }
+
+    function scheduleIntro() {
+      const root = document.documentElement
+      let started = false
+      let observer = null
+      let fallback = 0
+      const start = () => {
+        if (started) return
+        started = true
+        observer?.disconnect()
+        window.clearTimeout(fallback)
+        // 読み込み画面が消え始めたら始める（フェードの裏で光が灯り、そのまま広がって見える）
+        window.requestAnimationFrame(playIntro)
+      }
+      if (!root.classList.contains('meguru-site-loading')) {
+        start()
+        return
+      }
+      observer = typeof MutationObserver === 'function'
+        ? new MutationObserver(() => { if (!root.classList.contains('meguru-site-loading')) start() })
+        : null
+      observer?.observe(root, { attributes: true, attributeFilter: ['class'] })
+      window.addEventListener('meguru:site-loader-hidden', start, { once: true })
+      // 読み込み画面の合図が届かない場合でも、資産が見えないままにしない
+      fallback = window.setTimeout(start, 6000)
     }
 
     // 軌道に沿って回す（直線ではなく弧を描いて移動させる）
@@ -364,6 +519,7 @@
 
     function select(index, user = true, source = user ? 'user' : 'drag') {
       if (departing) return
+      finishIntro()
       active = normalizeIndex(index)
       applyGenre(validGenres[active], true)
       const delta = wrapOffset(active - position)
@@ -385,6 +541,7 @@
 
     function openSelected() {
       if (departing) return
+      finishIntro()
       const id = validGenres[active]
       // 決定の音（資産ごとに専用）。手前の資産を決定した時点で、動画の有無にかかわらず鳴らす
       window.MeguruStory?.playOrbitDecide?.({ genre: id })
@@ -443,6 +600,7 @@
     openButton.addEventListener('click', openSelected)
 
     stage.addEventListener('keydown', (event) => {
+      finishIntro()
       if (event.key === 'Enter' || event.key === ' ') suppressClick = false
       if (event.key === 'ArrowRight') { event.preventDefault(); select(active + 1) }
       else if (event.key === 'ArrowLeft') { event.preventDefault(); select(active - 1) }
@@ -458,6 +616,7 @@
     }, true)
     stage.addEventListener('pointerdown', (event) => {
       if (event.button !== 0 || departing || event.target.closest('.asset-roulette-nav')) return
+      finishIntro()
       suppressClick = false
       stopRotation()
       drag = { id: event.pointerId, startX: event.clientX, lastX: event.clientX, lastTime: performance.now(), velocity: 0, base: position, slot: Math.round(position) }
@@ -505,7 +664,14 @@
     window.addEventListener('meguru:video-catalog-updated', () => updateRoulette(false))
     window.addEventListener('meguru:video-catalog-message', (event) => { assetNotice.textContent = String(event.detail || '') })
 
-    layout(active)
+    // 学びの庭（資産を選ぶ画面）として開いたときだけ演出する。一覧や動画の画面から開いたときは行わない
+    const openedAtHome = !window.location.hash || window.location.hash === '#garden-home'
+    if (openedAtHome && !motionIsReduced() && typeof Element.prototype.animate === 'function') {
+      prepareIntro()
+      scheduleIntro()
+    } else {
+      layout(active)
+    }
     updateRoulette(false)
   }
 
