@@ -392,10 +392,8 @@
     fillTextBlock(recordBody, page.body)
     recordNote.textContent = page.note || 'まだ入力されていません。'
     recordDate.textContent = page.preview || !page.date ? '保存日：個別再生のため未記録' : `学びを保存した日：${new Intl.DateTimeFormat('ja-JP', { dateStyle: 'long' }).format(new Date(page.date))}`
-    for (const link of [recordSource, recordSourceAction]) {
-      link.hidden = !page.videoUrl
-      if (page.videoUrl) link.href = page.videoUrl
-    }
+    // 元動画（外部サイト）へのリンクは出さない。ページの移動はすみかの「＋」からに統一する。
+    for (const link of [recordSource, recordSourceAction]) link.hidden = true
     recordEditor.hidden = false
     scene.inert = true
     startTypewriter(currentLines()[lineIndex], recordNarrationText)

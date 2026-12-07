@@ -19,7 +19,7 @@
   <script src="../meguru/learning-pages.js?v=20261201-custom-cloze" defer></script>
   <script src="../meguru/site-config.js?v=20261206-site-config"></script>
   <script src="../meguru/local-video.js?v=20261206-site-config" defer></script>
-  <script src="./app.js?v=20261207-give-from-video" defer></script>
+  <script src="./app.js?v=20261207-nav-home" defer></script>
   <link rel="stylesheet" href="../meguru/text-weight.css">
   <link rel="stylesheet" href="../meguru/video-fullscreen.css?v=20261202-binding-cover">
   <link rel="stylesheet" href="../meguru/video-player.css?v=20261207-site-motion">
@@ -27,7 +27,7 @@
 <body>
   <header class="loop-header">
     <a class="loop-brand" href="../" aria-label="エコーのすみかへ戻る"><img src="../video-learning/assets/crest.svg" alt="" width="38" height="38"><span>めぐるマネーサロン</span></a>
-    <a class="loop-home-link" href="../video-learning/index.html?mode=loop">動画一覧にもどる</a>
+    <a class="loop-home-link" href="../">すみかへ戻る</a>
   </header>
 
   <main id="loop-video" class="loop-screen unified-video-page" aria-labelledby="loop-video-title" hidden>
@@ -47,7 +47,6 @@
         <span id="loop-playback-status" class="unified-video-status">動画の準備をしています…</span>
       </div>
       <div class="unified-video-actions">
-        <a id="loop-vimeo-original" class="unified-video-external" href="../video-learning/index.html" target="_blank" rel="noopener noreferrer">Vimeoで元動画を開く</a>
         <button id="loop-acquire" class="loop-primary-button unified-primary-button" type="button" disabled>学習を完了する</button>
       </div>
       <p id="loop-video-error" class="loop-error unified-video-error" role="alert"></p>
@@ -121,7 +120,7 @@
         <button id="loop-next" class="loop-primary-button" type="button">引き続き動画を学習する</button>
         <button id="loop-scene5" class="loop-primary-button" type="button" hidden>シーン5を再生</button>
         <button id="loop-scene6" class="loop-primary-button" type="button" hidden>シーン6を再生</button>
-        <button id="loop-home" class="loop-secondary-button" type="button">ホームに戻る</button>
+        <button id="loop-home" class="loop-secondary-button" type="button">すみかへ戻る</button>
       </div>
     </section>
   </main>

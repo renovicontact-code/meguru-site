@@ -244,7 +244,8 @@
 
   async function setupVideo() {
     const content = learningContent()
-    vimeoOriginal.href = content.videoUrl
+    // 元動画への外部リンクは置かない（ページの移動はすみかの「＋」からに統一）
+    if (vimeoOriginal) vimeoOriginal.href = content.videoUrl
     const key = `${progress.sequence}:${content.videoUrl}`
     if (key === activeVideoKey) return
     activeVideoKey = key

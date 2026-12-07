@@ -20421,21 +20421,22 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
 }
 
 
-/* 行き先は左上の「＋」から回転しながら扇形に開く。「次の一歩」は「＋」の右に常に表示し、開いている間だけ退く。 */
+/* 「＋」は画面下の中央。押すと、行き先が「＋」の上へ、左右いっぱいの輪（楕円の上半分）になって回転しながら広がる。
+   各行き先の位置は Sanctuary.tsx が --cos / --sin（向き）と --rx / --ry（どちらの輪か）で渡す。 */
 .habitat-place-launcher {
-  --place-plus-size: 58px;
-  --place-pill-size: 78px;
-  --place-orbit-r1: 120px;
-  --place-orbit-r2: 214px;
+  --place-plus-size: 62px;
+  --place-pill-size: 80px;
+  --place-ring-rx1: min(calc(50vw - 84px), 620px);
+  --place-ring-ry1: 200px;
+  --place-ring-rx2: min(calc(50vw - 150px), 420px);
+  --place-ring-ry2: 340px;
   position: absolute;
   z-index: 30;
-  top: 82px;
-  left: var(--habitat-desktop-gutter, 40px);
-  display: grid;
-  grid-template-columns: var(--place-plus-size) minmax(0, 1fr);
-  align-items: start;
-  column-gap: 12px;
-  width: min(400px, calc(100vw - 28px));
+  left: 50%;
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  width: var(--place-plus-size);
+  height: var(--place-plus-size);
+  margin-left: calc(var(--place-plus-size) / -2);
   isolation: isolate;
 }
 .habitat-place-launcher.is-open { z-index: 46; }
@@ -20448,18 +20449,30 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
   width: var(--place-plus-size);
   height: var(--place-plus-size);
   padding: 0;
-  border: 1px solid rgba(242, 210, 138, .56);
+  border: 1px solid rgba(242, 210, 138, .62);
   border-radius: 50%;
   color: #f6e2a8;
   background:
-    radial-gradient(circle at 34% 28%, rgba(255, 236, 180, .2), rgba(255, 236, 180, 0) 62%),
-    rgba(7, 24, 44, .86);
-  box-shadow: 0 12px 30px rgba(7, 18, 32, .34), 0 0 0 5px rgba(242, 210, 138, .09), inset 0 1px rgba(255, 255, 255, .08);
+    radial-gradient(circle at 34% 28%, rgba(255, 236, 180, .24), rgba(255, 236, 180, 0) 62%),
+    rgba(7, 24, 44, .88);
+  box-shadow: 0 14px 34px rgba(7, 18, 32, .42), 0 0 0 6px rgba(242, 210, 138, .1), inset 0 1px rgba(255, 255, 255, .08);
   backdrop-filter: blur(14px);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform 260ms cubic-bezier(.34, 1.56, .64, 1), border-color 180ms ease-out, background-color 220ms ease-out, color 220ms ease-out, box-shadow 220ms ease-out;
 }
+/* 閉じているあいだ、「＋」のまわりに光の輪がゆっくり広がり、押せる場所だと分かるようにする */
+.habitat-place-trigger::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid rgba(242, 210, 138, .55);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: habitatPlusHalo 3.2s ease-out infinite;
+}
+.habitat-place-launcher.is-open .habitat-place-trigger::before { animation: none; opacity: 0; }
 .habitat-place-trigger:hover,
 .habitat-place-trigger:focus-visible { border-color: rgba(255, 226, 154, .92); transform: scale(1.06); }
 .habitat-place-trigger:active { transform: scale(.93); }
@@ -20468,7 +20481,7 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
   border-color: #f6dc9c;
   color: #13263d;
   background: radial-gradient(circle at 34% 28%, #fff1c9, #f2d28a 58%, #d9b261);
-  box-shadow: 0 12px 30px rgba(7, 18, 32, .38), 0 0 0 6px rgba(242, 210, 138, .16), 0 0 26px rgba(242, 210, 138, .35);
+  box-shadow: 0 12px 30px rgba(7, 18, 32, .38), 0 0 0 7px rgba(242, 210, 138, .18), 0 0 30px rgba(242, 210, 138, .42);
 }
 .habitat-place-plus { transition: transform 460ms cubic-bezier(.34, 1.56, .64, 1); }
 .habitat-place-launcher.is-open .habitat-place-plus { transform: rotate(135deg); }
@@ -20493,7 +20506,7 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
 .habitat-place-trigger.is-next-task > .habitat-learning-signifier { top: -7px; right: -7px; transform: none; }
 .habitat-place-launcher.is-open .habitat-place-trigger > .habitat-learning-signifier { opacity: 0; }
 
-/* 回転メニュー本体。「＋」の中心を原点にして、各行き先を円周上へ置く。 */
+/* 輪の本体。「＋」の中心を原点にして、各行き先を楕円の上半分に置く。 */
 .habitat-place-orbit {
   position: absolute;
   z-index: 3;
@@ -20511,28 +20524,28 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
   border-radius: 50%;
   pointer-events: none;
 }
+/* 行き先の文字が背景の絵に埋もれないよう、輪の後ろを夜色で静かに沈める */
 .habitat-place-orbit-glow {
-  width: calc((var(--place-orbit-r1) + 120px) * 2);
-  height: calc((var(--place-orbit-r1) + 120px) * 2);
-  background: radial-gradient(circle, rgba(5, 18, 34, .66) 0%, rgba(5, 18, 34, .5) 42%, rgba(5, 18, 34, 0) 70%);
+  width: calc(var(--place-ring-rx1) * 2 + 340px);
+  height: calc(var(--place-ring-ry1) * 2 + 300px);
+  background: radial-gradient(closest-side, rgba(5, 18, 34, .7) 0%, rgba(5, 18, 34, .52) 52%, rgba(5, 18, 34, 0) 100%);
   transform: translate(-50%, -50%);
 }
 .habitat-place-orbit.has-outer-ring .habitat-place-orbit-glow {
-  width: calc((var(--place-orbit-r2) + 110px) * 2);
-  height: calc((var(--place-orbit-r2) + 110px) * 2);
+  height: calc(var(--place-ring-ry2) * 2 + 280px);
 }
 .habitat-place-orbit-track {
-  width: calc(var(--place-orbit-r1) * 2);
-  height: calc(var(--place-orbit-r1) * 2);
-  border: 1px solid rgba(242, 210, 138, .46);
+  width: calc(var(--place-ring-rx1) * 2);
+  height: calc(var(--place-ring-ry1) * 2);
+  border: 1px solid rgba(242, 210, 138, .44);
   transform: translate(-50%, -50%);
-  /* 円のうち、行き先が並ぶ右下の弧だけを見せる（上が0°の時計回り）。 */
-  -webkit-mask-image: conic-gradient(from 50deg, transparent 0deg, #000 24deg, #000 122deg, transparent 146deg, transparent 360deg);
-  mask-image: conic-gradient(from 50deg, transparent 0deg, #000 24deg, #000 122deg, transparent 146deg, transparent 360deg);
+  /* 楕円のうち、行き先が並ぶ上半分だけを見せる */
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 46%, transparent 52%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 46%, transparent 52%);
 }
 .habitat-place-orbit-track.is-outer {
-  width: calc(var(--place-orbit-r2) * 2);
-  height: calc(var(--place-orbit-r2) * 2);
+  width: calc(var(--place-ring-rx2) * 2);
+  height: calc(var(--place-ring-ry2) * 2);
   border-color: rgba(242, 210, 138, .3);
   border-style: dashed;
 }
@@ -20543,24 +20556,24 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
   width: var(--place-pill-size);
   height: var(--place-pill-size);
   margin: calc(var(--place-pill-size) / -2) 0 0 calc(var(--place-pill-size) / -2);
-  transform: rotate(var(--a)) translateX(var(--r)) rotate(calc(var(--a) * -1));
+  transform: rotate(0deg) translate(calc(var(--cos) * var(--rx)), calc(var(--sin) * var(--ry))) rotate(0deg) scale(1);
   pointer-events: auto;
 }
-.habitat-place-orbit.is-open .habitat-place-orbit-glow { animation: habitatOrbitGlowIn 320ms ease-out both; }
-.habitat-place-orbit.is-open .habitat-place-orbit-track { animation: habitatOrbitTrackIn 640ms cubic-bezier(.22, 1, .36, 1) both; }
-.habitat-place-orbit.is-open .habitat-place-orbit-track.is-outer { animation-delay: 90ms; }
+.habitat-place-orbit.is-open .habitat-place-orbit-glow { animation: habitatOrbitGlowIn 360ms ease-out both; }
+.habitat-place-orbit.is-open .habitat-place-orbit-track { animation: habitatOrbitTrackIn 700ms cubic-bezier(.22, 1, .36, 1) both; }
+.habitat-place-orbit.is-open .habitat-place-orbit-track.is-outer { animation-delay: 110ms; }
 .habitat-place-orbit.is-open .habitat-place-orbit-item {
   animation:
-    habitatOrbitPillIn 640ms cubic-bezier(.2, 1.22, .42, 1) both,
-    habitatOrbitPillBlur 460ms ease-out both;
-  animation-delay: calc(var(--i) * 60ms);
+    habitatOrbitPillIn 760ms cubic-bezier(.22, 1, .36, 1) both,
+    habitatOrbitPillBlur 480ms ease-out both;
+  animation-delay: calc(var(--i) * 55ms);
 }
 .habitat-place-orbit.is-closing .habitat-place-orbit-glow { animation: habitatOrbitGlowOut 300ms ease-in both; }
 .habitat-place-orbit.is-closing .habitat-place-orbit-track { animation: habitatOrbitTrackOut 260ms ease-in both; }
 .habitat-place-orbit.is-closing .habitat-place-orbit-item {
   pointer-events: none;
-  animation: habitatOrbitPillOut 250ms cubic-bezier(.55, 0, .75, .2) both;
-  animation-delay: calc((var(--place-orbit-count, 1) - 1 - var(--i)) * 28ms);
+  animation: habitatOrbitPillOut 260ms cubic-bezier(.55, 0, .75, .2) both;
+  animation-delay: calc((var(--place-orbit-count, 1) - 1 - var(--i)) * 24ms);
 }
 
 .habitat-place-pill {
@@ -20582,6 +20595,7 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
 .habitat-place-pill.is-violet { --pill-a: #bba1ff; --pill-b: #6744d4; --pill-glow: rgba(160, 120, 255, .32); }
 .habitat-place-pill.is-rose { --pill-a: #ffa3b4; --pill-b: #d4426b; --pill-glow: rgba(255, 118, 150, .32); }
 .habitat-place-pill.is-azure { --pill-a: #92d2ff; --pill-b: #3271c6; --pill-glow: rgba(110, 180, 255, .32); }
+.habitat-place-pill.is-slate { --pill-a: #b9c6d6; --pill-b: #4f6178; --pill-glow: rgba(160, 182, 210, .26); }
 .habitat-place-pill:disabled { --pill-a: #8e99a5; --pill-b: #4d5864; --pill-glow: rgba(0, 0, 0, 0); opacity: 1; cursor: not-allowed; }
 .habitat-place-pill-blob {
   position: absolute;
@@ -20735,10 +20749,13 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
 .habitat-place-orbit-item:has(.habitat-place-pill.is-locked:focus-visible) { z-index: 3; }
 .habitat-place-pill.is-locked .habitat-place-pill-note > svg { flex: none; color: #f2d28a; }
 
+/* 「次の一歩」は画面上部に置く。「＋」やシーン一覧を開いているあいだだけ退く。 */
 .habitat-next-step-dock {
-  position: relative;
-  z-index: 2;
-  grid-column: 2;
+  position: absolute;
+  z-index: 29;
+  top: 82px;
+  left: var(--habitat-desktop-gutter, 40px);
+  width: min(400px, calc(100vw - 28px));
   margin-top: 0;
   padding: 12px 15px 12px;
   border: 1px solid rgba(242, 210, 138, .28);
@@ -20751,38 +20768,88 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
   animation: habitatNextTaskIn 260ms ease-out backwards;
   transition: opacity 200ms ease-out, transform 260ms ease-out;
 }
-.habitat-place-launcher.is-open .habitat-next-step-dock { opacity: 0; transform: translateX(14px); }
+.motion-restore-notice + .habitat-next-step-dock { top: 142px; }
+.habitat-next-step-dock.is-hidden { opacity: 0; transform: translateY(-10px); }
 .habitat-next-step-dock > span { font-size: 11px; }
 .habitat-next-step-dock h2 { margin: 3px 0 6px; font-size: 18px; line-height: 1.45; }
 .habitat-next-step-dock p { margin: 0; color: #d5dfe0; font-size: 12px; line-height: 1.65; }
 
+/* 輪の内側の行き先は「＋」の高さまで下りてくるので、開く条件の注記は行き先の上に出す */
+.habitat-place-orbit-item .habitat-place-pill-note { top: auto; bottom: calc(100% + 8px); }
+
+/* シーンの個別再生と全体管理は、「＋」の「シーンを選ぶ」から下側のシートで開く */
+.scene-playback-sheet {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+  padding: 16px 14px calc(112px + env(safe-area-inset-bottom));
+  background: rgba(3, 10, 20, .46);
+  animation: habitatOrbitGlowIn 220ms ease-out both;
+}
+.scene-playback-sheet .scene-playback { display: block; width: min(360px, 100%); }
+.scene-playback-sheet .scene-playback-menu {
+  position: relative;
+  top: auto;
+  right: auto;
+  width: 100%;
+  max-height: calc(100dvh - 150px);
+  transform-origin: bottom center;
+  animation: scenePlaybackSheetIn 280ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.scene-playback-menu-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.scene-playback-menu-head .scene-playback-menu-title { margin: 1px 4px 0; font-size: 13px; }
+.scene-playback-close {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(242, 210, 138, .3);
+  border-radius: 50%;
+  color: #f2d28a;
+  background: rgba(245, 230, 184, .06);
+  cursor: pointer;
+}
+.scene-playback-close:hover, .scene-playback-close:focus-visible { color: #fff4d7; background: rgba(242, 210, 138, .14); }
+.scene-playback-close:focus-visible { outline: 2px solid #f2d28a; outline-offset: 2px; }
+@keyframes scenePlaybackSheetIn {
+  from { opacity: 0; transform: translateY(18px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 @keyframes habitatOrbitPillIn {
-  from { opacity: 0; transform: rotate(calc(var(--a) - 150deg)) translateX(calc(var(--r) * .12)) rotate(calc(150deg - var(--a))) scale(.3); }
-  to { opacity: 1; transform: rotate(var(--a)) translateX(var(--r)) rotate(calc(var(--a) * -1)) scale(1); }
+  0% { opacity: 0; transform: rotate(-120deg) translate(calc(var(--cos) * var(--rx) * .08), calc(var(--sin) * var(--ry) * .08)) rotate(120deg) scale(.3); }
+  62% { opacity: 1; transform: rotate(5deg) translate(calc(var(--cos) * var(--rx) * 1.05), calc(var(--sin) * var(--ry) * 1.05)) rotate(-5deg) scale(1.05); }
+  100% { opacity: 1; transform: rotate(0deg) translate(calc(var(--cos) * var(--rx)), calc(var(--sin) * var(--ry))) rotate(0deg) scale(1); }
 }
 @keyframes habitatOrbitPillOut {
-  from { opacity: 1; transform: rotate(var(--a)) translateX(var(--r)) rotate(calc(var(--a) * -1)) scale(1); }
-  to { opacity: 0; transform: rotate(calc(var(--a) - 100deg)) translateX(calc(var(--r) * .1)) rotate(calc(100deg - var(--a))) scale(.3); }
+  from { opacity: 1; transform: rotate(0deg) translate(calc(var(--cos) * var(--rx)), calc(var(--sin) * var(--ry))) rotate(0deg) scale(1); }
+  to { opacity: 0; transform: rotate(-90deg) translate(calc(var(--cos) * var(--rx) * .08), calc(var(--sin) * var(--ry) * .08)) rotate(90deg) scale(.3); }
 }
 @keyframes habitatOrbitPillBlur {
   from { filter: blur(5px); }
   to { filter: blur(0); }
 }
 @keyframes habitatOrbitTrackIn {
-  from { opacity: 0; transform: translate(-50%, -50%) rotate(-150deg) scale(.35); }
-  to { opacity: 1; transform: translate(-50%, -50%) rotate(0deg) scale(1); }
+  from { opacity: 0; transform: translate(-50%, -50%) scale(.12, .3); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
 @keyframes habitatOrbitTrackOut {
-  from { opacity: 1; transform: translate(-50%, -50%) rotate(0deg) scale(1); }
-  to { opacity: 0; transform: translate(-50%, -50%) rotate(-90deg) scale(.4); }
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(.2, .4); }
 }
 @keyframes habitatOrbitGlowIn {
-  from { opacity: 0; transform: translate(-50%, -50%) scale(.5); }
-  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes habitatOrbitGlowOut {
   from { opacity: 1; }
   to { opacity: 0; }
+}
+@keyframes habitatPlusHalo {
+  0% { opacity: .7; transform: scale(1); }
+  70%, 100% { opacity: 0; transform: scale(1.55); }
 }
 @keyframes habitatPillMorph {
   0%, 100% { border-radius: 56% 44% 52% 48% / 46% 54% 46% 54%; }
@@ -20799,48 +20866,37 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
 }
 
 @media (max-width: 959px) {
-  .habitat-place-launcher {
-    top: 82px;
-    right: auto;
-    left: 14px;
-    width: min(380px, calc(100vw - 28px));
-  }
-  .motion-restore-notice + .habitat-place-launcher { top: 142px; }
+  .habitat-next-step-dock { left: 14px; width: min(380px, calc(100vw - 28px)); }
 }
 @media (max-width: 699px) {
   .habitat-place-launcher {
-    --place-plus-size: 52px;
+    --place-plus-size: 56px;
     --place-pill-size: 72px;
-    --place-orbit-r1: 110px;
-    --place-orbit-r2: 196px;
-    top: 74px;
-    right: 12px;
-    left: 12px;
-    column-gap: 10px;
-    width: auto;
+    --place-ring-rx1: calc(50vw - 50px);
+    --place-ring-ry1: 162px;
+    --place-ring-rx2: calc(50vw - 62px);
+    --place-ring-ry2: 276px;
+    bottom: calc(22px + env(safe-area-inset-bottom));
   }
-  .motion-restore-notice + .habitat-place-launcher { top: 132px; }
+  .habitat-next-step-dock { top: 74px; right: 12px; left: 12px; width: auto; padding: 10px 12px; }
+  .motion-restore-notice + .habitat-next-step-dock { top: 132px; }
   .habitat-place-pill-text { font-size: 11px; }
-  .habitat-next-step-dock { padding: 10px 12px; }
   .habitat-next-step-dock > span { font-size: 12px; }
   .habitat-next-step-dock h2 { margin: 2px 0 4px; font-size: 16px; }
   .habitat-next-step-dock p { font-size: 12px; }
+  .scene-playback-sheet { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
-@media (min-width: 700px) and (max-width: 959px) and (max-height: 599px) {
-  .habitat-place-launcher,
-  .motion-restore-notice + .habitat-place-launcher {
+/* 横向きで高さの低い画面では、輪を低く平たくする */
+@media (max-height: 599px) {
+  .habitat-place-launcher {
     --place-plus-size: 50px;
-    --place-pill-size: 66px;
-    --place-orbit-r1: 100px;
-    --place-orbit-r2: 178px;
-    top: 64px;
-    left: 12px;
-    width: min(360px, 46vw);
+    --place-pill-size: 64px;
+    --place-ring-ry1: 118px;
+    --place-ring-ry2: 200px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
   }
-  .motion-restore-notice + .habitat-place-launcher { top: 118px; }
   .habitat-place-pill-text { font-size: 10.5px; }
-  .habitat-next-step-dock { padding: 7px 10px; }
-  .habitat-next-step-dock > span { font-size: 11px; }
+  .habitat-next-step-dock { top: 64px; padding: 7px 10px; }
   .habitat-next-step-dock h2 { margin: 2px 0 0; font-size: 15px; }
   .habitat-next-step-dock p { display: none; }
 }
@@ -20849,6 +20905,9 @@ html.motion-reduced .habitat-place-plus,
 html.motion-reduced .habitat-place-trigger > em,
 html.motion-reduced .habitat-place-pill-blob,
 html.motion-reduced .habitat-next-step-dock { transition: none; animation: none; }
+html.motion-reduced .habitat-place-trigger::before,
+html.motion-reduced .scene-playback-sheet,
+html.motion-reduced .scene-playback-sheet .scene-playback-menu { animation: none; }
 html.motion-reduced .habitat-place-orbit .habitat-place-orbit-glow,
 html.motion-reduced .habitat-place-orbit .habitat-place-orbit-track,
 html.motion-reduced .habitat-place-orbit .habitat-place-orbit-item { animation: none; }
