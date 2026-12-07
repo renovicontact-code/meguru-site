@@ -76,6 +76,17 @@
   const isPlayable = (task) => !storyLocked() || isFirstTask(task)
   const opensStory = (task) => storyAtFirst() && isFirstTask(task)
 
+  // 物語の途中は、1つ目の動画がある資産（金融資産）では、そのカテゴリー（初心者タスク）だけを開けるようにする。
+  // ほかの資産は、これまでどおり一覧を見られる（再生できるのは1つ目の動画だけ）。
+  const CATEGORY_LOCKED_MESSAGE = 'このカテゴリーはまだ開けません。物語を進めると開けるようになります。'
+  function categoryOpenable(category) {
+    if (!storyLocked()) return true
+    const first = firstTask()
+    const home = first ? site.findCategory(data, first.categoryId) : null
+    if (!home || home.asset !== category.asset) return true
+    return site.sameId(category.id, home.id)
+  }
+
   // 物語の動画の画面を開く（ブラウザの「戻る」で、開く前の一覧へ戻れる）
   function openStoryLesson({ replace = false } = {}) {
     if (!catalog) return
@@ -232,12 +243,12 @@
     const story = opensStory(task)
     const playableNow = storyLocked() && !locked
     return `<a class="vs-task-row${done ? ' is-complete' : ''}${locked ? ' is-locked' : ''}${playableNow ? ' is-now' : ''}" href="#task=${encodeURIComponent(task.id)}" data-task-id="${esc(task.id)}"${locked ? ' data-locked="true" aria-disabled="true"' : ''}${story ? ' data-story-open' : ''} style="--vs-icon:${esc(color)}">
-      <span class="vs-task-status" aria-hidden="true">${locked ? icon.lock : done ? icon.check : icon.help}</span>
+      <span class="vs-task-status" aria-hidden="true">${locked ? icon.lock : done ? icon.check : icon.play}</span>
       <span class="vs-task-main">
         <span class="vs-task-titleline"><span class="vs-task-number">${String(number).padStart(2, '0')}</span><span class="vs-task-title">${esc(task.title)}</span></span>
-        <span class="vs-task-meta">${playableNow ? `<span class="vs-now-chip">${icon.play}${story ? '今回の動画' : '再生できます'}</span>` : ''}<span class="vs-estimate" data-estimate-for="${esc(task.id)}"${estimate ? '' : ' hidden'}>${icon.clock}目安 ${esc(estimate)}</span>${done ? '<span class="vs-done-chip">完了</span>' : ''}${locked ? `<span class="vs-lock-chip">${icon.lock}まだ見れません</span>` : ''}</span>
+        <span class="vs-task-meta">${playableNow ? `<span class="vs-now-chip">${story ? '今回の動画' : '再生できます'}</span>` : ''}<span class="vs-estimate" data-estimate-for="${esc(task.id)}" title="目安の所要時間"${estimate ? '' : ' hidden'}>${icon.clock}${esc(estimate)}</span>${done ? '<span class="vs-done-chip">完了</span>' : ''}</span>
       </span>
-      <span class="vs-task-arrow" aria-hidden="true">${locked ? icon.lock : icon.right}</span>
+      <span class="vs-task-arrow" aria-hidden="true">${locked ? '' : icon.right}</span>
       <span class="sr-only">${done ? '（完了）' : ''}${locked ? '（まだ見れません）' : ''}</span>
     </a>`
   }
@@ -248,20 +259,22 @@
     const first = firstTask()
     const title = storyAtFirst() ? first?.title || storyEntry()?.title : storyEntry()?.title
     if (!title) return ''
-    const copy = storyAtFirst()
-      ? '今は、この動画だけ再生できます。ほかの動画も一覧で確かめられ、物語を進めると見られるようになります。'
-      : '物語の続きの動画です。一覧の動画は、物語を進めると見られるようになります。'
+    const copy = storyAtFirst() ? '今は、この動画だけ再生できます。' : '物語の続きの動画です。'
     return `<section class="panel vs-story-now" aria-labelledby="vs-story-now-title" data-motion-item>
-      <p class="level">${icon.play}今回の動画</p>
+      <p class="level">今回の動画</p>
       <h2 id="vs-story-now-title">${esc(title)}</h2>
       <p class="vs-story-now-copy">${copy}</p>
       <button type="button" class="primary vs-story-now-button" data-story-open>${icon.play}<span>動画を見る</span></button>
     </section>`
   }
 
-  function percentBlock(done, total, compact = false) {
+  function percentBlock(done, total) {
     const percent = total ? Math.round(done / total * 100) : 0
-    return `<div class="vs-progress-row${compact ? ' is-compact' : ''}"><span class="vs-percent${percent === 100 && total ? ' is-done' : ''}">${percent}%</span>${percent === 100 && total ? '<span class="vs-done-chip">完了</span>' : ''}<span class="vs-progress" role="progressbar" aria-label="完了したタスクの割合" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="transform:scaleX(${percent / 100})"></i></span></div>`
+    const all = Boolean(total) && done >= total
+    return `<div class="vs-progress-row">
+      <span class="vs-count${all ? ' is-done' : ''}">${all ? `${icon.check}すべて完了` : `完了 <b>${done}</b> / ${total}`}</span>
+      <span class="vs-progress" role="progressbar" aria-label="完了した動画の割合" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="transform:scaleX(${percent / 100})"></i></span>
+    </div>`
   }
 
   function groupHtml(category, group, offset) {
@@ -274,13 +287,13 @@
     if (!collapsed.has(key)) collapsed.set(key, true)
     const isCollapsed = collapsed.get(key)
     const panelId = `vs-topic-${String(key).replace(/[^A-Za-z0-9_-]/g, '-')}`
-    const percent = group.tasks.length ? Math.round(done / group.tasks.length * 100) : 0
-    return `<div class="vs-topic${percent === 100 ? ' is-complete' : ''}" data-motion-item>
+    const total = group.tasks.length
+    const all = Boolean(total) && done >= total
+    return `<div class="vs-topic${all ? ' is-complete' : ''}" data-motion-item>
       <button type="button" class="vs-topic-head" aria-expanded="${String(!isCollapsed)}" aria-controls="${panelId}" data-topic-key="${esc(key)}">
         <span class="vs-topic-copy">
-          <span class="vs-topic-titleline"><span class="vs-topic-title">${esc(group.topic.name)}</span><span class="vs-percent is-small${percent === 100 ? ' is-done' : ''}">${percent}%</span>${percent === 100 ? '<span class="vs-done-chip">完了</span>' : ''}</span>
+          <span class="vs-topic-titleline"><span class="vs-topic-title">${esc(group.topic.name)}</span>${all ? '<span class="vs-done-chip">完了</span>' : `<span class="vs-topic-count">${done ? `${done} / ${total}` : `${total}本`}</span>`}</span>
           ${group.topic.description ? `<span class="vs-topic-description">${rich(group.topic.description)}</span>` : ''}
-          <span class="vs-progress is-thin" aria-hidden="true"><i style="transform:scaleX(${percent / 100})"></i></span>
         </span>
         <span class="vs-topic-chevron" aria-hidden="true">${icon.down}</span>
       </button>
@@ -301,14 +314,34 @@
       }).join('')
       : '<p class="vs-empty" data-motion-item>このカテゴリにはまだタスクがありません。</p>'
     if (single) return `<div class="vs-groups">${body}</div>`
-    return `<section class="vs-category" aria-labelledby="vs-category-${esc(category.id)}" style="--vs-icon:${esc(category.iconColor)}">
-      <div class="vs-category-head" data-motion-item>
-        <h2 id="vs-category-${esc(category.id)}">${esc(category.name)}</h2>
+    const headId = `vs-category-${String(category.id).replace(/[^A-Za-z0-9_-]/g, '-')}`
+    const total = tasks.length
+    const all = Boolean(total) && done >= total
+    // 物語の途中で、まだ開けないカテゴリー：名前と本数だけを出し、押すと案内を出す
+    if (!categoryOpenable(category)) {
+      return `<section class="vs-category is-locked" data-motion-item>
+        <h2 class="vs-category-title"><button type="button" class="vs-category-head" id="${headId}" data-category-locked aria-disabled="true">
+          <span class="vs-category-mark" aria-hidden="true">${icon.lock}</span>
+          <span class="vs-category-name">${esc(category.name)}</span>
+          <span class="vs-category-meta">${total}本<span class="sr-only">（まだ開けません）</span></span>
+        </button></h2>
+      </section>`
+    }
+    const key = `cat:${category.id}`
+    if (!collapsed.has(key)) collapsed.set(key, true)
+    const isCollapsed = collapsed.get(key)
+    return `<section class="vs-category${isCollapsed ? '' : ' is-open'}${all ? ' is-complete' : ''}" style="--vs-icon:${esc(category.iconColor)}" data-motion-item>
+      <h2 class="vs-category-title"><button type="button" class="vs-category-head" id="${headId}" aria-expanded="${String(!isCollapsed)}" aria-controls="${headId}-body" data-category-key="${esc(key)}">
+        <span class="vs-category-mark" aria-hidden="true">${all ? icon.check : icon.play}</span>
+        <span class="vs-category-name">${esc(category.name)}</span>
+        <span class="vs-category-meta">${all ? 'すべて完了' : done ? `${done} / ${total}` : `${total}本`}</span>
+        <span class="vs-category-chevron" aria-hidden="true">${icon.down}</span>
+      </button></h2>
+      <div class="vs-category-body" id="${headId}-body"${isCollapsed ? ' hidden' : ''}>
         ${category.description ? `<div class="vs-rich vs-category-description">${rich(category.description)}</div>` : ''}
         ${category.headerText ? `<div class="vs-header-text vs-rich">${rich(category.headerText)}</div>` : ''}
-        ${percentBlock(done, tasks.length, true)}
+        <div class="vs-groups">${body}</div>
       </div>
-      <div class="vs-groups">${body}</div>
     </section>`
   }
 
@@ -335,10 +368,12 @@
   function renderMenu(restoring = false) {
     const asset = assetInfo(currentAsset)
     const categories = site.categoriesForAsset(data, asset.id)
-    const single = categories.length === 1 ? categories[0] : null
+    const single = categories.length === 1 && categoryOpenable(categories[0]) ? categories[0] : null
+    const openCategories = categories.filter(categoryOpenable)
     const tasks = categories.flatMap((category) => site.orderedTasks(data, category.id))
+    const openTasks = openCategories.flatMap((category) => site.orderedTasks(data, category.id))
     const done = tasks.filter((task) => site.isCompleted(task.id)).length
-    const topics = categories.flatMap((category) => site.topicsForCategory(data, category.id))
+    const topics = openCategories.flatMap((category) => site.topicsForCategory(data, category.id))
     const restore = restoring ? readRestore() : null
     if (restore?.asset === asset.id) {
       collapsed = new Map()
@@ -346,10 +381,15 @@
     } else if (!restoring) {
       collapsed = new Map()
       search = { query: '', status: 'all', topic: 'all' }
+      // 最初に開いておく場所：物語の途中は1つ目の動画のカテゴリーとトピック。それ以外は、未完了の動画がある最初のカテゴリー
       const first = storyLocked() ? firstTask() : null
       if (first && categories.some((category) => site.sameId(category.id, first.categoryId))) {
         const topicKnown = first.topicId !== null && site.findTopic(data, first.topicId)
+        collapsed.set(`cat:${first.categoryId}`, false)
         collapsed.set(`${first.categoryId}:${topicKnown ? first.topicId : 'other'}`, false)
+      } else {
+        const target = openCategories.find((category) => site.orderedTasks(data, category.id).some((task) => !site.isCompleted(task.id))) || openCategories[0]
+        if (target) collapsed.set(`cat:${target.id}`, false)
       }
     }
     menuSection.dataset.asset = asset.id
@@ -357,16 +397,16 @@
     const searching = Boolean(search.query.trim()) || search.status !== 'all' || search.topic !== 'all'
     menuRoot.innerHTML = `
       <header class="vs-menu-head" data-motion-item>
-        <p class="level">${esc(asset.english)} ／ 動画一覧</p>
+        <a class="vs-back" href="#garden-home">${icon.left}<span>資産を選びなおす</span></a>
         <h1 id="vs-menu-title" tabindex="-1">${esc(single ? single.name : asset.label)}</h1>
         ${single?.description ? `<div class="vs-rich vs-menu-description">${rich(single.description)}</div>` : ''}
         ${single?.headerText ? `<div class="vs-header-text vs-rich">${rich(single.headerText)}</div>` : ''}
-        ${percentBlock(done, tasks.length)}
+        ${tasks.length ? percentBlock(done, tasks.length) : ''}
       </header>
       ${storyPanelHtml()}
-      ${tasks.length ? `<form class="vs-search panel" role="search" data-motion-item>
-        <label class="vs-search-label" for="vs-search-input">タスクを探す</label>
-        <div class="vs-search-field">${icon.search}<input id="vs-search-input" type="search" value="${esc(search.query)}" placeholder="キーワードを入力" autocomplete="off"><button type="button" class="vs-search-clear" aria-label="検索文字を消す"${search.query ? '' : ' hidden'}>${icon.close}</button></div>
+      ${openTasks.length ? `<form class="vs-search panel" role="search" data-motion-item>
+        <label class="vs-search-label sr-only" for="vs-search-input">動画を探す</label>
+        <div class="vs-search-field">${icon.search}<input id="vs-search-input" type="search" value="${esc(search.query)}" placeholder="動画を探す" autocomplete="off"><button type="button" class="vs-search-clear" aria-label="検索文字を消す"${search.query ? '' : ' hidden'}>${icon.close}</button></div>
         <div class="vs-search-filters">
           ${topics.length ? `<label><span>トピック</span><select id="vs-search-topic" aria-label="トピックで絞り込む"><option value="all">すべてのトピック</option><option value="none">トピック未設定</option>${topics.map((topic) => `<option value="${esc(topic.id)}"${String(topic.id) === search.topic ? ' selected' : ''}>${esc(topic.name)}</option>`).join('')}</select></label>` : ''}
           <label><span>学習状況</span><select id="vs-search-status" aria-label="学習状況で絞り込む"><option value="all">すべての状況</option><option value="done"${search.status === 'done' ? ' selected' : ''}>完了</option><option value="todo"${search.status === 'todo' ? ' selected' : ''}>未完了</option></select></label>
@@ -374,9 +414,8 @@
         </div>
       </form>` : ''}
       <div class="vs-menu-body" aria-live="polite">
-        ${searching ? searchResultsHtml(categories) : categories.length ? categories.map((category) => categoryHtml(category, single === category)).join('') : '<p class="vs-empty" data-motion-item>この資産の動画はまだありません。</p>'}
-      </div>
-      <div class="vs-menu-foot" data-motion-item><a class="secondary" href="#garden-home">${icon.left}資産を選びなおす</a></div>`
+        ${searching ? searchResultsHtml(openCategories) : categories.length ? categories.map((category) => categoryHtml(category, single === category)).join('') : '<p class="vs-empty" data-motion-item>この資産の動画はまだありません。</p>'}
+      </div>`
     if (topics.length) document.getElementById('vs-search-topic').value = search.topic
     bindMenu()
     if (restore?.asset === asset.id && typeof restore.scrollY === 'number') {
@@ -386,7 +425,7 @@
       revealItems(menuRoot)
     }
     try { window.sessionStorage.removeItem(RESTORE_KEY) } catch { /* 次回は先頭から表示する */ }
-    fillEstimates(tasks)
+    fillEstimates(openTasks)
   }
 
   // 目安所要時間が未取得の動画は、Vimeo から再生時間を取得してから表示する
@@ -397,7 +436,7 @@
         const label = site.estimatedDisplay(data, task)
         if (!label) return
         document.querySelectorAll(`[data-estimate-for="${CSS.escape(String(task.id))}"]`).forEach((element) => {
-          element.innerHTML = `${icon.clock}目安 ${esc(label)}`
+          element.innerHTML = `${icon.clock}${esc(label)}`
           element.hidden = false
         })
       })
@@ -405,6 +444,21 @@
   }
 
   function bindMenu() {
+    menuRoot.querySelectorAll('.vs-category-head[data-category-key]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const key = button.dataset.categoryKey
+        const panel = document.getElementById(button.getAttribute('aria-controls'))
+        const nowCollapsed = !collapsed.get(key)
+        collapsed.set(key, nowCollapsed)
+        button.setAttribute('aria-expanded', String(!nowCollapsed))
+        button.closest('.vs-category')?.classList.toggle('is-open', !nowCollapsed)
+        if (!panel) return
+        panel.hidden = nowCollapsed
+        if (!nowCollapsed && !reduced()) {
+          panel.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' })
+        }
+      })
+    })
     menuRoot.querySelectorAll('.vs-topic-head').forEach((button) => {
       button.addEventListener('click', () => {
         const key = button.dataset.topicKey
@@ -496,16 +550,15 @@
     document.querySelector('[data-vs-task-name]').textContent = task.title
     taskRoot.innerHTML = `
       <div class="vs-task-toolbar" data-motion-item>
-        <a class="vs-back" href="#asset=${asset.id}" data-vs-back>${icon.left}<span>タスク一覧</span></a>
+        <a class="vs-back" href="#asset=${asset.id}" data-vs-back>${icon.left}<span>一覧へ戻る</span></a>
         <span id="vs-toolbar-state"></span>
       </div>
       <div class="lesson-head vs-task-head" data-motion-item>
-        <div class="level">${icon.play}動画学習</div>
-        <h1 id="vs-task-title" tabindex="-1">${esc(task.title)}</h1>
         ${category ? `<p class="vs-task-category">${esc(category.name)}${topic ? ` ／ ${esc(topic.name)}` : ''}</p>` : ''}
+        <h1 id="vs-task-title" tabindex="-1">${esc(task.title)}</h1>
       </div>
       ${video ? `<section class="lesson-media vs-video-block" aria-labelledby="vs-video-heading" data-motion-item>
-        <h2 id="vs-video-heading">${icon.play}動画</h2>
+        <h2 id="vs-video-heading" class="sr-only">動画</h2>
         <div class="vs-video-sticky">
           <div class="video-panel video-learning-frame vs-video-frame">
             <div class="vs-player" id="vs-player"></div>
@@ -513,7 +566,7 @@
           </div>
           <div class="vs-watch${watched ? ' is-watched' : ''}" id="vs-watch">
             <div class="vs-watch-bar"><i id="vs-watch-fill" style="transform:scaleX(${watched ? 1 : 0})"></i></div>
-            <span id="vs-watch-label">${watched ? `${icon.check}動画の視聴が完了しました` : '0% 視聴済み'}</span>
+            <span id="vs-watch-label">${watched ? `${icon.check}視聴完了` : '視聴 0%'}</span>
           </div>
         </div>
         <p class="video-sound-hint" id="vs-sound-hint" role="status" hidden>音が出ないときは、動画の中の音量ボタン（スピーカーの印）をタップしてください。</p>
@@ -564,14 +617,13 @@
         </div>` : ''}
         ${task.showNextGuide ? `<div class="vs-next-guide vs-rich">${rich(task.nextGuideText || site.DEFAULTS.nextGuideText)}</div>` : ''}
         <div class="vs-complete-row">
-          <p class="vs-complete-state${done ? ' is-done' : ''}">${done ? icon.check : icon.circle}<span>${done ? 'このタスクは完了済みです' : 'このタスクはまだ未完了です'}</span></p>
           <button type="button" class="secondary vs-complete-toggle" id="vs-complete-toggle">${done ? `${icon.circle}未完了に戻す` : `${icon.check}タスクを完了する`}</button>
         </div>
       </section>
       <section class="panel vs-page${page.owned ? ' is-owned' : ''}" aria-labelledby="vs-page-title" data-motion-item>
         <div class="vs-page-copy">
           <h2 id="vs-page-title">${icon.sparkle}<span>「学びのページ」</span></h2>
-          <p>${page.owned ? 'この動画の「学びのページ」は、エコーの本に加わっています。' : '学習を完了すると、この動画の「学びのページ」がエコーの本に加わります。動画を最後まで再生しなくても完了できます。'}</p>
+          <p>${page.owned ? 'エコーの本に加わっています。' : '学習を完了すると、エコーの本に加わります。'}</p>
         </div>
         <div class="vs-page-actions">
           ${page.owned
@@ -580,8 +632,7 @@
         </div>
         <p class="video-learning-error" id="vs-acquire-error" role="alert"></p>
       </section>
-      ${next && done && isPlayable(next) ? `<div class="vs-next" data-motion-item><a class="secondary vs-next-button" href="#task=${encodeURIComponent(next.id)}">次のタスクへ${icon.right}</a></div>` : ''}
-      <p class="video-learning-note vs-storage-note">再生位置と完了の記録は、このブラウザに保存されます。</p>`
+      ${next && done && isPlayable(next) ? `<div class="vs-next" data-motion-item><a class="secondary vs-next-button" href="#task=${encodeURIComponent(next.id)}">次のタスクへ${icon.right}</a></div>` : ''}`
     bindTask(task)
   }
 
@@ -706,12 +757,12 @@
     if (!fill || !label) return
     if (state === 'watched') {
       fill.style.transform = 'scaleX(1)'
-      label.innerHTML = `${icon.check}動画の視聴が完了しました`
+      label.innerHTML = `${icon.check}視聴完了`
       label.parentElement.classList.add('is-watched')
       return
     }
     fill.style.transform = `scaleX(${Math.max(0, Math.min(100, percent)) / 100})`
-    label.textContent = state === 'error' ? '再生情報の接続を確認中' : `${Math.max(0, Math.min(100, percent))}% 視聴済み`
+    label.textContent = state === 'error' ? '再生情報の接続を確認中' : `視聴 ${Math.max(0, Math.min(100, percent))}%`
   }
 
   async function savePosition(force = false) {
@@ -882,9 +933,13 @@
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeEmbed() })
   window.addEventListener('hashchange', route)
   menuRoot.addEventListener('click', (event) => {
-    const target = event.target instanceof Element ? event.target.closest('.vs-task-row[data-locked], [data-story-open]') : null
+    const target = event.target instanceof Element ? event.target.closest('.vs-task-row[data-locked], [data-category-locked], [data-story-open]') : null
     if (!target) return
     event.preventDefault()
+    if (target.matches('[data-category-locked]')) {
+      showToast(CATEGORY_LOCKED_MESSAGE)
+      return
+    }
     if (target.matches('[data-locked]')) {
       showToast(LOCKED_MESSAGE)
       return
