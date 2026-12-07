@@ -384,7 +384,7 @@
       const source = this.ctx.createMediaElementSource(audio);
       const gain = this.ctx.createGain();
       // 添付音源のラウドネスに合わせ、すみかのBGMと同程度の出力に調整する。
-      gain.gain.value = 0.184;
+      gain.gain.value = 0.184 * 0.7; // 2026年12月：BGM全体を30%下げた
       source.connect(gain).connect(this.master);
       this.bgm = audio;
       this.bgmGain = gain;

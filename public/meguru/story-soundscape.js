@@ -1,6 +1,9 @@
 (() => {
   "use strict";
 
+  // 背景の音楽（和音と旋律）の出力。0.82 から、2026年12月：BGM全体を30%下げた
+  const MUSIC_BUS_LEVEL = 0.82 * 0.7;
+
   const lakeTexture = { type: "highpass", frequency: 980, gain: 0.012, rate: 1.35, q: 0.35 };
   const breathTexture = { type: "bandpass", frequency: 175, gain: 0.032, rate: 0.72, q: 0.55 };
   const recallTexture = { type: "bandpass", frequency: 1850, gain: 0.014, rate: 1.68, q: 0.42 };
@@ -86,7 +89,7 @@
       this.started = true;
       const now = ctx.currentTime;
       this.musicBus = ctx.createGain();
-      this.musicBus.gain.value = this.backgroundMusicActive ? 0.82 : 0;
+      this.musicBus.gain.value = this.backgroundMusicActive ? MUSIC_BUS_LEVEL : 0;
       this.musicBus.connect(output);
       this.padFilter = ctx.createBiquadFilter();
       this.padFilter.type = "lowpass";
@@ -129,7 +132,7 @@
       if (!this.backgroundMusic || !this.started || !this.ctx || !this.musicBus) return;
       const now = this.ctx.currentTime;
       this.musicBus.gain.cancelScheduledValues(now);
-      this.musicBus.gain.setTargetAtTime(next ? 0.82 : 0, now, next ? 0.35 : 0.18);
+      this.musicBus.gain.setTargetAtTime(next ? MUSIC_BUS_LEVEL : 0, now, next ? 0.35 : 0.18);
       window.clearTimeout(this.timer);
       this.timer = null;
       if (next && changed) this.timer = window.setTimeout(() => this.schedule(), 180);

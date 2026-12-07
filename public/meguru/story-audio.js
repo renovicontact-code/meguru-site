@@ -11,6 +11,8 @@
   let bgmFadeFrame = 0
   let sandstorm = null
   let sandstormWanted = false
+  // 物語シーンのBGMの基準音量（0.34。2026年12月：BGM全体を30%下げた）
+  const BGM_LEVEL = 0.34 * 0.7
   const BGM_VOLUME_BOOST_KEY = 'meguru-bgm-volume-boost-v1'
   const EFFECT_VOLUME_LEGACY_KEY = 'meguru-effect-volume-legacy-v1'
   const BGM_FADE_IN_MS = 1100
@@ -548,7 +550,7 @@
     if (!bgmElement || bgmStopped) return
     const settings = soundSettings()
     if (!settings.enabled || settings.volume <= 0) return
-    bgmElement.volume = Math.min(1, settings.volume * 0.34 * bgmIntensity)
+    bgmElement.volume = Math.min(1, settings.volume * BGM_LEVEL * bgmIntensity)
   }
 
   function fadeBgmIn(element, targetVolume) {
@@ -576,7 +578,7 @@
     const settings = soundSettings()
     if (!settings.enabled || settings.volume <= 0) return
     const element = bgmElement
-    const targetVolume = Math.min(1, settings.volume * 0.34 * bgmIntensity)
+    const targetVolume = Math.min(1, settings.volume * BGM_LEVEL * bgmIntensity)
     window.cancelAnimationFrame(bgmFadeFrame)
     bgmFadeFrame = 0
     // 動画後やタブ復帰時も、いきなり設定音量へ戻さず同じ時間でフェードインする。

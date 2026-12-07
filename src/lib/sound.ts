@@ -27,8 +27,11 @@ export function migrateBgmVolume(value: unknown) {
   return hasSavedVolume ? Math.min(100, Math.round(normalized * 1.5)) : normalized
 }
 
+// サイト全体のBGMの出力倍率（2026年12月：BGM全体を30%下げた）。音量設定のスライダーの値はそのままで、実際の音だけを下げる。
+const BGM_OUTPUT_LEVEL = 0.7
+
 function bgmGain(volume: number, base: number) {
-  return Math.max(0.0001, base * normalizeBgmVolume(volume) / 100)
+  return Math.max(0.0001, base * BGM_OUTPUT_LEVEL * normalizeBgmVolume(volume) / 100)
 }
 
 let sharedContext: AudioContext | null = null
@@ -455,7 +458,7 @@ function createHtmlBgm(source: string | string[], base: number | number[]): Html
   let fadeFrame = 0
 
   const baseForTrack = () => Array.isArray(base) ? base[trackIndex] : base
-  const target = () => baseForTrack() * normalizeBgmVolume(volume) / 100
+  const target = () => baseForTrack() * BGM_OUTPUT_LEVEL * normalizeBgmVolume(volume) / 100
 
   const ensure = () => {
     if (!audio) {
