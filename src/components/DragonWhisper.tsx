@@ -27,11 +27,21 @@ export default function DragonWhisper({ text, layoutKey }: { text: string; layou
       const viewportWidth = window.innerWidth
       const viewportHeight = window.innerHeight
       const card = document.querySelector<HTMLElement>('.habitat-dragon-vital-card')
-      const cardBox = card?.getBoundingClientRect()
+      // 卵・孵化したエコーは、絵の上の名前と生命力の札を「上にあるカード」として扱う。
+      const echoLabels = card ? [] : [...document.querySelectorAll<HTMLElement>('.habitat-echo-name, .habitat-memory-vitality')]
+      const labelBoxes = echoLabels.map((label) => label.getBoundingClientRect()).filter((box) => box.width > 0)
+      const cardBox = card?.getBoundingClientRect() ?? (labelBoxes.length ? {
+        left: Math.min(...labelBoxes.map((box) => box.left)),
+        top: Math.min(...labelBoxes.map((box) => box.top)),
+        right: Math.max(...labelBoxes.map((box) => box.right)),
+        bottom: Math.max(...labelBoxes.map((box) => box.bottom)),
+      } : undefined)
       const cardRect: Rect | null = cardBox ? { left: cardBox.left, top: cardBox.top, right: cardBox.right, bottom: cardBox.bottom } : null
-      const cardPlacement = card?.dataset.placement
+      const cardPlacement = card?.dataset.placement ?? (cardRect ? 'above' : undefined)
       const obstacles = layoutObstacles()
-      if (cardRect) obstacles.push(cardRect)
+      // 名前と生命力の札は、ほかに置き場所がないときだけ、セリフが一時的に重なってもよい。
+      const labelRect = card ? null : cardRect
+      if (cardRect && !labelRect) obstacles.push(cardRect)
       bubble.style.right = 'auto'
       bubble.style.bottom = 'auto'
 
@@ -43,10 +53,11 @@ export default function DragonWhisper({ text, layoutKey }: { text: string; layou
       const rectOf = (c: Candidate): Rect => ({ left: c.left, top: c.top, right: c.left + c.width, bottom: c.top + c.height })
       const fits = (c: Candidate) => c.left >= EDGE - 1 && c.left + c.width <= viewportWidth - EDGE + 1 && c.top >= HEADER_BOTTOM - 1 && c.top + c.height <= viewportHeight - EDGE + 1
       const collision = (c: Candidate) => obstacles.reduce((sum, obstacle) => sum + overlapArea(rectOf(c), obstacle, 6), 0)
+      const labelCollision = (c: Candidate) => (labelRect ? overlapArea(rectOf(c), labelRect, 6) : 0)
       // 横に置く候補は、上の「次の一歩」などに重なるときだけ、その下まで下げる。
       const pushBelow = (c: Candidate) => {
         for (let i = 0; i < 4; i += 1) {
-          const blocker = obstacles.find((obstacle) => overlapArea(rectOf(c), obstacle, 6) > 0)
+          const blocker = [...obstacles, ...(labelRect ? [labelRect] : [])].find((obstacle) => overlapArea(rectOf(c), obstacle, 6) > 0)
           if (!blocker || blocker.bottom + 10 + c.height > viewportHeight - EDGE) break
           c.top = blocker.bottom + 10
         }
@@ -82,7 +93,8 @@ export default function DragonWhisper({ text, layoutKey }: { text: string; layou
       const besideDragon = sideCandidate()
       if (besideDragon) candidates.push(besideDragon)
       // 2. エコーの上。生命力のカードがエコーの上にあるときは、さらにその上。
-      const cardAbove = cardRect && cardPlacement === 'above' && cardRect.bottom <= dragon.top + 12
+      // 卵・エコーの名前と生命力の札はいつも絵の上にある（ふれたときに絵が弾んでも判定を変えない）。
+      const cardAbove = cardRect && cardPlacement === 'above' && (labelRect !== null || cardRect.bottom <= dragon.top + 12)
       {
         const size = measure(Math.min(340, viewportWidth - EDGE * 2))
         const anchorTop = cardAbove && cardRect ? cardRect.top : dragon.top
@@ -96,7 +108,13 @@ export default function DragonWhisper({ text, layoutKey }: { text: string; layou
         }
         candidates.push(above)
       }
-      if (cardRect) {
+      // 2'. 卵・孵化したエコーで、札の上に入らないとき（スマホの「次の一歩」の下など）は、絵のすぐ上に札ごと重ねて置く。
+      if (labelRect) {
+        const size = measure(Math.min(340, viewportWidth - EDGE * 2))
+        const left = Math.max(EDGE, Math.min(viewportWidth - EDGE - size.width, dragon.centerX - size.width / 2))
+        candidates.push({ placement: 'above', left, top: dragon.top - size.height - 8, ...size, tailX: Math.max(18, Math.min(size.width - 18, dragon.centerX - left)) })
+      }
+      if (cardRect && !labelRect) {
         if (!cardAbove) {
           // 3. 生命力のカードがエコーの横にあるときは、そのカードのすぐ下。
           const size = measure(Math.max(MIN_SIDE_WIDTH, cardRect.right - cardRect.left))
@@ -113,7 +131,8 @@ export default function DragonWhisper({ text, layoutKey }: { text: string; layou
         }
       }
 
-      const chosen = candidates.find((c) => fits(c) && collision(c) === 0)
+      const chosen = candidates.find((c) => fits(c) && collision(c) === 0 && labelCollision(c) === 0)
+        ?? candidates.find((c) => fits(c) && collision(c) === 0)
         ?? [...candidates].sort((a, b) => (collision(a) + (fits(a) ? 0 : 1e6)) - (collision(b) + (fits(b) ? 0 : 1e6)))[0]
       if (!chosen) return
       // 選ばれなかった候補の幅で測ったままにしないよう、選んだ候補の幅に戻す。

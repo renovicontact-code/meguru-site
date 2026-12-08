@@ -47,28 +47,31 @@
   const EGG = { x: 450, y: 700, width: 300, height: 388 }
   const EGG_CLOSE = { x: 390, y: 540, width: 420, height: 543 }
   const ECHO = { x: 300, y: 570, width: 600, height: 600 }
-  const MENTOR = { x: 60, y: 720, width: 250, height: 203 }
+  // すみかで生命力 99% のときと同じ、虹色の翼を広げたドラゴンの絵（1351×1164）
+  const MENTOR = { x: 60, y: 708, width: 250, height: 215 }
   const BOOK = { x: 390, y: 680, width: 420, height: 330 }
   const BUNDLE = { x: 700, y: 820, width: 230, height: 307 }
   // ドラゴンが取り出すページ束の幅（背景画像の座標系）。位置はドラゴンの見えている位置から決める。
   const GIFT_BUNDLE_WIDTH = 150
   const GLOW = { x: 260, y: 480, width: 680, height: 720 }
+  // ドラゴンが取り出したページを、本の姿のエコーへ綴じるまで手もとに浮かべておく場面
+  const PAGE_HOLD_STAGES = Object.freeze(['s4-gift', 's4-page', 's5', 's5r', 's6'])
+  // 以前の流れで保存された場面は、近い場面に読み替える
+  const STAGE_ALIASES = Object.freeze({ 's4-tucked': 's4-page', s8: 's9' })
 
   const STAGES = Object.freeze([
     { id: 's1', egg: true, action: '自己分析ワークを開く', lines: ['庭には、託された卵と、これまでの学びが残っている。'] },
     { id: 's3', egg: true, action: '卵の様子を見る', nextLabel: '卵の様子を見る', lines: ['自己分析ワークを完了しました。', '卵が、小さく揺れている。'] },
     { id: 's4', hatch: true, next: 's4-meeting', lines: ['卵から、小さなエコーが生まれた。'] },
     { id: 's4-meeting', echo: true, speaker: true, next: 's4-dragon', lines: ['……君が、待っていてくれたの？'] },
-    // 孵化のあと、ドラゴンが自分の学びのページを取り出し、その場でエコーに挟む。
+    // 孵化のあと、ドラゴンが自分の学びのページを取り出す。エコーが本の姿を選んだあとに、そこへ綴じる。
     { id: 's4-dragon', echo: true, speaker: true, dragonSpeaker: true, next: 's4-gift', lines: ['よく、生まれてきてくれたね。', 'この子に、君から教えてもらった学びのページを渡そうと思う。'] },
-    { id: 's4-gift', echo: true, speaker: true, dragonSpeaker: true, pageGift: true, lines: ['君が教えてくれたことは、全部このページに残っているよ。', 'さっそく、この子に挟んであげよう。'] },
-    { id: 's4-tucked', echo: true, next: 's4-page', lines: ['ドラゴンは、学びのページをエコーにそっと挟んだ。'] },
-    { id: 's4-page', echo: true, speaker: true, next: 's5', lines: ['……あったかい。', 'これ、君が学んできたこと？', '私にも、教えてくれる？'] },
+    { id: 's4-gift', echo: true, speaker: true, dragonSpeaker: true, pageGift: true, next: 's4-page', lines: ['君が教えてくれたことは、全部このページに残っているよ。', 'この子が本の姿になったら、そこに綴じてあげよう。'] },
+    { id: 's4-page', echo: true, speaker: true, next: 's5', lines: ['それ、君が学んできたこと？', '私にも、教えてくれる？'] },
     { id: 's5', echo: true, speaker: true, choices: true, lines: ['……こんにちは。'] },
     { id: 's5r', echo: true, next: 's6', lines: [] },
-    { id: 's6', echo: true, speaker: true, action: 'ページをひらく', lines: ['この姿なら、挟んでもらったページをしっかり綴じておけるね。', '一緒に、ひらいてみよう。'] },
-    { id: 's7', book: true, next: 's8', lines: ['本になったエコーの中に、学びのページが綴じられていた。'] },
-    { id: 's8', record: true, lines: ['ドラゴンに教えた、あのページ。', 'あなたが添えた言葉も、そのまま残っている。'] },
+    { id: 's6', echo: true, speaker: true, action: 'ページを綴じる', lines: ['この姿なら、そのページをしっかり綴じておけるね。', 'ドラゴン、ここに綴じて。'] },
+    { id: 's7', book: true, next: 's9', lines: ['ドラゴンの学びのページが、エコーの本に綴じられた。'] },
     { id: 's9', echo: true, speaker: true, action: '動画を見る', lines: ['君が学んできたこと、ここに綴ったよ。', 'これからも、いろいろ教えてね。', 'ここから、あなたとエコーの学びが続いていく。'] },
     { id: 's10', departure: true, action: '動画を見る', lines: [] },
   ])
@@ -109,13 +112,12 @@
   const bookTransformLayer = document.getElementById('book-transform-layer')
   const echoBookPlaceholder = document.getElementById('echo-book-placeholder')
   const pageBundle = document.getElementById('page-bundle')
-  const recordEditor = document.getElementById('record-editor')
-  const recordTitle = document.getElementById('record-title')
-  const recordBody = document.getElementById('record-body')
-  const recordNote = document.getElementById('record-note')
-  const recordDate = document.getElementById('record-date')
-  const recordStory = document.getElementById('record-story')
-  const recordReturn = document.getElementById('record-return')
+  const bindingOverlay = document.getElementById('scene8-binding-overlay')
+  const bindingVideo = document.getElementById('scene8-binding-video')
+  const bindingError = document.getElementById('scene8-binding-error')
+  const bindingErrorText = document.getElementById('scene8-binding-error-text')
+  const bindingPlay = document.getElementById('scene8-binding-play')
+  const bindingContinue = document.getElementById('scene8-binding-continue')
   const farewellOverlay = document.getElementById('scene8-farewell-overlay')
   const farewellVideo = document.getElementById('scene8-farewell-video')
   const farewellLoading = document.getElementById('scene8-farewell-loading')
@@ -150,6 +152,8 @@
   let desireWorkOpen = false
   let desirePrimary = ''
   let desireSecondary = ''
+  let bindingFinished = false
+  let bindingMutedBySystem = false
   let farewellVideoRequested = false
   let farewellVideoStarting = false
   let farewellVideoFinished = false
@@ -182,16 +186,17 @@
     }
   }
 
-  let stageIndex = RESTART_MODE ? 0 : Math.max(0, STAGES.findIndex((item) => item.id === progress.stage))
+  const savedStage = STAGE_ALIASES[progress.stage] || progress.stage
+  let stageIndex = RESTART_MODE ? 0 : Math.max(0, STAGES.findIndex((item) => item.id === savedStage))
   if (!RESTART_MODE) {
     if (progress.hatched && !progress.hatchViewed) stageIndex = stageIndexById('s4')
     else {
-      // 保存済みの進み具合より前へは戻さない。ページを挟む場面は、挟み終えるまで飛ばさない。
+      // 保存済みの進み具合より前へは戻さない。ページを綴じる場面は、綴じる映像を見終えるまで飛ばさない。
       const floors = []
       if (progress.workCompleted) floors.push('s3')
       if (progress.hatchViewed) floors.push('s4-meeting')
-      if (progress.inherited) floors.push('s4-tucked')
       if (progress.firstMeetingSeen) floors.push('s5r')
+      if (progress.pagesBound) floors.push('s7')
       for (const id of floors) stageIndex = Math.max(stageIndex, stageIndexById(id))
     }
   }
@@ -421,16 +426,16 @@
     const moveFocusToEchoSelection = selectionReady && document.activeElement === narration
     const moveFocusToNaming = namingReady && document.activeElement === narration
     const moveFocusToBookSelection = bookSelectionReady && document.activeElement === narration
-    narration.hidden = Boolean(current.record) || desireWorkOpen || selectionReady || namingReady || bookSelectionReady || bookTransformAnimating
+    narration.hidden = desireWorkOpen || selectionReady || namingReady || bookSelectionReady || bookTransformAnimating
     narration.disabled = typing || transitioning || effectRunning || (current.action && last) || (current.choices && last)
-    nextLabel.hidden = typing || transitioning || effectRunning || current.record || desireWorkOpen || selectionReady || namingReady || bookSelectionReady || bookTransformAnimating || (current.action && last) || (current.choices && last)
+    nextLabel.hidden = typing || transitioning || effectRunning || desireWorkOpen || selectionReady || namingReady || bookSelectionReady || bookTransformAnimating || (current.action && last) || (current.choices && last)
     nextLabel.textContent = '次へ'
     narration.setAttribute('aria-label', '次のセリフを表示する')
-    speaker.hidden = !current.speaker || current.record || desireWorkOpen || selectionReady || namingReady || bookSelectionReady || bookTransformAnimating
+    speaker.hidden = !current.speaker || desireWorkOpen || selectionReady || namingReady || bookSelectionReady || bookTransformAnimating
     speaker.textContent = current.dragonSpeaker ? 'ドラゴン' : progress.echoName || mainState().echoCustomName || 'エコー'
     scene.dataset.echoDialogue = String(!speaker.hidden)
     actionButton.textContent = current.id === 's1' && progress.workCompleted ? '卵の様子を見る' : current.action || ''
-    actionButton.hidden = !current.action || !last || typing || current.record || desireWorkOpen || bookSelectionReady || bookTransformAnimating
+    actionButton.hidden = !current.action || !last || typing || desireWorkOpen || bookSelectionReady || bookTransformAnimating
     actionButton.disabled = !actionReady
     choiceGroup.hidden = !choicesReady || selectionReady || namingReady
     desireWork.hidden = !desireWorkOpen || current.id !== 's1'
@@ -495,7 +500,6 @@
     if (!eggCrack.hidden) rects.push(EGG_CLOSE)
     if (!echoLayer.hidden) rects.push(ECHO)
     if (!echoBookPlaceholder.hidden) rects.push(BOOK)
-    if (!pageBundle.hidden && !currentStage().pageGift) rects.push(BUNDLE)
     const transform = sceneTransform(rects)
     placeRect(hatchGlow, GLOW, transform)
     if (!eggLayer.hidden) placeRect(eggLayer, currentStage().hatch ? EGG_CLOSE : EGG, transform)
@@ -508,10 +512,7 @@
     }
     if (!bookTransformLayer.hidden) placeRect(bookTransformLayer, ECHO, transform)
     if (!echoBookPlaceholder.hidden) placeRect(echoBookPlaceholder, BOOK, transform)
-    if (!pageBundle.hidden) {
-      if (currentStage().pageGift) placeGiftBundle(transform)
-      else placeRect(pageBundle, BUNDLE, transform)
-    }
+    if (!pageBundle.hidden) placeGiftBundle(transform)
   }
 
   // ドラゴンの胸元から取り出したページ束を、ドラゴンの右上に浮かべる。
@@ -533,49 +534,11 @@
     })
     pageBundle.style.setProperty('--page-gift-from-x', `${mentor.left + mentor.width * 0.5 - centerX}px`)
     pageBundle.style.setProperty('--page-gift-from-y', `${mentor.top + mentor.height * 0.55 - centerY}px`)
+    // 綴じる先：本の姿のエコーの中ほど
     const echoCenterX = transform.left + (ECHO.x + ECHO.width * 0.5) * transform.scale
-    const echoChestY = transform.top + (ECHO.y + ECHO.height * 0.7) * transform.scale
+    const echoChestY = transform.top + (ECHO.y + ECHO.height * (progress.bookFormSelected ? 0.52 : 0.7)) * transform.scale
     pageBundle.style.setProperty('--page-tuck-x', `${echoCenterX - centerX}px`)
     pageBundle.style.setProperty('--page-tuck-y', `${echoChestY - centerY}px`)
-  }
-
-  function inheritedPage() {
-    try {
-      const inheritance = JSON.parse(localStorage.getItem(INHERITANCE_STORAGE_KEY) || '{}')
-      const book = inheritance.pages?.[0]
-      if (!book) return null
-      const stage = book.taughtStage ?? 1
-      const volume = book.volumes?.find((item) => item.stage === stage)
-      return {
-        title: book.title,
-        body: volume?.body ?? (book.paragraphs || []).join('\n\n'),
-        note: book.note || '',
-        date: book.sharedAt || book.discoveredAt,
-      }
-    } catch { return null }
-  }
-  function fillTextBlock(element, text) {
-    element.replaceChildren()
-    for (const value of String(text || '').split(/\n\s*\n/).map((item) => item.trim()).filter(Boolean)) {
-      const paragraph = document.createElement('p')
-      paragraph.textContent = value
-      element.appendChild(paragraph)
-    }
-  }
-  function renderRecord() {
-    const page = inheritedPage()
-    recordEditor.hidden = false
-    scene.inert = true
-    recordReturn.textContent = progress.bookFormSelected ? 'エコーの本の姿に戻る' : 'エコーの姿に戻る'
-    recordTitle.textContent = page?.title || '学びの記録'
-    fillTextBlock(recordBody, page?.body || '引き継いだ記録は、通常の記録画面から確認できます。')
-    recordNote.textContent = page?.note || 'まだ入力されていません。'
-    recordDate.textContent = page?.date ? `学びを保存した日：${new Intl.DateTimeFormat('ja-JP', { dateStyle: 'long' }).format(new Date(page.date))}` : ''
-    const story = page?.note
-      ? 'ドラゴンに教えた、あのページ。\nあなたが添えた言葉も、そのまま残っている。'
-      : 'ドラゴンに教えた、あのページ。\n学びの記録が、そのまま残っている。'
-    recordReturn.disabled = true
-    startTypewriter(story, recordStory, () => { recordReturn.disabled = false })
   }
 
   function renderStage() {
@@ -590,9 +553,9 @@
     const showBook = progress.bookFormSelected === true && Boolean(book)
     echoLayer.src = showBook ? book.src : ECHO_FORMS[echoForm].src
     echoLayer.alt = showBook ? `${ECHO_FORMS[echoForm].label}が変わった、${book.name}の本` : `初期の${ECHO_FORMS[echoForm].label}`
-    mentorLayer.hidden = !['s4-meeting', 's4-dragon', 's4-gift', 's4-tucked', 's4-page', 's5', 's5r', 's6', 's7', 's9', 's10'].includes(current.id)
+    mentorLayer.hidden = !['s4-meeting', 's4-dragon', 's4-gift', 's4-page', 's5', 's5r', 's6', 's7', 's9', 's10'].includes(current.id)
     echoLayer.classList.toggle('is-welcoming', current.id === 's4-meeting')
-    echoLayer.classList.toggle('is-receiving-pages', current.id === 's4-tucked')
+    echoLayer.classList.remove('is-receiving-pages')
     scene.dataset.echoForm = echoForm
     scene.dataset.bookForm = showBook ? book.id : ''
     bookTransformLayer.hidden = true
@@ -600,26 +563,25 @@
     echoLayer.classList.remove('is-becoming-book')
     echoBookPlaceholder.src = showBook ? book.src : '../scene2/assets/learning-book.png'
     echoBookPlaceholder.hidden = !current.book
-    // 学びのページは、孵化のあとにドラゴンが取り出してエコーへ挟む。挟んだあとは束として出さない。
-    pageBundle.hidden = !(current.pageGift && !progress.inherited)
+    // 学びのページは、孵化のあとにドラゴンが取り出し、本の姿のエコーへ綴じるまで手もとに浮かべておく。
+    const holdingPages = PAGE_HOLD_STAGES.includes(current.id) && !progress.pagesBound
+    pageBundle.hidden = !holdingPages
     pageBundle.classList.remove('is-tucking')
     pageBundle.classList.toggle('is-emerging-from-dragon', Boolean(current.pageGift))
-    if (current.pageGift) {
+    if (holdingPages) {
       pageBundle.setAttribute('role', 'img')
       pageBundle.setAttribute('aria-label', 'ドラゴンが取り出した学びのページ')
     } else {
       pageBundle.removeAttribute('role')
       pageBundle.removeAttribute('aria-label')
     }
-    hatchGlow.hidden = !(current.hatch || current.book || current.id === 's4-tucked')
-    recordEditor.hidden = !current.record
+    hatchGlow.hidden = !(current.hatch || current.book)
     scene.inert = false
     if (current.id === 's6' && !progress.bookFormSelected) renderBookFormChoices()
     renderChoices()
     updateControls()
     layoutImageControls()
-    if (current.record) renderRecord()
-    else if (current.id === 's5' && progress.formSelected && !progress.echoNamed) {
+    if (current.id === 's5' && progress.formSelected && !progress.echoNamed) {
       typeController?.cancel()
       typing = false
       narrationText.textContent = ''
@@ -655,7 +617,7 @@
   }
 
   function advanceNarration() {
-    if (transitioning || effectRunning || currentStage().record || currentStage().hatch && !progress.hatchViewed) return
+    if (transitioning || effectRunning || currentStage().hatch && !progress.hatchViewed) return
     if (advancing) return
     if (!isLastLine()) {
       advancing = true
@@ -663,10 +625,6 @@
       writeProgress({ stage: currentStage().id, lineIndex })
       startTypewriter(currentLines()[lineIndex])
       window.setTimeout(() => { advancing = false }, 180)
-      return
-    }
-    if (currentStage().pageGift) {
-      tuckPagesIntoEcho()
       return
     }
     if (typeof currentStage().next === 'string') goToStage(stageIndexById(currentStage().next))
@@ -737,30 +695,31 @@
     renderStage()
   }
 
-  function beginHatchAnimation() {
+  // 孵化の演出（/hatch/ の演出を埋め込む）。卵をかえすボタンは演出の中で押してもらう（iPhone でも音が鳴るように）。
+  function revealHatchAnimation() {
     if (!hatchAnimating || progress.hatchViewed) return
-    const start = hatchAnimationFrame.contentWindow?.__startEvolution
-    if (typeof start !== 'function') {
-      completeHatchView()
-      return
-    }
-    window.clearTimeout(hatchAnimationTimer)
-    try { start() } catch {
-      completeHatchView()
-      return
-    }
-    // 再生開始後の時間を確保し、読み込み時間が演出の完了判定を短くしないようにする。
-    hatchAnimationTimer = window.setTimeout(completeHatchView, 22000)
-    hatchAnimationLoading.classList.remove('is-leaving')
-    hatchAnimationLoading.hidden = true
+    hatchAnimationLoading.classList.add('is-leaving')
+    window.setTimeout(() => {
+      if (hatchAnimationLoading.classList.contains('is-leaving')) hatchAnimationLoading.hidden = true
+    }, 260)
   }
 
   function scheduleHatchAnimation() {
     if (!hatchAnimating || hatchReady || progress.hatchViewed) return
     hatchReady = true
+    // 読み込めたので、読み込みの失敗に備えた待ち時間は解除する
+    window.clearTimeout(hatchAnimationTimer)
+    hatchAnimationTimer = 0
     const elapsed = performance.now() - hatchLoadingStartedAt
-    // 準備完了を確認してから開始し、ロード画面の視認時間も確保する。
-    hatchStartTimer = window.setTimeout(beginHatchAnimation, Math.max(0, 700 - elapsed))
+    // ロード画面の視認時間を確保してから、演出を見せる。
+    hatchStartTimer = window.setTimeout(revealHatchAnimation, Math.max(0, 700 - elapsed))
+  }
+
+  function onHatchStarted() {
+    if (!hatchAnimating || progress.hatchViewed) return
+    // 演出が止まってしまったときも、物語が先へ進めるようにする
+    window.clearTimeout(hatchAnimationTimer)
+    hatchAnimationTimer = window.setTimeout(completeHatchView, 16000)
   }
 
   function startHatch(resume = false) {
@@ -773,10 +732,6 @@
     hatchAnimating = true
     effectRunning = true
     renderStage()
-    if (window.MeguruMotion.reduced()) {
-      completeHatchView()
-      return
-    }
     hatchReady = false
     hatchLoadingStartedAt = performance.now()
     hatchAnimationLoading.classList.remove('is-leaving')
@@ -784,10 +739,10 @@
     hatchAnimationOverlay.hidden = false
     hatchAnimationOverlay.setAttribute('aria-hidden', 'false')
     const form = currentEchoForm()
-    hatchAnimationFrame.src = `./hatch/index.html?embed=1&sound=off&form=${encodeURIComponent(form)}${window.MeguruMotion?.reduced() ? '&static=1' : ''}`
-    // 読み込みやWebGLの失敗だけで物語が止まらないよう、必ず完了へ進める。
+    hatchAnimationFrame.src = `${window.__SITE_ROOT__ || '/'}hatch/index.html?embed=1&form=${encodeURIComponent(form)}`
+    // 読み込みの失敗だけで物語が止まらないよう、読み込めないときは完了へ進める。
     window.clearTimeout(hatchAnimationTimer)
-    hatchAnimationTimer = window.setTimeout(completeHatchView, 22000)
+    hatchAnimationTimer = window.setTimeout(completeHatchView, 20000)
   }
 
   function saveEchoName() {
@@ -940,35 +895,65 @@
     }
   }
 
-  // ドラゴンが取り出したページ束を、そのままエコーの胸元へ挟む。
-  function tuckPagesIntoEcho() {
-    if (currentStage().id !== 's4-gift' || effectRunning || transitioning || typing) return
+  // 本の姿になったエコーへ、ドラゴンが手もとのページを綴じる。綴じる映像を最後まで流してから先へ進む。
+  function bindPagesIntoBook() {
+    if (!canAct() || currentStage().id !== 's6' || !progress.bookFormSelected) return
     if (!applyInheritance()) return
     actionError.textContent = ''
     effectRunning = true
     updateControls()
     const reduced = window.MeguruMotion.reduced()
+    layoutImageControls()
     pageBundle.classList.remove('is-emerging-from-dragon')
     void pageBundle.offsetWidth
     pageBundle.classList.add('is-tucking')
     window.MeguruStory.playPaper()
     window.setTimeout(() => {
-      // ページが届いた瞬間に、エコーがやわらかく光る。
+      // ページが届いた瞬間に、本の姿のエコーがやわらかく光る。
       hatchGlow.hidden = false
       echoLayer.classList.add('is-receiving-pages')
       layoutImageControls()
     }, reduced ? 0 : 880)
-    window.setTimeout(() => {
-      effectRunning = false
-      goToStage(stageIndexById('s4-tucked'))
-    }, reduced ? 0 : 1350)
+    window.setTimeout(openBindingVideo, reduced ? 0 : 1500)
   }
 
-  // 本の姿になったエコーが、挟んでもらったページをひらく。
-  function openInheritedPages() {
-    if (!canAct() || currentStage().id !== 's6') return
-    if (!applyInheritance()) return
-    window.MeguruStory.playPaper()
+  function openBindingVideo() {
+    bindingFinished = false
+    bindingOverlay.hidden = false
+    bindingOverlay.setAttribute('aria-hidden', 'false')
+    scene.inert = true
+    startBindingVideo()
+  }
+
+  function startBindingVideo() {
+    if (bindingFinished || bindingOverlay.hidden) return
+    bindingError.hidden = true
+    bindingVideo.muted = mainState().soundOn === false
+    try { bindingVideo.currentTime = 0 } catch { /* 最初から再生する。 */ }
+    window.MeguruStory.playBookOpen()
+    const fail = () => {
+      bindingErrorText.textContent = '自動で再生できませんでした。「動画を再生する」を押すか、このまま進んでください。'
+      bindingError.hidden = false
+    }
+    bindingVideo.play().catch(() => {
+      // 音つきで始められない環境では、音を消して映像だけ流す（画面にふれると音が出る）。
+      if (bindingVideo.muted) { fail(); return }
+      bindingVideo.muted = true
+      bindingMutedBySystem = true
+      bindingVideo.play().catch(fail)
+    })
+  }
+
+  function finishBindingVideo() {
+    if (bindingFinished) return
+    bindingFinished = true
+    bindingMutedBySystem = false
+    try { bindingVideo.pause() } catch { /* 止まっていれば何もしない */ }
+    writeProgress({ pagesBound: true, pagesBoundAt: new Date().toISOString() })
+    bindingOverlay.hidden = true
+    bindingOverlay.setAttribute('aria-hidden', 'true')
+    scene.inert = false
+    effectRunning = false
     goToStage(stageIndexById('s7'))
   }
 
@@ -1082,7 +1067,7 @@
     }
     if (!canAct()) return
     if (currentStage().id === 's3') startHatch()
-    else if (currentStage().id === 's6') openInheritedPages()
+    else if (currentStage().id === 's6') bindPagesIntoBook()
     else if (['s9', 's10'].includes(currentStage().id)) startFarewellVideo()
   }
 
@@ -1103,7 +1088,20 @@
     }
   })
   echoNameInput.addEventListener('input', () => { echoNameError.textContent = '' })
-  recordReturn.addEventListener('click', () => { recordEditor.hidden = true; scene.inert = false; goToStage(stageIndexById('s9')) })
+  bindingPlay.addEventListener('click', startBindingVideo)
+  bindingContinue.addEventListener('click', finishBindingVideo)
+  bindingVideo.addEventListener('ended', finishBindingVideo)
+  bindingVideo.addEventListener('error', () => {
+    bindingErrorText.textContent = '映像を読み込めませんでした。「動画を再生する」で再試行するか、このまま進んでください。'
+    bindingError.hidden = false
+  })
+  // 音を消して流し始めたときは、画面にふれたところで音を出す
+  bindingOverlay.addEventListener('pointerup', () => {
+    if (!bindingMutedBySystem || bindingVideo.paused) return
+    bindingMutedBySystem = false
+    bindingVideo.muted = false
+    bindingVideo.play().catch(() => {})
+  })
   farewellPlay.addEventListener('click', startFarewellVideo)
   farewellContinue.addEventListener('click', finishFarewellVideo)
   farewellVideo.addEventListener('canplay', () => {
@@ -1130,6 +1128,7 @@
     if (event.origin !== window.location.origin || event.source !== hatchAnimationFrame.contentWindow) return
     const type = event.data?.type
     if (type === 'meguru-hatch-ready') scheduleHatchAnimation()
+    else if (type === 'meguru-hatch-started') onHatchStarted()
     else if (type === 'meguru-hatch-complete' || type === 'meguru-hatch-error') completeHatchView()
   })
   sceneImage.addEventListener('load', layoutImageControls)

@@ -14,6 +14,22 @@
   const reduced = settings.motionPreference === 'reduced'
   if (reduced) body.classList.add('is-reduced')
 
+  // 物語（シーン8）の中に埋め込むとき：上部を隠し、選ばれたエコーの姿で生まれ、終わったら親に知らせる
+  const params = new URLSearchParams(window.location.search)
+  const embed = params.get('embed') === '1' && window.parent !== window
+  const FORM_ART = Object.freeze({
+    financial: '../echo-base.webp',
+    human: '../echo-animal.webp',
+    relationship: '../echo-dragon.webp',
+    experience: '../echo-spirit.webp',
+  })
+  const formArt = embed ? FORM_ART[params.get('form')] || '' : ''
+  const tellParent = (type) => {
+    if (!embed) return
+    try { window.parent.postMessage({ type }, window.location.origin) } catch { /* 親がいないときは何もしない */ }
+  }
+  if (embed) body.classList.add('is-embed')
+
   const core = $('.ev-core')
   const egg = $('.ev-egg')
   const eggFloat = $('.ev-egg-float')
@@ -33,10 +49,23 @@
   const replayButton = $('#ev-replay')
 
   const COPY = {
-    idle: ['虹色の卵が、静かに脈打っている', '「進化する」を押すと、卵がかえります。'],
+    idle: embed
+      ? ['虹色の卵が、静かに脈打っている', '「卵をかえす」を押すと、卵がかえります。']
+      : ['虹色の卵が、静かに脈打っている', '「進化する」を押すと、卵がかえります。'],
     charge: ['光が、卵に集まっていく', ''],
     crack: ['殻に、光のひびが走る', ''],
-    born: ['新しい命が、生まれました', '虹色の翼をもつ小さな竜が、目を覚ましました。'],
+    born: embed
+      ? ['新しい命が、生まれました', '小さなエコーが、目を覚ましました。']
+      : ['新しい命が、生まれました', '虹色の翼をもつ小さな竜が、目を覚ましました。'],
+  }
+
+  if (embed) {
+    const label = evolveButton.querySelector('span')
+    if (label) label.textContent = '卵をかえす'
+    if (formArt) {
+      body.classList.add('has-form-art')
+      $$('.ev-hatch img').forEach((image) => { image.src = formArt })
+    }
   }
 
   /* ---------- 足もとの紋章 ---------- */
@@ -305,6 +334,7 @@
     if (busy) return
     busy = true
     evolveButton.disabled = true
+    tellParent('meguru-hatch-started')
 
     if (reduced) {
       // 静止モード：光で包んで、竜の姿に切り替えるだけ
@@ -424,6 +454,11 @@
   const finish = () => {
     busy = false
     evolveButton.hidden = true
+    if (embed) {
+      // 生まれた姿と言葉を少し見せてから、物語へ戻る
+      window.setTimeout(() => tellParent('meguru-hatch-complete'), reduced ? 1800 : 2800)
+      return
+    }
     replayButton.hidden = false
     replayButton.classList.remove('is-appearing')
     void replayButton.offsetWidth
@@ -432,6 +467,16 @@
   }
 
   evolveButton.addEventListener('click', evolve)
+  // 親のページから始めることもできるようにしておく
+  window.__startEvolution = evolve
+  if (embed) {
+    const images = [eggImg, ...$$('.ev-hatch img')]
+    Promise.all(images.map((image) => (image.decode ? image.decode().catch(() => {}) : Promise.resolve())))
+      .then(() => {
+        window.__SCENE_READY__ = true
+        tellParent('meguru-hatch-ready')
+      })
+  }
   replayButton.addEventListener('click', () => {
     reset()
     evolveButton.focus({ preventScroll: true })

@@ -53,8 +53,10 @@ function silhouetteOf(image: HTMLImageElement): Silhouette | null {
   return result
 }
 
+// 弱ったドラゴンがいないとき（卵・孵化したあとのエコー）は、すみかに立っているエコーの絵を測る。
 export function dragonImage(): HTMLImageElement | null {
-  const images = [...document.querySelectorAll<HTMLImageElement>('.habitat-weak-dragon > img')]
+  const dragonImages = [...document.querySelectorAll<HTMLImageElement>('.habitat-weak-dragon > img')]
+  const images = dragonImages.length ? dragonImages : [...document.querySelectorAll<HTMLImageElement>('.habitat-echo-button .habitat-echo-image')]
   return images.find((image) => {
     const style = getComputedStyle(image)
     return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'
@@ -71,7 +73,7 @@ export type DragonGeometry = {
 }
 
 export function dragonGeometry(): DragonGeometry | null {
-  const button = document.querySelector<HTMLElement>('.habitat-weak-dragon')
+  const button = document.querySelector<HTMLElement>('.habitat-weak-dragon') ?? document.querySelector<HTMLElement>('.habitat-echo-button')
   const frame = button?.getBoundingClientRect()
   if (!frame || frame.width === 0) return null
   const image = dragonImage()

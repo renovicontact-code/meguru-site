@@ -492,7 +492,7 @@ html.motion-reduced .farewell-video-poster { transition: none; }
 html.motion-reduced .mentor-dragon-layer.is-departing { animation: none !important; opacity: 0; }
 
 
-/* 添付の3D孵化アニメーションを全画面で表示する。 */
+/* 孵化の演出（/hatch/ の演出を埋め込んだもの）を全画面で表示する。 */
 .hatch-animation-overlay {
   position: fixed;
   z-index: 65;
@@ -615,3 +615,7 @@ html.motion-reduced .hatch-loading-mark::after { animation: none !important; }
   outline: 2px solid #f2d28a;
   outline-offset: 3px;
 }
+
+/* 学びのページを本の姿のエコーに綴じる映像（学びのページを渡すときと同じ映像を、最後まで流す） */
+.binding-video-overlay::before { background-image: url('../scene3/assets/book-close-poster.webp'); }
+.binding-video-overlay video { opacity: 1; }

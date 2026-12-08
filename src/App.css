@@ -7308,10 +7308,6 @@ html.motion-reduced .minimal-review-workspace.is-created .book-primary-action.is
   min-height: 545px;
 }
 
-.sanctuary.has-evolved .habitat-world {
-  min-height: 495px;
-}
-
 .habitat-landscape {
   position: absolute;
   z-index: 1;
@@ -8003,10 +7999,6 @@ a.habitat-touch-button {
 
   .habitat-world {
     min-height: 590px;
-  }
-
-  .sanctuary.has-evolved .habitat-world {
-    min-height: 540px;
   }
 
   .habitat-companion {
@@ -17413,16 +17405,16 @@ html .sanctuary-habitat .habitat-echo-image {
   }
 }
 
-/* 進化後は資産ドックに隠れないよう、少し上めの広場中央に立たせる。 */
+/* 孵化のあとも、卵と同じ手前の芝生に立たせる（足もとが「＋」ボタンにかからない高さ）。 */
 html .sanctuary-habitat.has-evolved .habitat-companion {
-  top: 70%;
+  top: 76%;
   left: 50%;
 }
 
 @media (max-width: 699px), (pointer: coarse) {
   html .sanctuary-habitat.has-evolved .habitat-companion {
-    top: 54%;
-    left: 45%;
+    top: 78%;
+    left: 50%;
   }
 
   /* 進化後の姿を芝生に収める。 */
@@ -17432,11 +17424,11 @@ html .sanctuary-habitat.has-evolved .habitat-companion {
   }
 }
 
-/* 低いPC画面では、広場の切り抜きを変えずにEchoだけを上げて、
-   資産ドックに隠れないようにする。 */
+/* 低いPC画面では、広場の切り抜きを変えずにEchoだけを少し上げて、
+   「＋」ボタンにかからないようにする。 */
 @media (min-width: 960px) and (max-height: 780px) {
   html .sanctuary-habitat.has-evolved .habitat-companion {
-    top: 54%;
+    top: 70%;
   }
 
   html .sanctuary-habitat.has-evolved .habitat-echo-button {

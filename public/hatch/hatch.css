@@ -436,3 +436,9 @@ body.ev {
 .is-reduced .ev-button::before,
 .is-reduced [data-phase="done"] .ev-hatch-float,
 .is-reduced.ev[data-phase="done"] .ev-hatch-float { animation: none; }
+
+/* 物語（シーン8）の中に埋め込むとき：上部の戻るボタン・音のボタン・ロゴを出さない */
+body.is-embed .ev-head { display: none; }
+body.is-embed .ev-main { padding-top: max(28px, env(safe-area-inset-top)); }
+/* 選ばれたエコーの絵は縦横比がちがうので、枠の中におさめる */
+body.has-form-art .ev-hatch img { object-fit: contain; }

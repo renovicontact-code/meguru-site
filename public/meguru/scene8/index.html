@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../scene3/styles.css?v=20261202-soft-memory">
   <link rel="stylesheet" href="../scene4/styles.css?v=20261202-echo-caption">
   <link rel="stylesheet" href="../scene7/styles.css?v=20261207-intro-cover">
-  <link rel="stylesheet" href="./styles.css?v=20261208-gift-after-hatch">
+  <link rel="stylesheet" href="./styles.css?v=20261208-bind-after-book">
   <link rel="stylesheet" href="../fullscreen-story.css">
   <script src="../inline-video.js?v=20261208-keep-bgm"></script>
   <script src="../site-loader.js?v=20261207-site-motion"></script>
@@ -27,7 +27,7 @@
   <script src="../desire-evolution.js" defer></script>
   <script src="../sanctuary-light.js" defer></script>
   <script src="../scene-light.js?v=20261207-site-motion" defer></script>
-  <script src="./app.js?v=20261208-gift-after-hatch" defer></script>
+  <script src="./app.js?v=20261208-bind-after-book" defer></script>
   <script src="../tap-anywhere.js" defer></script>
   <link rel="stylesheet" href="../direct-controls.css">
   <link rel="stylesheet" href="../sanctuary-light.css">
@@ -44,7 +44,7 @@
       <div id="hatch-glow" class="binding-glow" aria-hidden="true" hidden></div>
       <img id="egg-layer" class="egg-layer" src="../scene6/assets/egg.webp" alt="" draggable="false">
       <div id="egg-crack" class="egg-crack" aria-hidden="true" hidden><i></i><i></i><i></i></div>
-      <img id="mentor-dragon-layer" class="mentor-dragon-layer" src="../scene4/assets/dragon-recovered.webp" alt="" draggable="false" hidden>
+      <img id="mentor-dragon-layer" class="mentor-dragon-layer" src="../assets/illustrations/dragon-vitality-76-99.webp" alt="" width="1351" height="1164" draggable="false" hidden>
       <img id="echo-layer" class="echo-layer" src="../../echo-base.webp" alt="" draggable="false" hidden>
       <img id="book-transform-layer" class="echo-layer book-transform-layer" alt="" draggable="false" aria-hidden="true" hidden>
       <img id="echo-book-placeholder" class="echo-book-placeholder" src="../scene2/assets/learning-book.png" alt="" width="1254" height="1254" draggable="false" hidden>
@@ -118,8 +118,20 @@
       </div>
       <div class="hatch-loading-line" aria-hidden="true"><i></i></div>
     </div>
-    <iframe id="hatch-animation-frame" title="卵が鼓動し、ひび割れ、光の中からエコーが生まれる3Dアニメーション" allow="autoplay; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <iframe id="hatch-animation-frame" title="卵が鼓動し、ひび割れ、光の中からエコーが生まれるアニメーション" allow="autoplay; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
     <button id="hatch-animation-skip" class="hatch-animation-skip" type="button">演出をスキップ</button>
+  </section>
+
+  <section id="scene8-binding-overlay" class="farewell-video-overlay binding-video-overlay" aria-label="学びのページをエコーの本に綴じる映像" aria-hidden="true" hidden>
+    <video id="scene8-binding-video" poster="../scene3/assets/book-close-poster.webp" playsinline disablepictureinpicture disableremoteplayback preload="metadata" tabindex="0" aria-label="学びのページを本に綴じて閉じる動画" data-inline-story-video="true" data-inline-audio="../scene3/assets/book-close-audio.mp3">
+      <source src="../scene3/assets/book-close.webm" type="video/webm">
+      <source src="../scene3/assets/book-close.mp4" type="video/mp4">
+    </video>
+    <div id="scene8-binding-error" class="farewell-video-error" hidden>
+      <p id="scene8-binding-error-text">映像を再生できない場合は、このまま進めます。</p>
+      <button id="scene8-binding-play" class="action-button" type="button">動画を再生する</button>
+      <button id="scene8-binding-continue" class="action-button" type="button">このまま進む</button>
+    </div>
   </section>
 
   <section id="scene8-farewell-overlay" class="farewell-video-overlay" aria-label="エコーとの別れの映像" aria-hidden="true" hidden>
@@ -136,22 +148,6 @@
     </div>
   </section>
 
-  <section id="record-editor" class="page-editor" aria-label="引き継いだ学びのページ" hidden>
-    <article class="learning-page-document">
-      <img class="document-emblem" src="../scene3/assets/emblem-gold.png" alt="" aria-hidden="true">
-      <span class="document-kicker">新しいエコーに綴られたページ</span>
-      <h2 id="record-title"></h2>
-      <div id="record-body" class="page-body"></div>
-      <section class="record-note-section"><h3>あなたが添えた言葉</h3><blockquote id="record-note"></blockquote></section>
-      <p id="record-date" class="page-author"></p>
-      <p class="page-author">このページの学びを残した人：Mr.S</p>
-      <p id="record-story" class="editor-narration"></p>
-      <div class="record-actions">
-        <button id="record-return" type="button" class="action-button">エコーの姿に戻る</button>
-        <a class="action-button" href="../../echo-archive/index.html?collection=1">ほかの記録を見る</a>
-      </div>
-    </article>
-  </section>
   <script src="../direct-controls.js?v=20261202-book-signifier" defer></script>
 </body>
 </html>

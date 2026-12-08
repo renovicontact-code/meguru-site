@@ -5,12 +5,9 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 're
 import { Archive, ArrowRight, BookMarked, BookOpen, CircleHelp, CirclePlay, Egg, Film, HeartPulse, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings2, Sparkles, Sprout, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
-import AssetInstruments from './AssetInstruments'
-import BookVisual from './BookVisual'
 import DragonVitalCard from './DragonVitalCard'
 import DragonWhisper from './DragonWhisper'
 import type { GenreId, Memory } from '../lib/data'
-import { genreOf } from '../lib/data'
 import type { EchoStage, FinancialEchoVitalityReaction } from '../lib/echo'
 import { echoAppearance, echoName as getEchoName, financialEchoVitalityState } from '../lib/echo'
 import { useEchoText } from '../lib/echo-name'
@@ -164,14 +161,6 @@ type SanctuaryProps = {
   onBirth: () => void
   onTutorial: () => void
 }
-
-const NODE_POSITIONS = [
-  { left: '27%', top: '24%' },
-  { left: '70%', top: '19%' },
-  { left: '82%', top: '43%' },
-  { left: '22%', top: '57%' },
-  { left: '51%', top: '13%' },
-]
 
 const RAINBOW_COLORS = ['#d88f83', '#e8b77e', '#eddccf', '#a8c9b2', '#afd2eb', '#d5dcff']
 
@@ -551,7 +540,7 @@ const STORY_SCENE_LINKS = Array.from({ length: 10 }, (_, index) => {
   }
 })
 
-export default function Sanctuary({ stats, memories, stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene10Available, form, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onMemory, onEvolution, onLearningStory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
+export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene10Available, form, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onMemory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
   const weakDragonCompanion = dragonCompanion && !eggReceived && !evolved
@@ -576,7 +565,6 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
     '--habitat-eerie-opacity': backgroundRecovered ? '0' : (Math.pow(1 - ambientRatio, 1.4) * 0.42).toFixed(3),
   } as CSSProperties
   const vitalityState = financialEchoVitalityState(financialVitality)
-  const evolutionBlocked = evolved && vitalityState.id !== 'normal'
   const memoryVitalityLabel = vitalityState.id === 'normal'
     ? '記憶は守られています'
     : vitalityState.id === 'low'
@@ -584,11 +572,9 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
       : vitalityState.id === 'tired'
         ? '記憶の一部が欠損しています'
         : '記憶がかすれています'
-  const latest = memories[0]
   const [reactionIndex, setReactionIndex] = useState(-1)
   const [eggReactionIndex, setEggReactionIndex] = useState(-1)
   const [latchedVitalityText, setLatchedVitalityText] = useState<string | null>(null)
-  const [evolutionHintPulse, setEvolutionHintPulse] = useState(0)
   const [responding, setResponding] = useState(false)
   const [dragonInfoVisible, setDragonInfoVisible] = useState(false)
   // 学びのページを与えて戻ってきたとき：'before' は与える前の生命力を見せている間、'rising' は数値が上がっていく間、
@@ -774,15 +760,6 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
     setEggReactionIndex((current) => (current + 1) % EGG_REACTIONS.length)
     playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: 'egg', reduced })
     playCompanionTouchSound(soundOn, 'egg')
-  }
-
-  // 進化ボタンは、ひらけないときもタップに応答して理由を知らせる（無反応に見せない）。
-  const touchEvolution = () => {
-    if (evolutionBlocked) {
-      setEvolutionHintPulse((current) => current + 1)
-      return
-    }
-    onEvolution()
   }
 
   // タップのたびに順番に表示する一言。金融エコーは今の調子の一言から始まる。
@@ -1155,12 +1132,10 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
               </button>
             ) : null}
           </div>
-          {eggReceived && whisper && (
-            <p key={whisper} className="habitat-whisper" aria-live="polite">{whisper}</p>
-          )}
         </div>
       </div>
-      {weakDragonCompanion && whisper && createPortal(
+      {/* 弱ったドラゴン・卵・孵化したエコーのセリフは、同じ仕組みで「次の一歩」「＋」とメニューを避けて置く */}
+      {(weakDragonCompanion || eggReceived) && whisper && createPortal(
         <DragonWhisper key={whisper} text={whisper} layoutKey={`${placeMenuOpen || sceneMenuOpen}-${dragonInfoVisible}`} />,
         document.body
       )}
@@ -1398,51 +1373,9 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
         className="habitat-world"
         aria-label={eggReceived ? `${echoName}がある雲海のすみか` : weakDragonCompanion ? '元気のないドラゴンがいる雲海のすみか' : '雲海のすみか'}
       >
-        {evolved && (
-          <div className="habitat-memory-field" aria-label="記憶の光">
-            {memories.slice(0, 5).map((memory, index) => (
-              <button
-                type="button"
-                className="habitat-memory-node"
-                key={memory.id}
-                style={NODE_POSITIONS[index]}
-                onClick={onMemory}
-                aria-label={`記憶を見る：${memory.title}`}
-              >
-                <i style={{ background: genreOf(memory.genre).color }} />
-                <span>{memory.title}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-
-        {evolved && latest && (
-          <button type="button" className="habitat-latest-memory" onClick={onMemory} aria-label={`最近の記憶を見返す：${latest.title}`}>
-            <BookVisual book={latest} compact />
-            <span><small>RECENT MEMORY</small>{latest.title}<ArrowRight size={14} /></span>
-          </button>
-        )}
+        {/* 孵化のあとも、すみかの行き先は「＋」のメニューだけにそろえる（以前の記憶の光・最近の記憶・下部の操作パネルは出さない） */}
       </section>
 
-      {evolved && (
-        <aside className="habitat-dock" aria-label={echoText('エコーの成長と記録')}>
-          <div className="habitat-dock-label"><span>育っている資産</span><small>ECHO'S GROWTH</small></div>
-          <AssetInstruments stats={stats} reduced={reduced} compact />
-          <div className="habitat-dock-actions">
-            <nav className="habitat-nav" aria-label={echoText('エコーの記録')}>
-              <button type="button" onClick={onLearningStory}><Play size={14} fill="currentColor" /><span>学びのひかりを見る</span></button>
-              <button type="button" onClick={onMemory}><BookOpen size={16} /><span>記憶を見返す</span></button>
-              <button type="button" onClick={touchEvolution} aria-disabled={evolutionBlocked || undefined} className={evolutionBlocked ? 'is-blocked' : undefined} aria-describedby={evolutionBlocked ? 'evolution-vitality-note' : undefined}><Play size={14} fill="currentColor" /><span>{stage === 2 ? '進化をもう一度見る' : 'さらなる進化'}</span></button>
-            </nav>
-            {evolutionBlocked && (
-              <small key={evolutionHintPulse} className={`habitat-evolution-note ${evolutionHintPulse > 0 ? 'is-pulsing' : ''}`} id="evolution-vitality-note" role="status">{echoText(`いまのエコーは「${vitalityState.label}」のようす。生命力が「通常」に戻ると、進化の物語をひらけます`)}</small>
-            )}
-            <button type="button" className="habitat-archive-link" onClick={onArchive}><Archive size={17} /><span>記憶の回廊へ</span><ArrowRight size={15} /></button>
-            <button type="button" className="primary-light-button habitat-create-button" onClick={onArchive}><BookOpen size={18} /> 学びのページをひらく</button>
-          </div>
-        </aside>
-      )}
     </main>
   )
 }
