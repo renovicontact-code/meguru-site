@@ -127,7 +127,7 @@ html.motion-reduced .dragon-layer.is-departing {
   place-items: center;
   overflow: hidden;
   isolation: isolate;
-  background: #f3f0e7;
+  background: #fcf0e1;
 }
 
 .egg-receive-celebration::before {
@@ -135,31 +135,31 @@ html.motion-reduced .dragon-layer.is-departing {
   position: absolute;
   z-index: 0;
   inset: -64px;
-  background: url('./assets/egg-receive.png') center / cover no-repeat;
-  filter: blur(44px) saturate(.75) brightness(1.04);
+  background: url('./assets/egg-receive-wide.webp') center / cover no-repeat;
+  /* 縦長の画面で上下に出る余白は、絵の紙と同じ色にそろえる */
+  filter: blur(44px);
   transform: scale(1.08);
-  opacity: .78;
+  opacity: 1;
   pointer-events: none;
 }
 
+/* 横長（2972×1672）に紙を継ぎ足した絵。中央の 941×1672 が元の絵。
+   基本は画面いっぱいに覆い、横が足りない画面では左右の紙を切り抜く。
+   ただし、元の絵の部分は左右で切らない（とても縦長の画面では、上下に紙色の余白が出る）。 */
 .egg-receive-celebration > img {
+  --egg-h: max(calc(100vw * 1672 / 2972), min(100dvh, calc(100vw * 1672 / 941)));
   position: absolute;
   z-index: 1;
-  inset: 0;
+  top: calc(50% - var(--egg-h) / 2);
+  left: calc(50% - var(--egg-h) * 2972 / 1672 / 2);
   display: block;
-  width: min(100%, 56.2918dvh);
-  height: min(100%, 177.6832vw);
-  margin: auto;
-  object-fit: contain;
+  width: calc(var(--egg-h) * 2972 / 1672);
+  max-width: none;
+  height: var(--egg-h);
+  margin: 0;
+  object-fit: cover;
   object-position: center;
   opacity: 0;
-}
-
-@media (min-aspect-ratio: 941/1672) {
-  .egg-receive-celebration > img {
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 4.5%, #000 95.5%, transparent 100%);
-    mask-image: linear-gradient(to right, transparent 0, #000 4.5%, #000 95.5%, transparent 100%);
-  }
 }
 
 @media (max-aspect-ratio: 941/1672) {
