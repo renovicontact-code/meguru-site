@@ -20796,9 +20796,17 @@ html .sanctuary-habitat .habitat-scene-button > .habitat-learning-signifier { to
   .habitat-next-step-dock .habitat-next-scene-button { margin-top: 8px; }
 }
 
-/* 学びのページを与えてすみかへ戻ったとき：エコーの新しい姿が光の中から現れ、生命力の数字とメーターが上がっていく */
-.habitat-weak-dragon.is-vitality-rising > img {
+/* 学びのページを与えてすみかへ戻ったとき：まず生命力の数字とメーターが上がり（その間、体に光がたまっていく）、
+   上がりきってから、エコーの新しい姿が光の中から現れる */
+.habitat-weak-dragon.is-vitality-charging > img {
+  animation: habitatDragonCharging 1550ms ease-in both;
+}
+.habitat-weak-dragon.is-vitality-transforming > img {
   animation: habitatDragonRiseIn 900ms cubic-bezier(.2, .7, .2, 1) both;
+}
+@keyframes habitatDragonCharging {
+  0% { filter: drop-shadow(0 0 0 rgba(242, 210, 138, 0)); }
+  100% { filter: drop-shadow(0 0 20px rgba(242, 210, 138, .8)) brightness(1.1); }
 }
 .sanctuary-habitat .habitat-echo-stage:has(.is-vitality-rising) .habitat-ground-light {
   animation: habitatDragonRiseGround 2400ms ease-out both;
@@ -20833,7 +20841,8 @@ html .sanctuary-habitat .habitat-scene-button > .habitat-learning-signifier { to
   50% { filter: drop-shadow(0 0 18px rgba(242, 210, 138, .75)) brightness(1.08); }
 }
 html.motion-reduced .habitat-weak-dragon.is-rise-waiting > img { animation: none; filter: drop-shadow(0 0 12px rgba(242, 210, 138, .6)); }
-html.motion-reduced .habitat-weak-dragon.is-vitality-rising > img,
+html.motion-reduced .habitat-weak-dragon.is-vitality-charging > img,
+html.motion-reduced .habitat-weak-dragon.is-vitality-transforming > img,
 html.motion-reduced .sanctuary-habitat .habitat-echo-stage:has(.is-vitality-rising) .habitat-ground-light,
 html.motion-reduced .habitat-dragon-vital-card.is-rising .habitat-dragon-vital-value strong { animation: none; }
 html.motion-reduced .habitat-dragon-vital-card.is-rising .habitat-dragon-vital-meter > i { transition: none; }

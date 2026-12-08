@@ -591,8 +591,9 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   const [evolutionHintPulse, setEvolutionHintPulse] = useState(0)
   const [responding, setResponding] = useState(false)
   const [dragonInfoVisible, setDragonInfoVisible] = useState(false)
-  // 学びのページを与えて戻ってきたとき：'before' は与える前の生命力を見せている間、'rising' は上がっていく間。
-  const [risePhase, setRisePhase] = useState<'idle' | 'before' | 'rising'>(() => vitalityRise && weakDragonCompanion ? 'before' : 'idle')
+  // 学びのページを与えて戻ってきたとき：'before' は与える前の生命力を見せている間、'rising' は数値が上がっていく間、
+  // 'transforming' は上がりきったあと、エコーの姿が新しい絵に変わる間。
+  const [risePhase, setRisePhase] = useState<'idle' | 'before' | 'rising' | 'transforming'>(() => vitalityRise && weakDragonCompanion ? 'before' : 'idle')
   const [riseWhisper, setRiseWhisper] = useState<string | null>(null)
   // 効果音を鳴らせないまま戻ってきたとき（iPhone など）、ふれてもらうのを待っている間
   const [riseWaiting, setRiseWaiting] = useState(false)
@@ -840,8 +841,10 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
       : echoAppearance(stage, form)
   // 生命力が上がる演出の前は、与える前の値で見せる（演出が始まると、いまの値へ動く）。
   const shownVitality = risePhase === 'before' && vitalityRise ? vitalityRise.before : dragonVitality
-  const dragonAppearance = dragonVitalityAppearance(shownVitality)
-  const nextDragonAppearance = dragonVitalityAppearance(risePhase === 'before' ? dragonVitality : Math.min(100, dragonVitality + 20))
+  // 姿（絵）は、生命力が上がりきってから変える。上がっている間は、与える前の姿のまま。
+  const artVitality = (risePhase === 'before' || risePhase === 'rising') && vitalityRise ? vitalityRise.before : dragonVitality
+  const dragonAppearance = dragonVitalityAppearance(artVitality)
+  const nextDragonAppearance = dragonVitalityAppearance(risePhase === 'before' || risePhase === 'rising' ? dragonVitality : Math.min(100, dragonVitality + 20))
   const dragonImageClass = dragonAppearance.band === '0-25' ? 'is-crouched' : 'is-vitality-recovering'
 
   // 学びのページを与えてすみかへ戻ったら、ロード画面が消えてから、エコーの生命力カードを開き、
@@ -862,7 +865,11 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
       setRisePhase('rising')
       // 数値が上がっていくのに合わせて、きらめきが駆けのぼり、上がりきったところで「獲得」の和音が鳴る
       playVitalityRiseSound(soundOn, reduced ? 0 : 1500)
-      // 姿が変わったあとの絵に、体の中ほどから光をにじませる。
+      // 生命力の数値とメーター（1.5秒）が上がりきってから、エコーの姿を新しい絵に変える。
+      later(reduced ? 0 : 1550, () => {
+        if (cancelled) return
+        setRisePhase('transforming')
+        // 姿が変わったあとの絵に、体の中ほどから光をにじませる。
         later(90, () => {
           playCompanionTouch({
             event: { detail: 0, clientX: 0, clientY: 0 },
@@ -878,9 +885,10 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
           : band === '0-25'
             ? '……少しだけ、温かい。学びのページ、ありがとう。'
             : '体が、少し軽くなった。学びのページ、ありがとう。')
-      later(reduced ? 400 : 2700, () => {
-        setRisePhase('idle')
-        onVitalityRiseSeen()
+        later(reduced ? 400 : 2700, () => {
+          setRisePhase('idle')
+          onVitalityRiseSeen()
+        })
       })
     }
     const begin = () => {
@@ -1110,7 +1118,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
               <button
                 type="button"
                 ref={dragonButtonRef}
-                className={`habitat-weak-dragon ${dragonImageClass}${shownVitality >= 100 ? ' is-recovered' : ''}${risePhase === 'rising' ? ' is-vitality-rising' : ''}${riseWaiting ? ' is-rise-waiting' : ''}`}
+                className={`habitat-weak-dragon ${dragonImageClass}${artVitality >= 100 ? ' is-recovered' : ''}${risePhase === 'rising' || risePhase === 'transforming' ? ' is-vitality-rising' : ''}${risePhase === 'rising' ? ' is-vitality-charging' : ''}${risePhase === 'transforming' ? ' is-vitality-transforming' : ''}${riseWaiting ? ' is-rise-waiting' : ''}`}
                 data-vitality-band={dragonAppearance.band}
                 onClick={touchWeakDragon}
                 aria-expanded={dragonInfoVisible}
@@ -1119,7 +1127,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
               >
                 <img
                   key={dragonAppearance.src}
-                  className={`${dragonImageClass}${shownVitality >= 100 ? ' is-recovered' : ''}`}
+                  className={`${dragonImageClass}${artVitality >= 100 ? ' is-recovered' : ''}`}
                   src={dragonAppearance.src}
                   alt={dragonAppearance.alt}
                   width={dragonAppearance.width}
@@ -1141,7 +1149,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
                     band={dragonAppearance.band}
                     reduced={reduced}
                     startValue={vitalityRise ? vitalityRise.before : undefined}
-                    rising={risePhase === 'rising'}
+                    rising={risePhase === 'rising' || risePhase === 'transforming'}
                   />
                 )}
               </button>
