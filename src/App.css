@@ -20421,15 +20421,16 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
 }
 
 
-/* 「＋」は画面下の中央。押すと、行き先が「＋」の上へ、左右いっぱいの輪（楕円の上半分）になって回転しながら広がる。
+/* 「＋」は画面下の中央。押すと、行き先が「＋」の上へ、中央に寄せた輪（楕円の上半分）になって回転しながら広がる。
+   PC でも輪を画面の端まで広げず、エコーのまわりにまとまる大きさにとどめる。
    各行き先の位置は Sanctuary.tsx が --cos / --sin（向き）と --rx / --ry（どちらの輪か）で渡す。 */
 .habitat-place-launcher {
   --place-plus-size: 62px;
   --place-pill-size: 80px;
-  --place-ring-rx1: min(calc(50vw - 84px), 620px);
-  --place-ring-ry1: 200px;
-  --place-ring-rx2: min(calc(50vw - 150px), 420px);
-  --place-ring-ry2: 340px;
+  --place-ring-rx1: min(calc(50vw - 84px), 290px);
+  --place-ring-ry1: 196px;
+  --place-ring-rx2: min(calc(50vw - 84px), 380px);
+  --place-ring-ry2: 344px;
   position: absolute;
   z-index: 30;
   left: 50%;
@@ -20891,8 +20892,8 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
   .habitat-place-launcher {
     --place-plus-size: 50px;
     --place-pill-size: 64px;
-    --place-ring-ry1: 118px;
-    --place-ring-ry2: 200px;
+    --place-ring-ry1: 120px;
+    --place-ring-ry2: 210px;
     bottom: calc(12px + env(safe-area-inset-bottom));
   }
   .habitat-place-pill-text { font-size: 10.5px; }
