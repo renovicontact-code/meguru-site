@@ -2,7 +2,6 @@ import { siteUrl } from '@/lib/site-root'
 import { useEffect, useMemo } from 'react'
 import { CHEST_DESIGNS, GENRES } from '../data'
 import type { ChestDesignId, GenreId } from '../types'
-import { GENRE_COVER_IMAGES } from '../../assets/book-covers'
 
 const BURST_BEAMS = Array.from({ length: 14 }, (_, index) => index * (360 / 14) + (index % 2) * 5)
 const BURST_PARTICLES = Array.from({ length: 48 }, (_, index) => {
@@ -65,28 +64,42 @@ export function Sigil({ genre, size = 32, className = '' }: { genre: GenreId; si
   )
 }
 
-export function BookCover({ genre, title, shared = false, selected = false, className = '' }: { genre: GenreId; title: string; shared?: boolean; selected?: boolean; className?: string }) {
+const PAGE_PAPER = 'meguru/scene3/assets/learning-page.webp'
+const PAGE_STAMPS = [[1, '初'], [2, '中'], [3, '上']] as const
+const STAGE_NAMES = ['', '初級', '中級', '上級'] as const
+
+// 学びのページは本ではなく、学びの書に挟んでおく一枚の紙。物語で受け取るページと同じ紙を使う。
+// 書き込まれた段階（初級・中級・上級）は、紙の下の三つの印で示す。まだ獲得していないページは白紙。
+export function PageSheet({ genre, title, stage = 0, className = '' }: { genre: GenreId; title: string; stage?: number; className?: string }) {
   const data = GENRES[genre]
-  const lines = useMemo(() => {
-    const characters = Array.from(title)
-    const lineCount = characters.length <= 6 ? 1 : characters.length <= 16 ? 2 : characters.length <= 33 ? 3 : characters.length <= 48 ? 4 : 5
-    const lineLength = Math.ceil(characters.length / lineCount)
-    return Array.from({ length: lineCount }, (_, index) => characters.slice(index * lineLength, (index + 1) * lineLength).join('')).filter(Boolean)
-  }, [title])
-  const maxLineLength = Math.max(...lines.map((line) => Array.from(line).length), 1)
-  const titleFontSize = Math.min(maxLineLength > 12 ? 4.6 : 7.2, 40 / maxLineLength)
-  const titleSize = title.length > 36 ? 'long' : title.length > 20 ? 'medium' : 'short'
+  const blank = stage <= 0
+  const length = Array.from(title).length
+  const titleSize = length > 30 ? 'long' : length > 16 ? 'medium' : 'short'
   return (
-    <div className={`book-object book-cover-${genre} ${selected ? 'is-selected' : ''} ${className}`} role="img" aria-label={`${data.label}の学び『${title}』${shared ? '、エコーの本に反映済み' : ''}`}>
-      <picture className="book-cover-art">
-        <img src={GENRE_COVER_IMAGES[genre]} alt="" draggable={false} />
-      </picture>
-      <div className={`book-inscription title-${titleSize}`} aria-hidden="true">
-        <span className="book-cover-kicker">学びのページ</span>
-        <span className="book-cover-title" style={{ fontSize: `${titleFontSize}cqw` }}>{lines.map((line, index) => <span key={`${index}-${line}`}>{line}</span>)}</span>
+    <div
+      className={`page-sheet page-sheet-${genre} ${blank ? 'is-blank' : 'is-written'} ${className}`}
+      role="img"
+      aria-label={blank ? `まだ白紙の学びのページ『${title}』` : `${data.label}の学びのページ『${title}』、${STAGE_NAMES[Math.min(3, stage)]}まで書き込み済み`}
+      style={{ '--page-genre': data.color } as React.CSSProperties}
+    >
+      <img className="page-sheet-paper" src={siteUrl(PAGE_PAPER)} alt="" draggable={false} />
+      <div className={`page-sheet-writing title-${titleSize}`} aria-hidden="true">
+        <span className="page-sheet-kicker">学びのページ</span>
+        <span className="page-sheet-title">{blank ? 'まだ白紙のページ' : title}</span>
+        <span className="page-sheet-genre"><Sigil genre={genre} size={14} />{data.label}</span>
       </div>
-      <span className="book-cover-genre" aria-hidden="true">{data.label}</span>
-      {shared && <span className="book-ribbon" aria-hidden="true">✦</span>}
+      <span className="page-sheet-lines" aria-hidden="true"><i /><i /><i /><i /></span>
+      <span className="page-sheet-stamps" aria-hidden="true">{PAGE_STAMPS.map(([level, mark]) => <i key={level} className={stage >= level ? 'is-on' : ''}>{mark}</i>)}</span>
+    </div>
+  )
+}
+
+// 学びの書から少し引き出した状態の学びのページ。選んだときは、本の中から紙がすっと出てくる。
+export function PageTuck({ genre, title, stage = 0, className = '' }: { genre: GenreId; title: string; stage?: number; className?: string }) {
+  return (
+    <div className={`page-tuck ${stage <= 0 ? 'is-blank' : ''} ${className}`}>
+      <div className="page-tuck-sheet"><PageSheet genre={genre} title={title} stage={stage} /></div>
+      <img className="page-tuck-book" src={siteUrl('echo-archive/learning-book-cover.webp')} alt="" draggable={false} />
     </div>
   )
 }

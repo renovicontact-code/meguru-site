@@ -6,7 +6,7 @@ import {
   Lock, MessageCircleQuestion, NotebookPen, PenLine, Plus, RotateCcw, Settings,
   Volume2, VolumeX, X,
 } from 'lucide-react'
-import { Atmosphere, BookCover, Sigil } from './components/Artwork'
+import { Atmosphere, PageSheet, PageTuck, Sigil } from './components/Artwork'
 import BookManager from './BookManager'
 import BookOpeningIntro from './BookOpeningIntro'
 import StoryLearningAcquisition from './StoryLearningAcquisition'
@@ -290,12 +290,12 @@ function Reading({ book, onClose, onNote, onReview, storyMode = false, onStoryCo
   const backLabel = storyMode ? '机にもどる' : closeLabel ?? '学びの詳細にもどる'
   return (
     <main className="reading-screen screen" id="main-content">
-      <div className="reading-toolbar"><button className="back-button" onClick={onClose}><ArrowLeft size={18} />{backLabel}</button><span className="status-label is-shared"><Check size={14} />{storyMode ? '初回の学習' : `${VOLUME_LABELS[availableStage as VolumeStage]}まで獲得・自動で本に反映済み`}</span></div>
+      <div className="reading-toolbar"><button className="back-button" onClick={onClose}><ArrowLeft size={18} />{backLabel}</button><span className="status-label is-shared"><Check size={14} />{storyMode ? '初回の学習' : `${VOLUME_LABELS[availableStage as VolumeStage]}まで書き込み済み・学びの書に挟んであります`}</span></div>
       <div className="reading-layout">
         <article className="paper-reader">
           <div className="paper-topline"><GenreTag genre={book.genre} /><span>{VOLUME_LABELS[stage]}の学びのページ</span></div>
-          <div className="reading-volume-tabs" role="group" aria-label="読む段階を選択">{([1, 2, 3] as VolumeStage[]).map((item) => <button key={item} disabled={item > availableStage} className={stage === item ? 'active' : ''} aria-pressed={stage === item} onClick={() => setStage(item)} title={item > availableStage ? '再学習と復習回答で獲得できます' : `${VOLUME_LABELS[item]}ページを読む`}><span>{VOLUME_LABELS[item]}</span><small>{item > availableStage ? '未獲得' : '獲得済み'}</small></button>)}</div>
-          <span className="reading-stage-label">{VOLUME_LABELS[stage]}ページ</span>
+          <div className="reading-volume-tabs" role="group" aria-label="読む段階を選択">{([1, 2, 3] as VolumeStage[]).map((item) => <button key={item} disabled={item > availableStage} className={stage === item ? 'active' : ''} aria-pressed={stage === item} onClick={() => setStage(item)} title={item > availableStage ? '再学習と復習回答で書き足されます' : `${VOLUME_LABELS[item]}の書き込みを読む`}><span>{VOLUME_LABELS[item]}</span><small>{item > availableStage ? '未記入' : '書き込み済み'}</small></button>)}</div>
+          <span className="reading-stage-label">学びのページ・{VOLUME_LABELS[stage]}の書き込み</span>
           <h1 tabIndex={-1} data-screen-heading><span className="learning-stage-badge">{VOLUME_LABELS[stage]}</span><span>{volumeTitle(book, stage)}</span></h1>
           {hasCloze && <p className="learning-cloze-guide">重要な言葉は黒く伏せられています。隠れた部分をクリック・タップすると表示されます。</p>}
           {hasVideo && <LearningVideo url={book.videoUrl ?? ''} title={book.videoTitle || book.title} onEnded={handleVideoEnded} onAction={onStoryComplete} actionLabel={videoEnded ? '学習を完了して、初級ページを保存' : '動画を見なくても、学習を完了する'} actionDisabled={false} note={videoEnded ? '動画の再生完了を確認しました。' : '動画を最後まで再生しなくても、学習を完了できます。'} />}
@@ -316,13 +316,15 @@ function Reading({ book, onClose, onNote, onReview, storyMode = false, onStoryCo
 type CollectionFilter = 'all' | 'incomplete' | 'complete'
 type CollectionEntry = { book: Book; owned: number }
 
+const STAGE_MARKS: Record<VolumeStage, string> = { 1: '初', 2: '中', 3: '上' }
+
 const STAGE_HINTS: Record<VolumeStage, string> = {
-  1: '動画の学習を完了すると獲得',
-  2: '再学習と復習の回答で獲得',
-  3: '中級の次の復習回答で獲得',
+  1: '動画の学習を完了すると書き込まれます',
+  2: '再学習と復習の回答で書き足されます',
+  3: '中級のあとの復習回答で書き足されます',
 }
 
-// 学びのページ コレクション：まず全体のリスト、続いて選んだ学びの書のページ（初級・中級・上級）を集めた棚を表示する。
+// 学びのページ コレクション：学びの書に挟んである紙（学びのページ）の一覧と、選んだ一枚に書き込まれた段階（初級・中級・上級）。
 function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpenStage, onOpenDetail, onStartLearning, onDaily }: {
   books: Book[]
   catalogBooks: Book[]
@@ -343,10 +345,11 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
     ...catalogBooks.filter((book) => book.publicationStatus !== 'draft' && !ownedIds.has(book.id)).map((book) => ({ book, owned: 0 })),
   ]
   const pageCount = entries.reduce((total, entry) => total + entry.owned, 0)
+  const ownedCount = entries.filter((entry) => entry.owned > 0).length
   const completeCount = entries.filter((entry) => entry.owned === 3).length
   const visible = entries.filter((entry) => filter === 'all' || (filter === 'complete' ? entry.owned === 3 : entry.owned < 3))
   const explicit = selectedId ? entries.find((entry) => entry.book.id === selectedId) : undefined
-  // 広い画面では、選択がなくても最初の学びの書を右側に開いておく。
+  // 広い画面では、選択がなくても最初のページを右側に取り出しておく。
   const current = explicit ?? entries.find((entry) => entry.owned > 0) ?? entries[0]
 
   useEffect(() => {
@@ -362,7 +365,7 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
           <Archive size={38} />
           <span className="collection-eyebrow">START YOUR COLLECTION</span>
           <h1 tabIndex={-1} data-screen-heading>最初の学びのページを集めましょう</h1>
-          <p>動画の学習を完了すると、初級ページがここに追加されます。</p>
+          <p>動画の学習を完了すると、学びのページが一枚、この学びの書に挟まれます。</p>
           <button type="button" className="primary-button" onClick={onStartLearning}>動画で学びを始める<ArrowRight size={17} /></button>
         </section>
       </main>
@@ -375,13 +378,13 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
     <main className={`collection-screen screen ${hold ? 'is-holding' : ''} ${explicit ? 'has-selection' : ''}`} id="main-content">
       <section className="collection-heading">
         <div className="collection-heading-copy">
-          <span className="collection-eyebrow"><i aria-hidden="true">◆</i>LEARNING PAGE COLLECTION</span>
-          <h1 tabIndex={-1} data-screen-heading>学びのページ コレクション</h1>
-          <p>学んだ動画ごとに、初級・中級・上級のページが集まります。一覧から学びの書を選ぶと、集めたページをひらけます。</p>
+          <span className="collection-eyebrow"><i aria-hidden="true">◆</i>学びの書・LEARNING PAGES</span>
+          <h1 tabIndex={-1} data-screen-heading>学びのページ</h1>
+          <p>動画で学ぶたびに、学びのページが一枚ずつこの本に挟まれていきます。ページには、復習するたびに初級・中級・上級と書き足されます。一覧から選ぶと、本からページを取り出して読めます。</p>
         </div>
         <div className="collection-summary" aria-label="コレクションの概要">
-          <span><b>{String(entries.length).padStart(2, '0')}</b><small>学びの書</small></span>
-          <span><b>{String(pageCount).padStart(2, '0')}<small>/{entries.length * 3}</small></b><small>集めたページ</small></span>
+          <span><b>{String(ownedCount).padStart(2, '0')}<small>/{entries.length}</small></b><small>挟んだページ</small></span>
+          <span><b>{String(pageCount).padStart(2, '0')}<small>/{entries.length * 3}</small></b><small>書き込んだ段階</small></span>
           <span><b>{String(completeCount).padStart(2, '0')}</b><small>コンプリート</small></span>
         </div>
         <button type="button" className="collection-daily-link" onClick={onDaily}><MessageCircleQuestion size={18} /><span><b>日々の問いかけ</b><small>集めたページから、一日二回の問い</small></span><ArrowRight size={16} /></button>
@@ -390,7 +393,7 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
       <div className="collection-layout">
         <section className="collection-list-panel" aria-labelledby="collection-list-title">
           <div className="collection-list-head">
-            <h2 id="collection-list-title">全体のリスト</h2>
+            <h2 id="collection-list-title">ページの一覧</h2>
             <div className="collection-filters" role="group" aria-label="獲得状況で絞り込む">
               {([['all', 'すべて'], ['incomplete', '未完成'], ['complete', 'コンプリート']] as const).map(([id, label]) => (
                 <button key={id} type="button" className={filter === id ? 'is-active' : ''} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
@@ -409,14 +412,14 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
                       className={`collection-list-item ${isCurrent ? 'is-current' : ''} ${entry.owned === 3 ? 'is-complete' : ''} ${entry.owned === 0 ? 'is-unstarted' : ''}`}
                       aria-current={isCurrent ? 'true' : undefined}
                       onClick={() => onSelect(entry.book.id)}
-                      aria-label={`${title}、3ページ中${entry.owned}ページを獲得。学びの書をひらく`}
+                      aria-label={`${title}、${entry.owned === 0 ? 'まだ白紙のページ' : `${VOLUME_LABELS[entry.owned as VolumeStage]}まで書き込み済み`}。ページを取り出す`}
                     >
                       <span className="collection-list-number">{String(entries.indexOf(entry) + 1).padStart(2, '0')}</span>
-                      <span className="collection-list-cover" aria-hidden="true"><BookCover genre={entry.book.genre} title={entry.book.title} shared={entry.owned > 0} /></span>
+                      <span className="collection-list-cover" aria-hidden="true"><PageSheet genre={entry.book.genre} title={entry.book.title} stage={entry.owned} /></span>
                       <span className="collection-list-copy"><small>{GENRES[entry.book.genre].label}</small><b>{title}</b></span>
                       <span className="collection-list-state">
                         <span className="collection-pips" aria-hidden="true">{([1, 2, 3] as VolumeStage[]).map((stage) => <i key={stage} className={entry.owned >= stage ? 'is-on' : ''} />)}</span>
-                        <small>{entry.owned === 3 ? 'コンプリート' : entry.owned === 0 ? '未獲得' : `${entry.owned} / 3`}</small>
+                        <small>{entry.owned === 3 ? 'コンプリート' : entry.owned === 0 ? '白紙' : `${VOLUME_LABELS[entry.owned as VolumeStage]}まで`}</small>
                       </span>
                       <ArrowRight className="collection-list-arrow" size={16} aria-hidden="true" />
                     </button>
@@ -426,29 +429,29 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
             </ol>
           ) : (
             <div className="collection-filter-empty">
-              <p>この表示条件に一致する学びの書はありません。</p>
+              <p>この表示条件に一致するページはありません。</p>
               <button type="button" onClick={() => setFilter('all')}>すべて表示に戻す</button>
             </div>
           )}
         </section>
 
         <section className="collection-book" aria-labelledby="collection-book-title" key={book.id}>
-          <button type="button" className="back-button collection-back" onClick={() => onSelect(undefined)}><ArrowLeft size={18} />全体のリストにもどる</button>
+          <button type="button" className="back-button collection-back" onClick={() => onSelect(undefined)}><ArrowLeft size={18} />ページの一覧にもどる</button>
           <header className="collection-book-head">
-            <div className="collection-book-cover"><BookCover genre={book.genre} title={book.title} shared={current.owned > 0} /></div>
+            <div className="collection-book-cover"><PageTuck genre={book.genre} title={book.title} stage={current.owned} /></div>
             <div className="collection-book-copy">
               <GenreTag genre={book.genre} dark />
               <h2 id="collection-book-title" ref={bookHeading} tabIndex={-1}>{videoTitle}</h2>
               {videoTitle !== book.title && <p className="collection-book-subtitle">{book.title}</p>}
               {book.summary && <p className="collection-book-summary">{book.summary}</p>}
-              <div className="collection-book-progress" aria-label={`3ページ中${current.owned}ページを獲得`}>
+              <div className="collection-book-progress" aria-label={`3段階中${current.owned}段階まで書き込み済み`}>
                 <b>{current.owned}<small>/ 3</small></b>
                 <span className="collection-progress-track" aria-hidden="true"><i style={{ width: `${current.owned / 3 * 100}%` }} /></span>
-                <small>{current.owned === 3 ? 'すべてのページを集めました' : current.owned === 0 ? 'まだページはありません' : `あと${3 - current.owned}ページ`}</small>
+                <small>{current.owned === 3 ? '上級まで書き込みました' : current.owned === 0 ? 'まだ白紙のページです' : `あと${3 - current.owned}段階`}</small>
               </div>
             </div>
           </header>
-          <ol className="collection-cards" aria-label="この学びの書のページ">
+          <ol className="collection-cards" aria-label="このページに書き込まれる段階">
             {([1, 2, 3] as VolumeStage[]).map((stage) => {
               const unlocked = current.owned >= stage
               return (
@@ -458,12 +461,12 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
                     className={`collection-card ${unlocked ? 'is-owned' : 'is-locked'}`}
                     disabled={!unlocked}
                     onClick={() => onOpenStage(book.id, stage)}
-                    aria-label={unlocked ? `${VOLUME_LABELS[stage]}の学びのページ「${volumeTitle(book, stage)}」を読む` : `${VOLUME_LABELS[stage]}のページは未獲得です。${STAGE_HINTS[stage]}`}
+                    aria-label={unlocked ? `${VOLUME_LABELS[stage]}の書き込み「${volumeTitle(book, stage)}」を読む` : `${VOLUME_LABELS[stage]}はまだ書かれていません。${STAGE_HINTS[stage]}`}
                   >
-                    <span className="collection-card-top"><span className="collection-card-badge">{VOLUME_LABELS[stage]}</span><small>PAGE 0{stage}</small></span>
-                    <span className="collection-card-mark" aria-hidden="true">{unlocked ? <Sigil genre={book.genre} size={30} /> : <Lock size={22} />}</span>
-                    <strong>{unlocked ? volumeTitle(book, stage) : 'まだ集めていないページ'}</strong>
-                    <small className="collection-card-status">{unlocked ? <>ページをひらく<ArrowRight size={14} aria-hidden="true" /></> : STAGE_HINTS[stage]}</small>
+                    <span className="collection-card-top"><span className="collection-card-badge">{VOLUME_LABELS[stage]}</span><small>STAGE 0{stage}</small></span>
+                    <span className="collection-card-mark" aria-hidden="true">{unlocked ? STAGE_MARKS[stage] : <Lock size={20} />}</span>
+                    <strong>{unlocked ? volumeTitle(book, stage) : 'まだ書かれていません'}</strong>
+                    <small className="collection-card-status">{unlocked ? <>この段階を読む<ArrowRight size={14} aria-hidden="true" /></> : STAGE_HINTS[stage]}</small>
                   </button>
                 </li>
               )
@@ -471,8 +474,8 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
           </ol>
           <div className="collection-book-actions">
             {current.owned > 0
-              ? <button type="button" className="secondary-button" onClick={() => onOpenDetail(book.id)}><RotateCcw size={16} />{current.owned < 3 ? '復習して次のページを集める' : '回答と気づきの記録をひらく'}<ArrowRight size={16} /></button>
-              : <button type="button" className="primary-button" onClick={onStartLearning}><BookOpen size={17} />動画で学んで初級ページを集める</button>}
+              ? <button type="button" className="secondary-button" onClick={() => onOpenDetail(book.id)}><RotateCcw size={16} />{current.owned < 3 ? '復習して、次の段階を書き足す' : '回答と気づきの記録をひらく'}<ArrowRight size={16} /></button>
+              : <button type="button" className="primary-button" onClick={onStartLearning}><BookOpen size={17} />動画で学んで、このページを手に入れる</button>}
           </div>
         </section>
       </div>
@@ -497,14 +500,14 @@ function Detail({ book, answers, onBack, onRead, onAppend, onReview, onDaily, on
   const submit = () => { if (!reflection.trim()) return; onAppend(reflection.trim()); setReflection('') }
   return (
     <main className="detail-screen screen" id="main-content">
-      <button className="back-button" onClick={onBack}><ArrowLeft size={18} />学びのページにもどる</button>
+      <button className="back-button" onClick={onBack}><ArrowLeft size={18} />ページの一覧にもどる</button>
       <div className="detail-layout">
-        <aside className="detail-cover"><BookCover genre={book.genre} title={book.title} shared selected /><span>初回獲得・{formatDate(book.discoveredAt)}</span></aside>
+        <aside className="detail-cover"><PageTuck genre={book.genre} title={book.title} stage={acquiredStage(book)} /><span>学びの書に挟んだ日・{formatDate(book.discoveredAt)}</span></aside>
         <article className="memory-sheet">
           <GenreTag genre={book.genre} /><h1 tabIndex={-1} data-screen-heading>{book.title}</h1><p className="detail-summary">{book.summary}</p>
-          <ol className="book-stage-progress" aria-label="初級中級上級の獲得状況">{([1, 2, 3] as VolumeStage[]).map((stage) => <li key={stage} className={stage <= ownedStage ? 'is-acquired is-taught' : ''}><span>{stage <= ownedStage ? <Check size={14} /> : stage}</span><b>{VOLUME_LABELS[stage]}</b><small>{stage > ownedStage ? '未獲得' : '獲得・本に反映済み'}</small></li>)}</ol>
-          <div className="detail-actions"><button className="primary-button ink" onClick={onRead}><BookOpen size={18} />獲得済みページを読む</button><button className="secondary-button" onClick={onDaily}><MessageCircleQuestion size={16} />日々の問いかけ</button></div>
-          <section className="review-section"><div><span>REVIEW AND NEXT PAGE</span><h2>{review ? `${VOLUME_LABELS[ownedStage as VolumeStage]}から${VOLUME_LABELS[(ownedStage + 1) as VolumeStage]}へ` : '上級まで獲得しています'}</h2></div><p>{review ? `元動画をもう一度学習し、Q${review.number}に一回答えると${VOLUME_LABELS[(ownedStage + 1) as VolumeStage]}ページを獲得します。` : '再学習と振り返りは続けられます。上級ページが重複して発行されることはありません。'}正解・自己評価・実践完了・メモは獲得条件ではありません。</p><div className="review-source"><b>元動画・{book.videoTitle || '未設定'}</b></div><button className="primary-button ink" onClick={() => onReview()}><RotateCcw size={17} />{review ? `再学習してQ${review.number}へ進む` : '元動画をもう一度学習する'}<ArrowRight size={17} /></button><small>日々の問いへの回答だけでは段階は上がりません。任意復習は日次二枠とは別に行えます。</small></section>
+          <ol className="book-stage-progress" aria-label="初級中級上級の獲得状況">{([1, 2, 3] as VolumeStage[]).map((stage) => <li key={stage} className={stage <= ownedStage ? 'is-acquired is-taught' : ''}><span>{stage <= ownedStage ? <Check size={14} /> : stage}</span><b>{VOLUME_LABELS[stage]}</b><small>{stage > ownedStage ? '未記入' : '書き込み済み'}</small></li>)}</ol>
+          <div className="detail-actions"><button className="primary-button ink" onClick={onRead}><BookOpen size={18} />このページを読む</button><button className="secondary-button" onClick={onDaily}><MessageCircleQuestion size={16} />日々の問いかけ</button></div>
+          <section className="review-section"><div><span>REVIEW AND NEXT PAGE</span><h2>{review ? `${VOLUME_LABELS[ownedStage as VolumeStage]}から${VOLUME_LABELS[(ownedStage + 1) as VolumeStage]}へ` : '上級まで獲得しています'}</h2></div><p>{review ? `元動画をもう一度学習し、Q${review.number}に一回答えると、このページに${VOLUME_LABELS[(ownedStage + 1) as VolumeStage]}が書き足されます。` : '再学習と振り返りは続けられます。上級まで書き込んだページに、同じ段階が重ねて書かれることはありません。'}正解・自己評価・実践完了・メモは獲得条件ではありません。</p><div className="review-source"><b>元動画・{book.videoTitle || '未設定'}</b></div><button className="primary-button ink" onClick={() => onReview()}><RotateCcw size={17} />{review ? `再学習してQ${review.number}へ進む` : '元動画をもう一度学習する'}<ArrowRight size={17} /></button><small>日々の問いへの回答だけでは段階は上がりません。任意復習は日次二枠とは別に行えます。</small></section>
           <section className="answer-history"><h2><MessageCircleQuestion size={18} />質問の回答 <span>{bookAnswers.length}</span></h2>{bookAnswers.length ? <div>{bookAnswers.map((answer) => { const question = answer.questionSnapshot ?? questionFor(book, answer.questionId); return <article key={answer.id}><div><b>Q{answer.questionNumber}・{answer.purpose === 'review' ? '次の段階への復習' : '日々の問いかけ'}</b><time>{formatDate(answer.answeredAt)}</time></div>{question && <h3>{question.prompt}</h3>}<p>{answer.answer}</p><footer>{answer.selfRating && <span>旧自己評価・{answer.selfRating}/5</span>}{answer.ratingCode && <span>4段階・{answer.ratingCode}</span>}{answer.memo && <small>{answer.memo}</small>}</footer><button className="text-button light-ink" onClick={() => onOpenAnswer(answer.id)}>回答・評価・メモを確認<ArrowRight size={14} /></button></article>})}</div> : <p>まだ回答はありません。日々の問いかけや、次の段階への復習から答えられます。</p>}<button className="text-button light-ink" onClick={onDaily}>日々の問いかけをひらく<ArrowRight size={15} /></button></section>
           <section className="reflection-section"><h2><Feather size={18} />その後の気づき <span>{book.reflections.length}</span></h2>{book.reflections.length ? <div className="reflection-list">{book.reflections.slice().reverse().map((item) => <div key={item.id}><time>{formatDate(item.createdAt)}</time><p>{item.text}</p></div>)}</div> : <p className="no-reflection">思い出したことや試したことがあれば、あとから残せます。</p>}<label htmlFor="new-reflection">気づきを追記する <span>任意</span></label><textarea id="new-reflection" rows={3} value={reflection} onChange={(event) => setReflection(event.target.value)} maxLength={1000} /><div className="reflection-actions"><button className="secondary-button" disabled={!reflection.trim()} onClick={submit}><Plus size={16} />この学びに追記</button></div></section>
         </article>
@@ -524,7 +527,7 @@ function ReviewLearning({ book, session, question, onComplete, onBack }: { book:
         <h1 tabIndex={-1} data-screen-heading>元動画をもう一度学習する</h1>
         <p className="book-lead">{book.videoTitle || book.title}</p>
         {book.videoUrl ? <LearningVideo url={book.videoUrl} title={book.videoTitle || book.title} onEnded={handleEnded} onAction={onComplete} actionLabel={question ? `再学習を完了してQ${question.number}へ` : '再学習を記録する'} actionDisabled={false} note={ended ? '再学習を確認しました。' : '動画を最後まで再生しなくても、再学習を完了できます。'} /> : <p>元動画URLが未設定です。教材を読み返したあと、再学習の確認へ進めます。</p>}
-        <div className="review-next-question"><span>{question ? `次の段階・${VOLUME_LABELS[session.targetStage ?? 3]}` : '上級獲得後の再学習'}</span><h2>{question ? `Q${question.number}に回答して、${VOLUME_LABELS[session.targetStage ?? 3]}ページを獲得` : '再学習を記録して、学びの詳細にもどる'}</h2>{question && <p>{question.prompt}</p>}</div>
+        <div className="review-next-question"><span>{question ? `次の段階・${VOLUME_LABELS[session.targetStage ?? 3]}` : '上級獲得後の再学習'}</span><h2>{question ? `Q${question.number}に回答して、ページに${VOLUME_LABELS[session.targetStage ?? 3]}を書き足す` : '再学習を記録して、学びの詳細にもどる'}</h2>{question && <p>{question.prompt}</p>}</div>
       </article>
     </main>
   )
@@ -796,7 +799,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   }
 
   const renderScreen = () => {
-    if (screen === 'reading' && activeBook) return <Reading key={`${activeBook.id}-${storyLearning ? 1 : readingStage}`} book={activeBook} onClose={storyLearning ? onExit : () => navigate(readingReturnScreen)} onNote={storyLearning ? updateStoryNote : (note) => updateBook(activeBook.id, { note })} onReview={() => startReview(activeBook.id)} storyMode={storyLearning} onStoryComplete={completeStoryLearning} initialStage={storyLearning ? 1 : readingStage} closeLabel={storyLearning ? undefined : readingReturnScreen === 'collection' ? 'コレクションにもどる' : '学びの詳細にもどる'} />
+    if (screen === 'reading' && activeBook) return <Reading key={`${activeBook.id}-${storyLearning ? 1 : readingStage}`} book={activeBook} onClose={storyLearning ? onExit : () => navigate(readingReturnScreen)} onNote={storyLearning ? updateStoryNote : (note) => updateBook(activeBook.id, { note })} onReview={() => startReview(activeBook.id)} storyMode={storyLearning} onStoryComplete={completeStoryLearning} initialStage={storyLearning ? 1 : readingStage} closeLabel={storyLearning ? undefined : readingReturnScreen === 'collection' ? 'ページの一覧にもどる' : '学びの詳細にもどる'} />
     if (screen === 'manage') return <BookManager catalogBooks={state.catalogBooks} ownedBooks={state.books} genre={libraryGenre} onGenreChange={setLibraryGenre} onSave={saveManagedBook} reduced={reduced} />
     if (screen === 'detail' && activeBook) return <Detail book={activeBook} answers={state.answers} onBack={openLibrary} onRead={() => { setReadingStage(1); setReadingReturnScreen('detail'); navigate('reading'); sound('paper') }} onAppend={appendReflection} onReview={(originQuestionId) => startReview(activeBook.id, originQuestionId)} onDaily={() => navigate('daily')} onOpenAnswer={openAnswerRecord} />
     if (screen === 'daily') return <DailyQuestions state={state} onAnswer={openDailyAssignment} onBack={openLibrary} onLibrary={openLibrary} />

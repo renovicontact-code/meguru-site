@@ -2,7 +2,7 @@ import { siteUrl } from '@/lib/site-root'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 // 学びのページ コレクションを開くときの、学びの書が開く演出。
-// 通常：閉じた本が現れる → 表紙が手前へ開く → ページから光があふれる → 光に溶けてコレクションへ。
+// 通常：閉じた本が現れる → 表紙が手前へ開く → 挟んである学びのページが光とともに浮き上がる → 光に溶けてコレクションへ。
 // 静止設定：開いた本を短く見せて、フェードでコレクションへ。どちらもタップ・キー操作で飛ばせる。
 const TIMING = {
   normal: { reveal: 1500, done: 2150 },
@@ -72,6 +72,8 @@ export default function BookOpeningIntro({ reduced, onReveal, onDone }: { reduce
         <div className="book-intro-book">
           <img className="book-intro-open" src={siteUrl('echo-archive/learning-book-open.webp')} alt="" width="746" height="569" draggable={false} onLoad={imageLoaded} onError={imageLoaded} />
           <div className="book-intro-light"><i /><i /><i /><i /><i /></div>
+          {/* 本に挟んである学びのページ（紙）が、開いた本から少し浮き上がる */}
+          <div className="book-intro-pages">{[-1, 0, 1].map((offset) => <img key={offset} src={siteUrl('meguru/scene3/assets/learning-page.webp')} alt="" draggable={false} style={{ '--page-offset': offset, '--page-lift': offset === 0 ? '-118%' : '-92%' } as CSSProperties} />)}</div>
           <div className="book-intro-cover-hinge">
             <img className="book-intro-cover" src={siteUrl('echo-archive/learning-book-cover.webp')} alt="" width="472" height="571" draggable={false} onLoad={imageLoaded} onError={imageLoaded} />
           </div>
