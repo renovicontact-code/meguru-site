@@ -16,6 +16,25 @@
   if (reduced) body.classList.add('is-reduced')
   const name = typeof settings.echoCustomName === 'string' && settings.echoCustomName.trim() ? settings.echoCustomName.trim().slice(0, 16) : 'エコー'
 
+  // 物語（シーン10）の中に埋め込んで使うとき（?embed=1&form=…）。
+  // そのエコーの今の姿から、次の段階の姿へ進化させ、親のページに知らせる。
+  const params = new URLSearchParams(window.location.search)
+  const embed = params.get('embed') === '1' && window.parent !== window
+  // 幼児期 → 反抗期の絵（src/lib/echo.ts の ECHO_VARIANT_APPEARANCES と同じ組み合わせ）
+  const FORM_ART = Object.freeze({
+    financial: ['../echo-base.webp', '../echo-evolved.webp'],
+    human: ['../echo-animal.webp', '../echo-animal.webp'],
+    relationship: ['../echo-dragon.webp', '../echo-dragon.webp'],
+    experience: ['../echo-spirit.webp', '../echo-spirit.webp'],
+  })
+  const formArt = embed ? FORM_ART[params.get('form')] || null : null
+  const wingedAfter = !formArt || formArt[1].includes('echo-evolved')
+  const tellParent = (type) => {
+    if (!embed) return
+    try { window.parent.postMessage({ type }, window.location.origin) } catch { /* 親がいなくても演出は続ける */ }
+  }
+  if (embed) body.classList.add('is-embed')
+
   const stage = $('.evo-stage')
   const before = $('.evo-before')
   const beforeFloat = $('.evo-before-float')
@@ -40,7 +59,29 @@
     awaken: [`光の輪が、${name}を包みこむ`, ''],
     dissolve: [`${name}が、光の粒にほどけていく`, ''],
     condense: ['光が、ひとつに集まっていく', ''],
-    done: [`${name}が、進化しました`, '大きな翼に、星の光をまとった姿になりました。'],
+    done: [`${name}が、進化しました`, wingedAfter ? '大きな翼に、星の光をまとった姿になりました。' : '新しい光をまとった姿になりました。'],
+  }
+
+  if (formArt) {
+    beforeImg.src = formArt[0]
+    beforeLight.src = formArt[0]
+    afterImg.src = formArt[1]
+    afterLight.src = formArt[1]
+    body.classList.add('has-form-art')
+  }
+  // 絵の縦横比に合わせて枠を決める（粒は枠いっぱいに絵があるものとして並ぶので、引き伸ばさず枠のほうを合わせる）
+  const fitArt = () => {
+    if (!formArt) return
+    if (beforeImg.naturalWidth) body.style.setProperty('--before-w', `calc(var(--before-h) * ${(beforeImg.naturalWidth / beforeImg.naturalHeight).toFixed(4)})`)
+    if (afterImg.naturalWidth) {
+      const ratio = afterImg.naturalWidth / afterImg.naturalHeight
+      const box = 2 / 3
+      const width = ratio >= box ? 100 : (ratio / box) * 100
+      const height = ratio >= box ? (box / ratio) * 100 : 100
+      for (const img of [afterImg, afterLight]) {
+        Object.assign(img.style, { inset: 'auto', left: `${(100 - width) / 2}%`, width: `${width}%`, top: `${Math.min(100 - height, (100 - height) / 2 + 8)}%`, height: `${height}%` })
+      }
+    }
   }
 
   const rand = (min, max) => min + Math.random() * (max - min)
@@ -484,6 +525,7 @@
     if (busy) return
     busy = true
     evolveButton.disabled = true
+    tellParent('meguru-evolution-started')
 
     if (reduced) {
       // 静止モード：光で包んで、新しい姿に切り替えるだけ
@@ -613,6 +655,11 @@
   const finish = () => {
     busy = false
     evolveButton.hidden = true
+    if (embed) {
+      // 新しい姿と言葉を少し見せてから、物語へ戻る
+      window.setTimeout(() => tellParent('meguru-evolution-complete'), reduced ? 1800 : 2800)
+      return
+    }
     replayButton.hidden = false
     replayButton.classList.remove('is-appearing')
     void replayButton.offsetWidth
@@ -621,6 +668,14 @@
   }
 
   evolveButton.addEventListener('click', evolve)
+  // 親のページから始めることもできるようにしておく
+  window.__startEvolution = evolve
+  imagesReady().then(() => {
+    fitArt()
+    if (!embed) return
+    window.__SCENE_READY__ = true
+    tellParent('meguru-evolution-ready')
+  })
   replayButton.addEventListener('click', () => {
     reset()
     evolveButton.focus({ preventScroll: true })

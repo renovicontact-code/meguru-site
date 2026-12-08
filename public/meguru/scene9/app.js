@@ -8,8 +8,11 @@
   const CONFIG_STORAGE_KEY = 'meguru-layer0-invitation-v1'
   const PREVIEW_MODE = new URLSearchParams(window.location.search).get('preview') === '1'
 
+  const SCENE8_STORAGE_KEY = 'meguru-scene8-progress-v1'
   const EGG = { x: 420, y: 760, width: 240, height: 310 }
   const ECHO = { x: 300, y: 570, width: 600, height: 600 }
+  // 縦長の絵（進化した翼の竜）は、足もとをそろえたまま縦に広い枠に置く
+  const ECHO_TALL = { x: 330, y: 420, width: 540, height: 750 }
   const PAPER = { x: 730, y: 500, width: 230, height: 307 }
   const GLOW = { x: 610, y: 420, width: 450, height: 480 }
 
@@ -20,7 +23,7 @@
     { id: 's4', recording: true, next: 4, lines: ['こんにちは。Mr.Sこと、サワタクです。'] },
     { id: 's5', recording: true, choices: true, lines: ['ここで出会った学びを、皆さんの暮らしの中でも役立ててほしいと思っています。', '今も、サロン生の皆さんと一緒に、始め方や続け方を考える時間を開いています。', '開催内容を見て、参加できそうな機会があれば、一緒に考えてみましょう。'] },
     { id: 's6', workshop: true, lines: [''] },
-    { id: 's7', choices: true, lines: ['案内は、ホームからいつでも確認できます。', 'このまま、次の学びへ進めます。'] },
+    { id: 's7', choices: true, lines: ['案内は、すみかの「＋」からいつでも開けます。'] },
   ])
 
   const scene = document.getElementById('scene')
@@ -34,12 +37,10 @@
   const actionButton = document.getElementById('action-button')
   const invitationPaper = document.getElementById('invitation-paper')
   const invitationGlow = document.getElementById('invitation-glow')
-  const originNote = document.getElementById('origin-note')
   const eggLayer = document.getElementById('egg-layer')
   const echoLayer = document.getElementById('echo-layer')
   const recordingPanel = document.getElementById('recording-panel')
   const recordingVideo = document.getElementById('recording-video')
-  const recordingTranscript = document.getElementById('recording-transcript')
   const recordingUnconnected = document.getElementById('recording-unconnected')
   const letterEditor = document.getElementById('letter-editor')
   const workshopEditor = document.getElementById('workshop-editor')
@@ -49,7 +50,7 @@
   const workshopExpanded = document.getElementById('workshop-expanded')
   const workshopDetailsButton = document.getElementById('workshop-details-button')
   const workshopApply = document.getElementById('workshop-apply')
-  const workshopHome = document.getElementById('workshop-home')
+  const workshopNext = document.getElementById('workshop-next')
 
   function readJSON(key) { try { return JSON.parse(localStorage.getItem(key) || '{}') } catch { return {} } }
   function readProgress() { return readJSON(STORAGE_KEY) }
@@ -85,8 +86,8 @@
   if (!PREVIEW_MODE && !progress.eligibleAt) writeProgress({ eligibleAt: new Date().toISOString() })
 
   let stageIndex = Math.max(0, STAGES.findIndex((item) => item.id === progress.stage))
+  // 見届けたあとに開き直したときは、開催の案内から見せる
   if (progress.introCompleted) stageIndex = 5
-  else if (progress.workshopViewed) stageIndex = 6
   let lineIndex = Math.max(0, Math.min(Number(progress.lineIndex) || 0, currentLines().length - 1))
 
   function currentStage() { return STAGES[stageIndex] }
@@ -111,10 +112,7 @@
     let items = []
     if (id === 's2') items = [{ id: 'open', label: '案内を開く' }, { id: 'later', label: 'あとで見る' }]
     else if (id === 's5') items = [{ id: 'workshop', label: 'ワークショップの案内へ' }, { id: 'later', label: 'あとで見る' }]
-    else if (id === 's7') {
-      items = [{ id: 'layer0', label: 'Layer0の続きへ' }, { id: 'again', label: '招待をもう一度見る' }]
-      if (config.selfAnalysisCompleted !== true) items.push({ id: 'work', label: '自己分析ワークを続ける' })
-    }
+    else if (id === 's7') items = [{ id: 'home', label: 'すみかにもどる' }, { id: 'again', label: '案内をもう一度見る' }]
     for (const item of items) {
       const button = document.createElement('button')
       button.type = 'button'
@@ -136,7 +134,11 @@
     nextLabel.hidden = typing || transitioning || blocking || (current.choices && last)
     nextLabel.textContent = '次へ'
     narration.setAttribute('aria-label', '次のセリフを表示する')
-    speaker.hidden = !(current.id === 's2' && main.evolutionStage > 0 && lineIndex === 1)
+    // 録画の言葉は Mr.S、2つめの場面の二言目はエコーのセリフとして見せる
+    const mrSpeaking = Boolean(current.recording)
+    const echoSpeaking = current.id === 's2' && main.evolutionStage > 0 && lineIndex === 1
+    speaker.hidden = !(mrSpeaking || echoSpeaking)
+    speaker.textContent = mrSpeaking ? 'Mr.S' : echoDisplayName()
     scene.dataset.echoDialogue = String(!speaker.hidden)
     actionButton.hidden = true
     choiceGroup.hidden = !choicesReady
@@ -169,16 +171,24 @@
     element.style.width = `${rect.width * transform.scale}px`
     element.style.height = `${rect.height * transform.scale}px`
   }
+  function echoRect() {
+    return echoLayer.naturalWidth && echoLayer.naturalHeight / echoLayer.naturalWidth > 1.25 ? ECHO_TALL : ECHO
+  }
+  function echoDisplayName() {
+    const scene8 = readJSON(SCENE8_STORAGE_KEY)
+    const name = main.echoCustomName || scene8.echoName
+    return typeof name === 'string' && name.trim() ? name.trim().slice(0, 12) : 'エコー'
+  }
   function layoutImageControls() {
     const rects = []
     if (!invitationPaper.hidden) rects.push(PAPER)
     if (!eggLayer.hidden) rects.push(EGG)
-    if (!echoLayer.hidden) rects.push(ECHO)
+    if (!echoLayer.hidden) rects.push(echoRect())
     const transform = sceneTransform(rects)
     placeRect(invitationGlow, GLOW, transform)
     if (!invitationPaper.hidden) placeRect(invitationPaper, PAPER, transform)
     if (!eggLayer.hidden) placeRect(eggLayer, EGG, transform)
-    if (!echoLayer.hidden) placeRect(echoLayer, ECHO, transform)
+    if (!echoLayer.hidden) placeRect(echoLayer, echoRect(), transform)
   }
 
   function currentEchoSource() {
@@ -195,15 +205,12 @@
     return ((window.__SITE_ROOT__||'/')+'echo-base.webp')
   }
 
+  // 録画が設定されていれば映像を、まだなければその旨を一言だけ出す（言葉は下の文章で読める）
   function renderRecording() {
-    const current = currentStage()
     const hasVideo = typeof config.recordingUrl === 'string' && config.recordingUrl.trim().length > 0
     recordingVideo.hidden = !hasVideo
     recordingUnconnected.hidden = hasVideo
-    if (hasVideo) recordingVideo.src = config.recordingUrl
-    recordingTranscript.textContent = current.id === 's4'
-      ? 'こんにちは。Mr.Sこと、サワタクです。'
-      : 'ここで出会った学びを、皆さんの暮らしの中でも役立ててほしいと思っています。\n今も、サロン生の皆さんと一緒に、始め方や続け方を考える時間を開いています。\n開催内容を見て、参加できそうな機会があれば、一緒に考えてみましょう。'
+    if (hasVideo && recordingVideo.getAttribute('src') !== config.recordingUrl) recordingVideo.src = config.recordingUrl
   }
 
   function renderWorkshop() {
@@ -228,28 +235,27 @@
       workshopDetails.append(dt, dd)
     }
     workshopUnconnected.hidden = hasDetails
-    workshopDetailsButton.hidden = !hasDetails && !PREVIEW_MODE
+    workshopDetailsButton.hidden = !hasDetails || detailsOpen
     workshopDetailsButton.disabled = false
     workshopApply.hidden = !(config.registrationOpen === true && config.registrationUrl && config.registrationStatus !== 'confirmed')
     if (!workshopApply.hidden) {
       workshopApply.href = config.registrationUrl
       workshopApply.textContent = '参加を申し込む（外部サイト）'
     }
-    workshopHome.hidden = !progress.workshopViewed
-    workshopExpanded.hidden = !progress.workshopViewed
-    workshopExpanded.textContent = progress.workshopViewed
-      ? config.registrationStatus === 'confirmed'
-        ? '申込済みであることが確認されています。\n参加の結果は、この画面では変更しません。'
-        : config.details || '次回の開催日程は、まだ公開されていません。内容の確認だけでは、申込や参加にはなりません。'
-      : ''
+    const expandedText = config.registrationStatus === 'confirmed'
+      ? '申込済みです。当日の参加方法は、ご案内のとおりです。'
+      : config.details || ''
+    workshopExpanded.hidden = !detailsOpen || !expandedText
+    workshopExpanded.textContent = detailsOpen ? expandedText : ''
   }
+
+  let detailsOpen = false
 
   function renderStage() {
     const current = currentStage()
     sceneImage.src = ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp')
     invitationPaper.hidden = current.id !== 's1' && current.id !== 's2'
     invitationGlow.hidden = invitationPaper.hidden
-    originNote.hidden = current.id !== 's2'
     const hatched = main.evolutionStage > 0
     eggLayer.hidden = hatched
     echoLayer.hidden = !hatched
@@ -262,7 +268,11 @@
     updateControls()
     layoutImageControls()
     if (current.recording) renderRecording()
-    if (current.workshop) renderWorkshop()
+    if (current.workshop) {
+      // 案内の画面を開いたことを、見届けた記録にする（日程が未公開でも先へ進めるように）
+      if (!progress.workshopViewed) writeProgress({ workshopViewed: true, workshopViewedAt: new Date().toISOString() })
+      renderWorkshop()
+    }
     if (current.letter || current.workshop) return
     startTypewriter(currentLines()[lineIndex])
   }
@@ -316,14 +326,13 @@
     if (id === 'open') goToStage(2)
     else if (id === 'later') deferHome()
     else if (id === 'workshop') goToStage(5)
-    else if (id === 'layer0') window.location.assign(config.returnUrl === ((window.__SITE_ROOT__||'/')+'echo-archive') ? ((window.__SITE_ROOT__||'/')+'echo-archive/index.html') : config.returnUrl || ((window.__SITE_ROOT__||'/')+'echo-archive/index.html'))
-    else if (id === 'again') goToStage(5)
-    else if (id === 'work') window.location.assign(config.selfAnalysisUrl || ((window.__SITE_ROOT__||'/')+'meguru/scene8/index.html'))
+    else if (id === 'home') window.location.assign((window.__SITE_ROOT__||'/'))
+    else if (id === 'again') goToStage(2)
   }
 
   function viewWorkshopDetails() {
-    writeProgress({ workshopViewed: true, workshopViewedAt: new Date().toISOString() })
-    updateControls()
+    detailsOpen = true
+    writeProgress({ workshopDetailsViewedAt: new Date().toISOString() })
     renderWorkshop()
   }
 
@@ -345,9 +354,8 @@
   }
   workshopDetailsButton.addEventListener('click', viewWorkshopDetails)
   document.getElementById('workshop-later').addEventListener('click', deferHome)
-  workshopHome.addEventListener('click', () => goToStage(6))
-  document.getElementById('workshop-letter').addEventListener('click', () => goToStage(2))
-  document.getElementById('workshop-recording').addEventListener('click', () => goToStage(3))
+  workshopNext.addEventListener('click', () => goToStage(6))
+  echoLayer.addEventListener('load', layoutImageControls)
 
   window.MeguruStory.bindClickSound(document)
   renderStage()

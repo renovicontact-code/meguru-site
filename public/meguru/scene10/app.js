@@ -1,32 +1,37 @@
 (() => {
   'use strict'
 
+  // シーン10：学びを重ねたエコーが、幼児期から次の段階（反抗期）へ進化する。
+  // 進化の演出は /evolution/ を埋め込んで見せる（「進化する」は演出の中で押してもらう。iPhone でも音が鳴るように）。
   const STORAGE_KEY = 'meguru-scene10-progress-v1'
   const MAIN_STORAGE_KEY = 'meguru-echo-prototype-v1'
-  const ARCHIVE_STORAGE_KEY = 'meguru-echo-archive-v1'
+  const SCENE8_STORAGE_KEY = 'meguru-scene8-progress-v1'
   const PREVIEW_MODE = new URLSearchParams(window.location.search).get('preview') === '1'
   const RESTART_MODE = new URLSearchParams(window.location.search).get('restart') === '1'
+  const SITE_ROOT = window.__SITE_ROOT__ || '/'
 
-  const GENRES = {
-    financial: { label: '金融資産', name: '黄金環のエコー', stage1: ((window.__SITE_ROOT__||'/')+'echo-base.webp'), stage2: ((window.__SITE_ROOT__||'/')+'echo-evolved.webp') },
-    human: { label: '人的資産', name: '新芽冠のエコー', stage1: ((window.__SITE_ROOT__||'/')+'echo-animal.webp'), stage2: ((window.__SITE_ROOT__||'/')+'echo-animal.webp') },
-    relationship: { label: '関係資産', name: '絆星のエコー', stage1: ((window.__SITE_ROOT__||'/')+'echo-dragon.webp'), stage2: ((window.__SITE_ROOT__||'/')+'echo-dragon.webp') },
-    experience: { label: '経験資産', name: '星巡りのエコー', stage1: ((window.__SITE_ROOT__||'/')+'echo-spirit.webp'), stage2: ((window.__SITE_ROOT__||'/')+'echo-spirit.webp') },
-  }
+  // 幼児期 → 反抗期の絵（src/lib/echo.ts の ECHO_VARIANT_APPEARANCES と同じ組み合わせ）。
+  // 反抗期より後の分岐と絵は未確定（docs/echo-evolution.md）。
+  const FORMS = Object.freeze({
+    financial: { stage1: `${SITE_ROOT}echo-base.webp`, stage2: `${SITE_ROOT}echo-evolved.webp` },
+    human: { stage1: `${SITE_ROOT}echo-animal.webp`, stage2: `${SITE_ROOT}echo-animal.webp` },
+    relationship: { stage1: `${SITE_ROOT}echo-dragon.webp`, stage2: `${SITE_ROOT}echo-dragon.webp` },
+    experience: { stage1: `${SITE_ROOT}echo-spirit.webp`, stage2: `${SITE_ROOT}echo-spirit.webp` },
+  })
   const ECHO = { x: 300, y: 570, width: 600, height: 600 }
-  const BOOK = { x: 390, y: 680, width: 420, height: 330 }
-  const BUNDLE = { x: 700, y: 820, width: 230, height: 307 }
+  // 縦長の絵（翼の竜）は、足もとをそろえたまま縦に広い枠に置く
+  const ECHO_TALL = { x: 330, y: 420, width: 540, height: 750 }
   const GLOW = { x: 250, y: 480, width: 700, height: 780 }
 
   const STAGES = Object.freeze([
-    { id: 's1', next: 1, choices: true, lines: ['エコーが、次の成長を迎えようとしている。'] },
-    { id: 's2', next: 2, lines: ['君から受け取った学び、ここに残っているよ。', '教えてきた学びが、エコーの中に重なっている。'] },
-    { id: 's3', next: 3, action: '新しい姿を見る', lines: ['光の中で、姿が変わる。'] },
-    { id: 's4', next: 4, action: 'この姿になった理由を見る', lines: ['……姿が、変わったみたい。', '君と重ねた学びが、今の僕の姿になったんだね。'] },
-    { id: 's5', record: 'reason', next: 5, lines: ['この学びも、力になっていたんだね。'] },
-    { id: 's6', record: 'book', next: 6, lines: ['本の姿にも、変化が表れている。', '姿が変わっても、君の言葉はここにあるよ。'] },
-    { id: 's7', final: true, action: '一緒に学びを続ける', lines: ['これから、どんなことを学んでいこうか。', '試してみて気づいたことも、また教えてね。', '次の学びも、あなたの暮らしにつなげていこう。'] },
+    { id: 's1', choices: true, lines: ['エコーが、次の成長を迎えようとしている。'] },
+    { id: 's2', echoLines: [0], lines: ['君から受け取った学び、ここに残っているよ。', '教えてきた学びが、エコーの中に重なっている。'] },
+    { id: 's3', evolution: true, lines: ['光の中で、姿が変わる。'] },
+    { id: 's4', after: true, echoLines: [0, 1], lines: ['……姿が、変わったみたい。', '君と重ねた学びが、今の僕の姿になったんだね。'] },
+    { id: 's7', after: true, final: true, echoLines: [0], action: '一緒に学びを続ける', lines: ['これからも、学んだことを教えてね。'] },
   ])
+  // 以前の流れで保存された場面（成長の理由・本の記録の画面）は、最後の場面に読み替える
+  const STAGE_ALIASES = Object.freeze({ s5: 's7', s6: 's7' })
 
   const scene = document.getElementById('scene')
   const visualStage = document.getElementById('visual-stage')
@@ -37,26 +42,15 @@
   const speaker = document.getElementById('speaker')
   const actionButton = document.getElementById('action-button')
   const choiceGroup = document.getElementById('choice-group')
-  const contextNote = document.getElementById('context-note')
   const actionError = document.getElementById('action-error')
   const evolutionGlow = document.getElementById('evolution-glow')
   const echoLayer = document.getElementById('echo-layer')
-  const echoBookPlaceholder = document.getElementById('echo-book-placeholder')
-  const pageBundle = document.getElementById('page-bundle')
-  const recordEditor = document.getElementById('record-editor')
-  const reasonTitle = document.getElementById('reason-title')
-  const reasonText = document.getElementById('reason-text')
-  const reasonBooks = document.getElementById('reason-books')
-  const reasonNext = document.getElementById('reason-next')
-  const pageDetails = document.getElementById('page-details')
-  const recordTitle = document.getElementById('record-title')
-  const recordBody = document.getElementById('record-body')
-  const recordNote = document.getElementById('record-note')
-  const recordDate = document.getElementById('record-date')
-  const recordStory = document.getElementById('record-story')
-  const recordReturn = document.getElementById('record-return')
+  const evolutionOverlay = document.getElementById('evolution-animation-overlay')
+  const evolutionFrame = document.getElementById('evolution-animation-frame')
+  const evolutionSkip = document.getElementById('evolution-animation-skip')
+  const evolutionLoading = document.getElementById('evolution-animation-loading')
 
-  function readJSON(key) { try { return JSON.parse(localStorage.getItem(key) || '{}') } catch { return {} } }
+  function readJSON(key) { try { return JSON.parse(localStorage.getItem(key) || '{}') || {} } catch { return {} } }
   function mainState() { return readJSON(MAIN_STORAGE_KEY) }
   let main = mainState()
   let progress = PREVIEW_MODE ? { stage: 's1', lineIndex: 0 } : readJSON(STORAGE_KEY)
@@ -64,75 +58,67 @@
   let typeController = null
   let advancing = false
   let transitioning = false
-  let effectRunning = false
-  let evolutionTimers = []
+  let evolving = false
+  let evolutionReady = false
+  let evolutionTimer = 0
+  let evolutionRevealTimer = 0
+  let evolutionLoadingStartedAt = 0
 
-  function dominantGenre(stats) {
-    const ids = Object.keys(GENRES)
-    return ids.reduce((best, id) => (stats?.[id] ?? 0) > (stats?.[best] ?? 0) ? id : best, ids[0])
-  }
-  function currentForm() { return main.evolutionForm || dominantGenre(main.stats || {}) }
   function writeProgress(patch) {
     progress = { ...progress, ...patch, updatedAt: new Date().toISOString() }
     if (PREVIEW_MODE) return true
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)); return true } catch { return false }
   }
-  function persistMain(next) {
-    if (PREVIEW_MODE) { main = next; return true }
-    try { localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(next)); main = next; return true } catch { return false }
-  }
-  function persistProgress(next) {
-    if (PREVIEW_MODE) { progress = next; return true }
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); progress = next; return true } catch { return false }
-  }
 
   if (!PREVIEW_MODE) {
     if (main.evolutionStage !== 1 && !progress.evolutionSaved) {
-      window.location.replace((window.__SITE_ROOT__||'/'))
+      window.location.replace(SITE_ROOT)
       return
     }
     if (progress.completed) {
-      window.location.replace((window.__SITE_ROOT__||'/'))
+      window.location.replace(SITE_ROOT)
       return
     }
   }
 
-  let stageIndex = RESTART_MODE ? 0 : Math.max(0, STAGES.findIndex((item) => item.id === progress.stage))
-  if (!RESTART_MODE) {
-    if (progress.bookViewed) stageIndex = 6
-    else if (progress.reasonViewed) stageIndex = 5
-    else if (progress.evolutionViewed) stageIndex = 4
-    else if (progress.evolutionSaved) stageIndex = 2
+  function currentForm() {
+    const form = main.evolutionForm || readJSON(SCENE8_STORAGE_KEY).echoForm
+    return FORMS[form] ? form : 'financial'
   }
+  function stageIndexById(id) { return STAGES.findIndex((item) => item.id === id) }
+
+  const savedStage = STAGE_ALIASES[progress.stage] || progress.stage
+  let stageIndex = RESTART_MODE ? 0 : Math.max(0, stageIndexById(savedStage))
+  if (!RESTART_MODE && (progress.evolutionViewed || progress.evolutionSaved) && stageIndex < stageIndexById('s4')) stageIndex = stageIndexById('s4')
+  // 演出の途中で離れたときは、演出の前から見直す
+  if (!RESTART_MODE && STAGES[stageIndex].evolution && !progress.evolutionSaved) stageIndex = stageIndexById('s2')
   let lineIndex = Math.max(0, Math.min(Number(progress.lineIndex) || 0, STAGES[stageIndex].lines.length - 1))
   if (!progress.form) writeProgress({ form: currentForm(), previousStage: main.evolutionStage })
 
   function currentStage() { return STAGES[stageIndex] }
   function currentLines() { return currentStage().lines }
-  function isEchoDialogue() {
-    const id = currentStage().id
-    if (id === 's2' || id === 's4' || id === 's5' || id === 's7') return true
-    if (id === 's6') return lineIndex === 1
-    return false
-  }
   function isLastLine() { return lineIndex === currentLines().length - 1 }
+  function isEchoDialogue() { return (currentStage().echoLines || []).includes(lineIndex) }
+  function echoDisplayName() {
+    const name = mainState().echoCustomName || readJSON(SCENE8_STORAGE_KEY).echoName
+    return typeof name === 'string' && name.trim() ? name.trim().slice(0, 12) : 'エコー'
+  }
   function canAct() {
-    if (currentStage().id === 's3') return progress.evolutionSaved && !typing && !effectRunning
-    return Boolean(currentStage().action) && isLastLine() && !typing && !transitioning && !effectRunning
+    return Boolean(currentStage().action) && isLastLine() && !typing && !transitioning && !evolving
   }
 
-  function startTypewriter(text, target = narrationText, onDone = () => {}) {
+  function startTypewriter(text) {
     typeController?.cancel()
     typing = true
     updateControls()
-    typeController = window.MeguruStory.typeText(target, text, {
-      onComplete: () => { typing = false; typeController = null; updateControls(); onDone() },
+    typeController = window.MeguruStory.typeText(narrationText, text, {
+      onComplete: () => { typing = false; typeController = null; updateControls() },
     })
   }
 
   function renderChoices() {
     choiceGroup.replaceChildren()
-    if (currentStage().id !== 's1') return
+    if (!currentStage().choices) return
     for (const item of [{ id: 'grow', label: '成長を見届ける' }, { id: 'later', label: 'あとで見る' }]) {
       const button = document.createElement('button')
       button.type = 'button'
@@ -147,34 +133,29 @@
   function updateControls() {
     const current = currentStage()
     const last = isLastLine()
-    const actionReady = canAct()
     const choicesReady = Boolean(current.choices) && last && !typing && !transitioning
-    narration.hidden = Boolean(current.record)
-    narration.disabled = typing || transitioning || effectRunning || (current.action && last) || (current.choices && last)
-    nextLabel.hidden = typing || transitioning || effectRunning || current.record || (current.action && last) || (current.choices && last)
+    narration.hidden = Boolean(current.evolution && evolving)
+    narration.disabled = typing || transitioning || evolving || (current.action && last) || (current.choices && last)
+    nextLabel.hidden = typing || transitioning || evolving || (current.action && last) || (current.choices && last)
     nextLabel.textContent = '次へ'
     narration.setAttribute('aria-label', '次のセリフを表示する')
     const echoDialogue = isEchoDialogue()
     speaker.hidden = !echoDialogue
+    speaker.textContent = echoDisplayName()
     scene.dataset.echoDialogue = String(echoDialogue)
     actionButton.textContent = current.action || ''
-    actionButton.hidden = !current.action || !last || typing || current.record
-    actionButton.disabled = !actionReady
+    actionButton.hidden = !current.action || !last || typing
+    actionButton.disabled = !canAct()
     choiceGroup.hidden = !choicesReady
-    contextNote.hidden = current.id !== 's1'
-    contextNote.textContent = current.id === 's1' ? `成長の条件を満たしました\n現在段階：初期のエコー（stage ${main.evolutionStage}）\n次の段階：stage 2\n次の成長条件：未接続` : ''
     scene.dataset.stage = current.id
     scene.dataset.preview = String(PREVIEW_MODE)
     scene.dataset.line = String(lineIndex + 1)
     scene.dataset.typing = String(typing)
     scene.dataset.transitioning = String(transitioning)
-    scene.dataset.effectRunning = String(effectRunning)
+    scene.dataset.effectRunning = String(evolving)
     scene.dataset.evolutionSaved = String(progress.evolutionSaved === true)
     scene.dataset.evolutionViewed = String(progress.evolutionViewed === true)
-    scene.dataset.reasonViewed = String(progress.reasonViewed === true)
-    scene.dataset.bookViewed = String(progress.bookViewed === true)
     scene.dataset.completed = String(progress.completed === true)
-    scene.dataset.evolutionStep = String(progress.evolutionStep ?? 0)
   }
 
   function sceneTransform(rects) {
@@ -197,110 +178,33 @@
     element.style.width = `${rect.width * transform.scale}px`
     element.style.height = `${rect.height * transform.scale}px`
   }
+  function echoRect() {
+    return echoLayer.naturalWidth && echoLayer.naturalHeight / echoLayer.naturalWidth > 1.25 ? ECHO_TALL : ECHO
+  }
   function layoutImageControls() {
-    const rects = []
-    if (!echoBookPlaceholder.hidden) rects.push(BOOK)
-    if (!echoLayer.hidden) rects.push(ECHO)
-    if (!pageBundle.hidden) rects.push(BUNDLE)
-    const transform = sceneTransform(rects)
+    const rect = echoRect()
+    const transform = sceneTransform(echoLayer.hidden ? [] : [rect])
     placeRect(evolutionGlow, GLOW, transform)
-    if (!echoBookPlaceholder.hidden) window.MeguruSceneLayout.placeGroundBook(echoBookPlaceholder, visualStage, document.querySelector('.story-panel'))
-    if (!echoLayer.hidden) placeRect(echoLayer, ECHO, transform)
-    if (!pageBundle.hidden) placeRect(pageBundle, BUNDLE, transform)
+    if (!echoLayer.hidden) placeRect(echoLayer, rect, transform)
   }
 
   function currentEchoSource() {
-    const form = currentStage().id === 's3' || currentStage().id === 's4' || currentStage().id === 's5' || currentStage().id === 's6' || currentStage().id === 's7' ? GENRES[currentForm()].stage2 : GENRES[currentForm()].stage1
-    return form
-  }
-
-  function fillTextBlock(element, text) {
-    element.replaceChildren()
-    for (const value of String(text || '').split(/\n\s*\n/).map((item) => item.trim()).filter(Boolean)) {
-      const paragraph = document.createElement('p')
-      paragraph.textContent = value
-      element.appendChild(paragraph)
-    }
-  }
-  function inheritedPage() {
-    try {
-      const archive = readJSON(ARCHIVE_STORAGE_KEY)
-      const book = (archive.books || []).find((item) => (item.taughtStage ?? (item.sharedAt ? 1 : 0)) > 0)
-      const stage = book?.taughtStage ?? 1
-      const volume = book?.volumes?.find((item) => item.stage === stage)
-      return {
-        title: book?.title || '学びの記録',
-        body: volume?.body ?? (book?.paragraphs || []).join('\n\n'),
-        note: book?.note || '',
-        date: book?.sharedAt || book?.discoveredAt,
-      }
-    } catch { return null }
-  }
-
-  function renderReason() {
-    const form = currentForm()
-    const meta = GENRES[form]
-    reasonTitle.textContent = '今回の成長に関わった学び'
-    reasonText.textContent = form === 'financial'
-      ? '金融資産のページを多く綴ってきたことが、今回の姿につながっています。'
-      : `${meta.label}の学びを重ねてきたことが、今回の姿につながっています。`
-    reasonBooks.replaceChildren()
-    const archive = readJSON(ARCHIVE_STORAGE_KEY)
-    const books = (archive.books || []).filter((book) => book.genre === form && (book.taughtStage ?? (book.sharedAt ? 1 : 0)) > 0)
-    const sourceBooks = books.length ? books : (main.books || []).filter((book) => book.genre === form)
-    for (const book of sourceBooks.slice(0, 2)) {
-      const article = document.createElement('article')
-      const heading = document.createElement('h3')
-      heading.textContent = book.title
-      const note = document.createElement('p')
-      note.textContent = book.note || '本人の一言は、まだ入力されていません。'
-      article.append(heading, note)
-      reasonBooks.appendChild(article)
-    }
-    recordEditor.hidden = false
-    scene.inert = true
-    startTypewriter(`${reasonText.textContent}\nこの学びも、力になっていたんだね。`, reasonText, () => { reasonNext.disabled = false })
-    reasonNext.hidden = false
-    reasonNext.disabled = true
-    pageDetails.hidden = true
-    recordReturn.hidden = true
-  }
-
-  function renderBookRecord() {
-    const page = inheritedPage()
-    recordEditor.hidden = false
-    scene.inert = true
-    recordTitle.textContent = page?.title || '学びの記録'
-    fillTextBlock(recordBody, page?.body || '通常の記録画面から確認できます。')
-    recordNote.textContent = page?.note || 'まだ入力されていません。'
-    recordDate.textContent = page?.date ? `学びを保存した日：${new Intl.DateTimeFormat('ja-JP', { dateStyle: 'long' }).format(new Date(page.date))}` : ''
-    recordStory.textContent = page?.note ? '姿が変わっても、君の言葉はここにあるよ。' : '学びの記録が、そのまま残っている。'
-    startTypewriter(recordStory.textContent, recordStory, () => { recordReturn.disabled = false })
-    recordReturn.hidden = false
-    recordReturn.disabled = true
-    reasonNext.hidden = true
-    pageDetails.hidden = false
+    const art = FORMS[currentForm()]
+    return currentStage().after ? art.stage2 : art.stage1
   }
 
   function renderStage() {
     const current = currentStage()
-    sceneImage.src = ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp')
-    const step = progress.evolutionStep ?? 0
-    echoLayer.src = currentEchoSource()
-    echoLayer.classList.toggle('is-before', current.id === 's3' && step === 3)
-    echoLayer.classList.toggle('is-silhouette', current.id === 's3' && step === 3)
-    echoLayer.hidden = current.id === 's6'
-    echoBookPlaceholder.hidden = current.id !== 's3' && current.id !== 's6'
-    pageBundle.hidden = current.id !== 's6'
-    evolutionGlow.hidden = current.id !== 's3' && current.id !== 's6'
-    recordEditor.hidden = !current.record
-    scene.inert = Boolean(current.record)
+    sceneImage.src = `${SITE_ROOT}meguru/assets/morning-garden.webp`
+    const source = currentEchoSource()
+    if (echoLayer.getAttribute('src') !== source) echoLayer.src = source
+    echoLayer.alt = current.after ? '進化して新しい姿になったエコー' : '次の成長を迎えようとしているエコー'
+    echoLayer.hidden = false
+    evolutionGlow.hidden = !(current.evolution || (current.id === 's4' && lineIndex === 0))
     renderChoices()
     updateControls()
     layoutImageControls()
-    if (current.record === 'reason') renderReason()
-    else if (current.record === 'book') renderBookRecord()
-    else if (current.id !== 's3' || step >= 4) startTypewriter(currentLines()[lineIndex])
+    startTypewriter(currentLines()[lineIndex])
   }
 
   function goToStage(nextIndex) {
@@ -322,96 +226,170 @@
   }
 
   function advanceNarration() {
-    if (transitioning || effectRunning || currentStage().record) return
+    if (transitioning || evolving) return
     if (advancing) return
     if (!isLastLine()) {
       advancing = true
       lineIndex += 1
       writeProgress({ stage: currentStage().id, lineIndex })
+      evolutionGlow.hidden = !currentStage().evolution
+      updateControls()
       startTypewriter(currentLines()[lineIndex])
       window.setTimeout(() => { advancing = false }, 180)
       return
     }
-    if (currentStage().id === 's2') { startEvolution(); return }
-    if (typeof currentStage().next === 'number') goToStage(currentStage().next)
+    const id = currentStage().id
+    if (id === 's2' || id === 's3') { startEvolution(); return }
+    if (id === 's4') goToStage(stageIndexById('s7'))
   }
 
+  /* ---------- 進化の結果を保存する ---------- */
   function saveEvolutionResult() {
     if (progress.evolutionSaved) return true
-    const previousRaw = PREVIEW_MODE ? null : localStorage.getItem(MAIN_STORAGE_KEY)
-    if (!persistMain({ ...main, evolved: true, evolutionStage: 2, evolutionForm: currentForm() })) {
-      actionError.textContent = '進化結果を保存できませんでした。もう一度お試しください。'
-      return false
+    if (PREVIEW_MODE) {
+      progress = { ...progress, evolutionSaved: true }
+      return true
     }
-    if (!persistProgress({ ...progress, evolutionSaved: true, evolutionSavedAt: new Date().toISOString() })) {
-      if (!PREVIEW_MODE) {
+    const previousRaw = localStorage.getItem(MAIN_STORAGE_KEY)
+    try {
+      const latest = mainState()
+      localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify({ ...latest, evolved: true, evolutionStage: 2, evolutionForm: currentForm() }))
+      main = mainState()
+      if (!writeProgress({ evolutionSaved: true, evolutionSavedAt: new Date().toISOString() })) throw new Error('save')
+      return true
+    } catch {
+      try {
         if (previousRaw === null) localStorage.removeItem(MAIN_STORAGE_KEY)
         else localStorage.setItem(MAIN_STORAGE_KEY, previousRaw)
-        main = mainState()
-      }
-      actionError.textContent = '進化結果を保存できませんでした。もう一度お試しください。'
+      } catch { /* 元の保存状態の復旧も試みる */ }
+      main = mainState()
+      actionError.textContent = '進化の結果を保存できませんでした。もう一度お試しください。'
       return false
     }
-    return true
+  }
+
+  /* ---------- 進化の演出（/evolution/ を埋め込む） ---------- */
+  function stopEvolutionAnimation() {
+    window.clearTimeout(evolutionTimer)
+    window.clearTimeout(evolutionRevealTimer)
+    evolutionTimer = 0
+    evolutionRevealTimer = 0
+    evolutionReady = false
+    evolutionLoading.classList.remove('is-leaving')
+    evolutionLoading.hidden = true
+    evolutionOverlay.hidden = true
+    evolutionOverlay.setAttribute('aria-hidden', 'true')
+    if (evolutionFrame.getAttribute('src') !== 'about:blank') evolutionFrame.src = 'about:blank'
+  }
+
+  function completeEvolutionView() {
+    if (!evolving) return
+    if (!saveEvolutionResult()) {
+      stopEvolutionAnimation()
+      evolving = false
+      updateControls()
+      return
+    }
+    writeProgress({ evolutionViewed: true, evolutionViewedAt: new Date().toISOString() })
+    evolving = false
+    stopEvolutionAnimation()
+    stageIndex = stageIndexById('s4')
+    lineIndex = 0
+    writeProgress({ stage: 's4', lineIndex: 0 })
+    renderStage()
+  }
+
+  function revealEvolutionAnimation() {
+    if (!evolving) return
+    evolutionLoading.classList.add('is-leaving')
+    window.setTimeout(() => {
+      if (evolutionLoading.classList.contains('is-leaving')) evolutionLoading.hidden = true
+    }, 260)
+  }
+
+  function scheduleEvolutionAnimation() {
+    if (!evolving || evolutionReady) return
+    evolutionReady = true
+    // 読み込めたので、読み込みの失敗に備えた待ち時間は解除する
+    window.clearTimeout(evolutionTimer)
+    evolutionTimer = 0
+    const elapsed = performance.now() - evolutionLoadingStartedAt
+    // ロード画面の視認時間を確保してから、演出を見せる
+    evolutionRevealTimer = window.setTimeout(revealEvolutionAnimation, Math.max(0, 700 - elapsed))
+  }
+
+  function onEvolutionStarted() {
+    if (!evolving) return
+    // 演出が止まってしまったときも、物語が先へ進めるようにする
+    window.clearTimeout(evolutionTimer)
+    evolutionTimer = window.setTimeout(completeEvolutionView, 16000)
   }
 
   function startEvolution() {
-    if (effectRunning) return
-    stageIndex = 2
+    if (evolving) return
+    // すでに進化を見届けているときは、演出を繰り返さずに新しい姿の場面へ進む
+    if (progress.evolutionViewed || progress.evolutionSaved) {
+      goToStage(stageIndexById('s4'))
+      return
+    }
+    actionError.textContent = ''
+    stageIndex = stageIndexById('s3')
     lineIndex = 0
-    writeProgress({ stage: 's3', lineIndex: 0, evolutionStep: progress.evolutionStep ?? 0 })
-    effectRunning = true
+    writeProgress({ stage: 's3', lineIndex: 0 })
+    evolving = true
     renderStage()
-    const nextStep = Math.min(4, (progress.evolutionStep ?? 0) + 1)
-    const run = (step) => {
-      if (step === 3 && !saveEvolutionResult()) { effectRunning = false; return }
-      writeProgress({ evolutionStep: step })
-      if (step === 4) {
-        writeProgress({ evolutionViewed: true })
-        effectRunning = false
-      }
-      renderStage()
-      if (step < 4) evolutionTimers.push(window.setTimeout(() => run(step + 1), window.MeguruMotion.reduced() ? 0 : 550))
-    }
-    if (window.MeguruMotion.reduced()) {
-      if (!saveEvolutionResult()) { effectRunning = false; return }
-      writeProgress({ evolutionStep: 4, evolutionViewed: true })
-      effectRunning = false
-      renderStage()
-    } else {
-      evolutionTimers.push(window.setTimeout(() => run(nextStep), 550))
-    }
+    evolutionReady = false
+    evolutionLoadingStartedAt = performance.now()
+    evolutionLoading.classList.remove('is-leaving')
+    evolutionLoading.hidden = false
+    evolutionOverlay.hidden = false
+    evolutionOverlay.setAttribute('aria-hidden', 'false')
+    evolutionFrame.src = `${SITE_ROOT}evolution/index.html?embed=1&form=${encodeURIComponent(currentForm())}`
+    // 読み込みの失敗だけで物語が止まらないよう、読み込めないときは結果へ進める
+    window.clearTimeout(evolutionTimer)
+    evolutionTimer = window.setTimeout(completeEvolutionView, 20000)
   }
 
   function completeScene10() {
-    if (!canAct() || currentStage().id !== 's7') return
+    if (!canAct() || !currentStage().final) return
     if (!writeProgress({ completed: true, completedAt: new Date().toISOString(), homeReturned: true })) {
       actionError.textContent = '保存できませんでした。もう一度お試しください。'
       return
     }
-    window.location.assign((window.__SITE_ROOT__||'/'))
-  }
-
-  function performAction() {
-    if (!canAct()) return
-    if (currentStage().id === 's3') goToStage(3)
-    else if (currentStage().id === 's4') goToStage(4)
-    else if (currentStage().id === 's7') completeScene10()
+    window.location.assign(SITE_ROOT)
   }
 
   function chooseInteraction(id) {
     if (transitioning || typing) return
-    if (id === 'grow') goToStage(1)
+    if (id === 'grow') goToStage(stageIndexById('s2'))
     else if (id === 'later') {
       writeProgress({ deferred: true, stage: 's1', lineIndex: 0 })
-      window.location.assign((window.__SITE_ROOT__||'/'))
+      window.location.assign(SITE_ROOT)
     }
   }
 
   narration.addEventListener('click', advanceNarration)
-  actionButton.addEventListener('click', performAction)
-  reasonNext.addEventListener('click', () => { writeProgress({ reasonViewed: true }); goToStage(5) })
-  recordReturn.addEventListener('click', () => { writeProgress({ bookViewed: true }); goToStage(6) })
+  actionButton.addEventListener('click', completeScene10)
+  evolutionSkip.addEventListener('click', completeEvolutionView)
+  evolutionFrame.addEventListener('load', () => {
+    const startWhenReady = () => {
+      if (!evolving || evolutionReady) return
+      if (evolutionFrame.contentWindow?.__SCENE_READY__ === true) {
+        scheduleEvolutionAnimation()
+        return
+      }
+      evolutionRevealTimer = window.setTimeout(startWhenReady, 100)
+    }
+    startWhenReady()
+  })
+  window.addEventListener('message', (event) => {
+    if (event.origin !== window.location.origin || event.source !== evolutionFrame.contentWindow) return
+    const type = event.data?.type
+    if (type === 'meguru-evolution-ready') scheduleEvolutionAnimation()
+    else if (type === 'meguru-evolution-started') onEvolutionStarted()
+    else if (type === 'meguru-evolution-complete' || type === 'meguru-evolution-error') completeEvolutionView()
+  })
+  echoLayer.addEventListener('load', layoutImageControls)
   sceneImage.addEventListener('load', layoutImageControls)
   window.addEventListener('resize', layoutImageControls, { passive: true })
   window.addEventListener('orientationchange', layoutImageControls, { passive: true })

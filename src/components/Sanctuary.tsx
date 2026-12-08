@@ -139,6 +139,8 @@ type SanctuaryProps = {
   selfAnalysisCompleted: boolean
   scene8HomeReady: boolean
   scene9Available: boolean
+  scene6Completed: boolean
+  scene9Completed: boolean
   scene10Available: boolean
   form: GenreId
   theme: SanctuaryTheme
@@ -540,7 +542,7 @@ const STORY_SCENE_LINKS = Array.from({ length: 10 }, (_, index) => {
   }
 })
 
-export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene10Available, form, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onMemory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
+export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, form, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onMemory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
   const weakDragonCompanion = dragonCompanion && !eggReceived && !evolved
@@ -811,7 +813,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
 
   const defaultEchoName = getEchoName(stage, form)
   const echoName = customName ?? defaultEchoName
-  const currentEchoAppearance = scene8HomeReady && stage === 1
+  // 生命力ごとの絵は幼児期（森系）の分だけなので、進化したあとは段階の絵を見せる。
+  const currentEchoAppearance = (scene8HomeReady && stage === 1) || stage === 2
     ? echoAppearance(stage, form)
     : financialEcho
       ? { src: vitalityState.image, alt: `金融資産エコー（${vitalityState.label}）` }
@@ -917,13 +920,15 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     if (storyLearningStep === 'loop') return { kind: 'video', title: '次の動画で、エコーに力を', body: '「＋」から次の動画を学び、学びのページを与えて生命力を高めましょう。' } as const
     if (scene7Available) return { kind: 'scene7', title: '物語の続きを見届けよう', body: '「次のシーンに進む」から、シーン7を再生してください。' } as const
     if (scene7HomeReady && scene8Available && !scene8HomeReady) return { kind: 'self-analysis', title: '自己分析ワークを始めよう', body: selfAnalysisCompleted ? '「＋」から「卵の様子を見る」を開き、孵化を見届けましょう。' : '「＋」から「自己分析ワーク」を選びましょう。大切にしたいことや望む暮らしを見つめ、ワークを終えると卵が孵化します。' } as const
-    if (scene9Available) return { kind: 'scene9', title: 'Mr.Sからの招待を確認しよう', body: '「次のシーンに進む」から、Mr.Sからの招待を開いてください。' } as const
+    if (scene9Available && !scene9Completed) return { kind: 'scene9', title: 'Mr.Sからの招待を確認しよう', body: '「次のシーンに進む」から、Mr.Sからの招待を開いてください。' } as const
     if (scene10Available) return { kind: 'scene10', title: 'エコーの成長を見届けよう', body: '「次のシーンに進む」から、エコーの成長を見届けてください。' } as const
-    if (scene6Available) return { kind: 'scene6', title: '回復後の記憶を開こう', body: '「次のシーンに進む」から、エコーの回復後の記憶を確認してください。' } as const
+    if (scene6Available && !scene6Completed) return { kind: 'scene6', title: '回復後の記憶を開こう', body: '「次のシーンに進む」から、エコーの回復後の記憶を確認してください。' } as const
     if (eggReceived && !evolved) return { kind: 'birth', title: 'エコーの進化先を選ぼう', body: '「＋」から「進化先を選ぶ」を選び、卵の様子を確認してください。' } as const
     if (weakDragonCompanion && dragonAct2Stage === 'ready-to-resume') return { kind: 'archive', title: '学びのページを確認しよう', body: '「＋」から「学びの書」を開き、獲得したページをエコーに届けましょう。' } as const
     if (videoLearningCompleted && !storyLearningStep && !videoResumeAvailable) return { kind: 'quadrant2', title: '第2象限リストを開いてみよう', body: '「＋」から、新しく開いた「第2象限リスト」を選んでください。' } as const
     if (salonLearningReady || videoResumeAvailable) return { kind: 'video', title: '次の動画を学んでみよう', body: '「＋」から「動画で学習する」を選んでください。' } as const
+    // 物語を見届けたあとは、学びを続けてエコーに届けることを案内する
+    if (scene8HomeReady) return { kind: 'video', title: '学びを続けよう', body: '「＋」から「動画で学習する」を選び、新しい学びをエコーに届けましょう。' } as const
     return { kind: 'scenes', title: '物語を始めよう', body: '右上の「シーン」を開き、「シーン1」から庭の物語を始めてください。' } as const
   })()
   const nextTaskCue = <span className="habitat-learning-signifier" aria-hidden="true" />

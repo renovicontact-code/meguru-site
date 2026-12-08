@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="../scene2/styles.css?v=20261207-echo-caption-match">
   <link rel="stylesheet" href="../scene3/styles.css?v=20261202-soft-memory">
   <link rel="stylesheet" href="../scene4/styles.css?v=20261202-echo-caption">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=20261208-invite-tidy">
   <link rel="stylesheet" href="../fullscreen-story.css">
   <script src="../inline-video.js?v=20261208-keep-bgm"></script>
   <script src="../site-loader.js?v=20261207-site-motion"></script>
@@ -24,14 +24,14 @@
   <script src="../story-audio.js?v=20261208-bgm-double" defer></script>
   <script src="../sanctuary-light.js" defer></script>
   <script src="../scene-light.js?v=20261207-site-motion" defer></script>
-  <script src="./app.js?v=20261202-echo-learning-brackets" defer></script>
+  <script src="./app.js?v=20261208-invite-tidy" defer></script>
   <script src="../tap-anywhere.js" defer></script>
   <link rel="stylesheet" href="../direct-controls.css">
   <link rel="stylesheet" href="../sanctuary-light.css">
   <link rel="stylesheet" href="../text-weight.css?v=20261208-fill-lines">
 </head>
 <body>
-  <main id="scene" class="scene" data-stage="s1" aria-label="シーン9">
+  <main id="scene" class="scene" data-stage="s1" data-choice-anchor="low" aria-label="シーン9">
     <h1 class="sr-only">シーン9</h1>
     <a class="home-link" href="../../" aria-label="すみかにもどる">すみかにもどる</a>
     <section id="visual-stage" class="visual-stage" aria-label="場面画像">
@@ -39,15 +39,13 @@
       <canvas class="komorebi-canvas sanctuary-scene-light" aria-hidden="true" data-effect="sunlight-wind-motes" data-frame="0"></canvas>
       <div id="invitation-glow" class="binding-glow" aria-hidden="true" hidden></div>
       <div id="invitation-paper" class="invitation-paper" hidden><img src="../scene3/assets/learning-page.webp" alt="" draggable="false"><span>Mr.S</span></div>
-      <p id="origin-note" class="origin-note" hidden>このページの学びを残した人：Mr.S</p>
       <img id="egg-layer" class="egg-layer" src="../scene6/assets/egg.webp" alt="" draggable="false" hidden>
       <img id="echo-layer" class="echo-layer" src="../../echo-base.webp" alt="" draggable="false" hidden>
       <section id="recording-panel" class="recording-panel" aria-label="録画のご案内" hidden>
         <span>録画のご案内</span>
         <strong>学びを残した人：Mr.S（サワタク）</strong>
-        <video id="recording-video" preload="metadata" hidden></video>
-        <div id="recording-transcript" class="recording-transcript"></div>
-        <small id="recording-unconnected">実写録画素材・未接続。同じ内容を文字で読めます。</small>
+        <video id="recording-video" preload="metadata" controls playsinline hidden></video>
+        <small id="recording-unconnected">録画は準備中です。メッセージを文字でお届けします。</small>
       </section>
     </section>
     <section class="story-panel" aria-label="地の文と行動">
@@ -88,18 +86,16 @@
       <h2 id="workshop-title">開催のご案内</h2>
       <p id="workshop-summary" class="editor-narration">内容と日程を確かめて、参加できそうな機会を選べます。</p>
       <dl id="workshop-details" class="workshop-details"></dl>
-      <p id="workshop-unconnected" class="unconnected-note" hidden>正式なワークショップ名・内容・開催日時・参加方法は未接続です。次回の開催日程は、まだ公開されていません。</p>
+      <p id="workshop-unconnected" class="unconnected-note" hidden>次回の開催日程は、決まりしだい、この案内でお知らせします。</p>
       <div id="workshop-expanded" class="workshop-expanded" hidden></div>
       <div class="workshop-actions">
         <button id="workshop-details-button" type="button" class="action-button">内容と日程を見る</button>
         <a id="workshop-apply" class="action-button" href="#" target="_blank" rel="noreferrer" hidden>参加を申し込む</a>
-        <button id="workshop-letter" type="button" class="action-button">手紙を読み返す</button>
-        <button id="workshop-recording" type="button" class="action-button">録画の文字を読む</button>
+        <button id="workshop-next" type="button" class="action-button">次へ</button>
         <button id="workshop-later" type="button" class="action-button">あとで見る</button>
-        <button id="workshop-home" type="button" class="action-button" hidden>学びのホームへ戻る</button>
       </div>
     </article>
   </section>
-  <script src="../direct-controls.js?v=20261202-book-signifier" defer></script>
+  <script src="../direct-controls.js?v=20261208-choice-low" defer></script>
 </body>
 </html>

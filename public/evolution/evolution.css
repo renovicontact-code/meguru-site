@@ -430,3 +430,7 @@ body.ev {
 .is-reduced .ev-button::before,
 .is-reduced.ev[data-phase="done"] .evo-after-float,
 .is-reduced.ev[data-phase="done"] .evo-constellation .is-star { animation: none; }
+
+/* 物語（シーン10）の中に埋め込んだとき：上の帰り道は物語の側にあるので出さない */
+body.is-embed .ev-head { display: none; }
+body.is-embed .ev-main { padding-top: max(28px, env(safe-area-inset-top)); }

@@ -368,6 +368,14 @@ export default function App() {
   const [videoLearningCompleted, setVideoLearningCompleted] = useState(hasCompletedVideoLearning)
   const salonLearningReady = scene2LearningReady || scene5Available || previewSalonLearningReady || storyLearningStep !== null
   const [videoResumeAvailable] = useState(hasVideoPlaybackResume)
+  // シーン6を見届けたら、「次の一歩」では案内しない（「＋」の「回復後の記憶」からはいつでも開ける）。
+  const [scene6Completed] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('meguru-scene6-progress-v1') || '{}').completed === true
+    } catch {
+      return false
+    }
+  })
   const [scene6RecoveryAvailable] = useState(() => {
     try {
       const scene6 = JSON.parse(localStorage.getItem('meguru-scene6-progress-v1') || '{}')
@@ -402,6 +410,14 @@ export default function App() {
       }
     } catch {
       return { available: false, selfCompleted: false, homeReady: false }
+    }
+  })
+  // シーン9を見届けたら、「次の一歩」では案内しない（「＋」からはいつでも開ける）。
+  const [scene9Completed] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('meguru-scene9-progress-v1') || '{}').introCompleted === true
+    } catch {
+      return false
     }
   })
   const [scene9Available] = useState(() => {
@@ -1123,6 +1139,7 @@ export default function App() {
           videoResumeAvailable={videoResumeAvailable}
           scene5Ready={scene5Ready}
           scene6Available={dragonVitality >= 100 || scene6RecoveryAvailable}
+          scene6Completed={scene6Completed}
           vitalityRise={vitalityRise}
           onVitalityRiseSeen={clearVitalityRise}
           scene7Available={scene7Status.available}
@@ -1132,6 +1149,7 @@ export default function App() {
           selfAnalysisCompleted={scene8Status.selfCompleted}
           scene8HomeReady={scene8Status.homeReady}
           scene9Available={scene9Available}
+          scene9Completed={scene9Completed}
           scene10Available={scene10Available}
           form={evolutionForm ?? dominantGenre(stats)}
           theme={sanctuaryTheme}

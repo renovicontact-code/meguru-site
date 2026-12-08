@@ -132,10 +132,14 @@
     const targetRect = stageRect(target)
     const stageWidth = visualStage.clientWidth
     const stageHeight = visualStage.clientHeight
-    let centerX = targetRect.left + targetRect.width / 2
-    let centerY = targetRect.top + targetRect.height / 2
     const width = group.offsetWidth
     const height = group.offsetHeight
+    let centerX = targetRect.left + targetRect.width / 2
+    let centerY = targetRect.top + targetRect.height / 2
+    // data-choice-anchor="low" のシーンでは、エコーの顔を隠さないよう選択肢を足元側に置く。
+    if (scene.dataset.choiceAnchor === 'low' && target.id === 'echo-layer') {
+      centerY = targetRect.top + targetRect.height + height / 2 + 8
+    }
     centerX = Math.max(width / 2 + 12, Math.min(stageWidth - width / 2 - 12, centerX))
     const maximumY = Math.max(height / 2 + 60, stageHeight - height / 2 - 170)
     centerY = Math.max(height / 2 + 60, Math.min(maximumY, centerY))

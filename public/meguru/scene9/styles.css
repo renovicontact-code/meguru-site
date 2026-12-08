@@ -17,28 +17,12 @@
   letter-spacing: 0.08em;
 }
 
-.origin-note {
-  position: absolute;
-  z-index: 5;
-  right: 5%;
-  bottom: 4%;
-  left: 5%;
-  margin: 0;
-  padding: 8px 12px;
-  color: #f2d28a;
-  background: rgba(7, 38, 20, 0.7);
-  font-size: 12px;
-  line-height: 1.65;
-  text-align: center;
-  pointer-events: none;
-}
-
 .echo-layer {
   position: absolute;
   z-index: 3;
   display: block;
   margin: 0;
-  object-fit: fill;
+  object-fit: contain;
   pointer-events: none;
   filter: drop-shadow(0 14px 20px rgba(9, 25, 15, 0.24));
 }
@@ -74,7 +58,6 @@
 }
 
 .recording-panel video { display: block; width: 100%; background: #07160d; }
-.recording-transcript { font-size: 14px; line-height: 1.85; }
 .recording-panel > small { color: #d6d0b8; font-size: 11px; line-height: 1.6; }
 
 .letter-actions,
