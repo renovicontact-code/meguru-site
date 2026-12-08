@@ -625,10 +625,30 @@
     complete.textContent = '初級ページを保存しました'
     window.MeguruVideoCatalog.markCurrentComplete()
     chestComplete.textContent = currentEntry.flow === 'next' ? 'シーン4へ進む' : 'シーン3へ進む'
-    void startCeremony().catch(() => showChestReward())
+    void celebrateLearning(chestComplete.textContent)
+  }
+
+  // 動画を止めてから、動画の上に完了の印がつき「学びのページ」が浮かび上がる演出を出す（動画会員サイトのタスクと同じ演出）
+  async function celebrateLearning(nextLabel) {
+    const wasPlaying = playing
+    if (vimeoPlayer) {
+      try { await Promise.race([Promise.resolve(vimeoPlayer.pause()).catch(() => {}), new Promise((resolve) => window.setTimeout(resolve, 900))]) } catch { /* 止められなくても演出へ進む */ }
+      if (wasPlaying && !window.MeguruMotion?.reduced?.()) await new Promise((resolve) => window.setTimeout(resolve, 240))
+    }
+    const nextUrl = currentEntry.flow === 'next' ? `${window.__SITE_ROOT__ || '/'}meguru/scene4/index.html` : `${window.__SITE_ROOT__ || '/'}meguru/scene3/index.html?from=scene2`
+    const shown = window.MeguruVideoSiteUI?.celebrate?.({
+      frame: lesson.querySelector('.video-learning-frame'),
+      stamp: lessonStamp,
+      title: currentEntry.content?.title || currentEntry.title,
+      nextLabel,
+      note: '「学びのページ」を獲得しました。物語の続きへ進みましょう。',
+      onNext: () => window.location.assign(nextUrl),
+    })
+    if (!shown) void startCeremony().catch(() => showChestReward())
   }
 
   const lesson = document.getElementById('lesson')
+  const lessonStamp = document.getElementById('lesson-video-stamp')
 
   function renderOverview() {
     document.querySelectorAll('[data-learning-title]').forEach((element) => { element.textContent = currentEntry.title })
@@ -637,6 +657,7 @@
 
   function openPlayer() {
     renderOverview()
+    if (lessonStamp) lessonStamp.hidden = !currentEntry.completed
     document.body.classList.add('is-video-player-open')
     lesson.hidden = false
     render()

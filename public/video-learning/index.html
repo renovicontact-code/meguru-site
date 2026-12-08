@@ -26,12 +26,12 @@
   <script src="../meguru/video-catalog-layout.js?v=20261202-video-manager" defer></script>
   <script src="../meguru/site-config.js?v=20261206-site-config"></script>
   <script src="../meguru/local-video.js?v=20261206-site-config" defer></script>
-  <script src="./app.js?v=20261208-story-guide" defer></script>
+  <script src="./app.js?v=20261208-check-stop" defer></script>
   <script src="./garden-ui.js?v=20261207-rich-motion" defer></script>
   <script src="../meguru/video-site-data.js?v=20261207-video-data" defer></script>
   <script src="../meguru/video-site.js?v=20261207-video-site" defer></script>
   <script src="./video-site-motion.js?v=20261208-list-clear" defer></script>
-  <script src="./video-site-ui.js?v=20261208-story-guide" defer></script>
+  <script src="./video-site-ui.js?v=20261208-check-stop" defer></script>
   <script src="./story-guide.js?v=20261208-story-guide" defer></script>
   <link rel="stylesheet" href="../meguru/text-weight.css">
 </head>
@@ -139,6 +139,7 @@
             </div>
             <div id="video-loading" class="video-learning-loading" role="status" hidden>動画を読み込んでいます…</div>
             <div id="video-cover" class="video-learning-cover" aria-hidden="true" hidden><img src="./assets/video-book-cover.png" alt="" width="960" height="540" draggable="false"></div>
+            <span class="vs-video-stamp" id="lesson-video-stamp" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16.2 9"/></svg><span>完了</span></span>
             <iframe id="vimeo-frame" title="Vimeoの学びの動画" allow="autoplay" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="strict-origin-when-cross-origin" hidden></iframe>
           </div>
           <div class="video-info"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8a.7.7 0 0 1 1-.6l11 7.2a.7.7 0 0 1 0 1.2L8 19.8a.7.7 0 0 1-1-.6z" fill="currentColor" stroke="none"/></svg><span data-learning-title>豊かな暮らしを支える資産を、四つの役割で考える</span></div>

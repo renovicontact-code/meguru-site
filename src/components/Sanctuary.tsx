@@ -16,7 +16,7 @@ import { echoAppearance, echoName as getEchoName, financialEchoVitalityState } f
 import { useEchoText } from '../lib/echo-name'
 import type { SanctuaryTheme } from '../lib/sanctuary'
 import { dragonVitalityAppearance } from '../lib/sanctuary'
-import { playCompanionTouchSound, playPlaceMenuSound } from '../lib/sound'
+import { playCompanionTouchSound, playPlaceMenuSound, playVitalityRiseSound, soundUnlocked } from '../lib/sound'
 import './CompanionTouch.css'
 
 const PORTRAIT_SIZE = { width: 941, height: 1672 }
@@ -363,6 +363,22 @@ const COMPANION_TOUCH_TONES: Record<CompanionTouchTone, CompanionToneSpec> = {
 const companionBodyAnimations = new WeakMap<Element, Animation>()
 const MAX_COMPANION_FX_NODES = 48
 
+// 画面のどこかに一度ふれたら run を呼ぶ（効果音を鳴らせるのは、タップやキー入力の中だけのため。iPhone では指を離したとき）。
+// 戻り値を呼ぶと、待つのをやめる。
+function onFirstGesture(run: () => void) {
+  const types = ['touchend', 'pointerup', 'click', 'keydown'] as const
+  let done = false
+  const stop = () => types.forEach((type) => document.removeEventListener(type, handle, true))
+  function handle() {
+    if (done) return
+    done = true
+    stop()
+    run()
+  }
+  types.forEach((type) => document.addEventListener(type, handle, true))
+  return stop
+}
+
 function randomBetween(min: number, max: number) {
   return min + Math.random() * (max - min)
 }
@@ -578,6 +594,8 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   // 学びのページを与えて戻ってきたとき：'before' は与える前の生命力を見せている間、'rising' は上がっていく間。
   const [risePhase, setRisePhase] = useState<'idle' | 'before' | 'rising'>(() => vitalityRise && weakDragonCompanion ? 'before' : 'idle')
   const [riseWhisper, setRiseWhisper] = useState<string | null>(null)
+  // 効果音を鳴らせないまま戻ってきたとき（iPhone など）、ふれてもらうのを待っている間
+  const [riseWaiting, setRiseWaiting] = useState(false)
   const dragonButtonRef = useRef<HTMLButtonElement | null>(null)
   const [dragonTouchCount, setDragonTouchCount] = useState(-1)
   const [sceneMenuOpen, setSceneMenuOpen] = useState(false)
@@ -791,6 +809,8 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   }
 
   const touchWeakDragon = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    // 生命力が上がる演出の間（ふれるのを待っている間も）は、ふれたときの反応を重ねない
+    if (risePhase !== 'idle') return
     setRiseWhisper(null)
     if (dragonVitality < 25) {
       // 最も弱った状態では、状態カードや通常のセリフを出さず「…」だけを返す。
@@ -833,13 +853,16 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
       return
     }
     const timers: number[] = []
+    let cancelled = false
+    let stopWaiting: (() => void) | null = null
     const later = (ms: number, run: () => void) => { timers.push(window.setTimeout(run, ms)) }
-    const begin = () => {
-      later(reduced ? 200 : 650, () => setDragonInfoVisible(true))
-      later(reduced ? 500 : 1500, () => {
-        setRisePhase('rising')
-        playCompanionTouchSound(soundOn, 'rise')
-        // 姿が変わったあとの絵に、体の中ほどから光をにじませる。
+    const startRise = () => {
+      if (cancelled) return
+      setRiseWaiting(false)
+      setRisePhase('rising')
+      // 数値が上がっていくのに合わせて、きらめきが駆けのぼり、上がりきったところで「獲得」の和音が鳴る
+      playVitalityRiseSound(soundOn, reduced ? 0 : 1500)
+      // 姿が変わったあとの絵に、体の中ほどから光をにじませる。
         later(90, () => {
           playCompanionTouch({
             event: { detail: 0, clientX: 0, clientY: 0 },
@@ -855,16 +878,34 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
           : band === '0-25'
             ? '……少しだけ、温かい。学びのページ、ありがとう。'
             : '体が、少し軽くなった。学びのページ、ありがとう。')
-      })
-      later(reduced ? 900 : 4200, () => {
+      later(reduced ? 400 : 2700, () => {
         setRisePhase('idle')
         onVitalityRiseSeen()
+      })
+    }
+    const begin = () => {
+      later(reduced ? 200 : 650, () => setDragonInfoVisible(true))
+      later(reduced ? 500 : 1500, () => {
+        // 映像のあとに開いたすみかでは、まだ一度もふれていないため、iPhone などでは効果音を鳴らせない。
+        // そのときは、ふれてもらうのを待ってから生命力を上げ、効果音と一緒に見せる。
+        void soundUnlocked().then((ready) => {
+          if (cancelled) return
+          if (!soundOn || ready) {
+            startRise()
+            return
+          }
+          setRiseWaiting(true)
+          setRiseWhisper('……学びのページの光が、体の中で待っている。ふれて、確かめて。')
+          stopWaiting = onFirstGesture(startRise)
+        })
       })
     }
     const waiting = document.documentElement.classList.contains('meguru-content-waiting')
     if (waiting) window.addEventListener('meguru:site-loader-hidden', begin, { once: true })
     else begin()
     return () => {
+      cancelled = true
+      stopWaiting?.()
       window.removeEventListener('meguru:site-loader-hidden', begin)
       timers.forEach((timer) => window.clearTimeout(timer))
     }
@@ -1069,7 +1110,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
               <button
                 type="button"
                 ref={dragonButtonRef}
-                className={`habitat-weak-dragon ${dragonImageClass}${shownVitality >= 100 ? ' is-recovered' : ''}${risePhase === 'rising' ? ' is-vitality-rising' : ''}`}
+                className={`habitat-weak-dragon ${dragonImageClass}${shownVitality >= 100 ? ' is-recovered' : ''}${risePhase === 'rising' ? ' is-vitality-rising' : ''}${riseWaiting ? ' is-rise-waiting' : ''}`}
                 data-vitality-band={dragonAppearance.band}
                 onClick={touchWeakDragon}
                 aria-expanded={dragonInfoVisible}

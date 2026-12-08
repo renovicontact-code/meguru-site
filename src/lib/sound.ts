@@ -739,7 +739,7 @@ export function playSceneJourneySound(enabled: boolean) {
 // すみかでエコー（卵・エコー・銀灰のドラゴン）にふれたときの効果音。ファイルを使わずに合成する。
 // 光がにじむ演出に合わせて、やわらかい鈴の音と、ふわっとした空気の音を重ねる。
 // 続けてふれても同じ音にならないよう、音の高さを少しずつ変える。
-export type CompanionTouchSound = 'echo' | 'egg' | 'dragon' | 'sleepy' | 'rise'
+export type CompanionTouchSound = 'echo' | 'egg' | 'dragon' | 'sleepy'
 let companionTouchStep = 0
 
 function softAir(ctx: AudioContext, destination: AudioNode, at: number, length: number, from: number, to: number, volume: number) {
@@ -816,12 +816,6 @@ export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSo
     softPop(ctx, master, now, 300, 430, 0.16, 0.09)
     bell(ctx, master, root, now + 0.05, 0.8, 0.05)
     bell(ctx, master, root * 1.5, now + 0.13, 0.75, 0.035)
-  } else if (kind === 'rise') {
-    // 生命力が上がるときの、上へ駆けのぼる鈴の音
-    softAir(ctx, master, now, 0.9, 400, 3200, 0.05)
-    ;[523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((frequency, index) => {
-      bell(ctx, master, frequency, now + 0.06 + index * 0.09, 0.9, 0.045 - index * 0.004)
-    })
   } else {
     // エコー：やわらかい「ぽわん」と、きらめく二つの鈴
     softAir(ctx, master, now, 0.36, 900, 2600, 0.045)
@@ -833,6 +827,83 @@ export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSo
     master.disconnect()
     echoGain.disconnect()
   }, 2200)
+}
+
+// 効果音をいま鳴らせるか。ページを開いてからまだ一度もふれていないと、iPhone などでは鳴らせない（タップのあとなら鳴らせる）
+export async function soundUnlocked(timeoutMs = 350): Promise<boolean> {
+  let ctx: AudioContext
+  try { ctx = context() } catch { return false }
+  if (ctx.state === 'running') return true
+  await Promise.race([ctx.resume().catch(() => {}), new Promise((resolve) => window.setTimeout(resolve, timeoutMs))])
+  return (ctx.state as AudioContextState) === 'running'
+}
+
+// ゆっくり立ち上がって消える、あたたかい和音の下支え
+function warmPad(ctx: AudioContext, destination: AudioNode, frequency: number, at: number, length: number, volume: number) {
+  const tone = ctx.createOscillator()
+  const filter = ctx.createBiquadFilter()
+  const gain = ctx.createGain()
+  tone.type = 'triangle'
+  tone.frequency.setValueAtTime(frequency, at)
+  filter.type = 'lowpass'
+  filter.frequency.setValueAtTime(1800, at)
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.exponentialRampToValueAtTime(volume, at + 0.06)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
+  tone.connect(filter)
+  filter.connect(gain)
+  gain.connect(destination)
+  tone.start(at)
+  tone.stop(at + length + 0.05)
+}
+
+// 学びのページを与えて、エコーの生命力が上がるときの「獲得」の効果音。
+// 数値が上がっていくあいだは、きらめきが音階を駆けのぼり、上がりきったところで明るい長三和音を鳴らして、
+// きらきらした余韻で締める。countMs は数値が上がりきるまでの時間（生命力カードの数字の動きに合わせる）。
+export function playVitalityRiseSound(enabled: boolean, countMs = 1500) {
+  if (!enabled) return
+  let ctx: AudioContext
+  try { ctx = context() } catch { return }
+  const now = ctx.currentTime + 0.02
+  const count = Math.max(0, countMs) / 1000
+  const master = ctx.createGain()
+  master.gain.value = 1.5
+  const echo = ctx.createDelay(0.5)
+  echo.delayTime.value = 0.16
+  const echoGain = ctx.createGain()
+  echoGain.gain.value = 0.2
+  master.connect(ctx.destination)
+  master.connect(echo)
+  echo.connect(echoGain)
+  echoGain.connect(ctx.destination)
+
+  // ① 光が満ちていく空気の音と、だんだん速く駆けのぼるきらめき（ペンタトニック）
+  if (count >= 0.3) {
+    softAir(ctx, master, now, count + 0.25, 350, 3600, 0.04)
+    const climb = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98]
+    climb.forEach((frequency, index) => {
+      const progress = Math.pow(index / climb.length, 0.8)
+      bell(ctx, master, frequency, now + 0.04 + progress * count * 0.92, 0.42, 0.018 + index * 0.0022)
+    })
+  }
+
+  // ② 上がりきったところで、短い上昇の装飾音から、明るい「獲得」の和音へ
+  const hit = now + count
+  ;[783.99, 1046.5, 1318.51].forEach((frequency, index) => bell(ctx, master, frequency, hit - 0.12 + index * 0.04, 0.35, 0.03))
+  ;[523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => bell(ctx, master, frequency, hit + 0.02 + index * 0.012, 1.7, [0.052, 0.042, 0.04, 0.046][index]))
+  warmPad(ctx, master, 261.63, hit, 1.9, 0.035)
+  warmPad(ctx, master, 392, hit + 0.01, 1.7, 0.024)
+  softAir(ctx, master, hit, 0.6, 1800, 6400, 0.03)
+
+  // ③ 和音のあとに、高いきらめきを少しずつ散らす
+  ;[2093, 2637.02, 3135.96, 2349.32, 3520, 2793.83].forEach((frequency, index) => {
+    bell(ctx, master, frequency, hit + 0.16 + index * 0.11 + Math.random() * 0.04, 0.55, 0.016 - index * 0.0015)
+  })
+
+  window.setTimeout(() => {
+    master.disconnect()
+    echoGain.disconnect()
+  }, (count + 3.2) * 1000)
 }
 
 // チャットルームの効果音。ファイルを使わずに合成する。

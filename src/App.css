@@ -20838,6 +20838,15 @@ html .sanctuary-habitat .habitat-scene-button > .habitat-learning-signifier { to
   25% { color: #ffe9ad; text-shadow: 0 0 14px rgba(242, 210, 138, .75); }
   100% { color: inherit; text-shadow: none; }
 }
+/* 効果音を鳴らせないまま戻ってきたとき：ふれてもらうのを待つ間、ドラゴンの体の光をゆっくり脈打たせる */
+.habitat-weak-dragon.is-rise-waiting > img {
+  animation: habitatDragonRiseWaiting 1.8s ease-in-out infinite;
+}
+@keyframes habitatDragonRiseWaiting {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(242, 210, 138, 0)); }
+  50% { filter: drop-shadow(0 0 18px rgba(242, 210, 138, .75)) brightness(1.08); }
+}
+html.motion-reduced .habitat-weak-dragon.is-rise-waiting > img { animation: none; filter: drop-shadow(0 0 12px rgba(242, 210, 138, .6)); }
 html.motion-reduced .habitat-weak-dragon.is-vitality-rising > img,
 html.motion-reduced .sanctuary-habitat .habitat-echo-stage:has(.is-vitality-rising) .habitat-ground-light,
 html.motion-reduced .habitat-dragon-vital-card.is-rising .habitat-dragon-vital-value strong { animation: none; }

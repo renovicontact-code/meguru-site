@@ -87,7 +87,7 @@ img { max-width: 100%; height: auto; }
 
 .loop-binding { position: fixed; z-index: 50; inset: 0; padding: 0 !important; background: #07150f; }
 .loop-binding::before { content: ""; position: absolute; inset: -30px; background: url('../meguru/scene3/assets/book-close-poster.webp') 50% / cover no-repeat; filter: blur(26px) brightness(.6); }
-.loop-binding video { position: relative; z-index: 1; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; background: transparent; }
+.loop-binding video { position: relative; z-index: 1; display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 50%; background: transparent; }
 .loop-binding-error { position: absolute; z-index: 2; right: 16px; bottom: 24px; left: 16px; display: grid; gap: 10px; width: min(420px, calc(100% - 32px)); margin: auto; padding: 16px; border: 1px solid rgba(242, 210, 138, .4); background: rgba(7, 38, 20, .95); text-align: center; }
 .loop-binding-error p { margin: 0; font-size: 13px; line-height: 1.65; }
 

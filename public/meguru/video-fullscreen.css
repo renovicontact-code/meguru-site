@@ -8,8 +8,8 @@
   object-position: 50% 50%;
 }
 
-/* 学びのページをエコーへ渡す映像は、余白を作らず画面全体に表示する。 */
+/* 学びのページをエコーへ渡す映像も、ほかの物語の映像と同じく、切り抜かずに動画全体を表示する（余白はぼかした背景）。 */
 .loop-binding video {
-  object-fit: cover;
+  object-fit: contain;
   object-position: 50% 50%;
 }

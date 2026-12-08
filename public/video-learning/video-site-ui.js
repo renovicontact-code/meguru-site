@@ -900,10 +900,37 @@
       return
     }
     void savePosition(true)
-    player?.pause?.()
-    celebration = { task, acquired: acquire, step, bookId, firstStoryPage, content, animations: [], done: false }
+    const state = { task, acquired: acquire, step, bookId, firstStoryPage, content, animations: [], done: false }
+    celebration = state
     renderTaskDynamic(task)
-    void playCelebration(celebration)
+    // 動画を止めてから、完了の印と「学びのページ」の演出を始める
+    void stopVideoThen(() => player?.pause?.(), () => { if (celebration === state) void playCelebration(state) })
+  }
+
+  // 動画の一時停止を待ってから（止まったことが見えるよう、ひと呼吸おいて）次へ進む。止まらなくても長くは待たない
+  async function stopVideoThen(pause, next) {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen?.().catch?.(() => {})
+    } catch { /* 全画面でなければそのまま */ }
+    let paused = null
+    try { paused = pause?.() } catch { paused = null }
+    if (paused && typeof paused.then === 'function') {
+      await Promise.race([Promise.resolve(paused).catch(() => {}), wait(900)])
+      await wait(reduced() ? 0 : 240)
+    }
+    next()
+  }
+
+  // 物語の動画の画面（app.js）で学習を完了したときも、動画の上に完了の印がつき、「学びのページ」が浮かび上がる同じ演出を使う
+  function celebrateStory({ frame, stamp, title, nextLabel, note, onNext } = {}) {
+    if (celebration || !frame) return false
+    const state = {
+      story: true, frame, stamp: stamp || null, title: title || '', nextLabel: nextLabel || '次へ進む', note: note || '', onNext,
+      task: null, acquired: true, step: 'story', animations: [], done: false,
+    }
+    celebration = state
+    void playCelebration(state)
+    return true
   }
 
   function celebrateRoot() {
@@ -951,18 +978,26 @@
     root.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || !celebration) return
       event.preventDefault()
-      if (root.classList.contains('is-ready')) closeCelebration()
-      else finishCelebration(celebration)
+      if (!root.classList.contains('is-ready')) finishCelebration(celebration)
+      else if (!celebration.story) closeCelebration()
     })
     document.body.appendChild(root)
     return root
   }
 
   function setCelebrationActions(root, state) {
-    root.querySelector('[data-celebrate-book]').textContent = state.content?.title || state.task.title
+    root.querySelector('[data-celebrate-book]').textContent = state.story ? state.title : state.content?.title || state.task.title
+    root.querySelector('.vs-celebrate-kicker').textContent = state.story ? '動画学習お疲れ様でした' : 'タスク完了・動画学習お疲れ様でした'
+    root.querySelector('.vs-celebrate-done').innerHTML = `${icon.check}${state.story ? '学習完了' : 'タスク完了'}`
     const note = root.querySelector('[data-celebrate-note]')
     const next = root.querySelector('[data-celebrate-next]')
-    if (state.step === 'scene4') {
+    // 物語の動画では、獲得のあとは物語の続きへ進む（動画の画面へは戻らない）
+    root.querySelector('[data-celebrate-stay]').style.display = state.story ? 'none' : ''
+    if (state.story) {
+      next.textContent = state.nextLabel
+      note.textContent = state.note
+      state.next = () => state.onNext?.()
+    } else if (state.step === 'scene4') {
       next.textContent = 'シーン4へ進む'
       note.textContent = state.firstStoryPage
         ? 'はじめて獲得した「学びのページ」です。物語の続き（シーン4）で、このページを届けましょう。'
@@ -979,9 +1014,13 @@
     }
   }
 
+  // 完了の印を出す動画（物語の動画の画面では、その動画）
+  const celebrationFrame = (state) => state?.frame || document.querySelector('.vs-video-frame')
+  const celebrationStamp = (state) => state?.stamp || document.getElementById('vs-video-stamp')
+
   // 動画の中央（見えていなければ画面の中央）
-  function celebrationOrigin() {
-    const rect = document.querySelector('.vs-video-frame')?.getBoundingClientRect()
+  function celebrationOrigin(state) {
+    const rect = celebrationFrame(state)?.getBoundingClientRect()
     if (rect && rect.width && rect.bottom > 0 && rect.top < window.innerHeight) {
       return { x: rect.left + rect.width / 2, y: Math.max(rect.top, 0) / 2 + Math.min(rect.bottom, window.innerHeight) / 2, rect }
     }
@@ -999,12 +1038,12 @@
       return animation
     }
     setCelebrationActions(root, state)
-    root.style.setProperty('--vs-rgb', getComputedStyle(taskSection).getPropertyValue('--vs-rgb').trim() || '242, 210, 138')
+    root.style.setProperty('--vs-rgb', (state.story ? '' : getComputedStyle(taskSection).getPropertyValue('--vs-rgb').trim()) || '242, 210, 138')
     root.className = 'vs-celebrate'
     root.hidden = false
     document.getElementById('video-main').inert = true
     document.querySelector('.video-site-header').inert = true
-    const stamp = document.getElementById('vs-video-stamp')
+    const stamp = celebrationStamp(state)
     if (stamp) stamp.hidden = true
     void root.offsetWidth
     root.classList.add('is-open')
@@ -1012,7 +1051,7 @@
     try { window.MeguruStory?.activateAudio?.() } catch { /* 音が使えなくても演出は続ける */ }
 
     // 動画が画面から外れていれば、動画の位置まで戻す（スマートフォンでは動画が上に固定されている）
-    const frameRect = document.querySelector('.vs-video-frame')?.getBoundingClientRect()
+    const frameRect = celebrationFrame(state)?.getBoundingClientRect()
     if (frameRect && frameRect.height && (frameRect.top < -frameRect.height * 0.2 || frameRect.bottom > window.innerHeight + frameRect.height * 0.2)) {
       window.scrollTo({ top: Math.max(0, window.scrollY + frameRect.top - Math.max(16, (window.innerHeight - frameRect.height) / 2.4)), behavior: still ? 'auto' : 'smooth' })
       await wait(still ? 30 : 460)
@@ -1020,7 +1059,7 @@
     }
 
     // ① 完了の印：円が描かれ、チェックが入り、光の輪と粒が広がる
-    const origin = celebrationOrigin()
+    const origin = celebrationOrigin(state)
     const size = Math.round(Math.max(92, Math.min(148, (origin.rect?.height || 320) * 0.46)))
     root.style.setProperty('--check-x', `${origin.x.toFixed(1)}px`)
     root.style.setProperty('--check-y', `${origin.y.toFixed(1)}px`)
@@ -1051,7 +1090,7 @@
     run(doneText, [{ opacity: 0, transform: 'translate(-50%, 8px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 420, delay: 760, easing: 'cubic-bezier(.22, 1, .36, 1)' })
     window.setTimeout(() => {
       if (!alive()) return
-      try { window.MeguruStory?.playOrbitDecide?.({ genre: taskSection.dataset.asset || 'financial' }) } catch { /* 音なしで続ける */ }
+      try { window.MeguruStory?.playOrbitDecide?.({ genre: (state.story ? '' : taskSection.dataset.asset) || 'financial' }) } catch { /* 音なしで続ける */ }
     }, still ? 0 : 520)
     await wait(still ? 650 : 1500)
     if (!alive()) return
@@ -1134,7 +1173,7 @@
     state.animations.forEach((animation) => { try { animation.cancel() } catch { /* 終わった演出 */ } })
     state.animations = []
     const root = celebrateRoot()
-    const stamp = document.getElementById('vs-video-stamp')
+    const stamp = celebrationStamp(state)
     if (stamp) {
       stamp.hidden = false
       stamp.style.visibility = ''
@@ -1155,7 +1194,7 @@
     state?.animations.forEach((animation) => { try { animation.cancel() } catch { /* 終わった演出 */ } })
     document.getElementById('video-main').inert = false
     document.querySelector('.video-site-header').inert = false
-    const stamp = document.getElementById('vs-video-stamp')
+    const stamp = celebrationStamp(state)
     if (stamp) stamp.style.visibility = ''
     if (currentTask) renderTaskDynamic(currentTask)
     if (root && !root.hidden) {
@@ -1166,7 +1205,7 @@
         root.className = 'vs-celebrate'
       }, reduced() ? 0 : 280)
     }
-    document.getElementById('vs-complete-toggle')?.focus({ preventScroll: true })
+    if (!state?.story) document.getElementById('vs-complete-toggle')?.focus({ preventScroll: true })
   }
 
   // ─── 動画プレイヤー（再生位置の保存・続きから再生・98％で視聴完了） ───
@@ -1266,7 +1305,7 @@
       lastSaved: Number.isFinite(saved.position) ? saved.position : null,
       lastSeconds: null,
       watched: Boolean(saved.videoWatchedAt),
-      pause: () => { try { void active.api?.pause?.()?.catch?.(() => {}) } catch { /* 停止済み */ } },
+      pause: () => { try { return Promise.resolve(active.api?.pause?.()).catch(() => {}) } catch { return Promise.resolve() } },
     }
     player = active
     const iframe = document.createElement('iframe')
@@ -1411,14 +1450,14 @@
 
   // シーン2のあと、最初の動画を学習するまでだけ、AIアシスタントの案内（story-guide.js）に、再生する動画を伝える
   function storyGuide() {
-    if (!storyAtFirst()) return null
+    if (!storyAtFirst() || storyEntry()?.completed) return null
     const first = firstTask()
     if (!first) return null
     const asset = site.findCategory(data, first.categoryId)?.asset || ASSET_IDS[0]
     return { asset, assetLabel: assetInfo(asset).label, taskId: String(first.id), title: first.title || storyEntry()?.title || '' }
   }
 
-  window.MeguruVideoSiteUI = Object.freeze({ openAsset, route, storyGuide })
+  window.MeguruVideoSiteUI = Object.freeze({ openAsset, route, storyGuide, celebrate: celebrateStory, stopVideoThen })
   syncStoryProgress()
   navigateRoute()
 })()
