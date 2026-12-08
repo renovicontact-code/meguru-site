@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { siteUrl } from '@/lib/site-root'
 
 export const SALON_PROFILE_STORAGE_KEY = 'meguru-salon-profile-v1'
 export const SALON_PROFILE_REGISTRATION_KEY = 'meguru-salon-profile-registered-v1'
@@ -20,9 +21,22 @@ export type SalonRole = {
   icon: string | null
 }
 
+// アバターは、何も選ばなければ「いまのエコー」（すみかのエコーの姿に合わせて変わる）を使う。
+// 決まった姿のエコーか、自分で選んだ画像にも変えられる。
+export const SALON_AVATAR_PRESETS = [
+  { id: 'echo-dragon-smile', label: '笑顔のエコー', src: siteUrl('meguru/assets/avatars/echo-dragon-smile.webp') },
+  { id: 'echo-dragon-wings', label: '目覚めたエコー', src: siteUrl('meguru/assets/avatars/echo-dragon-wings.webp') },
+  { id: 'echo-dragon-sit', label: '座るエコー', src: siteUrl('meguru/assets/avatars/echo-dragon-sit.webp') },
+  { id: 'echo-dragon-rest', label: '眠るエコー', src: siteUrl('meguru/assets/avatars/echo-dragon-rest.webp') },
+] as const
+
+export type SalonAvatarPresetId = (typeof SALON_AVATAR_PRESETS)[number]['id']
+export type SalonAvatarChoice = 'echo' | 'image' | SalonAvatarPresetId
+
 export type SalonProfile = {
   displayName: string
   avatar: string | null
+  avatarChoice: SalonAvatarChoice
   activeRoleId: string | null
   roles: SalonRole[]
 }
@@ -30,8 +44,20 @@ export type SalonProfile = {
 export const DEFAULT_SALON_PROFILE: SalonProfile = {
   displayName: 'あなた',
   avatar: null,
+  avatarChoice: 'echo',
   activeRoleId: null,
   roles: [],
+}
+
+const isAvatarPreset = (value: unknown): value is SalonAvatarPresetId => (
+  SALON_AVATAR_PRESETS.some((preset) => preset.id === value)
+)
+
+/** 表示に使うアバター画像。「いまのエコー」のときは、渡されたエコーの画像を使う。 */
+export function salonAvatarSrc(profile: SalonProfile, echoAvatarSrc: string): string {
+  if (profile.avatarChoice === 'image' && profile.avatar) return profile.avatar
+  const preset = SALON_AVATAR_PRESETS.find((item) => item.id === profile.avatarChoice)
+  return preset ? preset.src : echoAvatarSrc
 }
 
 export const SALON_ROLE_COLOR_PRESETS = [
@@ -93,11 +119,19 @@ export function normalizeSalonProfile(value: unknown): SalonProfile {
     })
     : []
   const requestedActiveRoleId = typeof source.activeRoleId === 'string' ? source.activeRoleId : null
+  const avatar = normalizeImage(source.avatar)
+  // 以前の保存データ（選び方の記録がない）は、画像があればその画像、なければエコーにする。
+  const avatarChoice: SalonAvatarChoice = source.avatarChoice === 'image'
+    ? (avatar ? 'image' : 'echo')
+    : source.avatarChoice === 'echo' || isAvatarPreset(source.avatarChoice)
+      ? source.avatarChoice
+      : avatar ? 'image' : 'echo'
   return {
     displayName: typeof source.displayName === 'string'
       ? source.displayName.trim().slice(0, SALON_DISPLAY_NAME_MAX_LENGTH) || 'あなた'
       : 'あなた',
-    avatar: normalizeImage(source.avatar),
+    avatar,
+    avatarChoice,
     activeRoleId: roles.some((role) => role.id === requestedActiveRoleId) ? requestedActiveRoleId : null,
     roles,
   }

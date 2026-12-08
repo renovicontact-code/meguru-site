@@ -4,10 +4,12 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowRight, BookOpen, ExternalLink, ListVideo, Plus, ShieldCheck, X } from 'lucide-react'
 import type { SalonProfile } from '../lib/salon-profile'
 import SalonProfileSettings from './SalonProfileSettings'
+import type { EchoAvatar } from '../lib/echo'
 import VideoLearningSettings from './VideoLearningSettings'
 
 type OverallManagementDialogProps = {
   salonProfile: SalonProfile
+  echoAvatar: EchoAvatar
   salonProfileStorageError: string
   onSalonProfileChange: (profile: SalonProfile) => void
   adminMode: boolean
@@ -22,6 +24,7 @@ type OverallManagementDialogProps = {
 
 export default function OverallManagementDialog({
   salonProfile,
+  echoAvatar,
   salonProfileStorageError,
   onSalonProfileChange,
   adminMode,
@@ -55,6 +58,7 @@ export default function OverallManagementDialog({
           <div className="settings-body">
             <SalonProfileSettings
               profile={salonProfile}
+              echoAvatar={echoAvatar}
               storageError={salonProfileStorageError}
               onChange={onSalonProfileChange}
             />

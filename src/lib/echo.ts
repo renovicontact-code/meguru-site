@@ -258,3 +258,33 @@ export function isMemoryPageLocked(memoryId: string, kind: 'body' | 'source', pa
   if (level === 'torn') return (pageIndex + seed % 3) % 3 === 0
   return (pageIndex + seed % 2) % 2 === 0
 }
+
+export type EchoAvatar = { src: string; label: string }
+
+const echoAvatarImage = (name: string) => siteUrl(`meguru/assets/avatars/${name}.webp`)
+
+// プレイヤーのアバター（既定）に使う、いまのエコーの顔。すみかで見えている姿に合わせる。
+export function currentEchoAvatar({ stage, form, eggReceived, dragonCompanion, dragonVitality }: {
+  stage: EchoStage
+  form: GenreId
+  eggReceived: boolean
+  dragonCompanion: boolean
+  dragonVitality: number
+}): EchoAvatar {
+  if (stage > 0) {
+    if (form === 'human') return { src: echoAvatarImage('echo-animal'), label: 'アニマルエコー' }
+    if (form === 'relationship') return { src: echoAvatarImage('echo-red-dragon'), label: 'ドラゴンエコー' }
+    if (form === 'experience') return { src: echoAvatarImage('echo-spirit'), label: '精霊エコー' }
+    return stage === 2
+      ? { src: echoAvatarImage('echo-forest-evolved'), label: '進化したエコー' }
+      : { src: echoAvatarImage('echo-forest'), label: '森のエコー' }
+  }
+  if (eggReceived) return { src: echoAvatarImage('echo-egg'), label: 'エコーの卵' }
+  if (!dragonCompanion) return { src: echoAvatarImage('echo-dragon-wings'), label: 'エコー' }
+  const vitality = Number.isFinite(dragonVitality) ? dragonVitality : 0
+  if (vitality <= 25) return { src: echoAvatarImage('echo-dragon-rest'), label: '眠っているエコー' }
+  if (vitality <= 50) return { src: echoAvatarImage('echo-dragon-sit'), label: '回復を待つエコー' }
+  if (vitality <= 75) return { src: echoAvatarImage('echo-dragon-wings'), label: '目覚めたエコー' }
+  if (vitality < 100) return { src: echoAvatarImage('echo-dragon-smile'), label: '笑顔のエコー' }
+  return { src: echoAvatarImage('echo-dragon-egg'), label: '卵を抱くエコー' }
+}

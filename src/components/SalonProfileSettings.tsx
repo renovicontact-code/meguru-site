@@ -1,6 +1,8 @@
 import { useId, useState } from 'react'
-import { Check, ImagePlus, Plus, Trash2, Upload, UserRound, X } from 'lucide-react'
+import { Check, ImagePlus, Plus, Trash2, Upload, X } from 'lucide-react'
+import type { EchoAvatar } from '../lib/echo'
 import type { SalonProfile, SalonRole, SalonRoleStyle } from '../lib/salon-profile'
+import SalonAvatarPicker from './SalonAvatarPicker'
 import {
   createSalonRole,
   getActiveSalonRole,
@@ -11,11 +13,13 @@ import {
   SALON_ROLE_LIMIT,
   SALON_ROLE_NAME_MAX_LENGTH,
   salonRoleGradient,
+  salonAvatarSrc,
   salonRoleNameStyle,
 } from '../lib/salon-profile'
 
 type SalonProfileSettingsProps = {
   profile: SalonProfile
+  echoAvatar: EchoAvatar
   storageError: string
   onChange: (profile: SalonProfile) => void
 }
@@ -28,10 +32,10 @@ const ROLE_STYLES: { id: SalonRoleStyle; label: string; description: string }[] 
 
 const fileSizeLabel = `${Math.round(SALON_IMAGE_MAX_BYTES / 1024)}KB`
 
-export default function SalonProfileSettings({ profile, storageError, onChange }: SalonProfileSettingsProps) {
+export default function SalonProfileSettings({ profile, echoAvatar, storageError, onChange }: SalonProfileSettingsProps) {
   const groupId = useId()
   const [imageError, setImageError] = useState('')
-  const [imageBusy, setImageBusy] = useState<'avatar' | 'role' | null>(null)
+  const [imageBusy, setImageBusy] = useState<'role' | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const activeRole = getActiveSalonRole(profile)
   const previewName = profile.displayName.trim() || 'あなた'
@@ -63,13 +67,12 @@ export default function SalonProfileSettings({ profile, storageError, onChange }
     setImageError('')
   }
 
-  const uploadImage = async (file: File, target: 'avatar' | 'role') => {
+  const uploadImage = async (file: File, target: 'role') => {
     setImageError('')
     setImageBusy(target)
     try {
       const image = await readSalonImage(file)
-      if (target === 'avatar') onChange({ ...profile, avatar: image })
-      else updateRole({ icon: image })
+      updateRole({ icon: image })
     } catch (error) {
       setImageError(error instanceof Error ? error.message : '画像を読み込めませんでした。')
     } finally {
@@ -77,12 +80,12 @@ export default function SalonProfileSettings({ profile, storageError, onChange }
     }
   }
 
-  const imageInput = (target: 'avatar' | 'role') => (
+  const imageInput = (target: 'role') => (
     <input
       type="file"
       accept="image/png,image/jpeg,image/webp,image/gif"
-      aria-label={target === 'avatar' ? 'アバター画像を選択' : 'ロール画像を選択'}
-      disabled={imageBusy !== null || (target === 'role' && !activeRole)}
+      aria-label="ロール画像を選択"
+      disabled={imageBusy !== null || !activeRole}
       onChange={(event) => {
         const input = event.currentTarget
         const file = input.files?.[0]
@@ -107,7 +110,7 @@ export default function SalonProfileSettings({ profile, storageError, onChange }
         <span className="settings-salon-preview-label">CHAT PREVIEW</span>
         <div className="settings-salon-preview-message">
           <span className="discord-avatar is-self settings-salon-preview-avatar">
-            {profile.avatar ? <img src={profile.avatar} alt="設定中のアバター" /> : '自'}
+            <img src={salonAvatarSrc(profile, echoAvatar.src)} alt="設定中のアバター" />
           </span>
           <div>
             <div className="settings-salon-preview-meta">
@@ -142,23 +145,10 @@ export default function SalonProfileSettings({ profile, storageError, onChange }
         </label>
 
         <div className="settings-salon-avatar-editor">
-          <span className="discord-avatar is-self">
-            {profile.avatar ? <img src={profile.avatar} alt="現在のアバター" /> : <UserRound size={23} aria-hidden="true" />}
-          </span>
           <div>
-            <strong>アバター画像</strong>
-            <small>未設定なら、従来の文字アイコンを表示します。</small>
-            <div className="settings-salon-image-actions">
-              <label className="settings-salon-upload-button">
-                <Upload size={15} aria-hidden="true" />{imageBusy === 'avatar' ? '読み込み中…' : '画像を選択'}
-                {imageInput('avatar')}
-              </label>
-              {profile.avatar && (
-                <button type="button" className="settings-salon-remove-image" onClick={() => onChange({ ...profile, avatar: null })}>
-                  <X size={14} aria-hidden="true" />画像を削除
-                </button>
-              )}
-            </div>
+            <strong>アバター</strong>
+            <small>はじめは、いまのエコーの姿を使います。エコーの姿が変わると、アバターも変わります。</small>
+            <SalonAvatarPicker profile={profile} echoAvatar={echoAvatar} onChange={onChange} />
           </div>
         </div>
       </div>

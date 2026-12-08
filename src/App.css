@@ -18791,13 +18791,7 @@ html.motion-reduced .discord-composer-reply { animation: none !important;
   min-width: 0;
   align-items: center;
   gap: 13px;
-  grid-template-columns: 54px minmax(0, 1fr);
-}
-
-.settings-salon-avatar-editor > .discord-avatar {
-  width: 54px;
-  height: 54px;
-  color: #e3d794;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .settings-salon-avatar-editor > div {
@@ -19459,14 +19453,6 @@ html.motion-reduced .salon-role-name.is-holographic { animation: none; }
     height: 34px;
   }
 
-  .settings-salon-avatar-editor {
-    grid-template-columns: 48px minmax(0, 1fr);
-  }
-
-  .settings-salon-avatar-editor > .discord-avatar {
-    width: 48px;
-    height: 48px;
-  }
 
   .settings-salon-style-field label {
     grid-template-columns: minmax(0, 1fr) 102px;
@@ -20851,3 +20837,261 @@ html.motion-reduced .habitat-weak-dragon.is-vitality-rising > img,
 html.motion-reduced .sanctuary-habitat .habitat-echo-stage:has(.is-vitality-rising) .habitat-ground-light,
 html.motion-reduced .habitat-dragon-vital-card.is-rising .habitat-dragon-vital-value strong { animation: none; }
 html.motion-reduced .habitat-dragon-vital-card.is-rising .habitat-dragon-vital-meter > i { transition: none; }
+
+/* プレイヤーのアバター選択（すみかの設定・全体管理・チャットルームで共通） */
+.salon-avatar-picker {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.salon-avatar-options {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+}
+
+.salon-avatar-option {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 0 8px;
+  border-radius: 10px;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms ease-out;
+}
+
+.salon-avatar-option:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.salon-avatar-option > input {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.salon-avatar-face {
+  position: relative;
+  display: grid;
+  width: 58px;
+  height: 58px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  color: #f5e6b8;
+  box-shadow: 0 0 0 2px rgba(238, 214, 159, 0.16);
+  transition: box-shadow 180ms ease-out, transform 180ms ease-out;
+}
+
+.salon-avatar-face > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.salon-avatar-option:hover .salon-avatar-face {
+  transform: translateY(-1px);
+}
+
+.salon-avatar-option.is-selected .salon-avatar-face {
+  box-shadow: 0 0 0 3px #f2d28a, 0 0 18px rgba(242, 210, 138, 0.42);
+}
+
+.salon-avatar-option.is-upload .salon-avatar-face {
+  border: 1.5px dashed rgba(238, 214, 159, 0.5);
+  background: transparent;
+  box-shadow: none;
+}
+
+.salon-avatar-option:has(input:focus-visible) .salon-avatar-face {
+  outline: 2px solid #9ee9ff;
+  outline-offset: 4px;
+}
+
+.salon-avatar-check {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f2d28a;
+  color: #1d1a12;
+  box-shadow: 0 0 0 2px rgba(20, 22, 32, 0.92);
+}
+
+.salon-avatar-label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.salon-avatar-picker .salon-avatar-note {
+  display: block;
+  margin-top: -3px;
+  word-break: keep-all;
+  font-size: 10px;
+  line-height: 1.3;
+  opacity: 0.68;
+}
+
+.salon-avatar-option.is-busy {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.salon-avatar-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.salon-avatar-picker .salon-avatar-foot small {
+  display: block;
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.6;
+  opacity: 0.66;
+}
+
+.salon-avatar-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid rgba(238, 214, 159, 0.22);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.salon-avatar-remove:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.salon-avatar-error {
+  margin: 0;
+  color: #ffb4a8;
+  font-size: 11px;
+}
+
+/* すみかの設定：見出しの横に、いまのアバター */
+.settings-avatar-section h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-avatar-current.discord-avatar {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+}
+
+/* チャットルーム：左下の自分の欄を押すと、アバターを変えられる */
+button.discord-local-user {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid rgba(238, 214, 159, 0.12);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms ease-out;
+}
+
+button.discord-local-user:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+button.discord-local-user:focus-visible {
+  outline: 2px solid #9ee9ff;
+  outline-offset: -2px;
+}
+
+.discord-avatar-edit {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  display: grid;
+  width: 14px;
+  height: 14px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f5e6b8;
+  color: #171717;
+  box-shadow: 0 0 0 2px #191919;
+}
+
+.discord-avatar-dialog {
+  width: min(460px, calc(100vw - 24px));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.discord-avatar-dialog .salon-avatar-picker {
+  min-height: 0;
+  margin: 0;
+  padding: 14px 16px 2px;
+  overflow-y: auto;
+}
+
+.discord-avatar-dialog-actions {
+  margin: 0;
+  padding: 10px 18px 18px;
+}
+
+.discord-avatar-dialog-current.discord-avatar {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 700px) {
+  button.discord-local-user {
+    gap: 10px;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+
+  button.discord-local-user .discord-avatar {
+    width: 38px;
+    height: 38px;
+  }
+
+  button.discord-local-user strong {
+    font-size: 12px;
+  }
+
+  button.discord-local-user small {
+    font-size: 10px;
+  }
+}
+
+html.motion-reduced .salon-avatar-face,
+html.motion-reduced .salon-avatar-option:hover .salon-avatar-face {
+  transform: none;
+  transition: none;
+}

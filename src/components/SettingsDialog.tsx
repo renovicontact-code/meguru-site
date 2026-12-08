@@ -5,6 +5,9 @@ import type { SalonProfile } from '../lib/salon-profile'
 import { SALON_DISPLAY_NAME_MAX_LENGTH } from '../lib/salon-profile'
 import { useEchoText } from '../lib/echo-name'
 import { ECHO_APPEARANCES, ECHO_NAME_MAX_LENGTH, financialEchoVitalityState } from '../lib/echo'
+import type { EchoAvatar } from '../lib/echo'
+import { salonAvatarSrc } from '../lib/salon-profile'
+import SalonAvatarPicker from './SalonAvatarPicker'
 
 type SettingsDialogProps = {
   soundOn: boolean
@@ -15,6 +18,7 @@ type SettingsDialogProps = {
   defaultName: string
   canRename: boolean
   salonProfile: SalonProfile
+  echoAvatar: EchoAvatar
   onSalonProfileChange: (profile: SalonProfile) => void
   onRename: (name: string | null) => void
   onFinancialVitalityCommit: (value: number) => void
@@ -31,7 +35,7 @@ const FINANCIAL_VITALITY_PRESETS = [
   { value: 10, label: 'うずくまり' },
 ]
 
-export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialVitality, customName, defaultName, canRename, salonProfile, onSalonProfileChange, onRename, onFinancialVitalityCommit, onSoundChange, onBgmVolumeChange, onReducedChange, onClose }: SettingsDialogProps) {
+export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialVitality, customName, defaultName, canRename, salonProfile, echoAvatar, onSalonProfileChange, onRename, onFinancialVitalityCommit, onSoundChange, onBgmVolumeChange, onReducedChange, onClose }: SettingsDialogProps) {
   const echoText = useEchoText()
   const [draftVitality, setDraftVitality] = useState(financialVitality)
   const [vitalityInput, setVitalityInput] = useState(String(financialVitality))
@@ -114,6 +118,20 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialV
                   }
                 }}
               />
+            </section>
+
+            <section className="settings-name-section settings-avatar-section" aria-labelledby="settings-player-avatar-title">
+              <div className="settings-section-heading">
+                <div>
+                  <span className="settings-kicker">PLAYER ICON</span>
+                  <h2 id="settings-player-avatar-title">
+                    <span className="discord-avatar is-self settings-avatar-current"><img src={salonAvatarSrc(salonProfile, echoAvatar.src)} alt="" /></span>
+                    アバター
+                  </h2>
+                  <p>{echoText('チャットルームで名前の横に出るアイコンです。はじめは、いまのエコーの姿になっています。')}</p>
+                </div>
+              </div>
+              <SalonAvatarPicker profile={salonProfile} echoAvatar={echoAvatar} onChange={onSalonProfileChange} />
             </section>
 
             {canRename && (

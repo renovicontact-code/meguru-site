@@ -29,8 +29,10 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { GenreId } from '../lib/data'
+import type { EchoAvatar } from '../lib/echo'
 import type { SalonProfile } from '../lib/salon-profile'
-import { getActiveSalonRole, salonRoleNameStyle } from '../lib/salon-profile'
+import { getActiveSalonRole, salonAvatarSrc, salonRoleNameStyle } from '../lib/salon-profile'
+import SalonAvatarPicker from './SalonAvatarPicker'
 import { playSalonRoomSound } from '../lib/sound'
 import type { SalonRoomSound } from '../lib/sound'
 import { FluidSceneArtwork } from './Sanctuary'
@@ -334,12 +336,14 @@ type SalonLearningProps = {
   reduced: boolean
   soundOn: boolean
   salonProfile: SalonProfile
+  echoAvatar: EchoAvatar
+  onSalonProfileChange: (profile: SalonProfile) => void
   onOpenSettings: () => void
   onClose: () => void
   onComplete: (draft: SalonLearningDraft) => void
 }
 
-export default function SalonLearning({ reduced, soundOn, salonProfile, onOpenSettings, onClose, onComplete }: SalonLearningProps) {
+export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvatar, onSalonProfileChange, onOpenSettings, onClose, onComplete }: SalonLearningProps) {
   // スワイプのネイティブリスナーからも最新の設定で鳴らせるよう、ref経由で読む。
   const soundOnRef = useRef(soundOn)
   soundOnRef.current = soundOn
@@ -393,6 +397,8 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, onOpenSe
     : null
   const activeSalonRole = getActiveSalonRole(salonProfile)
   const salonDisplayName = salonProfile.displayName.trim() || 'あなた'
+  const selfAvatarSrc = salonAvatarSrc(salonProfile, echoAvatar.src)
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false)
   const messageAuthor = (message: ChatMessage) => message.tone === 'self' ? salonDisplayName : message.author
 
   useEffect(() => {
@@ -947,12 +953,19 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, onOpenSe
                 )
               })}
             </nav>
-            <div className="discord-local-user">
+            <button
+              type="button"
+              className="discord-local-user"
+              onClick={() => setAvatarPickerOpen(true)}
+              aria-haspopup="dialog"
+              aria-label={`${salonDisplayName}のアバターを変える`}
+            >
               <span className="discord-avatar is-self">
-                {salonProfile.avatar ? <img src={salonProfile.avatar} alt="" /> : '自'}
+                <img src={selfAvatarSrc} alt="" />
+                <span className="discord-avatar-edit" aria-hidden="true"><Pencil size={9} strokeWidth={2.6} /></span>
               </span>
-              <div><strong>{salonDisplayName}</strong><small>ローカル表示</small></div>
-            </div>
+              <div><strong>{salonDisplayName}</strong><small>アバターを変える</small></div>
+            </button>
           </aside>
 
           <section
@@ -1021,7 +1034,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, onOpenSe
                         style={{ '--message-index': Math.min(index, 8) } as CSSProperties}
                       >
                     <span className={`discord-avatar is-${message.tone}`}>
-                      {message.tone === 'self' && salonProfile.avatar ? <img src={salonProfile.avatar} alt="" /> : message.avatar}
+                      {message.tone === 'self' ? <img src={selfAvatarSrc} alt="" /> : message.avatar}
                     </span>
                     <div className="discord-message-body">
                       <div className="discord-message-meta">
@@ -1314,6 +1327,31 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, onOpenSe
           </section>
         </div>
       )}
+
+      <Dialog open={avatarPickerOpen} onOpenChange={setAvatarPickerOpen}>
+        <DialogContent
+          className="discord-poll-dialog discord-avatar-dialog"
+          overlayClassName="discord-poll-dialog-overlay"
+          showCloseButton={false}
+        >
+          <DialogHeader className="discord-poll-dialog-header">
+            <div>
+              <DialogTitle>
+                <span className="discord-avatar is-self discord-avatar-dialog-current"><img src={selfAvatarSrc} alt="" /></span>
+                アバターを変える
+              </DialogTitle>
+              <DialogDescription>チャットで名前の横に出るアイコンです。はじめは、いまのエコーの姿になっています。</DialogDescription>
+            </div>
+            <button type="button" className="discord-poll-dialog-close" onClick={() => setAvatarPickerOpen(false)} aria-label="アバターの選択を閉じる">
+              <X size={19} aria-hidden="true" />
+            </button>
+          </DialogHeader>
+          <SalonAvatarPicker profile={salonProfile} echoAvatar={echoAvatar} onChange={onSalonProfileChange} />
+          <div className="discord-poll-create-actions discord-avatar-dialog-actions">
+            <button type="button" onClick={() => setAvatarPickerOpen(false)}><Check size={16} aria-hidden="true" />決定</button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={pollComposerOpen} onOpenChange={setPollComposerOpen}>
         <DialogContent

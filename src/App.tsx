@@ -1,5 +1,5 @@
 import { siteUrl, sitePathname } from '@/lib/site-root'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import './App.css'
 import Sanctuary, { fluidBlend, sanctuaryCoverPositionY } from './components/Sanctuary'
@@ -28,7 +28,7 @@ const BirthRitual = lazy(() => import('./components/BirthRitual'))
 import type { Book, GenreId, Memory } from './lib/data'
 import { INITIAL_BOOKS, INITIAL_MEMORIES, INITIAL_STATS, dominantGenre, todayLabel } from './lib/data'
 import type { EchoStage, EvolvedEchoStage } from './lib/echo'
-import { asEchoStage, echoName as getEchoName, financialEchoLearningRecovery, financialEchoVitalityDecay, financialEchoVitalityTransition, normalizeEchoName, normalizeFinancialEchoLearningTimestamp, normalizeFinancialEchoRecentGenres, normalizeFinancialEchoVitality, preloadFinancialEchoVitalityImages } from './lib/echo'
+import { asEchoStage, currentEchoAvatar, echoName as getEchoName, financialEchoLearningRecovery, financialEchoVitalityDecay, financialEchoVitalityTransition, normalizeEchoName, normalizeFinancialEchoLearningTimestamp, normalizeFinancialEchoRecentGenres, normalizeFinancialEchoVitality, preloadFinancialEchoVitalityImages } from './lib/echo'
 import type { FinancialEchoVitalityReaction } from './lib/echo'
 import { EchoNameContext } from './lib/echo-name'
 import { DEFAULT_BGM_VOLUME, migrateBgmVolume, normalizeBgmVolume, playSceneJourneySound, resumeBackgroundAudio, syncLearningBookBgm, syncSanctuaryBgm, updateBgmVolume } from './lib/sound'
@@ -473,6 +473,12 @@ export default function App() {
   const reduced = motionPreference === 'reduced'
   const displayEchoName = echoCustomName ?? 'エコー'
   const weakDragonCompanion = dragonCompanion && !eggReceived && evolutionStage === 0
+  const echoAvatarForm = evolutionForm ?? dominantGenre(stats)
+  // プレイヤーのアバター（既定）は、すみかに見えているエコーの姿に合わせる。
+  const echoAvatar = useMemo(
+    () => currentEchoAvatar({ stage: evolutionStage, form: echoAvatarForm, eggReceived, dragonCompanion, dragonVitality }),
+    [evolutionStage, echoAvatarForm, eggReceived, dragonCompanion, dragonVitality],
+  )
   const financialEchoActive = evolutionStage > 0 && evolutionForm === 'financial'
 
   useEffect(() => {
@@ -1204,6 +1210,8 @@ export default function App() {
           reduced={reduced}
           soundOn={soundOn}
           salonProfile={salonProfile}
+          echoAvatar={echoAvatar}
+          onSalonProfileChange={setSalonProfile}
           onOpenSettings={() => setShowSettings(true)}
           onClose={goHome}
           onComplete={completeSalonContent}
@@ -1235,6 +1243,7 @@ export default function App() {
           defaultName={getEchoName(evolutionStage, evolutionForm ?? dominantGenre(stats))}
           canRename={evolutionStage > 0}
           salonProfile={salonProfile}
+          echoAvatar={echoAvatar}
           onSalonProfileChange={setSalonProfile}
           onRename={nameEcho}
           onFinancialVitalityCommit={commitFinancialEchoVitality}
@@ -1247,6 +1256,7 @@ export default function App() {
       {showOverallManagement && (
         <OverallManagementDialog
           salonProfile={salonProfile}
+          echoAvatar={echoAvatar}
           salonProfileStorageError={salonProfileStorageError}
           onSalonProfileChange={setSalonProfile}
           adminMode={adminMode}
