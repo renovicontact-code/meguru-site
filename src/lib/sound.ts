@@ -735,3 +735,102 @@ export function playSceneJourneySound(enabled: boolean) {
   }
   void audio.play().catch(() => {})
 }
+
+// すみかでエコー（卵・エコー・銀灰のドラゴン）にふれたときの効果音。ファイルを使わずに合成する。
+// 光がにじむ演出に合わせて、やわらかい鈴の音と、ふわっとした空気の音を重ねる。
+// 続けてふれても同じ音にならないよう、音の高さを少しずつ変える。
+export type CompanionTouchSound = 'echo' | 'egg' | 'dragon' | 'sleepy' | 'rise'
+let companionTouchStep = 0
+
+function softAir(ctx: AudioContext, destination: AudioNode, at: number, length: number, from: number, to: number, volume: number) {
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate)
+  const samples = buffer.getChannelData(0)
+  for (let index = 0; index < samples.length; index += 1) samples[index] = Math.random() * 2 - 1
+  const noise = ctx.createBufferSource()
+  noise.buffer = buffer
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.Q.value = 1.1
+  band.frequency.setValueAtTime(from, at)
+  band.frequency.exponentialRampToValueAtTime(to, at + length * 0.85)
+  const gain = ctx.createGain()
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.exponentialRampToValueAtTime(volume, at + length * 0.25)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
+  noise.connect(band)
+  band.connect(gain)
+  gain.connect(destination)
+  noise.start(at)
+  noise.stop(at + length + 0.02)
+}
+
+function softPop(ctx: AudioContext, destination: AudioNode, at: number, from: number, to: number, length: number, volume: number) {
+  const tone = ctx.createOscillator()
+  const gain = ctx.createGain()
+  tone.type = 'sine'
+  tone.frequency.setValueAtTime(from, at)
+  tone.frequency.exponentialRampToValueAtTime(to, at + length * 0.6)
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.exponentialRampToValueAtTime(volume, at + 0.008)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
+  tone.connect(gain)
+  gain.connect(destination)
+  tone.start(at)
+  tone.stop(at + length + 0.03)
+}
+
+export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSound) {
+  if (!enabled) return
+  let ctx: AudioContext
+  try { ctx = context() } catch { return }
+  const now = ctx.currentTime + 0.01
+  const master = ctx.createGain()
+  // 何度もふれる音なので、「＋」メニューの音のおよそ半分の大きさにする
+  master.gain.value = 1.35
+  // 少し広がりのある響きにする（短い遅延を薄く重ねる）
+  const echo = ctx.createDelay(0.4)
+  echo.delayTime.value = 0.13
+  const echoGain = ctx.createGain()
+  echoGain.gain.value = 0.16
+  master.connect(ctx.destination)
+  master.connect(echo)
+  echo.connect(echoGain)
+  echoGain.connect(ctx.destination)
+  const step = companionTouchStep++
+  // ペンタトニック（ど・れ・み・そ・ら）から、ふれるたびに少しずつ違う高さを選ぶ
+  const pentatonic = [523.25, 587.33, 659.25, 783.99, 880]
+  const root = pentatonic[step % pentatonic.length]
+
+  if (kind === 'egg') {
+    // 卵の殻を指でたたく「コン」と、内側からの小さなきらめき
+    softPop(ctx, master, now, 820, 540, 0.12, 0.16)
+    softPop(ctx, master, now + 0.004, 2400, 1900, 0.04, 0.035)
+    bell(ctx, master, root * 2, now + 0.09, 0.55, 0.028)
+  } else if (kind === 'sleepy') {
+    // 眠っているあいだは、寝息のような空気の音と、低く小さな鈴だけ
+    softAir(ctx, master, now, 0.7, 380, 900, 0.05)
+    bell(ctx, master, root / 2, now + 0.12, 0.9, 0.035)
+  } else if (kind === 'dragon') {
+    // ふわっと持ち上がる空気の音に、あたたかい和音の鈴
+    softAir(ctx, master, now, 0.42, 300, 1500, 0.07)
+    softPop(ctx, master, now, 300, 430, 0.16, 0.09)
+    bell(ctx, master, root, now + 0.05, 0.8, 0.05)
+    bell(ctx, master, root * 1.5, now + 0.13, 0.75, 0.035)
+  } else if (kind === 'rise') {
+    // 生命力が上がるときの、上へ駆けのぼる鈴の音
+    softAir(ctx, master, now, 0.9, 400, 3200, 0.05)
+    ;[523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((frequency, index) => {
+      bell(ctx, master, frequency, now + 0.06 + index * 0.09, 0.9, 0.045 - index * 0.004)
+    })
+  } else {
+    // エコー：やわらかい「ぽわん」と、きらめく二つの鈴
+    softAir(ctx, master, now, 0.36, 900, 2600, 0.045)
+    softPop(ctx, master, now, 420, 620, 0.14, 0.09)
+    bell(ctx, master, root * 2, now + 0.04, 0.6, 0.045)
+    bell(ctx, master, root * 3, now + 0.12, 0.5, 0.026)
+  }
+  window.setTimeout(() => {
+    master.disconnect()
+    echoGain.disconnect()
+  }, 2200)
+}

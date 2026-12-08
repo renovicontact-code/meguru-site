@@ -131,7 +131,7 @@ html.motion-reduced .hero::after,html.motion-reduced .asset-discovery::before,ht
 .asset-roulette-actions{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:18px}
 .asset-open{position:relative;isolation:isolate;min-width:260px;min-height:50px;overflow:hidden}
 .asset-open::before{content:"";position:absolute;z-index:0;inset:-30px;opacity:.3;background:radial-gradient(ellipse,rgba(var(--asset-accent-rgb),.65),transparent 65%);animation:asset-open-glow 3.4s ease-in-out infinite;pointer-events:none}
-.asset-open>span,.asset-open>svg{position:relative;z-index:1}
+.asset-open>span:not(.vs-ripple),.asset-open>svg{position:relative;z-index:1}
 .asset-open:disabled{opacity:.45;filter:none;transform:none;cursor:default}
 .asset-open:disabled::before{animation:none;opacity:0}
 @keyframes asset-ring-rotate{from{transform:translate(-50%,-50%) rotateX(68deg) rotateZ(0)}to{transform:translate(-50%,-50%) rotateX(68deg) rotateZ(360deg)}}

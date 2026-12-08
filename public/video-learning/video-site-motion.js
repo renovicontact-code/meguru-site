@@ -265,7 +265,8 @@
     ], { duration: 560, easing: 'ease-out' })
   }
 
-  const RIPPLE_TARGETS = '.primary, .secondary, .vs-back, .vs-task-row:not(.is-locked), .vs-category-head:not([data-category-locked]), .vs-topic-head, .vs-to-top'
+  // 押したときの光の輪はボタンだけにする（動画の行・見出しは、光らせると目に負担になるため付けない）
+  const RIPPLE_TARGETS = '.primary, .secondary, .vs-back, .vs-to-top'
   function ripple(event) {
     if (!canAnimate() || event.button > 0) return
     const target = event.target instanceof Element ? event.target.closest(RIPPLE_TARGETS) : null

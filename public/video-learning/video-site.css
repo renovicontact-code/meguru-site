@@ -430,6 +430,8 @@ html.motion-reduced .vs-reveal-wait { opacity: 1; transform: none; }
 
 /* 押したところから広がる光 */
 .has-ripple:not(.vs-to-top) { position: relative; overflow: hidden; isolation: isolate; }
+/* 光の輪は、ボタンの中に重ねるだけ（ボタンの大きさを変えない） */
+.has-ripple > .vs-ripple { position: absolute; }
 .vs-ripple { position: absolute; z-index: -1; border-radius: 50%; background: radial-gradient(circle, rgba(255, 246, 218, .5), rgba(255, 246, 218, 0) 68%); pointer-events: none; transform: scale(0); }
 .primary > .vs-ripple { background: radial-gradient(circle, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 68%); }
 
@@ -440,10 +442,8 @@ html.motion-reduced .vs-reveal-wait { opacity: 1; transform: none; }
 .vs-back .ic { transition: transform .22s cubic-bezier(.22, 1, .36, 1); }
 .vs-back:hover .ic { transform: translateX(-3px); }
 
-/* 一覧の行・見出し：光が横切り、押すと少し沈む */
+/* 一覧の行・見出し：押すと少し沈む（光が横切る演出は、目に負担になるため付けない） */
 .vs-task-row, .vs-category-head, .vs-topic-head { position: relative; isolation: isolate; overflow: hidden; }
-.vs-task-row::before, .vs-category-head::before, .vs-topic-head::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(var(--vs-rgb), .13) 50%, transparent 70%); transform: translateX(-105%); transition: transform .75s cubic-bezier(.22, 1, .36, 1); pointer-events: none; }
-.vs-task-row:not(.is-locked):hover::before, .vs-category:not(.is-locked) .vs-category-head:hover::before, .vs-topic-head:hover::before { transform: translateX(105%); }
 .vs-task-row { transition: background .18s, transform .18s; }
 .vs-task-main { transition: transform .26s cubic-bezier(.22, 1, .36, 1); }
 .vs-task-row:not(.is-locked):hover .vs-task-main { transform: translateX(3px); }
@@ -502,3 +502,46 @@ body.is-embed-open .vs-to-top { display: none; }
 html.motion-reduced .vs-task-row.is-now::after, html.motion-reduced .vs-task-row.is-next::after { opacity: .6; }
 html.motion-reduced .vs-head-glints { display: none; }
 html.motion-reduced .vs-complete-toggle.is-ready::after { opacity: .7; }
+
+/* ─── 一覧：完了したかどうかと、学びのページの獲得段階を一目で分かるようにする ─── */
+.vs-menu-titleline { display: flex; align-items: center; gap: 14px; }
+.vs-menu-titleline h1 { margin-bottom: 0; }
+.vs-menu-asset-art { flex: none; width: 66px; height: 66px; object-fit: contain; filter: drop-shadow(0 8px 16px rgba(0, 0, 0, .4)) drop-shadow(0 0 14px rgba(var(--vs-rgb), .28)); }
+.vs-menu-titleline + .vs-progress-row, .vs-menu-titleline + .vs-menu-description { margin-top: 12px; }
+
+/* 完了した動画：緑の帯と塗りつぶしのチェックで、はっきり示す */
+.vs-task-row.is-complete { background: linear-gradient(90deg, rgba(112, 196, 138, .16), rgba(112, 196, 138, .05) 70%); box-shadow: inset 4px 0 0 #7fd09a; }
+.vs-task-row.is-complete:hover { background: linear-gradient(90deg, rgba(112, 196, 138, .22), rgba(112, 196, 138, .08) 70%); }
+.vs-task-row.is-complete .vs-task-status { color: #0c2b18; background: #7fd09a; box-shadow: 0 0 0 3px rgba(127, 208, 154, .18); }
+.vs-task-row.is-complete .vs-task-status .ic { stroke-width: 2.6; }
+.vs-task-row.is-complete .vs-task-number { color: #9fdcb3; }
+/* まだ完了していない動画：輪郭だけの丸 */
+.vs-task-row:not(.is-complete):not(.is-locked) .vs-task-status { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(var(--vs-rgb), .55); }
+.vs-done-chip.is-solid { border-color: #7fd09a; color: #0c2b18; background: #7fd09a; font-weight: 700; }
+.vs-done-chip.is-solid .ic { width: 13px; height: 13px; stroke-width: 2.6; }
+.vs-todo-chip { display: inline-flex; align-items: center; padding: 1px 9px; border: 1px dashed rgba(242, 234, 210, .35); border-radius: 999px; color: #d6ccb3; font-size: 12px; line-height: 1.6; white-space: nowrap; }
+
+/* 学びのページ：初級・中級・上級の3つの印。獲得した段階まで色がつく */
+.vs-page-level { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.vs-page-level-label { margin-right: 3px; color: var(--muted); font-size: 11px; }
+.vs-page-level i { display: inline-grid; place-items: center; min-width: 34px; height: 20px; padding: 0 5px; border: 1px solid rgba(242, 234, 210, .22); border-radius: 4px; color: rgba(242, 234, 210, .42); font-size: 11px; font-style: normal; line-height: 1; }
+.vs-page-level i.stage-1.is-on { border-color: #f2d28a; color: #2b1f05; background: #f2d28a; font-weight: 700; }
+.vs-page-level i.stage-2.is-on { border-color: #8fd6c4; color: #082a22; background: #8fd6c4; font-weight: 700; }
+.vs-page-level i.stage-3.is-on { border-color: #f0b4a6; color: #3a1209; background: #f0b4a6; font-weight: 700; }
+
+/* トピック・カテゴリー：すべて完了したら、緑の印と枠で示す */
+.vs-topic-check { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; color: #0c2b18; background: #7fd09a; }
+.vs-topic-check .ic { width: 14px; height: 14px; stroke-width: 2.6; }
+.vs-topic-tally { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vs-topic.is-complete { border-color: rgba(127, 208, 154, .55); }
+.vs-topic.is-complete > .vs-topic-head { background: linear-gradient(90deg, rgba(112, 196, 138, .12), transparent 70%); }
+.vs-category.is-complete { border-color: rgba(127, 208, 154, .55); }
+.vs-category.is-complete .vs-category-mark { color: #0c2b18; background: #7fd09a; }
+.vs-category-meta.is-done, .vs-topic-count.is-done, .vs-count.is-done { color: #9fdcb3; }
+.vs-mini-progress.is-done i { background: #7fd09a; }
+
+@media (max-width: 650px) {
+  .vs-menu-titleline { gap: 10px; }
+  .vs-menu-asset-art { width: 52px; height: 52px; }
+  .vs-page-level i { min-width: 30px; }
+}

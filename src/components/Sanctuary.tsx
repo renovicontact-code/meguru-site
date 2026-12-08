@@ -16,7 +16,7 @@ import { echoAppearance, echoName as getEchoName, financialEchoVitalityState } f
 import { useEchoText } from '../lib/echo-name'
 import type { SanctuaryTheme } from '../lib/sanctuary'
 import { dragonVitalityAppearance } from '../lib/sanctuary'
-import { playPlaceMenuSound } from '../lib/sound'
+import { playCompanionTouchSound, playPlaceMenuSound } from '../lib/sound'
 import './CompanionTouch.css'
 
 const PORTRAIT_SIZE = { width: 941, height: 1672 }
@@ -754,6 +754,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   const touchEgg = (event: ReactMouseEvent<HTMLButtonElement>) => {
     setEggReactionIndex((current) => (current + 1) % EGG_REACTIONS.length)
     playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: 'egg', reduced })
+    playCompanionTouchSound(soundOn, 'egg')
   }
 
   // 進化ボタンは、ひらけないときもタップに応答して理由を知らせる（無反応に見せない）。
@@ -771,6 +772,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   const touchEcho = (event: ReactMouseEvent<HTMLButtonElement>) => {
     // 生命力0の金融エコーは、弱ったドラゴンと同じ小さな身じろぎで応える。
     playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: financialEcho && financialVitality === 0 ? 'sleepy' : 'echo', reduced })
+    playCompanionTouchSound(soundOn, financialEcho && financialVitality === 0 ? 'sleepy' : 'echo')
     if (financialEcho && financialVitality === 0) {
       // 生命力0では、触れた動きだけを返し、セリフは表示しない。
       setLatchedVitalityText(null)
@@ -806,6 +808,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
       tone: dragonVitality < 25 ? 'sleepy' : 'dragon',
       reduced,
     })
+    playCompanionTouchSound(soundOn, dragonVitality < 25 ? 'sleepy' : 'dragon')
   }
 
   const defaultEchoName = getEchoName(stage, form)
@@ -835,6 +838,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
       later(reduced ? 200 : 650, () => setDragonInfoVisible(true))
       later(reduced ? 500 : 1500, () => {
         setRisePhase('rising')
+        playCompanionTouchSound(soundOn, 'rise')
         // 姿が変わったあとの絵に、体の中ほどから光をにじませる。
         later(90, () => {
           playCompanionTouch({

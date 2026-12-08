@@ -247,6 +247,28 @@
     } catch { /* 一覧の開閉を覚えておけないだけで、表示は続ける */ }
   }
 
+  // 一覧を描くあいだだけ、学びの書の記録を一度だけ読む（動画ごとに読み直さない）
+  let ownedBooksCache = null
+  function ownedPageStage(task) {
+    const api = window.MeguruLearningPages
+    if (!api) return 0
+    if (!ownedBooksCache) {
+      try { ownedBooksCache = api.migrateArchive(JSON.parse(localStorage.getItem('meguru-echo-archive-v1') || '{}')).books || [] } catch { ownedBooksCache = [] }
+    }
+    const { id } = site.learningBookFor(data, task)
+    const owned = ownedBooksCache.find((book) => book.id === id)
+    return owned ? api.acquiredStage(owned) : 0
+  }
+
+  // 学びのページを、初級・中級・上級のどこまで獲得しているかを、3つの印で見せる
+  const STAGE_NAMES = ['初級', '中級', '上級']
+  function pageLevelHtml(stage) {
+    const label = stage > 0 ? `学びのページ：${STAGE_NAMES[stage - 1]}まで獲得` : '学びのページ：まだ獲得していません'
+    return `<span class="vs-page-level${stage > 0 ? ' is-owned' : ''}" role="img" aria-label="${label}" title="${label}">
+      <span class="vs-page-level-label">ページ</span>${STAGE_NAMES.map((name, index) => `<i class="stage-${index + 1}${stage > index ? ' is-on' : ''}">${name}</i>`).join('')}
+    </span>`
+  }
+
   function taskRowHtml(task, number, category) {
     const done = site.isCompleted(task.id)
     const estimate = site.estimatedDisplay(data, task)
@@ -259,7 +281,7 @@
       <span class="vs-task-status" aria-hidden="true">${locked ? icon.lock : done ? icon.check : icon.play}</span>
       <span class="vs-task-main">
         <span class="vs-task-titleline"><span class="vs-task-number">${String(number).padStart(2, '0')}</span><span class="vs-task-title">${esc(task.title)}</span></span>
-        <span class="vs-task-meta">${playableNow ? `<span class="vs-now-chip">${story ? '今回の動画' : '再生できます'}</span>` : ''}${upNext ? '<span class="vs-now-chip is-next">次はここ</span>' : ''}${locked ? `<span class="vs-lock-reason">${icon.lock}物語を進めると見られます</span>` : ''}<span class="vs-estimate" data-estimate-for="${esc(task.id)}" title="目安の所要時間"${estimate ? '' : ' hidden'}>${icon.clock}${esc(estimate)}</span>${done ? '<span class="vs-done-chip">完了</span>' : ''}</span>
+        <span class="vs-task-meta">${playableNow ? `<span class="vs-now-chip">${story ? '今回の動画' : '再生できます'}</span>` : ''}${upNext ? '<span class="vs-now-chip is-next">次はここ</span>' : ''}${locked ? `<span class="vs-lock-reason">${icon.lock}物語を進めると見られます</span>` : ''}${done ? `<span class="vs-done-chip is-solid">${icon.check}完了</span>` : locked ? '' : '<span class="vs-todo-chip">未完了</span>'}${locked ? '' : pageLevelHtml(ownedPageStage(task))}<span class="vs-estimate" data-estimate-for="${esc(task.id)}" title="目安の所要時間"${estimate ? '' : ' hidden'}>${icon.clock}${esc(estimate)}</span></span>
       </span>
       <span class="vs-task-arrow" aria-hidden="true">${locked ? '' : icon.right}</span>
       <span class="sr-only">${done ? '（完了）' : ''}${locked ? '（まだ見れません）' : ''}</span>
@@ -324,7 +346,7 @@
     return `<div class="vs-topic${all ? ' is-complete' : ''}" data-motion-item>
       <button type="button" class="vs-topic-head" aria-expanded="${String(!isCollapsed)}" aria-controls="${panelId}" data-topic-key="${esc(key)}">
         <span class="vs-topic-copy">
-          <span class="vs-topic-titleline"><span class="vs-topic-title">${esc(group.topic.name)}</span>${rateHtml(done, total, 'vs-topic-count')}</span>
+          <span class="vs-topic-titleline">${all ? `<span class="vs-topic-check" aria-hidden="true">${icon.check}</span>` : ''}<span class="vs-topic-title">${esc(group.topic.name)}</span>${all ? `<span class="vs-done-chip is-solid">${icon.check}すべて完了</span>` : `<span class="vs-topic-tally">${done}/${total} 完了</span>`}${rateHtml(done, total, 'vs-topic-count')}</span>
           ${group.topic.description ? `<span class="vs-topic-description">${rich(group.topic.description)}</span>` : ''}
         </span>
         <span class="vs-topic-chevron" aria-hidden="true">${icon.down}</span>
@@ -398,6 +420,7 @@
   }
 
   function renderMenu(restoring = false) {
+    ownedBooksCache = null
     const asset = assetInfo(currentAsset)
     const categories = site.categoriesForAsset(data, asset.id)
     const single = categories.length === 1 && categoryOpenable(categories[0]) ? categories[0] : null
@@ -442,7 +465,10 @@
       <header class="vs-menu-head" data-motion-item>
         <span class="vs-head-glints" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
         <a class="vs-back" href="#garden-home">${icon.left}<span>資産を選びなおす</span></a>
-        <h1 id="vs-menu-title" tabindex="-1">${esc(single ? single.name : asset.label)}</h1>
+        <div class="vs-menu-titleline">
+          <img class="vs-menu-asset-art" src="./assets/asset-${esc(asset.id)}.webp" alt="" width="132" height="132" decoding="async">
+          <h1 id="vs-menu-title" tabindex="-1">${esc(single ? single.name : asset.label)}</h1>
+        </div>
         ${single?.description ? `<div class="vs-rich vs-menu-description">${rich(single.description)}</div>` : ''}
         ${single?.headerText ? `<div class="vs-header-text vs-rich">${rich(single.headerText)}</div>` : ''}
         ${tasks.length ? percentBlock(done, tasks.length) : ''}

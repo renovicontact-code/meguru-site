@@ -654,7 +654,7 @@
     event.preventDefault()
     backToCatalog()
   })
-  document.getElementById('garden-nav-home').addEventListener('click', (event) => {
+  document.getElementById('garden-nav-home')?.addEventListener('click', (event) => {
     if (document.body.classList.contains('is-video-player-open')) {
       event.preventDefault()
       backToCatalog()
