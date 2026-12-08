@@ -263,6 +263,15 @@ body.is-embed-open { overflow: hidden; }
 .vs-page-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .vs-page-actions .primary { min-height: 48px; min-width: 180px; }
 .vs-page-actions .primary:disabled { opacity: .45; filter: none; transform: none; }
+/* 学びのページの獲得条件（初級・中級・上級） */
+.vs-page-steps { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.vs-page-steps li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; }
+.vs-page-steps li.is-next { border-color: rgba(242, 210, 138, .5); background: rgba(242, 210, 138, .08); }
+.vs-page-steps b { padding: 2px 8px; border: 1px solid rgba(242, 210, 138, .5); border-radius: 3px; color: #f2d28a; font-size: 13px; letter-spacing: .08em; white-space: nowrap; }
+.vs-page-steps li.is-done b { border-color: #c4513a; color: #fff4e6; background: #a73a2b; }
+.vs-page-steps span { font-size: 13px; line-height: 1.7; }
+.vs-page-steps small { color: #f2d28a; font-size: 12px; white-space: nowrap; }
+.vs-page-steps li.is-done small { color: #e9b9a6; }
 .vs-page-owned { display: inline-flex; align-items: center; gap: 6px; color: #f2d28a; font-size: 14px; }
 .vs-page .video-learning-error { grid-column: 1 / -1; margin: 0; }
 .vs-next { display: flex; justify-content: flex-end; margin-top: 18px; }
@@ -309,6 +318,8 @@ body.is-embed-open { overflow: hidden; }
   .vs-complete { padding: 16px; }
   .vs-complete-toggle { width: 100%; }
   .vs-page { grid-template-columns: 1fr; }
+  .vs-page-steps li { grid-template-columns: auto minmax(0, 1fr); }
+  .vs-page-steps small { grid-column: 2; }
   .vs-page-actions { justify-content: stretch; }
   .vs-page-actions > * { flex: 1 1 auto; }
   .vs-next-button { width: 100%; }

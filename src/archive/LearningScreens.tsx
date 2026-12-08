@@ -70,7 +70,7 @@ export function QuestionScreen({ book, question: liveQuestion, purpose, assignme
             {error && <p className="form-error" id="answer-error" role="alert">{error}</p>}
             <button type="submit" className="primary-button ink"><PenLine size={18} />回答を保存する</button>
           </form> : <div className="answer-result">
-            {earnedStage && <section className="stage-earned" role="status"><Sparkles size={22} /><div><span>学びのページに{VOLUME_LABELS[earnedStage]}が書き足されました</span><h2>{book.title} {VOLUME_LABELS[earnedStage]}</h2><p>Q{earnedStage + 2}も日々の問いかけの候補に加わりました。自己評価やメモは獲得条件ではありません。</p></div></section>}
+            {earnedStage && <section className="stage-earned" role="status"><Sparkles size={22} /><div><span>{VOLUME_LABELS[earnedStage]}の学びのページを獲得しました</span><h2>{book.title} {VOLUME_LABELS[earnedStage]}</h2><p>Q{earnedStage + 2}も日々の問いかけの候補に加わりました。自己評価やメモは獲得条件ではありません。</p></div></section>}
             <section className="saved-answer"><span><Check size={15} />保存した回答</span><p>{savedAnswer?.answer}</p><small>{formatDate(savedAnswer?.answeredAt)}に保存{assignmentId ? '・この出題枠の回答として記録' : purpose === 'review' ? '・再学習と復習回答を記録' : ''}</small></section>
             <section className="answer-confirmation"><h2>確認ポイント・振り返りの観点</h2><p>{question.confirmation}</p>{question.answerExample && <div><h3>回答例</h3><p>{question.answerExample}</p></div>}<div><h3>振り返りの観点</h3><p>{question.selfEvaluation}</p></div></section>
             {question.echoResponse && <blockquote className="question-echo-response">{echoText(question.echoResponse)}</blockquote>}
@@ -84,7 +84,7 @@ export function QuestionScreen({ book, question: liveQuestion, purpose, assignme
             </div>
           </div>}
         </article>
-        <aside className="question-aside"><MessageCircleQuestion size={28} /><span>ONE QUESTION AT A TIME</span><p>正しさを競うためではなく、自分がどう理解したかを確かめる時間です。復習は、答えられたときにも使えます。</p>{question.source && <small>{question.source}</small>}</aside>
+        <aside className="question-aside"><MessageCircleQuestion size={28} /><span>ONE QUESTION AT A TIME</span><p>正しさを競うためではなく、自分がどう理解したかを確かめる時間です。復習は、答えられたときにも使えます。</p></aside>
       </div>
     </main>
   )

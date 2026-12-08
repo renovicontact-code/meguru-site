@@ -2518,3 +2518,46 @@
 @media (max-width: 899px) {
   .echo-archive-app .collection-book-head { grid-template-columns: 96px minmax(0, 1fr); }
 }
+
+/* 学びのページの獲得条件：初級は最初の学習、中級・上級は元の動画の再復習と復習の問いへの回答。三段階を並べ、次に目指す段階を目立たせる。 */
+.echo-archive-app .collection-conditions {
+  margin-top: 22px;
+  padding: 18px 18px 14px;
+  border: 1px solid var(--garden-line);
+  border-radius: 10px;
+  background: rgba(5, 18, 35, .42);
+}
+.echo-archive-app .collection-conditions h3 { margin: 0 0 12px; color: var(--garden-gold); font-family: var(--font-book); font-size: 15px; font-weight: 600; letter-spacing: .08em; }
+.echo-archive-app .collection-conditions ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.echo-archive-app .collection-conditions li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.echo-archive-app .collection-conditions li.is-next { border-color: rgba(242, 210, 138, .55); background: rgba(242, 210, 138, .09); }
+.echo-archive-app .collection-condition-badge { padding: 3px 9px; border: 1px solid rgba(242, 210, 138, .5); border-radius: 3px; color: var(--garden-gold); font-size: 13px; font-weight: 700; letter-spacing: .1em; white-space: nowrap; }
+.echo-archive-app .collection-conditions li.is-done .collection-condition-badge { border-color: #c4513a; color: #fff4e6; background: #a73a2b; }
+.echo-archive-app .collection-conditions li p { margin: 0; color: var(--garden-text); font-size: 14px; line-height: 1.7; }
+.echo-archive-app .collection-conditions li.is-later p { color: var(--garden-muted); }
+.echo-archive-app .collection-conditions li small { display: inline-flex; align-items: center; gap: 4px; color: var(--garden-muted); font-size: 12px; white-space: nowrap; }
+.echo-archive-app .collection-conditions li.is-next small { color: var(--garden-gold); font-weight: 700; }
+.echo-archive-app .collection-conditions li.is-done small { color: #e9b9a6; }
+.echo-archive-app .collection-conditions-note { margin: 10px 0 0; color: var(--garden-muted); font-size: 12px; line-height: 1.7; }
+@media (max-width: 899px) {
+  .echo-archive-app .collection-conditions { padding: 14px 12px 12px; }
+  .echo-archive-app .collection-conditions li { grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; padding: 10px; }
+  .echo-archive-app .collection-conditions li small { grid-column: 2; }
+  .echo-archive-app .collection-conditions li p { font-size: 13px; }
+}
+/* 学びの詳細：次の段階を獲得するまでの手順 */
+.echo-archive-app .review-steps { display: grid; gap: 6px; margin: 4px 0 10px; padding-left: 1.5em; list-style: decimal; font-size: 14px; line-height: 1.75; }
+.echo-archive-app .review-steps li::marker { color: #9a6a1c; font-weight: 700; }
+.echo-archive-app .review-section .review-note { margin: 0; color: #5f5135; font-size: 12px; }
+.echo-archive-app .review-section > small { font-size: 11px; }
+/* 本文：まだの段階の獲得条件を、段階の切り替えのすぐ下に書く */
+.echo-archive-app .reading-next-condition { position: relative; margin: -6px 0 18px; padding: 10px 14px; border-left: 3px solid #b88a3a; color: #3f3420; background: rgba(184, 138, 58, .1); font-size: 13px; line-height: 1.75; }
+.echo-archive-app .reading-next-condition b { margin-right: 8px; color: #7a5716; }

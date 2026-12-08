@@ -79,7 +79,7 @@ export function PageSheet({ genre, title, stage = 0, className = '' }: { genre: 
     <div
       className={`page-sheet page-sheet-${genre} ${blank ? 'is-blank' : 'is-written'} ${className}`}
       role="img"
-      aria-label={blank ? `まだ白紙の学びのページ『${title}』` : `${data.label}の学びのページ『${title}』、${STAGE_NAMES[Math.min(3, stage)]}まで書き込み済み`}
+      aria-label={blank ? `まだ白紙の学びのページ『${title}』` : `${data.label}の学びのページ『${title}』、${STAGE_NAMES[Math.min(3, stage)]}まで獲得済み`}
       style={{ '--page-genre': data.color } as React.CSSProperties}
     >
       <img className="page-sheet-paper" src={siteUrl(PAGE_PAPER)} alt="" draggable={false} />

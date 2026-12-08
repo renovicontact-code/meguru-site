@@ -574,6 +574,19 @@
     return index >= 0 ? ordered[index + 1] || null : null
   }
 
+  // 学びのページの獲得条件。中級・上級は、学びの書で元の動画を再復習して、復習の問いに答えると獲得する。
+  const PAGE_STAGES = [
+    ['初級', 'このタスクを完了すると獲得'],
+    ['中級', '初級の獲得後、学びの書でこの動画を再復習し、復習の問い（Q4）に答えると獲得'],
+    ['上級', '中級の獲得後、学びの書でもう一度この動画を再復習し、復習の問い（Q5）に答えると獲得'],
+  ]
+  function pageSteps(stage) {
+    return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件">${PAGE_STAGES.map(([label, text], index) => {
+      const status = stage > index ? 'is-done' : stage === index ? 'is-next' : ''
+      return `<li class="${status}"><b>${label}</b><span>${text}</span><small>${stage > index ? '獲得済み' : stage === index ? '次はここ' : ''}</small></li>`
+    }).join('')}</ol>`
+  }
+
   function bookState(task) {
     const api = window.MeguruLearningPages
     if (!api) return { owned: false, id: '' }
@@ -581,7 +594,8 @@
     let archive = {}
     try { archive = api.migrateArchive(JSON.parse(localStorage.getItem('meguru-echo-archive-v1') || '{}')) } catch { archive = {} }
     const owned = (archive.books || []).find((book) => book.id === id)
-    return { owned: Boolean(owned && api.acquiredStage(owned) >= 1), id }
+    const stage = owned ? api.acquiredStage(owned) : 0
+    return { owned: stage >= 1, stage, id }
   }
 
   function renderTask(task) {
@@ -677,10 +691,11 @@
         <div class="vs-page-copy">
           <h2 id="vs-page-title">${icon.sparkle}<span>「学びのページ」</span></h2>
           <p>${page.owned ? 'エコーの本に加わっています。' : done ? 'まだ受け取っていません。受け取ると、エコーの本に加わります。' : '「タスクを完了する」を押すと、エコーの本に加わります。'}</p>
+          ${pageSteps(page.stage || 0)}
         </div>
         <div class="vs-page-actions">
           ${page.owned
-            ? `<span class="vs-page-owned">${icon.check}獲得済み</span><a class="secondary" href="../echo-archive/index.html?collection=1">${icon.book}学びの書で読む</a>`
+            ? `<span class="vs-page-owned">${icon.check}${PAGE_STAGES[Math.min(3, page.stage || 1) - 1][0]}まで獲得済み</span><a class="secondary" href="../echo-archive/index.html?collection=1&amp;page=${encodeURIComponent(page.id)}">${icon.book}${(page.stage || 1) < 3 ? '学びの書で読む・再復習する' : '学びの書で読む'}</a>`
             : done ? '<button type="button" class="primary" id="vs-acquire">「学びのページ」を受け取る</button>' : ''}
         </div>
         <p class="video-learning-error" id="vs-acquire-error" role="alert"></p>
