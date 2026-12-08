@@ -648,8 +648,8 @@ export function playPlaceMenuSound(enabled: boolean, kind: 'open' | 'close', cou
   const now = ctx.currentTime + 0.01
   const open = kind === 'open'
   const master = ctx.createGain()
-  // 開く音・閉じる音とも、以前（1.5 / 1.6）の約7割に下げた
-  master.gain.value = open ? 1.05 : 1.12
+  // 開く音・閉じる音とも、さらに約7割に下げた（1.5 / 1.6 → 1.05 / 1.12 → 0.74 / 0.78）
+  master.gain.value = open ? 0.74 : 0.78
   master.connect(ctx.destination)
 
   // 風切り音（帯域を絞ったノイズを掃引し、左右にも少し流して回転感を出す）
