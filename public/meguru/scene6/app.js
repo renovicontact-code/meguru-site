@@ -25,37 +25,59 @@
     { id: 's1', dragon: true, status: true, next: 1, lines: ['ドラゴンが、ゆっくりと翼を広げた。', 'その目に、はっきりと力が戻っている。'] },
     { id: 's2', dragon: true, speaker: true, choices: true, lines: ['……もう、大丈夫。', '体が、こんなに軽い。', '君が何度も学んで、教えてくれたからだね。', '……それに、さっきまで読めなかった記憶も。', '今なら、開ける気がする。'] },
     { id: 's3', book: true, speaker: true, action: '記憶をたどる', nextLabel: '記憶をたどる', lines: ['前には読めなかったページが、はっきりと見える。', '……読める。', 'ここへ来る前のことも、思い出せる。'] },
+    // 回想は、短い一文ずつ切り替えて見せる（一度に出す文は、おおよそ20字まで）。
     { id: 's4-intro', image: ASSETS.valleyFlight, memory: true, speaker: true, next: 4, lines: [
-      'あの時の僕は、広い空を進みながら、まだ知らない場所へ向かっていたんだ。',
-      '風の音と遠くの景色を見ていたら、またあの時のことが思い出せるよ。',
+      'あの時の僕は、広い空を飛んでいた。',
+      'まだ知らない場所へ向かって。',
+      '風の音。遠くの景色。',
+      '……思い出してきたよ。',
     ] },
     { id: 's4a', image: ASSETS.flight, memory: true, speaker: true, next: 5, lines: [
-      '胸元には、まだ小さな卵があった。大切な人へ届けるために、丁寧に抱えながら飛んでいたんだ。',
-      '途中で折れた枝が翼にぶつかって、一瞬、体勢を崩した。',
-      '何より先に卵を守らなければって、胸の前の翼をしっかり閉じた。',
-      '傷ついたのは僕の翼だけでよかった。卵だけは落としたくなかったんだ。',
+      '胸元には、小さな卵があった。',
+      '大切な人へ届ける卵だ。',
+      '落とさないよう、そっと抱えていた。',
+      'そのとき、折れた枝が翼に当たった。',
+      '体が、ぐらりと傾いた。',
+      'とっさに、翼で卵を包んだ。',
+      '翼なら、傷ついてもいい。',
+      '卵だけは、落としたくなかった。',
     ] },
     { id: 's4b', image: ASSETS.accident, memory: true, speaker: true, next: 6, lines: [
-      'そのまま地面へ降りた。体に衝撃が走ったけれど、最初に見たのは卵のことだった。',
-      '卵は無事だったよ。だからこそ、このまま止まるわけにはいかないと思った。',
-      'あの時は、どうしてこんなに守らなきゃって思ったのか、今なら少し分かる気がする。',
+      'そのまま、地面へ降りた。',
+      '体に、強い衝撃が走った。',
+      'でも、最初に見たのは卵だった。',
+      '卵は、無事だった。',
+      'だから、ここで止まれないと思った。',
+      'どうしてあんなに守りたかったのか。',
+      '今なら、少し分かる気がする。',
     ] },
     { id: 's4c', image: ASSETS.shelter, memory: true, speaker: true, next: 7, lines: [
-      'けれど、翼も足もうまく動かなくて、遠くへ進めなかった。',
-      'だから卵を身体の中にそっと取り込んで隠した。温もりが途切れないように、じっと抱きしめていたんだ。',
-      '学びを受け取りに行かなければって思っても、そのときは起き上がることすら難しかった。',
-      'それでも、この子だけは守りたかった。あのときの僕は、それしか考えられなかった。',
+      'けれど、翼も足も動かなかった。',
+      'もう、遠くへは進めない。',
+      'だから卵を、体の中にそっと隠した。',
+      '温もりが、途切れないように。',
+      '学びを受け取りに行かなきゃ。',
+      'そう思っても、起き上がれなかった。',
+      'それでも、この子だけは守りたかった。',
+      'それしか、考えられなかった。',
     ] },
     { id: 's4d', image: ASSETS.time, memory: true, speaker: true, next: 8, lines: [
-      'その後も長い時間が流れて、助けを呼ぶ声すら出せなくなった。',
-      '少しずつ力が弱くなって、記憶のページの文字もぼやけて、読めなくなっていった。',
-      'いつまで待っていたんだろうって思うこともあった。でも、卵のことだけは忘れたくなかったんだ。',
-      'だから、最後まで温もりを絶やさないようにしていた。あの日々は、今でも胸に残っているよ。',
+      '長い、長い時間が流れた。',
+      '助けを呼ぶ声も、出せなくなった。',
+      '少しずつ、力が弱くなっていった。',
+      '記憶のページの文字も、ぼやけていった。',
+      'いつまで待つんだろう、と思った。',
+      'でも、卵のことだけは忘れなかった。',
+      '最後まで、温もりを絶やさずにいた。',
+      'あの日々は、今も胸に残っているよ。',
     ] },
     { id: 's4e', image: ASSETS.discovery, memory: true, speaker: true, next: 9, lines: [
-      'いつの間にか僕は本の姿になって、庭の学び舎で静かに休んでいた。',
-      'あなたが来てくれたとき、最初は本当に驚いた。ようやく、新しい学びを届けてもらえたからだね。',
-      'その日のあなたの学びが、僕をもう一度開かせてくれた。忘れられない一日だよ。',
+      'いつの間にか、僕は本の姿になっていた。',
+      '庭の学び舎で、静かに眠っていたんだ。',
+      '君が来てくれたときは、驚いたよ。',
+      'やっと、新しい学びが届いたんだ。',
+      '君の学びが、僕をもう一度ひらいてくれた。',
+      '忘れられない一日だよ。',
     ] },
     { id: 's5', dragon: true, speaker: true, next: 10, lines: [
       'つまり、あのとき枝に当たって動けなくなって、学びを受け取りに行けないまま、長い時間がたったんだよね。',
@@ -300,7 +322,7 @@
       ? 'memory-image-dissolve-clone'
       : kind === 'backdrop' ? 'memory-backdrop-dissolve-clone' : 'memory-entity-dissolve-clone'
     clone.classList.add(cloneClass, `is-${phase}`)
-    if (kind === 'image' && /memory-(?:valley-flight|flight|accident|egg-shelter|time-passing|book-discovery)\.(?:png|webp)/.test(source.currentSrc || source.src)) {
+    if (kind === 'image' && /memory-(?:valley-flight|flight|accident|egg-shelter|time-passing|book-discovery)(?:-wide)?\.(?:png|webp)/.test(source.currentSrc || source.src)) {
       clone.classList.add('is-memory-artwork')
     }
     clone.style.setProperty('visibility', 'visible', 'important')
@@ -371,6 +393,8 @@
   function renderStage() {
     const current = currentStage()
     sceneImage.src = current.image || ASSETS.desk
+    // 横長に描き広げた記憶の絵は、PCでは画面いっぱいに、縦長の画面では中央を切り抜いて見せる
+    sceneImage.classList.toggle('is-wide-memory', Boolean(current.memory) && /-wide\.(?:png|webp)$/.test(sceneImage.src))
     sceneImage.alt = current.memory ? '庭の学び舎で、ドラゴンに残っていた旅の記憶をたどっている' : current.dragon ? '庭の机の前で、元気を取り戻したドラゴンがいる' : '現在の学びの書が開かれ、古い記憶が読める状態です'
     memoryBackdrop.hidden = !current.memory
     if (current.memory) memoryBackdrop.src = current.image

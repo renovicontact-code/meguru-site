@@ -248,8 +248,8 @@ html.motion-reduced .egg-intro-overlay { transition: none; }
 
 @media (min-width: 900px) and (orientation: landscape) {
   /* 縦長の原画を字幕の手前へ全体表示し、左右は同じ絵のぼかしで繋げる。 */
-  .scene[data-memory="true"] .scene-image:not(.memory-image-dissolve-clone),
-  .memory-image-dissolve-clone.is-memory-artwork {
+  .scene[data-memory="true"] .scene-image:not(.memory-image-dissolve-clone):not(.is-wide-memory),
+  .memory-image-dissolve-clone.is-memory-artwork:not(.is-wide-memory) {
     top: 0;
     bottom: auto;
     height: calc(100% - clamp(156px, 18vh, 270px));
@@ -311,3 +311,10 @@ html.motion-reduced .memory-sequence-noise {
 html.motion-reduced .memory-sequence-noise { opacity: .12; }
 html.motion-reduced .visual-stage[data-memory-atmosphere="true"]::before { opacity: .18; }
 html.motion-reduced .visual-stage[data-memory-atmosphere="true"]::after { opacity: .42; }
+
+/* 横長の記憶の絵：どの画面でも全体を覆い、横が足りない画面では中央を縦に切り抜く。 */
+.scene[data-memory="true"] .scene-image.is-wide-memory,
+.memory-image-dissolve-clone.is-memory-artwork.is-wide-memory {
+  object-fit: cover;
+  object-position: 50% 45%;
+}
