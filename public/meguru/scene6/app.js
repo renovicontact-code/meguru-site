@@ -113,16 +113,9 @@
   let typeController = null
   let advancing = false
   let transitioning = false
-  let scene6BgmStarted = false
   let memoryAtmosphereActive = false
   let memoryNoiseFrame = 0
   let memoryNoiseLastFrame = 0
-
-  function startScene6Bgm() {
-    if (scene6BgmStarted) return
-    scene6BgmStarted = true
-    window.MeguruStory.registerBgm('./assets/scene6-bgm.mp3')
-  }
 
   if (!PREVIEW_MODE && !progress.recoverySnapshot) {
     writeProgress({ recoverySnapshot: 100, recoveryAchievedAt: new Date().toISOString() })
@@ -140,9 +133,6 @@
       onComplete: () => {
         typing = false
         typeController = null
-        // 「……もう、大丈夫。」の表示完了後にだけBGMを開始する。
-        // 途中再開でこれ以降の場面から入った場合も、最初に表示した行の完了後に開始する。
-        if (currentStage().id !== 's1') startScene6Bgm()
         updateControls()
       },
     })
@@ -480,8 +470,8 @@
     preload.src = source
   }
 
-  // 指定のセリフより前に、別のBGMを持ち越さない。
-  window.MeguruStory.stopBgm(0)
+  // BGMはシーンの最初から流す（ブラウザが自動再生を止めた場合は、最初のタップで始まる）。
+  window.MeguruStory.registerBgm('./assets/scene6-bgm.mp3')
   window.MeguruStory.bindClickSound(document)
   renderStage()
 })()
