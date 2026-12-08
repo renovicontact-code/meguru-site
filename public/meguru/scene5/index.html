@@ -8,14 +8,14 @@
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#102d1c">
-  <meta name="description" content="綴った学びと自分の言葉を見返し、ドラゴンと一緒に思い出すシーン5。">
+  <meta name="description" content="エコーが学びの書の姿になり、これまで学んだページの見方を案内するシーン5。">
   <title>シーン5｜めぐるマネーサロン</title>
   <link rel="icon" type="image/png" href="../../favicon.png">
   <link rel="preload" as="image" href="../../meguru/assets/morning-garden.webp" fetchpriority="high">
   <link rel="stylesheet" href="../scene2/styles.css?v=20261207-echo-caption-match">
   <link rel="stylesheet" href="../scene3/styles.css?v=20261202-soft-memory">
   <link rel="stylesheet" href="../scene4/styles.css?v=20261202-echo-caption">
-  <link rel="stylesheet" href="./styles.css?v=20261207-fixed-garden">
+  <link rel="stylesheet" href="./styles.css?v=20261208-book-tutorial">
   <link rel="stylesheet" href="../fullscreen-story.css">
   <script src="../inline-video.js?v=20261208-keep-bgm"></script>
   <script src="../site-loader.js?v=20261207-site-motion"></script>
@@ -24,10 +24,9 @@
   <script src="../scene-layout.js" defer></script>
   <script src="../story-audio.js?v=20261208-bgm-fade" defer></script>
   <script src="../memory-echo.js?v=20261202-soft-memory" defer></script>
-  <script src="../learning-pages.js?v=20261208-gift-state" defer></script>
   <script src="../sanctuary-light.js" defer></script>
-  <script src="../scene-light.js?v=20261207-site-motion" defer></script>
-  <script src="./app.js?v=20261208-gift-home" defer></script>
+  <script src="../scene-light.js?v=20261208-dissolve-skip" defer></script>
+  <script src="./app.js?v=20261208-book-tutorial" defer></script>
   <script src="../tap-anywhere.js" defer></script>
   <link rel="stylesheet" href="../direct-controls.css">
   <link rel="stylesheet" href="../ground-book.css">
@@ -39,94 +38,24 @@
     <h1 class="sr-only">シーン5</h1>
     <a class="home-link" href="../../" aria-label="すみかにもどる">すみかにもどる</a>
     <section id="visual-stage" class="visual-stage" aria-label="場面画像">
-      <img id="scene-image" class="scene-image" src="../../meguru/assets/morning-garden.webp" alt="庭の机の前で、少し回復したドラゴンがこちらを見ている" width="1024" height="1536" draggable="false" fetchpriority="high">
+      <img id="scene-image" class="scene-image" src="../../meguru/assets/morning-garden.webp" alt="庭の机の前で、少し元気になったエコーがこちらを見ている" width="1024" height="1536" draggable="false" fetchpriority="high">
       <canvas class="komorebi-canvas sanctuary-scene-light" aria-hidden="true" data-effect="sunlight-wind-motes" data-frame="0"></canvas>
       <div id="binding-glow" class="binding-glow" aria-hidden="true" hidden></div>
       <img id="dragon-layer" class="dragon-layer" src="../scene4/assets/dragon-recovered.webp" alt="" draggable="false">
-      <img id="dragon-emblem" class="dragon-emblem" src="../scene3/assets/emblem-gold.png" alt="" draggable="false" hidden>
       <img id="book-layer" class="book-layer is-ground-book" src="../scene2/assets/learning-book-ground.png" alt="" width="1536" height="1024" draggable="false" hidden>
-      <button id="object-hotspot" class="object-hotspot" type="button" aria-label="記録を開く" hidden disabled></button>
+      <button id="object-hotspot" class="object-hotspot" type="button" aria-label="エコーに触れて、本の姿になってもらう" hidden disabled></button>
     </section>
     <section class="story-panel" aria-label="地の文と行動">
-      <span id="speaker" class="speaker">ドラゴン</span>
+      <span id="speaker" class="speaker" hidden>エコー</span>
       <button id="narration" class="narration" type="button" aria-label="文章を読み進める">
-        <span id="narration-text" class="narration-text" aria-live="polite" aria-atomic="true">君が教えてくれたことは、ここに綴られている。</span>
+        <span id="narration-text" class="narration-text" aria-live="polite" aria-atomic="true">君が届けてくれたページのおかげで、体に力が戻ってきたよ。</span>
         <span id="next-label" class="next-label" aria-hidden="true">次へ</span>
       </button>
-      <p id="context-note" class="task-title" hidden></p>
-      <p id="echo-guide" class="task-title" hidden>エコーに触れて、記録を開いてみよう</p>
+      <p id="echo-guide" class="task-title" hidden>エコーに触れて、本の姿になってもらおう</p>
       <button id="action-button" class="action-button" type="button" hidden></button>
-      <div id="choice-group" class="choice-group" aria-label="行動を選ぶ" hidden></div>
-      <div id="final-actions" class="final-actions" hidden>
-        <button id="next-learning" type="button" class="action-button is-loop-next">続けて学習する<span class="loop-cue" aria-hidden="true"></span></button>
-        <button id="home-return" type="button" class="action-button">ホームに戻る</button>
-      </div>
     </section>
   </main>
 
-  <section id="record-editor" class="page-editor" aria-label="綴ったページの記録" hidden>
-    <article class="learning-page-document record-document">
-      <img class="document-emblem" src="../scene3/assets/emblem-gold.png" alt="" aria-hidden="true">
-      <span class="document-kicker">綴じられた学びのページ</span>
-      <h2 id="record-title"></h2>
-      <div id="record-body" class="page-body"></div>
-      <section class="record-note-section"><h3>あなたが添えた言葉</h3><blockquote id="record-note"></blockquote></section>
-      <p id="record-date" class="page-author"></p>
-      <p class="page-author">このページの学びを残した人：Mr.S</p>
-      <a id="record-source" class="record-source" href="../../video-learning/index.html" target="_blank" rel="noreferrer" hidden>元の教材を開く</a>
-      <div class="record-dialogue"><span id="record-narration-text"></span><button id="record-next" class="action-button" type="button">次へ</button></div>
-      <div id="record-actions" class="record-actions" hidden>
-        <button id="record-another" type="button" class="action-button">別のページを見る</button>
-        <a id="record-source-action" class="action-button" href="../../video-learning/index.html" target="_blank" rel="noreferrer" hidden>元の教材を見る</a>
-        <button id="record-close" type="button" class="action-button">記録を閉じる</button>
-      </div>
-    </article>
-  </section>
-
-  <section id="recall-editor" class="page-editor" aria-label="思い出して答える" hidden>
-    <article class="learning-page-document">
-      <span id="question-theme" class="document-kicker"></span>
-      <span id="question-kind" class="question-kind"></span>
-      <h2 id="question-prompt"></h2>
-      <p id="question-guide" class="editor-narration">思い出せる範囲で、あなたの言葉で書いてみよう。</p>
-      <textarea id="answer-input" rows="6" maxlength="2000" aria-describedby="question-guide answer-error"></textarea>
-      <p id="answer-error" class="insight-error" role="alert"></p>
-      <button id="answer-submit" class="action-button" type="button">回答する</button>
-    </article>
-  </section>
-
-  <section id="review-editor" class="page-editor" aria-label="回答を確かめる" hidden>
-    <article class="learning-page-document">
-      <span class="document-kicker">今回の回答</span>
-      <blockquote id="review-answer" class="review-block"></blockquote>
-      <section id="review-knowledge" hidden>
-        <h2>登録済みの正答の要点</h2><p id="review-answer-example"></p>
-        <h2>確認基準</h2><p id="review-confirmation"></p>
-        <div id="review-explanation" class="page-body"></div>
-        <p id="rating-prompt" class="editor-narration">要点を見る前に、どれくらい思い出せた？</p>
-        <div id="rating-options" class="rating-options" role="group" aria-label="4段階の自己評価">
-          <button type="button" data-rating="Again" data-value="1" class="action-button">思い出せなかった</button>
-          <button type="button" data-rating="Hard" data-value="2" class="action-button">難しかったが思い出せた</button>
-          <button type="button" data-rating="Good" data-value="3" class="action-button">思い出せた</button>
-          <button type="button" data-rating="Easy" data-value="4" class="action-button">すぐに思い出せた</button>
-        </div>
-      </section>
-      <section id="review-reflection" hidden>
-        <p id="review-response" class="editor-narration"></p>
-        <p class="unconnected-note">この種類の専用評価とFSRSの再提示設定は未接続です。今回は回答を記録し、知識用の4段階評価には変換しません。</p>
-        <button id="review-continue" type="button" class="action-button">回答を記録して進める</button>
-      </section>
-    </article>
-  </section>
-
-  <section id="memo-editor" class="page-editor" aria-label="今回の振り返り" hidden>
-    <article class="learning-page-document">
-      <span class="document-kicker">今回の振り返り</span>
-      <p class="editor-narration">この評価にした理由や、今回の気づきを一言残そう。任意です。</p>
-      <textarea id="memo-input" rows="4" maxlength="2000" aria-label="今回の振り返りメモ"></textarea>
-      <button id="memo-save" class="action-button" type="button">振り返りを保存する</button>
-    </article>
-  </section>
   <script src="../direct-controls.js?v=20261202-book-signifier" defer></script>
 </body>
 </html>

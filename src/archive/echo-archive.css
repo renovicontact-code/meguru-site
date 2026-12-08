@@ -2619,3 +2619,132 @@
 html.motion-reduced .echo-archive-app .echo-gift-manager,
 html.motion-reduced .echo-archive-app .echo-gift-result { animation: none; }
 html.motion-reduced .echo-archive-app .echo-gift-meter i { transition: none; }
+
+/* ─── シーン5：学びのページの一覧を、エコーが案内する ───
+   案内する場所だけを明るく残し、エコーのセリフを画面の下（場所が下のときは上）に出す。 */
+.echo-archive-app .archive-tutorial { position: fixed; z-index: 400; inset: 0; pointer-events: none; }
+.echo-archive-app .archive-tutorial-blocker { position: fixed; inset: 0; pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.echo-archive-app .archive-tutorial.is-dimmed .archive-tutorial-blocker { background: rgba(3, 10, 20, .74); transition: background-color .3s ease; }
+.echo-archive-app .archive-tutorial-spot {
+  position: fixed;
+  border-radius: 16px;
+  box-shadow: 0 0 0 200vmax rgba(3, 10, 20, .74), 0 0 0 1.5px rgba(242, 210, 138, .85), 0 0 28px 4px rgba(242, 210, 138, .28);
+  pointer-events: none;
+  transition: left .32s cubic-bezier(.22, 1, .36, 1), top .32s cubic-bezier(.22, 1, .36, 1), width .32s cubic-bezier(.22, 1, .36, 1), height .32s cubic-bezier(.22, 1, .36, 1);
+}
+.echo-archive-app .archive-tutorial-spot.is-action { animation: archive-tutorial-pulse 1.6s ease-in-out infinite; }
+@keyframes archive-tutorial-pulse {
+  0%, 100% { box-shadow: 0 0 0 200vmax rgba(3, 10, 20, .74), 0 0 0 1.5px rgba(242, 210, 138, .85), 0 0 22px 2px rgba(242, 210, 138, .22); }
+  50% { box-shadow: 0 0 0 200vmax rgba(3, 10, 20, .74), 0 0 0 2.5px #f2d28a, 0 0 36px 8px rgba(242, 210, 138, .42); }
+}
+
+.echo-archive-app .archive-tutorial-dialog {
+  position: fixed;
+  left: 50%;
+  width: min(680px, calc(100vw - 24px));
+  display: grid;
+  gap: 10px;
+  padding: 14px 18px 16px;
+  border: 1px solid rgba(242, 210, 138, .4);
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(14, 36, 66, .97), rgba(8, 24, 46, .97));
+  color: #f2ead2;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .5), inset 0 1px rgba(242, 210, 138, .1);
+  pointer-events: auto;
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  transition: opacity .28s ease, transform .28s cubic-bezier(.22, 1, .36, 1), top .3s ease, bottom .3s ease;
+}
+.echo-archive-app .archive-tutorial-dialog.is-bottom { bottom: max(14px, env(safe-area-inset-bottom)); }
+.echo-archive-app .archive-tutorial-dialog.is-top { top: max(14px, env(safe-area-inset-top)); }
+.echo-archive-app .archive-tutorial-dialog.is-ready { opacity: 1; transform: translate(-50%, 0); }
+.echo-archive-app .archive-tutorial-dialog > header { display: flex; align-items: center; gap: 10px; }
+.echo-archive-app .archive-tutorial-speaker {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 12px;
+  border: 1px solid rgba(242, 210, 138, .45);
+  border-radius: 999px;
+  background: rgba(242, 210, 138, .12);
+  color: #f2d28a;
+  font-family: var(--font-book);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .12em;
+}
+.echo-archive-app .archive-tutorial-count { color: #a99f88; font-size: 11px; font-variant-numeric: tabular-nums; letter-spacing: .06em; }
+.echo-archive-app .archive-tutorial-skip {
+  margin-left: auto;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 1px solid rgba(242, 210, 138, .3);
+  background: transparent;
+  color: #cdc4ae;
+  font-size: 12px;
+  cursor: pointer;
+}
+.echo-archive-app .archive-tutorial-skip:hover { color: #f2d28a; }
+.echo-archive-app .archive-tutorial-text {
+  display: block;
+  width: 100%;
+  min-height: 3.6em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #f2ead2;
+  font-family: var(--font-book);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: .04em;
+  text-align: left;
+  text-wrap: wrap;
+  cursor: pointer;
+}
+.echo-archive-app .archive-tutorial-text:disabled { color: #f2ead2; cursor: default; opacity: 1; }
+.echo-archive-app .archive-tutorial-rest { color: transparent; font-style: normal; }
+.echo-archive-app .archive-tutorial-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; min-height: 40px; }
+.echo-archive-app .archive-tutorial-next,
+.echo-archive-app .archive-tutorial-primary,
+.echo-archive-app .archive-tutorial-secondary {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: filter .18s ease, background-color .18s ease, border-color .18s ease;
+}
+.echo-archive-app .archive-tutorial-next,
+.echo-archive-app .archive-tutorial-primary { border: 1px solid #ead9a6; background: #f0dfad; color: #173624; box-shadow: 0 8px 20px rgba(0, 0, 0, .26), inset 0 1px rgba(255, 255, 255, .55); }
+.echo-archive-app .archive-tutorial-next:hover,
+.echo-archive-app .archive-tutorial-primary:hover { filter: brightness(1.05); }
+.echo-archive-app .archive-tutorial-next:disabled { opacity: .5; cursor: default; }
+.echo-archive-app .archive-tutorial-secondary { border: 1px solid rgba(242, 210, 138, .34); background: rgba(7, 24, 44, .72); color: #f2ead2; }
+.echo-archive-app .archive-tutorial-secondary:hover { border-color: #f2d28a; color: #f2d28a; }
+.echo-archive-app .archive-tutorial-hint { display: inline-flex; align-items: center; gap: 8px; margin: 0 auto 0 0; color: #f2d28a; font-size: 14px; font-weight: 600; letter-spacing: .04em; }
+.echo-archive-app .archive-tutorial-hint svg { animation: archive-tutorial-tap 1.2s ease-in-out infinite; }
+.echo-archive-app .archive-tutorial-hint.is-nudged { animation: archive-tutorial-nudge .5s ease; }
+@keyframes archive-tutorial-tap { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes archive-tutorial-nudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.echo-archive-app .archive-tutorial button:focus-visible { outline: 2px solid #f2d28a; outline-offset: 2px; }
+
+@media (max-width: 560px) {
+  .echo-archive-app .archive-tutorial-dialog { padding: 12px 14px 14px; border-radius: 16px; }
+  .echo-archive-app .archive-tutorial-text { font-size: 15px; line-height: 1.75; }
+  .echo-archive-app .archive-tutorial-actions { gap: 8px; }
+  .echo-archive-app .archive-tutorial-primary,
+  .echo-archive-app .archive-tutorial-secondary { flex: 1 1 auto; padding: 0 12px; font-size: 13px; }
+}
+
+.echo-archive-app.reduced-motion .archive-tutorial-spot,
+.echo-archive-app.reduced-motion .archive-tutorial-dialog { transition: none; }
+.echo-archive-app.reduced-motion .archive-tutorial-spot.is-action,
+.echo-archive-app.reduced-motion .archive-tutorial-hint svg,
+.echo-archive-app.reduced-motion .archive-tutorial-hint.is-nudged { animation: none; }

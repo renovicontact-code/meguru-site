@@ -1053,6 +1053,22 @@ export default function App() {
   }, [])
 
   const storyLearning = archiveOpen && new URLSearchParams(location.search).get('story-learning') === '1'
+  // シーン5：エコーが本の姿になったあと、学びのページの一覧をエコーが案内する（?tutorial=scene5）
+  const scene5Tutorial = archiveOpen && new URLSearchParams(location.search).get('tutorial') === 'scene5'
+  const scene5TutorialPreview = scene5Tutorial && new URLSearchParams(location.search).get('preview') === '1'
+  const finishScene5Tutorial = (where: 'home' | 'stay') => {
+    if (!scene5TutorialPreview) {
+      try {
+        const current = JSON.parse(localStorage.getItem('meguru-scene5-progress-v1') || '{}')
+        const now = new Date().toISOString()
+        localStorage.setItem('meguru-scene5-progress-v1', JSON.stringify({ ...current, version: 1, stage: 'done', lineIndex: 0, completed: true, completedAt: current.completedAt || now, tutorialCompletedAt: now, updatedAt: now }))
+        localStorage.removeItem('meguru-active-scene-v1')
+      } catch { /* 保存できなくても、案内は閉じる */ }
+    }
+    if (where === 'home') { window.location.assign(siteUrl('')); return }
+    // 一覧に残る場合は、再読み込みで案内が始まらないように URL から外す
+    window.history.replaceState(window.history.state, '', siteUrl('echo-archive/index.html?collection=1'))
+  }
   const nextStoryTask = storyLearning && new URLSearchParams(location.search).get('story-task') === 'next'
 
   if (archiveOpen) {
@@ -1070,6 +1086,8 @@ export default function App() {
             onStoryLearningComplete={() => window.location.assign(nextStoryTask ? siteUrl('meguru/scene4/index.html') : siteUrl('meguru/scene3/index.html'))}
             echoGifts={archiveEchoGifts}
             onGiveEchoPages={giveArchivePagesToEcho}
+            tutorial={scene5Tutorial}
+            onTutorialFinish={finishScene5Tutorial}
           />
         </Suspense>
       </EchoNameContext.Provider>

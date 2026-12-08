@@ -10,6 +10,7 @@ import { Atmosphere, PageSheet, PageTuck, Sigil } from './components/Artwork'
 import BookManager from './BookManager'
 import type { EchoGiftResult, EchoGiftState } from './EchoGiftSection'
 import BookOpeningIntro from './BookOpeningIntro'
+import ArchiveTutorial from './ArchiveTutorial'
 import StoryLearningAcquisition from './StoryLearningAcquisition'
 import { cloneInitialLearningBook, INITIAL_LEARNING_BOOK_ID } from './learningContent'
 import { DailyQuestions, QuestionScreen } from './LearningScreens'
@@ -570,9 +571,12 @@ type Props = {
   echoGifts?: EchoGiftState
   /** まだ与えていないページを、まとめてエコーに与える */
   onGiveEchoPages?: (giftIds: string[]) => EchoGiftResult | null
+  /** シーン5：学びのページの一覧を、エコーが案内する */
+  tutorial?: boolean
+  onTutorialFinish?: (where: 'home' | 'stay') => void
 }
 
-export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, initialScreen = 'home', storyLearning = false, onStoryLearningComplete, storyTask = 'first', echoGifts, onGiveEchoPages }: Props) {
+export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, initialScreen = 'home', storyLearning = false, onStoryLearningComplete, storyTask = 'first', echoGifts, onGiveEchoPages, tutorial = false, onTutorialFinish }: Props) {
   const { state, setState, reset } = usePersistentState()
   const nextStoryTask = storyTask === 'next'
   const storyStorageKey = nextStoryTask ? SCENE4_STORAGE_KEY : SCENE3_STORAGE_KEY
@@ -597,6 +601,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const [libraryGenre, setLibraryGenre] = useState<GenreId>('financial')
   const [activeBookId, setActiveBookId] = useState<string>(() => storyLearning ? INITIAL_LEARNING_BOOK_ID : resumeBookId ?? state.books[0]?.id ?? INITIAL_LEARNING_BOOK_ID)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [tutorialOpen, setTutorialOpen] = useState(tutorial && !storyLearning)
   const [confirmReset, setConfirmReset] = useState(false)
   const [toast, setToast] = useState('')
   const [shellElement, setShellElement] = useState<HTMLDivElement | null>(null)
@@ -849,6 +854,18 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
       {!storyLearning && <Header screen={screen} soundOn={state.soundOn} onSound={toggleSound} onLibrary={openLibrary} onManage={() => navigate('manage')} onSettings={() => { setSettingsOpen(true); setConfirmReset(false) }} onExit={exitToTop} />}
       {renderScreen()}
       {showBookIntro && <BookOpeningIntro reduced={reduced} onReveal={() => setBookIntro('revealing')} onDone={() => setBookIntro('done')} />}
+      {tutorialOpen && screen === 'collection' && bookIntro === 'done' && (
+        <ArchiveTutorial
+          reduced={reduced}
+          selectedId={collectionBookId}
+          onSelect={setCollectionBookId}
+          onSound={sound}
+          onFinish={(where) => {
+            if (where === 'stay') { setTutorialOpen(false); setCollectionBookId(undefined) }
+            onTutorialFinish?.(where)
+          }}
+        />
+      )}
       {storyAcquisition && (
         <StoryLearningAcquisition
           title={storyAcquisition.title}

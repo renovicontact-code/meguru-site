@@ -155,7 +155,9 @@
       for (const elements of groups) {
         const previous = state.get(elements)
         const next = readState(elements, previous)
-        if (!initializing && previous && next && previous.kind !== next.kind) startTransition(previous, next)
+        // シーンが自前の変身演出を出している間（data-entity-dissolve-skip）は、共通のディゾルブを重ねない。
+        const skipped = stage.dataset.entityDissolveSkip === 'true'
+        if (!initializing && !skipped && previous && next && previous.kind !== next.kind) startTransition(previous, next)
         state.set(elements, next)
       }
     }
