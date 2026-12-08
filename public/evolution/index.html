@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#07182c">
+  <title>進化の間｜めぐるマネーサロン</title>
+  <link rel="icon" href="../favicon.png">
+  <link rel="preload" as="image" href="./egg.webp">
+  <link rel="preload" as="image" href="./hatchling.webp">
+  <link rel="stylesheet" href="./evolution.css?v=20261208-hatch">
+  <script src="./evolution.js?v=20261208-hatch" defer></script>
+</head>
+<body class="ev" data-phase="idle">
+  <div class="ev-backdrop" aria-hidden="true"><img src="../meguru/assets/morning-garden.webp" alt=""></div>
+  <div class="ev-veil" aria-hidden="true"></div>
+  <canvas class="ev-particles" aria-hidden="true"></canvas>
+
+  <header class="ev-head">
+    <a class="ev-back" href="../">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+      <span>すみかへ戻る</span>
+    </a>
+    <img class="ev-brand" src="../meguru-salon-icon.png" alt="めぐるマネーサロン">
+  </header>
+
+  <main class="ev-main">
+    <div class="ev-scene" aria-hidden="true">
+      <div class="ev-core">
+        <div class="ev-glyph"><svg class="ev-glyph-svg" viewBox="0 0 400 400"></svg></div>
+        <div class="ev-rays"></div>
+        <div class="ev-aura"></div>
+        <div class="ev-egg-float">
+          <div class="ev-egg">
+            <img class="ev-egg-img" src="./egg.webp" alt="" draggable="false">
+            <img class="ev-egg-light" src="./egg.webp" alt="" draggable="false">
+            <svg class="ev-cracks" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <path pathLength="1" data-at="0" d="M48 56 L36 44 L24 55 L14 45 L0 52" />
+              <path pathLength="1" data-at="0" d="M48 56 L60 43 L72 54 L85 45 L100 50" />
+              <path pathLength="1" data-at="1" d="M36 44 L42 28 L38 0" />
+              <path pathLength="1" data-at="1" d="M60 43 L66 27 L62 0" />
+              <path pathLength="1" data-at="2" d="M24 55 L29 76 L22 100" />
+              <path pathLength="1" data-at="2" d="M72 54 L70 78 L76 100" />
+              <path pathLength="1" data-at="3" d="M42 28 L50 21" />
+              <path pathLength="1" data-at="3" d="M66 27 L57 19" />
+              <path pathLength="1" data-at="3" d="M29 76 L36 83" />
+              <path pathLength="1" data-at="3" d="M70 78 L63 86" />
+            </svg>
+          </div>
+          <div class="ev-shards">
+            <img src="./egg.webp" alt="" draggable="false" data-fly="-150 -170 -38" style="clip-path: polygon(0% 0%, 38% 0%, 42% 28%, 36% 44%, 24% 55%, 14% 45%, 0% 52%)">
+            <img src="./egg.webp" alt="" draggable="false" data-fly="10 -240 14" style="clip-path: polygon(38% 0%, 62% 0%, 66% 27%, 60% 43%, 48% 56%, 36% 44%, 42% 28%)">
+            <img src="./egg.webp" alt="" draggable="false" data-fly="170 -150 40" style="clip-path: polygon(62% 0%, 100% 0%, 100% 50%, 85% 45%, 72% 54%, 60% 43%, 66% 27%)">
+            <img src="./egg.webp" alt="" draggable="false" data-fly="-190 120 -30" style="clip-path: polygon(0% 52%, 14% 45%, 24% 55%, 29% 76%, 22% 100%, 0% 100%)">
+            <img src="./egg.webp" alt="" draggable="false" data-fly="-10 190 8" style="clip-path: polygon(24% 55%, 36% 44%, 48% 56%, 60% 43%, 72% 54%, 70% 78%, 76% 100%, 22% 100%, 29% 76%)">
+            <img src="./egg.webp" alt="" draggable="false" data-fly="190 130 34" style="clip-path: polygon(72% 54%, 85% 45%, 100% 50%, 100% 100%, 76% 100%, 70% 78%)">
+          </div>
+        </div>
+        <div class="ev-orb"></div>
+        <div class="ev-ring"></div>
+        <div class="ev-ring is-late"></div>
+        <div class="ev-halo"></div>
+        <div class="ev-hatch">
+          <div class="ev-hatch-float">
+            <img class="ev-hatch-img" src="./hatchling.webp" alt="" draggable="false">
+            <img class="ev-hatch-light" src="./hatchling.webp" alt="" draggable="false">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section class="ev-copy" aria-live="polite">
+      <p class="ev-kicker">EVOLUTION</p>
+      <h1 class="ev-line">虹色の卵が、静かに脈打っている</h1>
+      <p class="ev-sub">「進化する」を押すと、卵がかえります。</p>
+    </section>
+
+    <div class="ev-actions">
+      <button type="button" class="ev-button" id="ev-evolve">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l1.9 6.1 6.1 1.9-6.1 1.9L12 18.5l-1.9-6.1-6.1-1.9 6.1-1.9z" /><path d="M19 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" /></svg>
+        <span>進化する</span>
+      </button>
+      <button type="button" class="ev-button is-ghost" id="ev-replay" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4.5h4.5" /></svg>
+        <span>もう一度見る</span>
+      </button>
+    </div>
+  </main>
+
+  <div class="ev-flash" aria-hidden="true"></div>
+</body>
+</html>
