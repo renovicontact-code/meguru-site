@@ -338,6 +338,7 @@ html.motion-reduced .vs-progress i,html.motion-reduced .vs-mini-progress i,html.
 
 .vs-celebrate { --vs-rgb: 242, 210, 138; position: fixed; z-index: 170; inset: 0; color: #f2ead2; overscroll-behavior: contain; }
 .vs-celebrate[hidden] { display: none; }
+.vs-celebrate-note[hidden] { display: none; }
 .vs-celebrate-veil { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, rgba(8, 24, 46, .16), rgba(3, 10, 22, .46) 78%); -webkit-backdrop-filter: blur(1.5px) saturate(.92); backdrop-filter: blur(1.5px) saturate(.92); opacity: 0; transition: opacity .34s ease-out; }
 .vs-celebrate-veil::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 46%, rgba(var(--vs-rgb), .13), rgba(4, 12, 26, .5) 44%, rgba(3, 9, 20, .7) 100%); opacity: 0; transition: opacity .55s ease-out; }
 .vs-celebrate.is-open .vs-celebrate-veil { opacity: 1; }

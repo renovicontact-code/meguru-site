@@ -1054,13 +1054,15 @@
       state.next = () => window.location.assign(`${siteRoot()}meguru/scene4/index.html`)
     } else if (state.step === 'echo') {
       next.innerHTML = 'エコーに<span class="learning-page-term">「学びのページ」</span>を与える'
-      note.textContent = 'エコーにページを与えると、本にページを綴じる映像のあと、すみかでエコーの生命力が上がります。'
+      note.textContent = ''
       state.next = () => playGiftBinding(state.bookId)
     } else {
       next.textContent = '学びの書で読む'
       note.textContent = '獲得したページは、「学びの書」からいつでも読み返せます。'
       state.next = () => window.location.assign(`${siteRoot()}echo-archive/index.html?collection=1`)
     }
+    // 説明のない場合は、行ごと出さない（余白も残さない）
+    note.hidden = !note.textContent
   }
 
   // 完了の印を出す動画（物語の動画の画面では、その動画）
