@@ -6,6 +6,7 @@
   const MAIN_STORAGE_KEY = 'meguru-echo-prototype-v1'
   const WORK_STORAGE_KEY = 'meguru-self-analysis-v1'
   const INHERITANCE_STORAGE_KEY = 'meguru-echo-inheritance-v1'
+  const ARCHIVE_STORAGE_KEY = 'meguru-echo-archive-v1'
   const APPLIED_STORAGE_KEY = 'meguru-echo-inheritance-applied-v1'
   const PREVIEW_MODE = new URLSearchParams(window.location.search).get('preview') === '1'
   const RESTART_MODE = new URLSearchParams(window.location.search).get('restart') === '1'
@@ -49,19 +50,24 @@
   const MENTOR = { x: 60, y: 720, width: 250, height: 203 }
   const BOOK = { x: 390, y: 680, width: 420, height: 330 }
   const BUNDLE = { x: 700, y: 820, width: 230, height: 307 }
+  // ドラゴンが取り出すページ束の幅（背景画像の座標系）。位置はドラゴンの見えている位置から決める。
+  const GIFT_BUNDLE_WIDTH = 150
   const GLOW = { x: 260, y: 480, width: 680, height: 720 }
 
   const STAGES = Object.freeze([
     { id: 's1', egg: true, action: '自己分析ワークを開く', lines: ['庭には、託された卵と、これまでの学びが残っている。'] },
     { id: 's3', egg: true, action: '卵の様子を見る', nextLabel: '卵の様子を見る', lines: ['自己分析ワークを完了しました。', '卵が、小さく揺れている。'] },
-    { id: 's4', hatch: true, next: 3, lines: ['卵から、小さなエコーが生まれた。'] },
-    { id: 's4-meeting', echo: true, speaker: true, next: 4, lines: ['……君が、待っていてくれたの？'] },
-    { id: 's4-dragon', echo: true, speaker: true, dragonSpeaker: true, next: 5, lines: ['これは、君が私に教えてくれた学びだよ。'] },
-    { id: 's4-page', echo: true, speaker: true, next: 6, lines: ['新しいエコーが、ページに興味を示している。', '少し見つめたあと、君を見た。', '私にも、教えてくれる？'] },
+    { id: 's4', hatch: true, next: 's4-meeting', lines: ['卵から、小さなエコーが生まれた。'] },
+    { id: 's4-meeting', echo: true, speaker: true, next: 's4-dragon', lines: ['……君が、待っていてくれたの？'] },
+    // 孵化のあと、ドラゴンが自分の学びのページを取り出し、その場でエコーに挟む。
+    { id: 's4-dragon', echo: true, speaker: true, dragonSpeaker: true, next: 's4-gift', lines: ['よく、生まれてきてくれたね。', 'この子に、君から教えてもらった学びのページを渡そうと思う。'] },
+    { id: 's4-gift', echo: true, speaker: true, dragonSpeaker: true, pageGift: true, lines: ['君が教えてくれたことは、全部このページに残っているよ。', 'さっそく、この子に挟んであげよう。'] },
+    { id: 's4-tucked', echo: true, next: 's4-page', lines: ['ドラゴンは、学びのページをエコーにそっと挟んだ。'] },
+    { id: 's4-page', echo: true, speaker: true, next: 's5', lines: ['……あったかい。', 'これ、君が学んできたこと？', '私にも、教えてくれる？'] },
     { id: 's5', echo: true, speaker: true, choices: true, lines: ['……こんにちは。'] },
-    { id: 's5r', echo: true, next: 8, lines: [] },
-    { id: 's6', echo: true, speaker: true, action: '受け継いだページを綴る', lines: ['ドラゴンから受け取った、学びのページ。', 'ここには、あなたが学んだことと、残した言葉が綴られている。', 'これ、君が学んできたこと？'] },
-    { id: 's7', book: true, next: 10, lines: ['これまでの学びが、新しいエコーの中に綴られた。'] },
+    { id: 's5r', echo: true, next: 's6', lines: [] },
+    { id: 's6', echo: true, speaker: true, action: 'ページをひらく', lines: ['この姿なら、挟んでもらったページをしっかり綴じておけるね。', '一緒に、ひらいてみよう。'] },
+    { id: 's7', book: true, next: 's8', lines: ['本になったエコーの中に、学びのページが綴じられていた。'] },
     { id: 's8', record: true, lines: ['ドラゴンに教えた、あのページ。', 'あなたが添えた言葉も、そのまま残っている。'] },
     { id: 's9', echo: true, speaker: true, action: '動画を見る', lines: ['君が学んできたこと、ここに綴ったよ。', 'これからも、いろいろ教えてね。', 'ここから、あなたとエコーの学びが続いていく。'] },
     { id: 's10', departure: true, action: '動画を見る', lines: [] },
@@ -178,11 +184,16 @@
 
   let stageIndex = RESTART_MODE ? 0 : Math.max(0, STAGES.findIndex((item) => item.id === progress.stage))
   if (!RESTART_MODE) {
-    if (progress.inherited) stageIndex = Math.max(stageIndex, stageIndexById('s7'))
-    else if (progress.firstMeetingSeen) stageIndex = Math.max(stageIndex, stageIndexById('s5r'))
-    else if (progress.hatchViewed) stageIndex = Math.max(stageIndex, stageIndexById('s5'))
-    else if (progress.hatched && !progress.hatchViewed) stageIndex = stageIndexById('s4')
-    else if (progress.workCompleted) stageIndex = Math.max(stageIndex, stageIndexById('s3'))
+    if (progress.hatched && !progress.hatchViewed) stageIndex = stageIndexById('s4')
+    else {
+      // 保存済みの進み具合より前へは戻さない。ページを挟む場面は、挟み終えるまで飛ばさない。
+      const floors = []
+      if (progress.workCompleted) floors.push('s3')
+      if (progress.hatchViewed) floors.push('s4-meeting')
+      if (progress.inherited) floors.push('s4-tucked')
+      if (progress.firstMeetingSeen) floors.push('s5r')
+      for (const id of floors) stageIndex = Math.max(stageIndex, stageIndexById(id))
+    }
   }
   let lineIndex = Math.max(0, Math.min(Number(progress.lineIndex) || 0, STAGES[stageIndex].lines.length - 1))
 
@@ -197,8 +208,7 @@
   function isLastLine() { return lineIndex === currentLines().length - 1 }
   function canAct() {
     if (currentStage().id === 's1') return !typing && !transitioning
-    if (currentStage().id === 's7') return false
-    return Boolean(currentStage().action) && isLastLine() && !typing && !transitioning && !effectRunning && !(currentStage().id === 's6' && progress.inherited)
+    return Boolean(currentStage().action) && isLastLine() && !typing && !transitioning && !effectRunning
   }
 
   function startTypewriter(text, target = narrationText, onDone = () => {}) {
@@ -322,7 +332,7 @@
     if (PREVIEW_MODE) {
       progress = next
       desireWorkOpen = false
-      goToStage(1)
+      goToStage(stageIndexById('s3'))
       return
     }
 
@@ -349,7 +359,7 @@
     }
     desireWorkOpen = false
     actionError.textContent = ''
-    goToStage(1)
+    goToStage(stageIndexById('s3'))
   }
 
   function renderEchoFormChoices() {
@@ -485,16 +495,48 @@
     if (!eggCrack.hidden) rects.push(EGG_CLOSE)
     if (!echoLayer.hidden) rects.push(ECHO)
     if (!echoBookPlaceholder.hidden) rects.push(BOOK)
-    if (!pageBundle.hidden) rects.push(BUNDLE)
+    if (!pageBundle.hidden && !currentStage().pageGift) rects.push(BUNDLE)
     const transform = sceneTransform(rects)
     placeRect(hatchGlow, GLOW, transform)
     if (!eggLayer.hidden) placeRect(eggLayer, currentStage().hatch ? EGG_CLOSE : EGG, transform)
     if (!eggCrack.hidden) placeRect(eggCrack, EGG_CLOSE, transform)
     if (!echoLayer.hidden) placeRect(echoLayer, ECHO, transform)
-    if (!mentorLayer.hidden) placeRect(mentorLayer, MENTOR, transform)
+    if (!mentorLayer.hidden) {
+      placeRect(mentorLayer, MENTOR, transform)
+      // スマホの縦長画面では、ドラゴンが左端で切れないよう画面内へ寄せる。
+      if (parseFloat(mentorLayer.style.left) < 6) mentorLayer.style.left = '6px'
+    }
     if (!bookTransformLayer.hidden) placeRect(bookTransformLayer, ECHO, transform)
     if (!echoBookPlaceholder.hidden) placeRect(echoBookPlaceholder, BOOK, transform)
-    if (!pageBundle.hidden) placeRect(pageBundle, BUNDLE, transform)
+    if (!pageBundle.hidden) {
+      if (currentStage().pageGift) placeGiftBundle(transform)
+      else placeRect(pageBundle, BUNDLE, transform)
+    }
+  }
+
+  // ドラゴンの胸元から取り出したページ束を、ドラゴンの右上に浮かべる。
+  // 挟む動きの行き先（エコーの胸元）も、ここで画面上の位置として渡す。
+  function placeGiftBundle(transform) {
+    const mentor = {
+      left: parseFloat(mentorLayer.style.left) || transform.left + MENTOR.x * transform.scale,
+      top: parseFloat(mentorLayer.style.top) || transform.top + MENTOR.y * transform.scale,
+      width: parseFloat(mentorLayer.style.width) || MENTOR.width * transform.scale,
+      height: parseFloat(mentorLayer.style.height) || MENTOR.height * transform.scale,
+    }
+    const width = GIFT_BUNDLE_WIDTH * transform.scale
+    const height = width * BUNDLE.height / BUNDLE.width
+    const centerX = mentor.left + mentor.width * 0.98
+    const centerY = mentor.top + mentor.height * 0.18
+    Object.assign(pageBundle.style, {
+      left: `${centerX - width / 2}px`, top: `${centerY - height / 2}px`,
+      width: `${width}px`, height: `${height}px`,
+    })
+    pageBundle.style.setProperty('--page-gift-from-x', `${mentor.left + mentor.width * 0.5 - centerX}px`)
+    pageBundle.style.setProperty('--page-gift-from-y', `${mentor.top + mentor.height * 0.55 - centerY}px`)
+    const echoCenterX = transform.left + (ECHO.x + ECHO.width * 0.5) * transform.scale
+    const echoChestY = transform.top + (ECHO.y + ECHO.height * 0.7) * transform.scale
+    pageBundle.style.setProperty('--page-tuck-x', `${echoCenterX - centerX}px`)
+    pageBundle.style.setProperty('--page-tuck-y', `${echoChestY - centerY}px`)
   }
 
   function inheritedPage() {
@@ -548,8 +590,9 @@
     const showBook = progress.bookFormSelected === true && Boolean(book)
     echoLayer.src = showBook ? book.src : ECHO_FORMS[echoForm].src
     echoLayer.alt = showBook ? `${ECHO_FORMS[echoForm].label}が変わった、${book.name}の本` : `初期の${ECHO_FORMS[echoForm].label}`
-    mentorLayer.hidden = !['s4-meeting', 's4-dragon', 's4-page', 's5', 's5r', 's6', 's7', 's9', 's10'].includes(current.id)
+    mentorLayer.hidden = !['s4-meeting', 's4-dragon', 's4-gift', 's4-tucked', 's4-page', 's5', 's5r', 's6', 's7', 's9', 's10'].includes(current.id)
     echoLayer.classList.toggle('is-welcoming', current.id === 's4-meeting')
+    echoLayer.classList.toggle('is-receiving-pages', current.id === 's4-tucked')
     scene.dataset.echoForm = echoForm
     scene.dataset.bookForm = showBook ? book.id : ''
     bookTransformLayer.hidden = true
@@ -557,8 +600,18 @@
     echoLayer.classList.remove('is-becoming-book')
     echoBookPlaceholder.src = showBook ? book.src : '../scene2/assets/learning-book.png'
     echoBookPlaceholder.hidden = !current.book
-    pageBundle.hidden = !((current.id === 's6') || (current.id === 's7' && !progress.inherited)) || (current.id === 's6' && (!progress.bookFormSelected || bookTransformAnimating))
-    hatchGlow.hidden = !(current.hatch || current.book)
+    // 学びのページは、孵化のあとにドラゴンが取り出してエコーへ挟む。挟んだあとは束として出さない。
+    pageBundle.hidden = !(current.pageGift && !progress.inherited)
+    pageBundle.classList.remove('is-tucking')
+    pageBundle.classList.toggle('is-emerging-from-dragon', Boolean(current.pageGift))
+    if (current.pageGift) {
+      pageBundle.setAttribute('role', 'img')
+      pageBundle.setAttribute('aria-label', 'ドラゴンが取り出した学びのページ')
+    } else {
+      pageBundle.removeAttribute('role')
+      pageBundle.removeAttribute('aria-label')
+    }
+    hatchGlow.hidden = !(current.hatch || current.book || current.id === 's4-tucked')
     recordEditor.hidden = !current.record
     scene.inert = false
     if (current.id === 's6' && !progress.bookFormSelected) renderBookFormChoices()
@@ -590,14 +643,13 @@
     typing = false
     transitioning = true
     updateControls()
-    visualStage.classList.add('is-changing')
+    // シーン8はずっと同じ庭なので、セリフの切り替わりで背景を暗くしない。
     const duration = window.MeguruMotion.reduced() ? 0 : 180
     window.setTimeout(() => {
       stageIndex = nextIndex
       lineIndex = 0
       writeProgress({ stage: currentStage().id, lineIndex: 0 })
       renderStage()
-      window.requestAnimationFrame(() => visualStage.classList.remove('is-changing'))
       window.setTimeout(() => { transitioning = false; updateControls(); layoutImageControls() }, duration)
     }, duration)
   }
@@ -613,7 +665,11 @@
       window.setTimeout(() => { advancing = false }, 180)
       return
     }
-    if (typeof currentStage().next === 'number') goToStage(currentStage().next)
+    if (currentStage().pageGift) {
+      tuckPagesIntoEcho()
+      return
+    }
+    if (typeof currentStage().next === 'string') goToStage(stageIndexById(currentStage().next))
   }
 
   function saveGeneratedEntity() {
@@ -711,7 +767,7 @@
     if (hatchAnimating || progress.hatchViewed) return
     if (!resume && (!canAct() || !progress.workCompleted)) return
     if (!saveGeneratedEntity()) return
-    stageIndex = 2
+    stageIndex = stageIndexById('s4')
     lineIndex = 0
     writeProgress({ stage: 's4', lineIndex: 0 })
     hatchAnimating = true
@@ -846,40 +902,74 @@
     bookTransformTimer = window.setTimeout(finishBookTransform, 1500)
   }
 
+  // ドラゴンに教えた学びのページ（シェア済みのもの）を、新しいエコーへ渡す記録として写す。
+  function inheritanceSnapshot() {
+    const empty = { id: 'intro-learning-inheritance-v1', receivedAt: new Date().toISOString(), pages: [], answers: [], dailyAssignments: [], fsrsMigration: 'not-connected' }
+    try {
+      const archive = JSON.parse(localStorage.getItem(ARCHIVE_STORAGE_KEY) || '{}')
+      const pages = (archive.books || []).filter((book) => (book.taughtStage ?? (book.sharedAt ? 1 : 0)) > 0)
+      const ids = new Set(pages.map((book) => book.id))
+      return {
+        ...empty,
+        pages,
+        answers: (archive.answers || []).filter((answer) => ids.has(answer.bookId)),
+        dailyAssignments: (archive.dailyAssignments || []).filter((item) => ids.has(item.bookId)),
+        weeklyGenre: archive.weeklyGenre,
+        weeklyGenreWeek: archive.weeklyGenreWeek,
+      }
+    } catch { return empty }
+  }
+
   function applyInheritance() {
     if (progress.inherited) return true
     try {
-      if (!localStorage.getItem(INHERITANCE_STORAGE_KEY) && !PREVIEW_MODE) throw new Error('missing')
       const appliedAt = new Date().toISOString()
-      if (!PREVIEW_MODE && !localStorage.getItem(APPLIED_STORAGE_KEY)) {
-        localStorage.setItem(APPLIED_STORAGE_KEY, JSON.stringify({ inheritanceId: 'intro-learning-inheritance-v1', appliedAt, entityId: 'echo-primary-v1', fsrsMigration: 'not-connected' }))
+      if (!PREVIEW_MODE) {
+        // 以前の流れでシーン7が保存した写しがあれば、それをそのまま使う。
+        if (!localStorage.getItem(INHERITANCE_STORAGE_KEY)) localStorage.setItem(INHERITANCE_STORAGE_KEY, JSON.stringify(inheritanceSnapshot()))
+        if (!localStorage.getItem(APPLIED_STORAGE_KEY)) {
+          localStorage.setItem(APPLIED_STORAGE_KEY, JSON.stringify({ inheritanceId: 'intro-learning-inheritance-v1', appliedAt, entityId: 'echo-primary-v1', fsrsMigration: 'not-connected' }))
+        }
       }
       const next = { ...progress, inherited: true, inheritedAt: appliedAt, updatedAt: appliedAt }
       if (!persistProgress(next)) throw new Error('save')
       return true
     } catch {
-      actionError.textContent = '記録を継承できませんでした。元の記録は保持されています。もう一度お試しください。'
+      actionError.textContent = '学びのページを渡せませんでした。元の記録は保持されています。もう一度お試しください。'
       return false
     }
   }
 
-  function startInheritance() {
-    if (!canAct() || currentStage().id !== 's6' || progress.inherited) return
+  // ドラゴンが取り出したページ束を、そのままエコーの胸元へ挟む。
+  function tuckPagesIntoEcho() {
+    if (currentStage().id !== 's4-gift' || effectRunning || transitioning || typing) return
     if (!applyInheritance()) return
-    stageIndex = stageIndexById('s7')
-    lineIndex = 0
-    writeProgress({ stage: 's7', lineIndex: 0 })
+    actionError.textContent = ''
     effectRunning = true
-    pageBundle.classList.add('is-binding')
-    renderStage()
+    updateControls()
+    const reduced = window.MeguruMotion.reduced()
+    pageBundle.classList.remove('is-emerging-from-dragon')
+    void pageBundle.offsetWidth
+    pageBundle.classList.add('is-tucking')
     window.MeguruStory.playPaper()
     window.setTimeout(() => {
-      pageBundle.classList.remove('is-binding')
-      pageBundle.hidden = true
+      // ページが届いた瞬間に、エコーがやわらかく光る。
+      hatchGlow.hidden = false
+      echoLayer.classList.add('is-receiving-pages')
+      layoutImageControls()
+    }, reduced ? 0 : 880)
+    window.setTimeout(() => {
       effectRunning = false
-      startTypewriter(currentLines()[0])
-      updateControls()
-    }, window.MeguruMotion.reduced() ? 0 : 720)
+      goToStage(stageIndexById('s4-tucked'))
+    }, reduced ? 0 : 1350)
+  }
+
+  // 本の姿になったエコーが、挟んでもらったページをひらく。
+  function openInheritedPages() {
+    if (!canAct() || currentStage().id !== 's6') return
+    if (!applyInheritance()) return
+    window.MeguruStory.playPaper()
+    goToStage(stageIndexById('s7'))
   }
 
   function waitForFarewellFrame() {
@@ -986,13 +1076,13 @@
 
   function performAction() {
     if (currentStage().id === 's1') {
-      if (progress.workCompleted) goToStage(1)
+      if (progress.workCompleted) goToStage(stageIndexById('s3'))
       else openDesireWork()
       return
     }
     if (!canAct()) return
     if (currentStage().id === 's3') startHatch()
-    else if (currentStage().id === 's6') startInheritance()
+    else if (currentStage().id === 's6') openInheritedPages()
     else if (['s9', 's10'].includes(currentStage().id)) startFarewellVideo()
   }
 

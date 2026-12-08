@@ -4,8 +4,6 @@
   const STORAGE_KEY = 'meguru-scene7-progress-v1'
   const SCENE6_STORAGE_KEY = 'meguru-scene6-progress-v1'
   const MAIN_STORAGE_KEY = 'meguru-echo-prototype-v1'
-  const ARCHIVE_STORAGE_KEY = 'meguru-echo-archive-v1'
-  const INHERITANCE_STORAGE_KEY = 'meguru-echo-inheritance-v1'
   const PREVIEW_MODE = new URLSearchParams(window.location.search).get('preview') === '1'
   const LOGO_SOURCE = '' // 正式ロゴが接続されたら、この値と画像要素を使用する。
 
@@ -22,24 +20,22 @@
   const DRAGON_BIG = { x: 40, y: 540, width: 1120, height: 966 }
   const BOOK = { x: 452, y: 650, width: 295, height: 400 }
   const EGG = { x: 330, y: 860, width: 240, height: 310 }
-  const BUNDLE = { x: 620, y: 860, width: 230, height: 307 }
-  const GIFT_BUNDLE = { x: 690, y: 960, width: 175, height: 233 }
   const GLOW = { x: 240, y: 480, width: 720, height: 800 }
 
   const STAGES = Object.freeze([
-    { id: 's1', dragon: true, tree: true, next: 1, lines: ['ドラゴンは、身体の中から小さな卵を取り出した。', 'ずっと、外には出せないまま守ってきた。', 'この命を、育ててくれる人を探していたんだ。'] },
-    { id: 's2', dragon: true, tree: true, next: 2, lines: ['この子は、人の学びを力にして育つ。', '学ぶほどに、過ごす時間や考え方も変わっていく。', '君は、自分の暮らしを見つめ直し、学びを届けてくれた。', 'その歩みを、次はこの子に託したい。'] },
+    { id: 's1', dragon: true, tree: true, next: 's2', lines: ['ドラゴンは、身体の中から小さな卵を取り出した。', 'ずっと、外には出せないまま守ってきた。', 'この命を、育ててくれる人を探していたんだ。'] },
+    { id: 's2', dragon: true, tree: true, next: 's3', lines: ['この子は、人の学びを力にして育つ。', '学ぶほどに、過ごす時間や考え方も変わっていく。', '君は、自分の暮らしを見つめ直し、学びを届けてくれた。', 'その歩みを、次はこの子に託したい。'] },
     { id: 's3', dragon: true, tree: true, big: true, choices: true, lines: ['卵は、教えた内容だけでなく、君の選択にも応じて育つ。', '時には翼を広げ、時には静かに本になる。同じ姿のままではいられない。', '進化の答えは一つじゃない。君と過ごす日々が、この子の形を決めるんだ。'] },
     { id: 's3q', dragon: true, tree: true, choices: true, lines: ['知りたいことは？'] },
     { id: 's3a', dragon: true, tree: true, action: '質問に戻る', lines: [] },
-    { id: 's4', dragon: true, tree: true, next: 6, lines: ['卵を、受け取った。', 'ありがとう。', 'この子と、君の時間を重ねていってほしい。'] },
-    { id: 's5', dragon: true, tree: true, next: 7, lines: ['この子は、エコーと呼ばれている。', 'まずは、君が大切にしたい暮らしを聞かせてほしい。'] },
-    { id: 's6', dragon: true, task: true, choices: true, next: 8, lines: ['卵から新しいエコーが生まれるのを、一緒に見届けてほしいんだけど、良いかな？', 'その前に、自己分析ワークで、君の想いを整理してみよう。'] },
-    { id: 's7', dragon: true, pageGift: true, action: '学びの記録を受け取る', actionLine: 0, next: 9, lines: ['君が僕に教えてくれたページも、一緒に渡そう。', 'この子が生まれたら、その続きを綴ってあげて。'] },
+    { id: 's4', dragon: true, tree: true, next: 's5', lines: ['卵を、受け取った。', 'ありがとう。', 'この子と、君の時間を重ねていってほしい。'] },
+    { id: 's5', dragon: true, tree: true, next: 's6', lines: ['この子は、エコーと呼ばれている。', 'まずは、君が大切にしたい暮らしを聞かせてほしい。'] },
+    { id: 's6', dragon: true, task: true, choices: true, lines: ['卵から新しいエコーが生まれるのを、一緒に見届けてほしいんだけど、良いかな？', 'その前に、自己分析ワークで、君の想いを整理してみよう。'] },
+    // ドラゴンが学びのページを渡す場面は、卵が孵ったあと（シーン8）で描く。
     { id: 's8', dragon: true, action: '自己分析ワークへ進む', lines: ['自己分析ワークで、君の想いを、この子に教えてあげて。'] },
-    { id: 's9', dragon: true, next: 11, lines: ['この子との日々を、君の暮らしにつなげていってほしい。'] },
+    { id: 's9', dragon: true, next: 'farewell', lines: ['この子との日々を、君の暮らしにつなげていってほしい。'] },
     { id: 'farewell', dragon: true, action: '動画を見る', lines: ['さようなら。またね。'] },
-    { id: 's10', departure: true, next: 13, lines: ['僕に教えてくれたように、君の学びを、この子にもめぐらせてほしい。'] },
+    { id: 's10', departure: true, next: 's11', lines: ['僕に教えてくれたように、君の学びを、この子にもめぐらせてほしい。'] },
     { id: 's11', title: true, action: 'この子との学びを始める', lines: [''] },
   ])
 
@@ -58,7 +54,6 @@
   const dragonLayer = document.getElementById('dragon-layer')
   const bookLayer = document.getElementById('book-layer')
   const eggLayer = document.getElementById('egg-layer')
-  const pageBundle = document.getElementById('page-bundle')
   const titleLogoWrap = document.getElementById('title-logo-wrap')
   const titleLogo = document.getElementById('title-logo')
   const titleFallback = document.getElementById('title-fallback')
@@ -168,12 +163,13 @@
     }
   }
 
-  let stageIndex = Math.max(0, STAGES.findIndex((item) => item.id === progress.stage))
+  // 以前の「学びの記録を受け取る」場面（s7）で止まっていた場合は、自己分析ワークへの案内から再開する。
+  const savedStage = progress.stage === 's7' ? 's8' : progress.stage
+  let stageIndex = Math.max(0, STAGES.findIndex((item) => item.id === savedStage))
   if (progress.titleShown || progress.homeReturned) stageIndex = STAGES.findIndex((item) => item.id === 's11')
   else if (progress.dragonDeparted) stageIndex = Math.max(stageIndex, STAGES.findIndex((item) => item.id === 's10'))
-  else if (progress.eggReceived && stageIndex < 5) stageIndex = 5
+  else if (progress.eggReceived && stageIndex < stageIndexById('s4')) stageIndex = stageIndexById('s4')
   let lineIndex = Math.max(0, Math.min(Number(progress.lineIndex) || 0, STAGES[stageIndex].lines.length - 1))
-  if (progress.recordsReceived && STAGES[stageIndex].id === 's7') lineIndex = Math.max(1, lineIndex)
 
   function stageIndexById(id) {
     return Math.max(0, STAGES.findIndex((item) => item.id === id))
@@ -183,12 +179,12 @@
     if (currentStage().id !== 's3a') return currentStage().lines
     if (progress.question === 'care') return ['まずは、君が気づいたことを教えてほしい。', '小さな発見も、立ち止まって考えた時間も、欠かさずにね。']
     if (progress.question === 'home') return ['僕には、帰りを待つ人がいる。', '力が戻ったら、僕はその人のもとへ帰るよ。']
-    return ['君がくれたページの写しも渡す。', '物語の途中で見失わないよう、僕のほうでも預かっておくよ。']
+    return ['君がくれたページの写しは、この子が生まれたら渡すよ。', '物語の途中で見失わないよう、僕のほうでも預かっておくよ。']
   }
   function isLastLine() { return lineIndex === currentLines().length - 1 }
   function actionLine() { return currentStage().actionLine ?? currentLines().length - 1 }
   function canAct() {
-    return Boolean(currentStage().action) && lineIndex === actionLine() && !typing && !transitioning && !effectRunning && !(currentStage().id === 's7' && progress.recordsReceived)
+    return Boolean(currentStage().action) && lineIndex === actionLine() && !typing && !transitioning && !effectRunning
   }
 
   function startScene7Bgm() {
@@ -351,7 +347,7 @@
     speaker.hidden = !echoDialogue
     scene.dataset.echoDialogue = String(echoDialogue)
     actionButton.textContent = current.action || ''
-    actionButton.hidden = !current.action || (!current.title && (!onActionLine || typing)) || (current.id === 's7' && progress.recordsReceived)
+    actionButton.hidden = !current.action || (!current.title && (!onActionLine || typing))
     actionButton.disabled = !actionReady
     choiceGroup.hidden = !choicesReady
     contextNote.hidden = !current.task
@@ -364,7 +360,6 @@
     scene.dataset.transitioning = String(transitioning)
     scene.dataset.effectRunning = String(effectRunning)
     scene.dataset.eggReceived = String(progress.eggReceived === true)
-    scene.dataset.recordsReceived = String(progress.recordsReceived === true)
     scene.dataset.dragonDeparted = String(progress.dragonDeparted === true)
     scene.dataset.titleShown = String(progress.titleShown === true)
     scene.dataset.homeReturned = String(progress.homeReturned === true)
@@ -401,7 +396,6 @@
     const rects = []
     if (!bookLayer.hidden) rects.push(BOOK)
     if (!eggLayer.hidden) rects.push(EGG)
-    if (!pageBundle.hidden) rects.push(BUNDLE)
     const transform = sceneTransform(rects, positionY)
     placeRect(bindingGlow, GLOW, transform)
     let visibleDragonRect = null
@@ -423,39 +417,18 @@
     }
     if (!bookLayer.hidden) window.MeguruSceneLayout.placeGroundBook(bookLayer, visualStage, document.querySelector('.story-panel'))
     if (!eggLayer.hidden) placeRect(eggLayer, EGG, transform)
-    if (!pageBundle.hidden) {
-      const bundle = current.pageGift ? GIFT_BUNDLE : BUNDLE
-      placeRect(pageBundle, bundle, transform)
-      if (current.pageGift && visibleDragonRect) {
-        const pageLeft = transform.left + bundle.x * transform.scale
-        const pageTop = transform.top + bundle.y * transform.scale
-        const fromX = visibleDragonRect.left + visibleDragonRect.width * 0.5 - (pageLeft + bundle.width * transform.scale * 0.5)
-        const fromY = visibleDragonRect.top + visibleDragonRect.height * 0.43 - (pageTop + bundle.height * transform.scale * 0.5)
-        pageBundle.style.setProperty('--page-gift-from-x', `${fromX}px`)
-        pageBundle.style.setProperty('--page-gift-from-y', `${fromY}px`)
-      }
-    }
   }
 
   function renderStage() {
     const current = currentStage()
     sceneImage.src = ASSETS.desk
-    sceneImage.alt = current.pageGift ? '庭の学び舎で、エコーから学びのページが現れている' : current.tree ? '庭の学び舎で、元気になったドラゴンが卵を見せている' : current.title ? 'ドラゴンを見送ったあとの穏やかな庭' : '庭の机の前で、卵と学びの記録を前にドラゴンが話している'
+    sceneImage.alt = current.tree ? '庭の学び舎で、元気になったドラゴンが卵を見せている' : current.title ? 'ドラゴンを見送ったあとの穏やかな庭' : '庭の机の前で、卵と学びの記録を前にドラゴンが話している'
     const dragonVisible = Boolean(current.dragon) || (current.departure && departureAnimating)
     dragonLayer.src = progress.eggReceived ? ASSETS.afterEgg : ASSETS.dragon
     dragonLayer.hidden = !dragonVisible
     bookLayer.hidden = current.eggOnly || !current.book
     eggLayer.hidden = current.eggOnly ? !progress.eggReceived : !((current.book && progress.eggReceived) || (current.departure && !departureAnimating) || current.title)
-    pageBundle.hidden = current.pageGift ? false : current.eggOnly || !(progress.recordsReceived && (current.book || current.id === 's8' || current.id === 's9' || current.departure || current.title))
-    pageBundle.classList.toggle('is-emerging-from-echo', Boolean(current.pageGift && !progress.recordsReceived))
-    if (current.pageGift) {
-      pageBundle.setAttribute('role', 'img')
-      pageBundle.setAttribute('aria-label', 'エコーから学びのページが現れている')
-    } else {
-      pageBundle.removeAttribute('role')
-      pageBundle.removeAttribute('aria-label')
-    }
-    bindingGlow.hidden = current.eggOnly || !(current.book || current.departure || current.pageGift)
+    bindingGlow.hidden = current.eggOnly || !(current.book || current.departure)
     titleLogoWrap.hidden = !current.title
     if (current.title && LOGO_SOURCE) {
       titleLogo.src = LOGO_SOURCE
@@ -520,7 +493,7 @@
       window.setTimeout(() => { advancing = false }, 180)
       return
     }
-    if (typeof currentStage().next === 'number') goToStage(currentStage().next)
+    if (typeof currentStage().next === 'string') goToStage(stageIndexById(currentStage().next))
   }
 
   function clearEggCelebrationTimers() {
@@ -574,11 +547,11 @@
     eggCelebration.setAttribute('aria-hidden', 'true')
     eggCelebration.classList.remove('is-white-in', 'is-revealing', 'is-white-out', 'is-reward-ready')
     transitioning = false
-    goToStage(5)
+    goToStage(stageIndexById('s4'))
   }
 
   function receiveEgg() {
-    if (transitioning || progress.eggReceived) { if (progress.eggReceived) goToStage(5); return }
+    if (transitioning || progress.eggReceived) { if (progress.eggReceived) goToStage(stageIndexById('s4')); return }
     const now = new Date().toISOString()
     if (!PREVIEW_MODE) {
       const previousRaw = localStorage.getItem(MAIN_STORAGE_KEY)
@@ -600,46 +573,6 @@
     }
     actionError.textContent = ''
     showEggCelebration()
-  }
-
-  function inheritanceSnapshot() {
-    try {
-      const archive = JSON.parse(localStorage.getItem(ARCHIVE_STORAGE_KEY) || '{}')
-      const pages = (archive.books || []).filter((book) => (book.taughtStage ?? (book.sharedAt ? 1 : 0)) > 0)
-      const ids = new Set(pages.map((book) => book.id))
-      return {
-        id: 'intro-learning-inheritance-v1',
-        receivedAt: new Date().toISOString(),
-        pages,
-        answers: (archive.answers || []).filter((answer) => ids.has(answer.bookId)),
-        dailyAssignments: (archive.dailyAssignments || []).filter((item) => ids.has(item.bookId)),
-        weeklyGenre: archive.weeklyGenre,
-        weeklyGenreWeek: archive.weeklyGenreWeek,
-        fsrsMigration: 'not-connected',
-      }
-    } catch {
-      return { id: 'intro-learning-inheritance-v1', receivedAt: new Date().toISOString(), pages: [], answers: [], dailyAssignments: [], fsrsMigration: 'not-connected' }
-    }
-  }
-
-  function receiveRecords() {
-    if (!canAct() || progress.recordsReceived) return
-    const inheritance = inheritanceSnapshot()
-    if (!PREVIEW_MODE) {
-      try {
-        if (!localStorage.getItem(INHERITANCE_STORAGE_KEY)) localStorage.setItem(INHERITANCE_STORAGE_KEY, JSON.stringify(inheritance))
-        if (!persistProgress({ ...progress, recordsReceived: true, recordsReceivedAt: inheritance.receivedAt, inheritanceId: inheritance.id, lineIndex: 1, updatedAt: new Date().toISOString() })) throw new Error('save')
-      } catch {
-        actionError.textContent = '記録を保存できませんでした。もう一度お試しください。'
-        return
-      }
-    } else {
-      progress = { ...progress, recordsReceived: true, recordsReceivedAt: inheritance.receivedAt, inheritanceId: inheritance.id }
-    }
-    actionError.textContent = ''
-    lineIndex = 1
-    writeProgress({ lineIndex: 1 })
-    renderStage()
   }
 
   function waitForFarewellFrame() {
@@ -731,7 +664,7 @@
   }
 
   function departDragon(fromVideo = false) {
-    if ((!fromVideo && !canAct()) || !progress.eggReceived || !progress.recordsReceived || progress.dragonDeparted) return
+    if ((!fromVideo && !canAct()) || !progress.eggReceived || progress.dragonDeparted) return
     const now = new Date().toISOString()
     if (!PREVIEW_MODE) {
       const previousRaw = localStorage.getItem(MAIN_STORAGE_KEY)
@@ -774,8 +707,7 @@
   function performAction() {
     if (currentStage().title) { returnHome(); return }
     if (!canAct()) return
-    if (currentStage().id === 's3a') goToStage(3)
-    else if (currentStage().id === 's7') receiveRecords()
+    if (currentStage().id === 's3a') goToStage(stageIndexById('s3q'))
     else if (currentStage().id === 's8') goToScene8()
     else if (currentStage().id === 'farewell') startFarewellVideo()
     else if (currentStage().id === 's9') departDragon()
@@ -784,12 +716,12 @@
   function chooseInteraction(id) {
     if (transitioning || typing) return
     if (id === 'receive') receiveEgg()
-    else if (id === 'more') goToStage(3)
-    else if (id === 'witness-yes') goToStage(8)
-    else if (id === 'witness-later') goToStage(3)
+    else if (id === 'more') goToStage(stageIndexById('s3q'))
+    else if (id === 'witness-yes') goToStage(stageIndexById('s8'))
+    else if (id === 'witness-later') goToStage(stageIndexById('s3q'))
     else if (id.startsWith('question:')) {
       writeProgress({ question: id.slice(9) })
-      goToStage(4)
+      goToStage(stageIndexById('s3a'))
     }
   }
 
