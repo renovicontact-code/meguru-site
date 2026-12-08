@@ -20505,7 +20505,7 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
 .habitat-place-orbit-item:has(.habitat-place-pill.is-locked:focus-visible) { z-index: 3; }
 .habitat-place-pill.is-locked .habitat-place-pill-note > svg { flex: none; color: #f2d28a; }
 
-/* 「次の一歩」は画面上部に置く。「＋」やシーン一覧を開いているあいだだけ退く。 */
+/* 「次の一歩」は画面上部に置く。「＋」のメニューを開いても残し、シーン一覧（画面全体を覆う）を開いているあいだだけ退く。 */
 .habitat-next-step-dock {
   position: absolute;
   z-index: 29;

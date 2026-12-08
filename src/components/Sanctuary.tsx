@@ -1244,12 +1244,12 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
         </div>
       )}
 
-      <section key={nextTask.title} className={`habitat-self-analysis habitat-next-learning-guide habitat-next-step-dock${placeMenuOpen || sceneMenuOpen ? ' is-hidden' : ''}`} aria-label="次にやるべきこと">
+      <section key={nextTask.title} className={`habitat-self-analysis habitat-next-learning-guide habitat-next-step-dock${sceneMenuOpen ? ' is-hidden' : ''}`} aria-label="次にやるべきこと">
         <span>次の一歩</span>
         <h2>{nextTask.title}</h2>
         <p>{nextTask.body}</p>
         {NEXT_SCENE_HREFS[nextTask.kind] && (
-          <a className="habitat-next-scene-button" href={siteUrl(NEXT_SCENE_HREFS[nextTask.kind] as string)} tabIndex={placeMenuOpen || sceneMenuOpen ? -1 : undefined}>
+          <a className="habitat-next-scene-button" href={siteUrl(NEXT_SCENE_HREFS[nextTask.kind] as string)} tabIndex={sceneMenuOpen ? -1 : undefined}>
             <Play size={15} aria-hidden="true" />
             <span>次のシーンに進む</span>
             <ArrowRight size={15} aria-hidden="true" />
