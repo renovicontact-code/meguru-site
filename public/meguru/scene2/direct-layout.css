@@ -27,7 +27,7 @@ html.story-booting.scene1-handoff {
   opacity: 1;
   pointer-events: none;
   user-select: none;
-  transition: opacity 180ms ease-in-out, transform 620ms cubic-bezier(0.22, 0.72, 0.2, 1);
+  transition: opacity 180ms ease-in-out, transform 620ms cubic-bezier(0.22, 0.72, 0.2, 1), filter 900ms ease-in-out;
   will-change: transform;
 }
 
@@ -512,9 +512,10 @@ html.motion-reduced .scene[data-scene1-intro] .visual-stage { transition: none; 
   inset: 0;
   pointer-events: none;
   opacity: 0;
+  /* 背景そのものは下の .scene-image で灰色寄りに暗くする。ここでは本のすぐ後ろだけをごく淡く照らし、外側をさらに沈める。 */
   background:
-    radial-gradient(ellipse var(--spot-rx) var(--spot-ry) at var(--spot-x) var(--spot-y), rgba(255, 226, 160, 0.16) 0, rgba(255, 226, 160, 0) 46%),
-    radial-gradient(ellipse var(--spot-rx) var(--spot-ry) at var(--spot-x) var(--spot-y), rgba(2, 4, 6, 0) 0, rgba(2, 4, 6, 0) 42%, rgba(2, 4, 6, 0.8) 72%, rgba(1, 2, 4, 0.93) 100%);
+    radial-gradient(ellipse var(--spot-rx) var(--spot-ry) at var(--spot-x) var(--spot-y), rgba(236, 232, 222, 0.07) 0, rgba(236, 232, 222, 0) 34%),
+    radial-gradient(ellipse var(--spot-rx) var(--spot-ry) at var(--spot-x) var(--spot-y), rgba(4, 5, 7, 0.18) 0, rgba(4, 5, 7, 0.3) 40%, rgba(3, 4, 6, 0.78) 72%, rgba(1, 2, 4, 0.92) 100%);
   transition:
     opacity 900ms ease-in-out,
     --spot-x 620ms cubic-bezier(0.22, 0.72, 0.2, 1),
@@ -524,6 +525,16 @@ html.motion-reduced .scene[data-scene1-intro] .visual-stage { transition: none; 
 }
 
 .scene[data-book-spotlight="true"] .book-spotlight { opacity: 1; }
+
+/* 本だけが目立つよう、背景のイラスト全体を灰色寄りにして暗くする（本の画像は別の層なので色のまま） */
+.scene[data-book-spotlight="true"] .scene-image {
+  filter: grayscale(0.78) brightness(0.52) contrast(0.92);
+}
+
+.scene[data-book-spotlight="true"] .komorebi-canvas {
+  opacity: 0.22;
+  filter: grayscale(1);
+}
 
 /* 暗い中で、本そのものがほのかに光って見えるようにする */
 .scene[data-book-spotlight="true"] .book-layer {
@@ -535,3 +546,4 @@ html.motion-reduced .scene[data-scene1-intro] .visual-stage { transition: none; 
 }
 
 html.motion-reduced .book-spotlight { transition: none; }
+html.motion-reduced .scene[data-book-spotlight="true"] .komorebi-canvas { transition: none; }
