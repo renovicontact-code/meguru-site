@@ -36,52 +36,36 @@ export default function ArchiveTutorial({ reduced, selectedId, onSelect, onSound
   const echoText = useEchoText()
   const onSelectRef = useRef(onSelect)
   useEffect(() => { onSelectRef.current = onSelect })
+  // 案内は短く：一覧 → ページを選ぶ → 段階 → 日々の問いかけ → おしまい（2026年12月に半分ほどへ短くした）
   const steps = useRef<Step[]>([
     {
       id: 'intro',
-      target: query('.collection-heading-copy, .collection-empty'),
-      lines: () => ['ここが、僕の中——「学びの書」の中だよ。', '君がこれまで学んだページは、全部ここに挟まれているんだ。'],
-    },
-    {
-      id: 'list',
-      target: query('.collection-list-panel'),
-      lines: () => [
-        '並んでいるのが、学びのページ。動画で学ぶたびに、一枚ずつ増えていくよ。',
-        ...(document.querySelector('.collection-list-item.is-unstarted') ? ['まだ学んでいない動画のページは、白紙のまま君を待っている。'] : []),
-      ],
+      target: query('.collection-list-panel, .collection-empty'),
+      lines: () => ['ここが「学びの書」。君が学んだページが並んでいるよ。', '動画で学ぶたびに、一枚ずつ増えていくんだ。'],
     },
     {
       id: 'select',
       target: ownedItem,
       action: 'select-page',
       hint: '光っているページを押してみよう',
-      lines: () => ['一枚、選んでみて。本から取り出して、読むことができるよ。'],
+      lines: () => ['一枚、選んでみて。'],
     },
     {
       id: 'stages',
       target: query('.collection-cards'),
-      lines: () => ['ページには、初級・中級・上級の三つの段階がある。', '最初の学習で初級。元の動画を復習して問いに答えるたびに、中級・上級が書き足されていくんだ。'],
-    },
-    {
-      id: 'read',
-      target: query('.collection-card.is-owned'),
-      lines: () => ['手に入れた段階は、ここからいつでも読み返せる。', '忘れかけたら、ここで一緒に思い出そう。'],
-    },
-    {
-      id: 'summary',
-      before: () => { if (mobile()) onSelectRef.current(undefined) },
-      target: query('.collection-summary'),
-      lines: () => ['ここを見れば、挟んだページの数や、手に入れた段階の数がひと目で分かるよ。'],
+      lines: () => ['復習するたびに、初級・中級・上級と書き足されていくよ。'],
     },
     {
       id: 'daily',
+      // スマホでは、選んだページを一覧に戻してから案内する
+      before: () => { if (mobile()) onSelectRef.current(undefined) },
       target: query('.collection-daily-link'),
-      lines: () => ['それから、「日々の問いかけ」。', '集めたページから、僕が一日に二回、問いを出すよ。思い出して答えるほど、学びが身についていくんだ。'],
+      lines: () => ['「日々の問いかけ」では、集めたページから一日二回、問いを出すよ。'],
     },
     {
       id: 'end',
       final: true,
-      lines: () => ['これで、学びの書の案内はおしまい。', 'すみかの「＋」から「学びの書」をひらけば、いつでもここで、君の学んだページを見られるよ。'],
+      lines: () => ['すみかの「＋」から、いつでもここをひらけるよ。'],
     },
   ]).current
 
