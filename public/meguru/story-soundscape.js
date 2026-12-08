@@ -1,8 +1,8 @@
 (() => {
   "use strict";
 
-  // 背景の音楽（和音と旋律）の出力。0.82 から、2026年12月：BGM全体を30%下げた
-  const MUSIC_BUS_LEVEL = 0.82 * 0.7;
+  // 背景の音楽（和音と旋律）の出力。0.82 から、2026年12月：30%下げたあと、全体を倍にした
+  const MUSIC_BUS_LEVEL = 0.82 * 1.4;
 
   const lakeTexture = { type: "highpass", frequency: 980, gain: 0.012, rate: 1.35, q: 0.35 };
   const breathTexture = { type: "bandpass", frequency: 175, gain: 0.032, rate: 0.72, q: 0.55 };

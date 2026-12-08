@@ -15,8 +15,8 @@
     .map((filename) => new URL(`audio/learning-book/${filename}`, ROOT).href)
   // トップページの学びの本と同じ基準音量（曲ごとのラウドネス差を補正済み）。
   const BASE_VOLUMES = [0.281, 0.211, 0.187]
-  // サイト全体のBGMの出力倍率（トップページの sound.ts と同じ。2026年12月：BGM全体を30%下げた）
-  const BGM_OUTPUT_LEVEL = 0.7
+  // サイト全体のBGMの出力倍率（トップページの sound.ts と同じ。2026年12月：30%下げたあと、全体を倍にした）
+  const BGM_OUTPUT_LEVEL = 1.4
   const FADE_IN_SEC = 1.1
   const FADE_OUT_SEC = 0.6
 

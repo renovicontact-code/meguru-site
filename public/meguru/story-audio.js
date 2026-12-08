@@ -11,8 +11,8 @@
   let bgmFadeFrame = 0
   let sandstorm = null
   let sandstormWanted = false
-  // 物語シーンのBGMの基準音量（0.34。2026年12月：BGM全体を30%下げた）
-  const BGM_LEVEL = 0.34 * 0.7
+  // 物語シーンのBGMの基準音量（0.34。2026年12月：30%下げたあと、全体を倍にした）
+  const BGM_LEVEL = 0.34 * 1.4
   const BGM_VOLUME_BOOST_KEY = 'meguru-bgm-volume-boost-v1'
   const EFFECT_VOLUME_LEGACY_KEY = 'meguru-effect-volume-legacy-v1'
   const BGM_FADE_IN_MS = 1100

@@ -409,7 +409,7 @@ class MovieAudio {
   update(time) {
     if (!this.context || !this.musicGain || !this.windGain) return;
     const now = this.context.currentTime;
-    const musicLevel = smoothstep(0, 2.4, time) * (1 - smoothstep(55, 60, time)) * 0.72 * 0.7; // 2026年12月：BGM全体を30%下げた
+    const musicLevel = smoothstep(0, 2.4, time) * (1 - smoothstep(55, 60, time)) * 0.72 * 1.4; // 2026年12月：30%下げたあと、BGM全体を倍にした
     this.musicGain.gain.setTargetAtTime(musicLevel, now, 0.08);
     const windLevel = (0.018 + smoothstep(17, 31, time) * 0.055 + smoothstep(45, 51, time) * 0.16) * (1 - smoothstep(51.2, 53, time));
     this.windGain.gain.setTargetAtTime(windLevel, now, 0.12);

@@ -27,8 +27,9 @@ export function migrateBgmVolume(value: unknown) {
   return hasSavedVolume ? Math.min(100, Math.round(normalized * 1.5)) : normalized
 }
 
-// サイト全体のBGMの出力倍率（2026年12月：BGM全体を30%下げた）。音量設定のスライダーの値はそのままで、実際の音だけを下げる。
-const BGM_OUTPUT_LEVEL = 0.7
+// サイト全体のBGMの出力倍率。音量設定のスライダーの値はそのままで、実際の音だけを変える。
+// 2026年12月：BGM全体を30%下げた（0.7）あと、全体を倍にした（1.4）。
+const BGM_OUTPUT_LEVEL = 1.4
 
 function bgmGain(volume: number, base: number) {
   return Math.max(0.0001, base * BGM_OUTPUT_LEVEL * normalizeBgmVolume(volume) / 100)

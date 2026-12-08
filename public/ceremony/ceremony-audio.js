@@ -8,8 +8,8 @@
 
   const SETTINGS_KEY = 'meguru-echo-prototype-v1'
   const DEFAULT_BGM_VOLUME = 57
-  // すみかの BGM と同じくらいの大きさに聞こえる倍率（サイト全体の BGM の出力倍率 0.7 を含む）
-  const BGM_BASE = 0.3 * 0.7
+  // すみかの BGM と同じくらいの大きさに聞こえる倍率（サイト全体の BGM の出力倍率 1.4 を含む）
+  const BGM_BASE = 0.3 * 1.4
   const EFFECT_GAIN = 0.17
   const LOOP_LEN = 16
   const OVERLAP = 0.6

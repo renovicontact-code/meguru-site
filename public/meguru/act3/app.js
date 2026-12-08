@@ -262,7 +262,7 @@
       this.presentBuffer = null;
       this.presentSource = null;
       this.presentBgmGain = null;
-      this.presentBgmBaseGain = 0.081 * 0.7; // 2026年12月：BGM全体を30%下げた
+      this.presentBgmBaseGain = 0.081 * 1.4; // 2026年12月：30%下げたあと、BGM全体を倍にした
       this.recallAudio = null;
       this.recallBgmGain = null;
       this.memoryMode = false;
@@ -375,7 +375,7 @@
       const recallSource = this.ctx.createMediaElementSource(this.recallAudio);
       this.recallBgmGain = this.ctx.createGain();
       // 添付音源のラウドネスに合わせ、ほかの指定BGMと同程度の出力に調整する。
-      this.recallBgmGain.gain.value = 0.153 * 0.7; // 2026年12月：BGM全体を30%下げた
+      this.recallBgmGain.gain.value = 0.153 * 1.4; // 2026年12月：30%下げたあと、BGM全体を倍にした
       recallSource.connect(this.recallBgmGain).connect(this.recallBus);
     }
 
