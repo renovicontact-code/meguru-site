@@ -1,0 +1,142 @@
+import { useLayoutEffect, useRef } from 'react'
+import { dragonGeometry, layoutObstacles, overlapArea, whenDragonImageReady, type Rect } from './dragonLayout'
+
+// 弱ったドラゴン（エコー）にふれたときのセリフ。
+// 画面下の「＋」メニューの位置は変えず、セリフの側がエコーの実際の位置を測って置き場所を決める。
+// 置き場所の候補：エコーの絵のすぐ横（生命力のカードの反対側）→ エコー（とカード）の上 → カードの下・横。
+// 「次の一歩」「＋」、開いているメニューの項目、生命力のカードには重ねない。
+const GAP = 14
+const EDGE = 16
+const HEADER_BOTTOM = 64
+const MIN_SIDE_WIDTH = 180
+// メニューの項目が開ききるまでの時間（habitatOrbitPillIn 760ms ＋ 遅れ）
+const MENU_SETTLE_MS = 900
+
+type Placement = 'left' | 'right' | 'above' | 'stack'
+type Candidate = { placement: Placement; left: number; top: number; width: number; height: number; tailX?: number }
+
+export default function DragonWhisper({ text, layoutKey }: { text: string; layoutKey?: string }) {
+  const bubbleRef = useRef<HTMLParagraphElement>(null)
+
+  useLayoutEffect(() => {
+    const bubble = bubbleRef.current
+    if (!bubble) return
+    const place = () => {
+      const dragon = dragonGeometry()
+      if (!dragon) return
+      const viewportWidth = window.innerWidth
+      const viewportHeight = window.innerHeight
+      const card = document.querySelector<HTMLElement>('.habitat-dragon-vital-card')
+      const cardBox = card?.getBoundingClientRect()
+      const cardRect: Rect | null = cardBox ? { left: cardBox.left, top: cardBox.top, right: cardBox.right, bottom: cardBox.bottom } : null
+      const cardPlacement = card?.dataset.placement
+      const obstacles = layoutObstacles()
+      if (cardRect) obstacles.push(cardRect)
+      bubble.style.right = 'auto'
+      bubble.style.bottom = 'auto'
+
+      const measure = (maxWidth: number) => {
+        bubble.style.setProperty('--whisper-max', `${Math.floor(maxWidth)}px`)
+        const rect = bubble.getBoundingClientRect()
+        return { width: rect.width, height: rect.height }
+      }
+      const rectOf = (c: Candidate): Rect => ({ left: c.left, top: c.top, right: c.left + c.width, bottom: c.top + c.height })
+      const fits = (c: Candidate) => c.left >= EDGE - 1 && c.left + c.width <= viewportWidth - EDGE + 1 && c.top >= HEADER_BOTTOM - 1 && c.top + c.height <= viewportHeight - EDGE + 1
+      const collision = (c: Candidate) => obstacles.reduce((sum, obstacle) => sum + overlapArea(rectOf(c), obstacle, 6), 0)
+      // 横に置く候補は、上の「次の一歩」などに重なるときだけ、その下まで下げる。
+      const pushBelow = (c: Candidate) => {
+        for (let i = 0; i < 4; i += 1) {
+          const blocker = obstacles.find((obstacle) => overlapArea(rectOf(c), obstacle, 6) > 0)
+          if (!blocker || blocker.bottom + 10 + c.height > viewportHeight - EDGE) break
+          c.top = blocker.bottom + 10
+        }
+        return c
+      }
+
+      const candidates: Candidate[] = []
+      // 1. エコーの絵のすぐ横。生命力のカードが右にあるときは左、左にあるときは右。
+      const side: Placement = cardPlacement === 'left' ? 'right' : 'left'
+      const sideCandidate = () => {
+        let top = Math.max(HEADER_BOTTOM, dragon.top + 8)
+        const spaceAt = (y0: number, y1: number) => {
+          const span = dragon.extent(y0, y1) ?? { left: dragon.centerX, right: dragon.centerX }
+          return { span, space: side === 'left' ? span.left - GAP - EDGE : viewportWidth - EDGE - span.right - GAP }
+        }
+        let { space } = spaceAt(top, top + 80)
+        if (space < MIN_SIDE_WIDTH) return null
+        const size = measure(Math.min(320, space))
+        const candidate: Candidate = { placement: side, left: 0, top, ...size }
+        const align = () => {
+          const result = spaceAt(candidate.top, candidate.top + candidate.height)
+          candidate.left = side === 'left' ? result.span.left - GAP - candidate.width : result.span.right + GAP
+          return result.space
+        }
+        space = align()
+        pushBelow(candidate)
+        if (candidate.top !== top) {
+          top = candidate.top
+          space = align()
+        }
+        return space >= candidate.width ? candidate : null
+      }
+      const besideDragon = sideCandidate()
+      if (besideDragon) candidates.push(besideDragon)
+      // 2. エコーの上。生命力のカードがエコーの上にあるときは、さらにその上。
+      const cardAbove = cardRect && cardPlacement === 'above' && cardRect.bottom <= dragon.top + 12
+      {
+        const size = measure(Math.min(340, viewportWidth - EDGE * 2))
+        const anchorTop = cardAbove && cardRect ? cardRect.top : dragon.top
+        const left = Math.max(EDGE, Math.min(viewportWidth - EDGE - size.width, dragon.centerX - size.width / 2))
+        const above: Candidate = { placement: 'above', left, top: anchorTop - size.height - 8, ...size, tailX: Math.max(18, Math.min(size.width - 18, dragon.centerX - left)) }
+        // 開いたメニューの項目などにかかるときは、その上まで持ち上げる。
+        for (let i = 0; i < 4; i += 1) {
+          const blocker = obstacles.find((obstacle) => overlapArea(rectOf(above), obstacle, 6) > 0)
+          if (!blocker || blocker.top - 10 - above.height < HEADER_BOTTOM) break
+          above.top = blocker.top - 10 - above.height
+        }
+        candidates.push(above)
+      }
+      if (cardRect) {
+        if (!cardAbove) {
+          // 3. 生命力のカードがエコーの横にあるときは、そのカードのすぐ下。
+          const size = measure(Math.max(MIN_SIDE_WIDTH, cardRect.right - cardRect.left))
+          const left = Math.max(EDGE, Math.min(viewportWidth - EDGE - size.width, cardRect.left))
+          candidates.push({ placement: 'stack', left, top: cardRect.bottom + 10, ...size })
+        } else {
+          // 4. 生命力のカードがエコーの上にあって、その上に入らないときは、カードの横。
+          for (const next of ['right', 'left'] as const) {
+            const space = next === 'right' ? viewportWidth - EDGE - cardRect.right - GAP : cardRect.left - GAP - EDGE
+            if (space < MIN_SIDE_WIDTH) continue
+            const size = measure(Math.min(320, space))
+            candidates.push({ placement: 'stack', left: next === 'right' ? cardRect.right + GAP : cardRect.left - GAP - size.width, top: Math.max(HEADER_BOTTOM, cardRect.top), ...size })
+          }
+        }
+      }
+
+      const chosen = candidates.find((c) => fits(c) && collision(c) === 0)
+        ?? [...candidates].sort((a, b) => (collision(a) + (fits(a) ? 0 : 1e6)) - (collision(b) + (fits(b) ? 0 : 1e6)))[0]
+      if (!chosen) return
+      // 選ばれなかった候補の幅で測ったままにしないよう、選んだ候補の幅に戻す。
+      bubble.style.setProperty('--whisper-max', `${Math.ceil(chosen.width)}px`)
+      bubble.style.left = `${Math.round(Math.max(EDGE, Math.min(viewportWidth - EDGE - chosen.width, chosen.left)))}px`
+      bubble.style.top = `${Math.round(Math.max(HEADER_BOTTOM, Math.min(viewportHeight - EDGE - chosen.height, chosen.top)))}px`
+      if (chosen.tailX !== undefined) bubble.style.setProperty('--whisper-tail-x', `${chosen.tailX}px`)
+      bubble.dataset.placement = chosen.placement
+    }
+    place()
+    // 生命力のカードは同じ描画で位置が決まり、メニューの項目は少し遅れて開ききるので、あとでもう一度合わせる。
+    const frame = window.requestAnimationFrame(place)
+    const settle = window.setTimeout(place, MENU_SETTLE_MS)
+    const stopWaiting = whenDragonImageReady(place)
+    const observer = new ResizeObserver(place)
+    observer.observe(document.documentElement)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(settle)
+      stopWaiting()
+      observer.disconnect()
+    }
+  }, [text, layoutKey])
+
+  return <p ref={bubbleRef} className="habitat-whisper habitat-weak-dragon-whisper is-placed" aria-live="polite">{text}</p>
+}

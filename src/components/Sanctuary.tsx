@@ -8,6 +8,7 @@ import SanctuaryLightCanvas from './SanctuaryLightCanvas'
 import AssetInstruments from './AssetInstruments'
 import BookVisual from './BookVisual'
 import DragonVitalCard from './DragonVitalCard'
+import DragonWhisper from './DragonWhisper'
 import type { GenreId, Memory } from '../lib/data'
 import { genreOf } from '../lib/data'
 import type { EchoStage, FinancialEchoVitalityReaction } from '../lib/echo'
@@ -1025,7 +1026,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
         </div>
       </div>
       {weakDragonCompanion && whisper && createPortal(
-        <p key={whisper} className="habitat-whisper habitat-weak-dragon-whisper" aria-live="polite">{whisper}</p>,
+        <DragonWhisper key={whisper} text={whisper} layoutKey={`${placeMenuOpen || sceneMenuOpen}-${dragonInfoVisible}`} />,
         document.body
       )}
       <div className="habitat-sky-wash" aria-hidden="true" />

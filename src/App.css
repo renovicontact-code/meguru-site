@@ -20923,3 +20923,44 @@ html.motion-reduced .habitat-place-orbit .habitat-place-orbit-track,
 html.motion-reduced .habitat-place-orbit .habitat-place-orbit-item { animation: none; }
 
 html.motion-reduced .habitat-learning-signifier::before{animation: none;}
+
+/* 弱ったエコーのセリフは、画面下の「＋」メニューに重ねず、エコーの横（スマホではエコーの上）に吹き出しで出す。
+   位置は DragonWhisper.tsx がエコーの実際の位置から決める（data-placement="left" / "above"）。 */
+html .habitat-weak-dragon-whisper.is-placed {
+  position: fixed;
+  z-index: 33;
+  width: max-content;
+  max-width: var(--whisper-max, 320px);
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid rgba(242, 210, 138, .4);
+  border-radius: 14px;
+  color: #fff8ea;
+  background: rgba(7, 24, 44, .88);
+  box-shadow: 0 10px 26px rgba(3, 12, 24, .38);
+  backdrop-filter: blur(8px);
+  font-size: 14px;
+  line-height: 1.7;
+  text-align: left;
+  text-shadow: none;
+  word-break: auto-phrase;
+  pointer-events: none;
+}
+html .habitat-weak-dragon-whisper.is-placed::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: solid rgba(242, 210, 138, .4);
+  background: rgba(7, 24, 44, .96);
+  transform: rotate(45deg);
+}
+/* エコーの左横：吹き出しの右端から、エコーへ向けて小さな角を出す */
+html .habitat-weak-dragon-whisper.is-placed[data-placement="left"]::after { top: 16px; right: -7px; border-width: 1px 1px 0 0; }
+/* エコーの上：吹き出しの下から、エコーへ向けて角を出す */
+html .habitat-weak-dragon-whisper.is-placed[data-placement="above"]::after { bottom: -7px; left: calc(var(--whisper-tail-x, 50%) - 6px); border-width: 0 1px 1px 0; }
+html .habitat-weak-dragon-whisper.is-placed[data-placement="right"]::after { top: 16px; left: -7px; border-width: 0 0 1px 1px; }
+html .habitat-weak-dragon-whisper.is-placed[data-placement="stack"]::after { display: none; }
+@media (max-width: 699px) {
+  html .habitat-weak-dragon-whisper.is-placed { padding: 8px 13px; font-size: 13px; line-height: 1.6; }
+}

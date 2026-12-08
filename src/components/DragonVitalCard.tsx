@@ -3,6 +3,9 @@ import { HeartPulse } from 'lucide-react'
 import AnimatedNumber from '../archive/AnimatedNumber'
 import DecodedText from './DecodedText'
 import type { DragonVitalityBand } from '../lib/sanctuary'
+import { dragonGeometry, overlapArea, whenDragonImageReady } from './dragonLayout'
+
+const SIDE_GAP = 18
 
 const STATUS_LABELS: Record<DragonVitalityBand, string> = {
   '0-25': '静養中',
@@ -20,38 +23,43 @@ export default function DragonVitalCard({ name, vitality, band, reduced }: { nam
     const card = cardRef.current
     if (!card) return
     const place = () => {
-      const dragon = document.querySelector<HTMLButtonElement>('.habitat-weak-dragon')?.getBoundingClientRect()
+      const dragon = dragonGeometry()
       if (!dragon) return
       const rect = card.getBoundingClientRect()
       const width = rect.width
       const height = rect.height
       const viewportWidth = window.innerWidth
       const mobile = viewportWidth < 700
-      let placement = 'above'
-      let left = Math.max(16, Math.min(viewportWidth - width - 16, dragon.left + dragon.width / 2 - width / 2))
-      let top = Math.max(18, dragon.top - height - 8)
-      if (mobile) {
-        const guideBottom = document.querySelector('.habitat-place-orbit')?.getBoundingClientRect().bottom ?? 0
-        // 上部パネルの下、エコーの上に収まる場合だけ、その空間を優先する。
-        const aboveTop = Math.max(guideBottom + 12, dragon.top - height - 8)
-        if (aboveTop + height <= dragon.top) top = aboveTop
-        else top = Math.min(window.innerHeight - height - 18, dragon.bottom + 8)
-        top = Math.max(18, top)
-      }
       const compactLandscape = !mobile && window.innerHeight < 560
+      // 画像の透明な余白ではなく、見えているエコーの絵のすぐ横・すぐ上に置く。
+      let placement = 'above'
+      let left = Math.max(16, Math.min(viewportWidth - width - 16, dragon.centerX - width / 2))
+      // 画面下の「＋」メニューと重ならないよう、スマホでもエコーの下には置かず、エコーのすぐ上に置く。
+      // （セリフの吹き出しは、エコーの横か、このカードのさらに上に出る）
+      // 画面上端のロゴ・「使い方」の帯（64px）には入れない。
+      let top = Math.max(64, dragon.top - height - 8)
+      const sideTop = dragon.top + 8
+      const span = dragon.extent(sideTop, sideTop + height) ?? { left: dragon.centerX, right: dragon.centerX }
       if (compactLandscape) {
-        // 横画面では左の操作カラムと重ならないよう、右側へ固定する。
+        // 横向きの低い画面では、開いたメニューの項目と重ならないよう、右上へ固定する。
         placement = 'right'
         left = viewportWidth - width - 12
         top = 76
-      } else if (!mobile && dragon.right + 18 + width <= viewportWidth - 18) {
+      } else if (!mobile && span.right + SIDE_GAP + width <= viewportWidth - 16) {
         placement = 'right'
-        left = dragon.right + 18
-        top = dragon.top + Math.min(120, dragon.height * 0.18)
-      } else if (!mobile && dragon.left - 18 - width >= 18) {
+        left = span.right + SIDE_GAP
+        top = sideTop
+      } else if (!mobile && span.left - SIDE_GAP - width >= 16) {
         placement = 'left'
-        left = dragon.left - 18 - width
-        top = dragon.top + Math.min(120, dragon.height * 0.18)
+        left = span.left - SIDE_GAP - width
+        top = sideTop
+      } else {
+        // エコーの上に置くとき、左上の「次の一歩」と重なるなら、その右へずらす（入らなければ下へ）。
+        const dock = document.querySelector<HTMLElement>('.habitat-next-step-dock:not(.is-hidden)')?.getBoundingClientRect()
+        if (dock && overlapArea({ left, top, right: left + width, bottom: top + height }, dock, 8) > 0) {
+          if (dock.right + 12 + width <= viewportWidth - 16) left = dock.right + 12
+          else top = dock.bottom + 10
+        }
       }
       card.style.position = 'fixed'
       card.style.left = `${left}px`
@@ -65,9 +73,13 @@ export default function DragonVitalCard({ name, vitality, band, reduced }: { nam
       card.dataset.placement = placement
     }
     place()
+    const stopWaiting = whenDragonImageReady(place)
     const observer = new ResizeObserver(place)
     observer.observe(document.documentElement)
-    return () => observer.disconnect()
+    return () => {
+      stopWaiting()
+      observer.disconnect()
+    }
   }, [vitality, band])
 
   return (
