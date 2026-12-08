@@ -1,0 +1,31 @@
+/* 孵化の間・進化の間で共通：右上の音のボタン */
+.ev-head-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.ceremony-sound {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(242, 210, 138, .3);
+  border-radius: 50%;
+  color: #f2d28a;
+  background: rgba(7, 24, 44, .5);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition: background .2s ease, color .2s ease, border-color .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.ceremony-sound:hover,
+.ceremony-sound:focus-visible { color: #fff4d6; background: rgba(13, 38, 62, .82); }
+.ceremony-sound:focus-visible { outline: 2px solid #f2d28a; outline-offset: 3px; }
+.ceremony-sound svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ceremony-sound .is-body { fill: currentColor; fill-opacity: .18; }
+.ceremony-sound .is-mute { display: none; }
+.ceremony-sound.is-off { color: rgba(242, 232, 214, .62); border-color: rgba(242, 232, 214, .22); }
+.ceremony-sound.is-off .is-wave { display: none; }
+.ceremony-sound.is-off .is-mute { display: inline; }

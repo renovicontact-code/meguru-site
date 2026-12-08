@@ -1,5 +1,6 @@
-/* 進化の間：「進化する」を押すと、虹色の卵がかえる。
-   光が集まる → 殻に光のひびが走る → 殻が砕けて光があふれる → 虹の翼の竜が姿を現す。 */
+/* 進化の間：「進化する」を押すと、子竜のエコーが新しい姿に進化する。
+   光の輪がのぼる → 姿が光の粒にほどける → 光がひとつに集まる → はじけて、粒が新しい姿を組み上げる → 大きな翼の竜が姿を現す。
+   演出の時刻（0 / 1.6 / 2.7 / 3.5 / 4.9 秒）は、音源（../ceremony/audio/evolution-*.mp3）の時刻とそろえてある。 */
 (() => {
   'use strict'
 
@@ -7,25 +8,26 @@
   const $ = (selector) => document.querySelector(selector)
   const $$ = (selector) => [...document.querySelectorAll(selector)]
 
-  // すみかの設定（静止モード・音）に合わせる。端末の「視差効果を減らす」ではなく、サイト内の設定だけを見る。
+  // すみかの設定（静止モード・エコーの名前）に合わせる。音の設定は ceremony-audio.js が読む。
   const settings = (() => {
     try { return JSON.parse(localStorage.getItem('meguru-echo-prototype-v1') || '{}') || {} } catch { return {} }
   })()
   const reduced = settings.motionPreference === 'reduced'
-  const soundOn = settings.soundOn !== false
   if (reduced) body.classList.add('is-reduced')
+  const name = typeof settings.echoCustomName === 'string' && settings.echoCustomName.trim() ? settings.echoCustomName.trim().slice(0, 16) : 'エコー'
 
-  const core = $('.ev-core')
-  const egg = $('.ev-egg')
-  const eggFloat = $('.ev-egg-float')
-  const eggImg = $('.ev-egg-img')
-  const eggLight = $('.ev-egg-light')
-  const cracks = $$('.ev-cracks path')
-  const shards = $$('.ev-shards img')
-  const orb = $('.ev-orb')
-  const rings = $$('.ev-ring')
-  const hatch = $('.ev-hatch')
-  const hatchLight = $('.ev-hatch-light')
+  const stage = $('.evo-stage')
+  const before = $('.evo-before')
+  const beforeFloat = $('.evo-before-float')
+  const beforeImg = $('.evo-before-img')
+  const beforeLight = $('.evo-before-light')
+  const after = $('.evo-after')
+  const afterImg = $('.evo-after-img')
+  const afterLight = $('.evo-after-light')
+  const core = $('.evo-core')
+  const waves = $$('.evo-wave')
+  const rings = $$('.evo-rings i')
+  const constellation = $('.evo-constellation')
   const flash = $('.ev-flash')
   const copy = $('.ev-copy')
   const line = $('.ev-line')
@@ -34,50 +36,134 @@
   const replayButton = $('#ev-replay')
 
   const COPY = {
-    idle: ['虹色の卵が、静かに脈打っている', '「進化する」を押すと、卵がかえります。'],
-    charge: ['光が、卵に集まっていく', ''],
-    crack: ['殻に、光のひびが走る', ''],
-    born: ['新しい命が、生まれました', '虹色の翼をもつ小さな竜が、目を覚ましました。'],
+    idle: [`${name}の中で、光が満ちていく`, `「進化する」を押すと、${name}が新しい姿になります。`],
+    awaken: [`光の輪が、${name}を包みこむ`, ''],
+    dissolve: [`${name}が、光の粒にほどけていく`, ''],
+    condense: ['光が、ひとつに集まっていく', ''],
+    done: [`${name}が、進化しました`, '大きな翼に、星の光をまとった姿になりました。'],
   }
 
+  const rand = (min, max) => min + Math.random() * (max - min)
+  const clamp01 = (value) => Math.min(1, Math.max(0, value))
+  const easeOutQuart = (t) => 1 - Math.pow(1 - t, 4)
+
   /* ---------- 足もとの紋章 ---------- */
-  const glyph = $('.ev-glyph-svg')
+  const ns = 'http://www.w3.org/2000/svg'
+  const add = (parent, tag, attrs) => {
+    const element = document.createElementNS(ns, tag)
+    Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, String(value)))
+    parent.appendChild(element)
+    return element
+  }
   ;(() => {
-    const ns = 'http://www.w3.org/2000/svg'
-    const add = (parent, tag, attrs) => {
-      const element = document.createElementNS(ns, tag)
-      Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, String(value)))
-      parent.appendChild(element)
-      return element
-    }
-    const g = add(glyph, 'g', { fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round' })
-    add(g, 'circle', { cx: 200, cy: 200, r: 192, 'stroke-width': 1.4, opacity: .8 })
-    add(g, 'circle', { cx: 200, cy: 200, r: 182, 'stroke-width': .8, opacity: .55 })
-    for (let i = 0; i < 72; i += 1) {
-      const a = (i / 72) * Math.PI * 2
-      const r1 = i % 6 === 0 ? 168 : 174
-      add(g, 'line', { x1: 200 + Math.cos(a) * r1, y1: 200 + Math.sin(a) * r1, x2: 200 + Math.cos(a) * 182, y2: 200 + Math.sin(a) * 182, 'stroke-width': i % 6 === 0 ? 1.2 : .6, opacity: .7 })
+    const g = add($('.evo-glyph-svg'), 'g', { fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round' })
+    add(g, 'circle', { cx: 200, cy: 200, r: 194, 'stroke-width': 1.4, opacity: .85 })
+    add(g, 'circle', { cx: 200, cy: 200, r: 186, 'stroke-width': .7, opacity: .55 })
+    for (let i = 0; i < 96; i += 1) {
+      const a = (i / 96) * Math.PI * 2
+      const inner = i % 8 === 0 ? 170 : 178
+      add(g, 'line', { x1: 200 + Math.cos(a) * inner, y1: 200 + Math.sin(a) * inner, x2: 200 + Math.cos(a) * 186, y2: 200 + Math.sin(a) * 186, 'stroke-width': i % 8 === 0 ? 1.2 : .55, opacity: .7 })
     }
     const counter = add(g, 'g', { class: 'is-counter' })
-    add(counter, 'circle', { cx: 200, cy: 200, r: 150, 'stroke-width': 1.1 })
-    const star = (offset) => Array.from({ length: 4 }, (_, i) => {
-      const a = offset + (i / 4) * Math.PI * 2
-      return `${200 + Math.cos(a) * 150},${200 + Math.sin(a) * 150}`
+    add(counter, 'circle', { cx: 200, cy: 200, r: 152, 'stroke-width': 1.1 })
+    const triangle = (offset) => Array.from({ length: 3 }, (_, i) => {
+      const a = offset + (i / 3) * Math.PI * 2
+      return `${200 + Math.cos(a) * 152},${200 + Math.sin(a) * 152}`
     }).join(' ')
-    add(counter, 'polygon', { points: star(0), 'stroke-width': 1, opacity: .8 })
-    add(counter, 'polygon', { points: star(Math.PI / 4), 'stroke-width': 1, opacity: .8 })
-    for (let i = 0; i < 8; i += 1) {
-      const a = (i / 8) * Math.PI * 2
-      add(counter, 'circle', { cx: 200 + Math.cos(a) * 150, cy: 200 + Math.sin(a) * 150, r: 7, 'stroke-width': 1, fill: 'rgba(242, 210, 138, .18)' })
+    add(counter, 'polygon', { points: triangle(-Math.PI / 2), 'stroke-width': 1, opacity: .85 })
+    add(counter, 'polygon', { points: triangle(Math.PI / 2), 'stroke-width': 1, opacity: .85 })
+    for (let i = 0; i < 6; i += 1) {
+      const a = -Math.PI / 2 + (i / 6) * Math.PI * 2
+      add(counter, 'circle', { cx: 200 + Math.cos(a) * 152, cy: 200 + Math.sin(a) * 152, r: 8, 'stroke-width': 1, fill: 'rgba(255, 214, 150, .2)' })
     }
-    add(g, 'circle', { cx: 200, cy: 200, r: 106, 'stroke-width': 1, opacity: .8 })
-    add(g, 'circle', { cx: 200, cy: 200, r: 98, 'stroke-width': .7, 'stroke-dasharray': '2 7', opacity: .7 })
-    add(g, 'circle', { cx: 200, cy: 200, r: 58, 'stroke-width': .9, opacity: .7 })
+    add(g, 'circle', { cx: 200, cy: 200, r: 88, 'stroke-width': 1, opacity: .85 })
+    add(g, 'circle', { cx: 200, cy: 200, r: 80, 'stroke-width': .7, 'stroke-dasharray': '1 6', opacity: .75 })
     for (let i = 0; i < 12; i += 1) {
       const a = (i / 12) * Math.PI * 2
-      add(g, 'line', { x1: 200 + Math.cos(a) * 58, y1: 200 + Math.sin(a) * 58, x2: 200 + Math.cos(a) * 98, y2: 200 + Math.sin(a) * 98, 'stroke-width': .6, opacity: .5 })
+      add(g, 'circle', { cx: 200 + Math.cos(a) * 64, cy: 200 + Math.sin(a) * 64, r: 2.2, 'stroke-width': .8, opacity: .8 })
     }
   })()
+
+  /* ---------- 星座（進化したあと、姿のうしろに描かれる） ---------- */
+  // 座標は姿の枠（横 100 × 縦 150）に対する位置。翼をぐるりと囲む形にする。
+  const STARS = [[-6, 20], [-2, 4], [14, -6], [33, -10], [67, -10], [86, -6], [102, 4], [106, 20], [105, 62], [97, 92], [3, 92], [-5, 62]]
+  const LINKS = [[0, 1], [1, 2], [2, 3], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [11, 0], [10, 11]]
+  const constellationLines = LINKS.map(([a, b]) => add(constellation, 'line', {
+    x1: STARS[a][0], y1: STARS[a][1], x2: STARS[b][0], y2: STARS[b][1], pathLength: 1, 'stroke-dasharray': 1, 'stroke-dashoffset': 1,
+  }))
+  const constellationStars = STARS.map(([x, y], i) => {
+    const r = i % 3 === 0 ? 2.6 : 1.8
+    const star = add(constellation, 'path', {
+      class: 'is-star',
+      d: `M${x} ${y - r} L${x + r * .26} ${y - r * .26} L${x + r} ${y} L${x + r * .26} ${y + r * .26} L${x} ${y + r} L${x - r * .26} ${y + r * .26} L${x - r} ${y} L${x - r * .26} ${y - r * .26} Z`,
+      opacity: 0,
+    })
+    star.style.setProperty('--delay', `${(i * .37) % 3}s`)
+    return star
+  })
+
+  /* ---------- 夜空の星 ---------- */
+  const starCanvas = $('.evo-stars')
+  const drawSky = () => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const w = window.innerWidth
+    const h = window.innerHeight
+    starCanvas.width = Math.round(w * dpr)
+    starCanvas.height = Math.round(h * dpr)
+    const g = starCanvas.getContext('2d')
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    g.clearRect(0, 0, w, h)
+    const count = Math.round((w * h) / 2600)
+    for (let i = 0; i < count; i += 1) {
+      const x = Math.random() * w
+      const y = Math.random() * h
+      const size = Math.random() < .08 ? rand(1, 1.7) : rand(.3, .9)
+      const alpha = rand(.25, .85)
+      g.fillStyle = Math.random() < .25 ? `rgba(255, 230, 196, ${alpha})` : `rgba(226, 236, 255, ${alpha})`
+      g.beginPath(); g.arc(x, y, size, 0, Math.PI * 2); g.fill()
+      if (size > 1) {
+        g.fillStyle = `rgba(230, 236, 255, ${alpha * .12})`
+        g.beginPath(); g.arc(x, y, size * 5, 0, Math.PI * 2); g.fill()
+      }
+    }
+  }
+  drawSky()
+
+  /* ---------- 姿の形を、光の粒の位置として読み取る ---------- */
+  const shapeCache = new Map()
+  const readShape = (img) => {
+    if (shapeCache.has(img.src)) return shapeCache.get(img.src)
+    const sw = 120
+    const sh = Math.round(sw * (img.naturalHeight / img.naturalWidth || 1))
+    const canvas = document.createElement('canvas')
+    canvas.width = sw
+    canvas.height = sh
+    const g = canvas.getContext('2d', { willReadFrequently: true })
+    g.drawImage(img, 0, 0, sw, sh)
+    const data = g.getImageData(0, 0, sw, sh).data
+    const points = []
+    for (let y = 0; y < sh; y += 1) {
+      for (let x = 0; x < sw; x += 1) {
+        const i = (y * sw + x) * 4
+        if (data[i + 3] > 150) points.push({ nx: (x + Math.random()) / sw, ny: (y + Math.random()) / sh, r: data[i], g: data[i + 1], b: data[i + 2] })
+      }
+    }
+    for (let i = points.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[points[i], points[j]] = [points[j], points[i]]
+    }
+    shapeCache.set(img.src, points)
+    return points
+  }
+  const placeShape = (img, count) => {
+    const rect = img.getBoundingClientRect()
+    const shape = readShape(img)
+    if (!shape.length) return []
+    return Array.from({ length: count }, (_, i) => {
+      const p = shape[i % shape.length]
+      return { x: rect.left + p.nx * rect.width, y: rect.top + p.ny * rect.height, nx: p.nx, ny: p.ny, r: p.r, g: p.g, b: p.b }
+    })
+  }
 
   /* ---------- 粒子（キャンバス） ---------- */
   const canvas = $('.ev-particles')
@@ -93,48 +179,17 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   }
   resize()
-  window.addEventListener('resize', resize)
+  window.addEventListener('resize', () => { resize(); drawSky() })
 
-  const particles = []
+  const DOTS = window.innerWidth < 700 ? 900 : 1300
+  const motes = []
+  let dots = []
   let mode = 'idle'
-  const center = () => {
+  let modeAt = performance.now()
+  const setMode = (next) => { mode = next; modeAt = performance.now() }
+  const corePoint = () => {
     const rect = core.getBoundingClientRect()
-    return { x: rect.left, y: rect.top }
-  }
-  const size = () => {
-    const rect = eggFloat.getBoundingClientRect()
-    return { w: rect.width || 260, h: rect.height || 330 }
-  }
-  const rand = (min, max) => min + Math.random() * (max - min)
-  const pastel = () => rand(0, 360)
-
-  const spawn = {
-    mote() {
-      particles.push({ kind: 'mote', x: rand(0, width), y: rand(height * .3, height * 1.05), vx: rand(-6, 6), vy: rand(-28, -8), life: 0, max: rand(5, 10), size: rand(.7, 2), warm: Math.random() < .72 })
-    },
-    converge(c) {
-      const a = rand(0, Math.PI * 2)
-      const r = Math.max(width, height) * rand(.3, .68)
-      particles.push({ kind: 'converge', cx: c.x, cy: c.y, a, r, spin: (Math.random() < .5 ? -1 : 1) * rand(.5, 1.2), speed: rand(40, 120), life: 0, max: 4, size: rand(1, 2.6), hue: pastel(), px: null, py: null })
-    },
-    burst(c) {
-      for (let i = 0; i < 230; i += 1) {
-        const a = rand(0, Math.PI * 2)
-        const speed = rand(160, 980)
-        particles.push({ kind: 'spark', x: c.x, y: c.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 0, max: rand(1.1, 2.6), size: rand(.9, 3.2), hue: pastel() })
-      }
-      for (let i = 0; i < 46; i += 1) {
-        const a = rand(0, Math.PI * 2)
-        const speed = rand(80, 420)
-        particles.push({ kind: 'star', x: c.x, y: c.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 0, max: rand(1.4, 2.8), size: rand(4, 10), hue: pastel(), rot: rand(0, Math.PI) })
-      }
-    },
-    feather(c, s) {
-      particles.push({ kind: 'feather', x: c.x + rand(-.7, .7) * s.w * 1.7, y: c.y + rand(-.35, .55) * s.h * 1.1, vx: rand(-8, 8), vy: rand(-26, -8), life: 0, max: rand(4, 7.5), size: rand(2.2, 4.6), hue: pastel(), rot: rand(0, Math.PI), spinRate: rand(-1.2, 1.2), sway: rand(0, Math.PI * 2) })
-    },
-    twinkle(c, s) {
-      particles.push({ kind: 'twinkle', x: c.x + rand(-.75, .75) * s.w * 1.6, y: c.y + rand(-.6, .45) * s.h * 1.2, life: 0, max: rand(1, 2), size: rand(4, 9), hue: pastel() })
-    },
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
   }
 
   const drawStar = (x, y, r, rotation) => {
@@ -152,186 +207,233 @@
     ctx.restore()
   }
 
+  const spawnMote = () => {
+    motes.push({ kind: 'mote', x: rand(0, width), y: rand(height * .3, height * 1.05), vx: rand(-6, 6), vy: rand(-26, -8), life: 0, max: rand(5, 10), size: rand(.7, 1.9), warm: Math.random() < .7 })
+  }
+  const spawnGather = (target) => {
+    const a = rand(0, Math.PI * 2)
+    const r = Math.min(width, height) * rand(.22, .5)
+    motes.push({ kind: 'gather', cx: target.x, cy: target.y, a, r, r0: r, spin: (Math.random() < .5 ? -1 : 1) * rand(.6, 1.2), speed: rand(30, 80), life: 0, max: 3, size: rand(.8, 1.7), px: null, py: null })
+  }
+  const spawnSparks = (c) => {
+    for (let i = 0; i < 140; i += 1) {
+      const a = rand(0, Math.PI * 2)
+      const speed = rand(180, 900)
+      motes.push({ kind: 'spark', x: c.x, y: c.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 0, max: rand(.9, 2), size: rand(.9, 2.8), hue: rand(20, 50) })
+    }
+  }
+  const spawnTwinkle = () => {
+    const shape = placeShape(afterImg, 1)[0]
+    if (!shape) return
+    motes.push({ kind: 'twinkle', x: shape.x, y: shape.y, life: 0, max: rand(1, 2), size: rand(3.5, 8), rot: rand(0, Math.PI) })
+  }
+
   let last = performance.now()
-  let spawnCarry = 0
+  let gatherCarry = 0
   const frame = (now) => {
     const dt = Math.min(.05, (now - last) / 1000)
     last = now
+    const t = (now - modeAt) / 1000
     ctx.clearRect(0, 0, width, height)
     if (!reduced) {
-      const c = center()
       if (mode === 'idle' || mode === 'after') {
-        const motes = particles.filter((p) => p.kind === 'mote').length
-        if (motes < 38 && Math.random() < .5) spawn.mote()
+        if (motes.filter((p) => p.kind === 'mote').length < 40 && Math.random() < .5) spawnMote()
       }
-      if (mode === 'converge') {
-        spawnCarry += dt * 260
-        while (spawnCarry >= 1) { spawn.converge(c); spawnCarry -= 1 }
+      if (mode === 'awaken') {
+        const rect = beforeImg.getBoundingClientRect()
+        gatherCarry += dt * 55
+        while (gatherCarry >= 1) { spawnGather({ x: rect.left + rect.width / 2, y: rect.top + rect.height * .55 }); gatherCarry -= 1 }
       }
-      if (mode === 'after') {
-        const s = size()
-        const feathers = particles.filter((p) => p.kind === 'feather').length
-        if (feathers < 54 && Math.random() < dt * 14) spawn.feather(c, s)
-        if (Math.random() < dt * 5) spawn.twinkle(c, s)
-      }
+      if (mode === 'after' && Math.random() < dt * 6) spawnTwinkle()
       ctx.globalCompositeOperation = 'lighter'
-      for (let i = particles.length - 1; i >= 0; i -= 1) {
-        const p = particles[i]
-        p.life += dt
-        const t = p.life / p.max
-        if (t >= 1) { particles.splice(i, 1); continue }
-        if (p.kind === 'mote') {
-          p.x += p.vx * dt
-          p.y += p.vy * dt
-          const alpha = Math.sin(t * Math.PI) * .7
-          ctx.fillStyle = p.warm ? `rgba(255, 232, 180, ${alpha})` : `rgba(255, 255, 255, ${alpha})`
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill()
-          ctx.fillStyle = p.warm ? `rgba(255, 220, 160, ${alpha * .18})` : `rgba(220, 230, 255, ${alpha * .18})`
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 4, 0, Math.PI * 2); ctx.fill()
-        } else if (p.kind === 'converge') {
-          p.speed += 620 * dt
-          p.r -= p.speed * dt
-          p.a += p.spin * dt * (1 + 90 / Math.max(30, p.r))
-          if (p.r < 10) { particles.splice(i, 1); continue }
-          const x = p.cx + Math.cos(p.a) * p.r
-          const y = p.cy + Math.sin(p.a) * p.r
-          const alpha = Math.min(1, p.life * 3) * .9
-          if (p.px !== null) {
-            ctx.strokeStyle = `hsla(${p.hue}, 95%, 82%, ${alpha})`
-            ctx.lineWidth = p.size
-            ctx.lineCap = 'round'
-            ctx.beginPath(); ctx.moveTo(p.px, p.py); ctx.lineTo(x, y); ctx.stroke()
-          }
-          p.px = x
-          p.py = y
-        } else if (p.kind === 'spark') {
-          const drag = Math.pow(.14, dt)
-          p.vx *= drag
-          p.vy = p.vy * drag + 30 * dt
-          p.x += p.vx * dt
-          p.y += p.vy * dt
-          const alpha = (1 - t) * .95
-          ctx.fillStyle = `hsla(${p.hue}, 100%, 86%, ${alpha})`
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill()
-          ctx.fillStyle = `hsla(${p.hue}, 100%, 80%, ${alpha * .16})`
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 5, 0, Math.PI * 2); ctx.fill()
-        } else if (p.kind === 'star') {
-          const drag = Math.pow(.2, dt)
-          p.vx *= drag
-          p.vy *= drag
-          p.x += p.vx * dt
-          p.y += p.vy * dt
-          p.rot += dt * 1.6
-          const alpha = Math.sin(t * Math.PI)
-          ctx.fillStyle = `hsla(${p.hue}, 100%, 92%, ${alpha})`
-          drawStar(p.x, p.y, p.size * (.6 + .4 * Math.sin(t * Math.PI)), p.rot)
-        } else if (p.kind === 'feather') {
-          p.sway += dt * 1.4
-          p.x += (p.vx + Math.sin(p.sway) * 14) * dt
-          p.y += p.vy * dt
-          p.rot += p.spinRate * dt
-          const alpha = Math.sin(t * Math.PI) * .75
-          ctx.save()
-          ctx.translate(p.x, p.y)
-          ctx.rotate(p.rot)
-          ctx.fillStyle = `hsla(${p.hue}, 90%, 84%, ${alpha})`
-          ctx.beginPath(); ctx.ellipse(0, 0, p.size * 2.2, p.size * .7, 0, 0, Math.PI * 2); ctx.fill()
-          ctx.fillStyle = `hsla(${p.hue}, 90%, 84%, ${alpha * .2})`
-          ctx.beginPath(); ctx.ellipse(0, 0, p.size * 5, p.size * 2.4, 0, 0, Math.PI * 2); ctx.fill()
-          ctx.restore()
-        } else if (p.kind === 'twinkle') {
-          const alpha = Math.sin(t * Math.PI)
-          ctx.fillStyle = `hsla(${p.hue}, 100%, 94%, ${alpha * .95})`
-          drawStar(p.x, p.y, p.size * Math.sin(t * Math.PI), Math.PI / 4 * t)
-        }
-      }
+      drawMotes(dt)
+      drawDots(dt, t)
       ctx.globalCompositeOperation = 'source-over'
     }
     window.requestAnimationFrame(frame)
   }
-  window.requestAnimationFrame(frame)
 
-  /* ---------- 音（すみかの設定で音がオンのときだけ、押したあとに鳴らす） ---------- */
-  let audio = null
-  let master = null
-  const audioContext = () => {
-    if (!soundOn) return null
-    try {
-      if (!audio) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext
-        if (!AudioCtx) return null
-        audio = new AudioCtx()
-        master = audio.createGain()
-        master.gain.value = .32
-        master.connect(audio.destination)
+  const drawMotes = (dt) => {
+    for (let i = motes.length - 1; i >= 0; i -= 1) {
+      const p = motes[i]
+      p.life += dt
+      const k = p.life / p.max
+      if (k >= 1) { motes.splice(i, 1); continue }
+      if (p.kind === 'mote') {
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        const alpha = Math.sin(k * Math.PI) * .7
+        ctx.fillStyle = p.warm ? `rgba(255, 226, 180, ${alpha})` : `rgba(236, 242, 255, ${alpha})`
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = p.warm ? `rgba(255, 200, 150, ${alpha * .16})` : `rgba(210, 224, 255, ${alpha * .16})`
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 4, 0, Math.PI * 2); ctx.fill()
+      } else if (p.kind === 'gather') {
+        p.speed += 520 * dt
+        p.r -= p.speed * dt
+        p.a += p.spin * dt * (1 + 80 / Math.max(30, p.r))
+        if (p.r < 12) { motes.splice(i, 1); continue }
+        const x = p.cx + Math.cos(p.a) * p.r
+        const y = p.cy + Math.sin(p.a) * p.r
+        // 遠いうちは淡く、近づくほど明るく
+        const alpha = Math.min(1, p.life * 3) * (.25 + .6 * (1 - p.r / p.r0))
+        if (p.px !== null) {
+          ctx.strokeStyle = `rgba(255, 226, 170, ${alpha})`
+          ctx.lineWidth = p.size
+          ctx.lineCap = 'round'
+          ctx.beginPath(); ctx.moveTo(p.px, p.py); ctx.lineTo(x, y); ctx.stroke()
+        }
+        p.px = x
+        p.py = y
+      } else if (p.kind === 'spark') {
+        const drag = Math.pow(.12, dt)
+        p.vx *= drag
+        p.vy = p.vy * drag + 24 * dt
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        const alpha = (1 - k) * .9
+        ctx.fillStyle = `hsla(${p.hue}, 100%, 82%, ${alpha})`
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = `hsla(${p.hue}, 100%, 76%, ${alpha * .15})`
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 5, 0, Math.PI * 2); ctx.fill()
+      } else if (p.kind === 'twinkle') {
+        const alpha = Math.sin(k * Math.PI)
+        ctx.fillStyle = `rgba(255, 246, 222, ${alpha * .95})`
+        drawStar(p.x, p.y, p.size * Math.sin(k * Math.PI), p.rot + k)
       }
-      if (audio.state === 'suspended') audio.resume()
-      return audio
-    } catch {
-      return null
     }
   }
-  const tone = ({ freq, to, type = 'sine', at = 0, dur = 1, gain = .1, attack = .02 }) => {
-    const ac = audioContext()
-    if (!ac) return
-    const start = ac.currentTime + at
-    const osc = ac.createOscillator()
-    const amp = ac.createGain()
-    osc.type = type
-    osc.frequency.setValueAtTime(freq, start)
-    if (to) osc.frequency.exponentialRampToValueAtTime(to, start + dur)
-    amp.gain.setValueAtTime(0.0001, start)
-    amp.gain.exponentialRampToValueAtTime(gain, start + attack)
-    amp.gain.exponentialRampToValueAtTime(0.0001, start + dur)
-    osc.connect(amp).connect(master)
-    osc.start(start)
-    osc.stop(start + dur + .05)
+
+  // 子竜の姿からほどけ、ひとつに集まり、新しい姿を組み上げる光の粒
+  const WARM = [255, 238, 206]
+  const drawDots = (dt, t) => {
+    if (!dots.length) return
+    const c = corePoint()
+    for (const d of dots) {
+      if (mode === 'dissolve') {
+        if (t < d.delay) continue
+        if (!d.free) {
+          d.free = true
+          d.px = d.x
+          d.py = d.y
+          // 体の外側の粒ほど、外へ広がりながら離れていく
+          d.vx = (d.x - c.x) * rand(.5, 1.3) + rand(-20, 20)
+        }
+        const age = t - d.delay
+        d.vy -= (70 + d.lift) * dt
+        // 体のまわりを渦を巻くように揺れながら、光の柱へ吸い寄せられる
+        d.vx += (Math.sin(d.seed + age * 4) * 110 + (c.x - d.x) * (.4 + age * 1.6)) * dt
+        d.vx *= Math.pow(.55, dt)
+        d.x += d.vx * dt
+        d.y += d.vy * dt
+        d.mix = clamp01(age / .9)
+        d.alpha = .95
+      } else if (mode === 'condense') {
+        if (!d.free) { d.free = true; d.mix = 1 }
+        const dx = d.x - c.x
+        const dy = d.y - c.y
+        let r = Math.hypot(dx, dy)
+        let a = Math.atan2(dy, dx)
+        const k = Math.min(1, t / .8)
+        r *= Math.exp(-(1.4 + 20 * k * k) * dt)
+        a += d.spin * (2.4 + 9 * k) * dt
+        d.px = d.x
+        d.py = d.y
+        d.x = c.x + Math.cos(a) * r
+        d.y = c.y + Math.sin(a) * r
+        d.mix = 1
+        d.alpha = .9
+      } else if (mode === 'form') {
+        const k = clamp01((t - d.delay) / d.travel)
+        const u = easeOutQuart(k)
+        const inv = 1 - u
+        d.px = d.x
+        d.py = d.y
+        d.x = inv * inv * d.sx + 2 * inv * u * d.cx + u * u * d.tx
+        d.y = inv * inv * d.sy + 2 * inv * u * d.cy + u * u * d.ty
+        d.mix = 1 - u
+        d.alpha = t < d.delay ? 0 : .95
+      } else if (mode === 'reveal') {
+        d.px = d.x
+        d.py = d.y
+        d.x += (d.x - c.x) * .08 * dt
+        d.y += ((d.y - c.y) * .08 - 14) * dt
+        d.alpha = Math.max(0, .95 * (1 - t / 1.1))
+        d.mix = Math.min(1, t / 1.1) * .6
+      } else {
+        continue
+      }
+      if (d.alpha <= 0) continue
+      const from = mode === 'form' || mode === 'reveal' ? d.target : d.source
+      const r = Math.round(from[0] + (WARM[0] - from[0]) * d.mix)
+      const g = Math.round(from[1] + (WARM[1] - from[1]) * d.mix)
+      const b = Math.round(from[2] + (WARM[2] - from[2]) * d.mix)
+      const streak = mode === 'condense' || (mode === 'form' && t - d.delay < d.travel * .5)
+      if (streak && d.px !== undefined) {
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${d.alpha * .8})`
+        ctx.lineWidth = d.size
+        ctx.lineCap = 'round'
+        ctx.beginPath(); ctx.moveTo(d.px, d.py); ctx.lineTo(d.x, d.y); ctx.stroke()
+      } else {
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${d.alpha})`
+        ctx.beginPath(); ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2); ctx.fill()
+      }
+    }
   }
-  const shimmer = ({ at = 0, dur = 1.2, gain = .05 }) => {
-    const ac = audioContext()
-    if (!ac) return
-    const start = ac.currentTime + at
-    const length = Math.ceil(ac.sampleRate * dur)
-    const buffer = ac.createBuffer(1, length, ac.sampleRate)
-    const data = buffer.getChannelData(0)
-    for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1)
-    const noise = ac.createBufferSource()
-    noise.buffer = buffer
-    const filter = ac.createBiquadFilter()
-    filter.type = 'bandpass'
-    filter.Q.value = 6
-    filter.frequency.setValueAtTime(900, start)
-    filter.frequency.exponentialRampToValueAtTime(7000, start + dur)
-    const amp = ac.createGain()
-    amp.gain.setValueAtTime(0.0001, start)
-    amp.gain.exponentialRampToValueAtTime(gain, start + dur * .8)
-    amp.gain.exponentialRampToValueAtTime(0.0001, start + dur)
-    noise.connect(filter).connect(amp).connect(master)
-    noise.start(start)
-    noise.stop(start + dur + .05)
+  window.requestAnimationFrame(frame)
+
+  const makeDots = () => {
+    const points = placeShape(beforeImg, DOTS)
+    dots = points.map((p) => ({
+      x: p.x,
+      y: p.y,
+      vx: rand(-14, 14),
+      vy: rand(-50, -15),
+      lift: rand(0, 90),
+      seed: rand(0, Math.PI * 2),
+      spin: Math.random() < .82 ? 1 : -1,
+      size: rand(1, 2.2),
+      source: [Math.min(255, p.r + 40), Math.min(255, p.g + 40), Math.min(255, p.b + 40)],
+      target: WARM,
+      // 下からほどけていく覆いと同じ順で、粒が離れていく（覆いの枠は姿の上下に 20% ずつ広い）
+      delay: Math.max(0, .9 * (1.25 - (.2 + p.ny) / 1.4) / 1.5 + rand(-.05, .05)),
+      free: false,
+      mix: 0,
+      alpha: 0,
+    }))
   }
-  const sounds = {
-    charge() {
-      tone({ freq: 196, to: 523, dur: 1.9, gain: .07, attack: 1.2 })
-      tone({ freq: 294, to: 784, dur: 1.9, gain: .04, attack: 1.4 })
-      shimmer({ dur: 1.9, gain: .035 })
-    },
-    tink(at = 0) {
-      tone({ freq: rand(2300, 2900), type: 'triangle', at, dur: .22, gain: .06, attack: .004 })
-      tone({ freq: rand(4200, 5200), at, dur: .12, gain: .025, attack: .003 })
-    },
-    burst() {
-      tone({ freq: 110, to: 46, dur: 1.4, gain: .16, attack: .01 })
-      shimmer({ dur: .9, gain: .08 })
-    },
-    bloom() {
-      ;[1046.5, 1318.5, 1568, 2093].forEach((freq, i) => {
-        tone({ freq, at: i * .07, dur: 2.8, gain: .045, attack: .02 })
-        tone({ freq: freq * 1.003, at: i * .07, dur: 2.8, gain: .02, attack: .02 })
-      })
-      tone({ freq: 523.25, dur: 3.2, gain: .05, attack: .3 })
-    },
+  const aimDots = () => {
+    const c = corePoint()
+    const targets = placeShape(afterImg, dots.length)
+    dots.forEach((d, i) => {
+      const target = targets[i]
+      if (!target) return
+      d.sx = c.x + rand(-3, 3)
+      d.sy = c.y + rand(-3, 3)
+      d.tx = target.x
+      d.ty = target.y
+      // 一度外へ大きくはじけてから、新しい姿の位置へ戻ってくる
+      const dx = d.tx - d.sx
+      const dy = d.ty - d.sy
+      const bend = rand(-.45, .45)
+      d.cx = d.sx + dx * rand(1.5, 1.9) - dy * bend
+      d.cy = d.sy + dy * rand(1.5, 1.9) + dx * bend
+      d.delay = rand(0, .18)
+      d.travel = rand(1.05, 1.2)
+      d.target = [Math.min(255, target.r + 30), Math.min(255, target.g + 30), Math.min(255, target.b + 30)]
+      d.size = rand(1, 2)
+    })
   }
+
+  /* ---------- 音（BGM と効果音） ---------- */
+  const sound = window.MeguruCeremonyAudio
+    ? window.MeguruCeremonyAudio.create({
+      base: '../ceremony/audio/',
+      loops: { idle: 'evolution-idle.mp3', born: 'evolution-born.mp3' },
+      cue: { file: 'evolution-cue.mp3', loopAt: 7.4, fadeIn: 3 },
+      effects: { rings: 'evolution-rings.mp3', dissolve: 'evolution-dissolve.mp3', condense: 'evolution-condense.mp3', burst: 'evolution-burst.mp3', reveal: 'evolution-reveal.mp3' },
+      toggle: $('.ceremony-sound'),
+    })
+    : { cue() {}, scene() {}, effect() {} }
 
   /* ---------- 演出の流れ ---------- */
   const running = []
@@ -341,6 +443,9 @@
     return animation
   }
   const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms))
+  // 押した瞬間からの時刻で次の場面へ進む（待ち時間の誤差を積み重ねず、音とずれないようにする）
+  let pressedAt = 0
+  const waitUntil = (ms) => wait(Math.max(0, pressedAt + ms - performance.now()))
   const setPhase = (phase) => { body.dataset.phase = phase }
   const setCopy = ([title, text]) => {
     line.textContent = title
@@ -351,21 +456,24 @@
     copy.classList.add('is-changing')
   }
   const placeFlash = () => {
-    const c = center()
+    const c = corePoint()
     flash.style.setProperty('--cx', `${c.x}px`)
     flash.style.setProperty('--cy', `${c.y}px`)
   }
+  const imagesReady = () => Promise.all([beforeImg, afterImg].map((img) => (img.decode ? img.decode().catch(() => {}) : Promise.resolve())))
 
   const reset = () => {
     running.splice(0).forEach((animation) => animation.cancel())
-    particles.length = 0
-    mode = 'idle'
+    motes.length = 0
+    dots = []
+    setMode('idle')
     setPhase('idle')
     setCopy(COPY.idle)
     copy.classList.remove('is-hushed')
-    egg.style.visibility = ''
-    shards.forEach((shard) => { shard.style.opacity = '' })
-    hatch.classList.remove('is-shown')
+    before.classList.remove('is-gone')
+    after.classList.remove('is-shown')
+    constellationStars.forEach((star) => star.setAttribute('opacity', '0'))
+    sound.scene('idle')
     evolveButton.hidden = false
     evolveButton.disabled = false
     replayButton.hidden = true
@@ -376,118 +484,129 @@
     if (busy) return
     busy = true
     evolveButton.disabled = true
-    audioContext()
 
     if (reduced) {
-      // 静止モード：光で包んで、竜の姿に切り替えるだけ
-      setPhase('crack')
-      setCopy(COPY.crack)
+      // 静止モード：光で包んで、新しい姿に切り替えるだけ
+      setPhase('condense')
+      setCopy(COPY.awaken)
       placeFlash()
       play(flash, [{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-in' })
       await wait(450)
-      egg.style.visibility = 'hidden'
-      hatch.classList.add('is-shown')
+      before.classList.add('is-gone')
+      after.classList.add('is-shown')
+      constellationLines.forEach((path) => play(path, [{ strokeDashoffset: 0 }, { strokeDashoffset: 0 }], { duration: 1 }))
+      constellationStars.forEach((star) => star.setAttribute('opacity', '1'))
       setPhase('done')
       play(flash, [{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' })
-      sounds.bloom()
-      setCopy(COPY.born)
+      sound.scene('born')
+      sound.effect('reveal')
+      setCopy(COPY.done)
       finish()
       return
     }
 
-    // 1. 光が卵に集まる（鼓動がだんだん速くなる）
-    setPhase('charge')
-    setCopy(COPY.charge)
-    mode = 'converge'
-    sounds.charge()
-    play(egg, [
-      { transform: 'scale(1)' }, { transform: 'scale(1.03)', offset: .14 }, { transform: 'scale(1)', offset: .26 },
-      { transform: 'scale(1.035)', offset: .42 }, { transform: 'scale(1)', offset: .52 },
-      { transform: 'scale(1.04)', offset: .64 }, { transform: 'scale(1)', offset: .72 },
-      { transform: 'scale(1.045)', offset: .81 }, { transform: 'scale(1)', offset: .87 },
-      { transform: 'scale(1.05)', offset: .93 }, { transform: 'scale(1.02)' },
-    ], { duration: 1900, easing: 'ease-in-out' })
-    play(eggImg, [
-      { filter: 'drop-shadow(0 18px 30px rgba(4, 12, 26, .45)) drop-shadow(0 0 22px rgba(255, 226, 246, .35)) brightness(1) saturate(1)' },
-      { filter: 'drop-shadow(0 18px 30px rgba(4, 12, 26, .3)) drop-shadow(0 0 46px rgba(255, 226, 246, .9)) brightness(1.08) saturate(1.2)' },
-    ], { duration: 1900, easing: 'ease-in' })
-    await wait(1900)
+    pressedAt = performance.now()
+    sound.cue()
+    sound.effect('rings')
+    await imagesReady()
 
-    // 2. 殻に光のひびが走る（ひびのたびに卵が小さく揺れる）
-    setPhase('crack')
-    setCopy(COPY.crack)
-    mode = 'none'
-    play(eggLight, [{ opacity: 0 }, { opacity: .1, offset: .7 }, { opacity: .24 }], { duration: 1600, easing: 'ease-in' })
-    const crackTimes = [0, 420, 760, 1020]
-    crackTimes.forEach((at, step) => {
-      window.setTimeout(() => {
-        if (!busy) return
-        sounds.tink()
-        const strength = 2 + step * 1.4
-        play(egg, [
-          { transform: 'scale(1.02) rotate(0deg) translateX(0)' },
-          { transform: `scale(1.025) rotate(${-strength}deg) translateX(${-strength}px)`, offset: .2 },
-          { transform: `scale(1.025) rotate(${strength * .8}deg) translateX(${strength}px)`, offset: .45 },
-          { transform: `scale(1.025) rotate(${-strength * .5}deg) translateX(${-strength * .6}px)`, offset: .7 },
-          { transform: 'scale(1.03) rotate(0deg) translateX(0)' },
-        ], { duration: 320, easing: 'ease-out' })
-      }, at)
-      cracks.filter((path) => Number(path.dataset.at) === step).forEach((path) => {
-        play(path, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: step === 0 ? 380 : 260, delay: at, easing: 'cubic-bezier(.3, .6, .2, 1)' })
-      })
-    })
-    await wait(1600)
-
-    // 3. 殻が砕け、光があふれる
-    setPhase('burst')
-    copy.classList.add('is-hushed')
-    placeFlash()
-    spawn.burst(center())
-    sounds.burst()
-    egg.style.visibility = 'hidden'
-    shards.forEach((shard) => {
-      const [x, y, r] = (shard.dataset.fly || '0 0 0').split(' ').map(Number)
-      const scale = size().h / 400
-      play(shard, [
-        { opacity: 1, transform: 'translate(0, 0) rotate(0deg) scale(1)', filter: 'brightness(1.6) saturate(1.2) blur(0)' },
-        { opacity: .9, transform: `translate(${x * scale * .6}px, ${y * scale * .6}px) rotate(${r * .6}deg) scale(.92)`, offset: .45 },
-        { opacity: 0, transform: `translate(${x * scale * 1.3}px, ${y * scale * 1.3}px) rotate(${r}deg) scale(.7)`, filter: 'brightness(2.4) saturate(1) blur(3px)' },
-      ], { duration: 950, easing: 'cubic-bezier(.15, .7, .3, 1)' })
-    })
-    play(orb, [
-      { opacity: 0, transform: 'translate(-50%, -50%) scale(.2)' },
-      { opacity: 1, transform: 'translate(-50%, -50%) scale(1.1)', offset: .5 },
-      { opacity: 1, transform: 'translate(-50%, -50%) scale(2.6)' },
-    ], { duration: 700, easing: 'ease-in' })
-    // 殻のかけらが飛ぶのを少し見せてから、画面が光で満ちる
-    play(flash, [{ opacity: 0 }, { opacity: .3, offset: .55 }, { opacity: 1 }], { duration: 760, easing: 'ease-in' })
-    await wait(760)
-
-    // 4. 光の中から、竜が姿を現す
-    play(orb, [{ opacity: 1 }, { opacity: 0 }], { duration: 300 })
-    hatch.classList.add('is-shown')
-    setPhase('born')
-    mode = 'after'
-    sounds.bloom()
-    play(flash, [{ opacity: 1 }, { opacity: .85, offset: .2 }, { opacity: 0 }], { duration: 1500, easing: 'ease-out' })
-    play(hatch, [
-      { transform: 'scale(.62) translateY(4%)', filter: 'blur(6px)' },
-      { transform: 'scale(1.06) translateY(-1%)', filter: 'blur(0)', offset: .55 },
-      { transform: 'scale(.99) translateY(0)', filter: 'blur(0)', offset: .8 },
-      { transform: 'scale(1) translateY(0)', filter: 'blur(0)' },
-    ], { duration: 1700, easing: 'cubic-bezier(.2, .8, .25, 1)' })
-    play(hatchLight, [{ opacity: 1 }, { opacity: 1, offset: .3 }, { opacity: 0 }], { duration: 2400, easing: 'ease-in-out' })
+    // 1. 光の輪がのぼり、エコーが光に包まれて浮かぶ（0〜1.6 秒）
+    setPhase('awaken')
+    setCopy(COPY.awaken)
+    setMode('awaken')
+    const ringRise = -stage.getBoundingClientRect().height * .62
     rings.forEach((ring, index) => {
       play(ring, [
-        { opacity: 0, transform: 'translate(-50%, -50%) scale(.3)' },
-        { opacity: 1, transform: 'translate(-50%, -50%) scale(.9)', offset: .15 },
-        { opacity: 0, transform: 'translate(-50%, -50%) scale(3.4)' },
-      ], { duration: 1500, delay: 200 + index * 260, easing: 'cubic-bezier(.2, .7, .3, 1)' })
+        { opacity: 0, transform: 'translateY(0) scale(1)' },
+        { opacity: 1, transform: `translateY(${ringRise * .12}px) scale(1)`, offset: .14 },
+        { opacity: .85, transform: `translateY(${ringRise * .7}px) scale(.86)`, offset: .7 },
+        { opacity: 0, transform: `translateY(${ringRise}px) scale(.7)` },
+      ], { duration: 1300, delay: index * 450, easing: 'cubic-bezier(.3, .5, .3, 1)' })
     })
-    await wait(1900)
+    play(before, [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-5%) scale(1.03)' }], { duration: 1600, easing: 'cubic-bezier(.4, 0, .3, 1)' })
+    play(beforeLight, [{ opacity: 0 }, { opacity: .15, offset: .4 }, { opacity: .55 }], { duration: 1600, easing: 'ease-in' })
+    play(beforeImg, [
+      { filter: 'drop-shadow(0 18px 30px rgba(4, 12, 26, .45)) drop-shadow(0 0 18px rgba(255, 200, 150, .3)) brightness(1)' },
+      { filter: 'drop-shadow(0 18px 30px rgba(4, 12, 26, .2)) drop-shadow(0 0 40px rgba(255, 214, 160, .95)) brightness(1.15)' },
+    ], { duration: 1600, easing: 'ease-in' })
+    await waitUntil(1600)
+
+    // 2. 姿が下から光の粒にほどけ、のぼっていく（1.6〜2.7 秒）
+    setPhase('dissolve')
+    setCopy(COPY.dissolve)
+    sound.effect('dissolve')
+    makeDots()
+    setMode('dissolve')
+    play(beforeFloat, [
+      { webkitMaskPosition: '0 0%', maskPosition: '0 0%' },
+      { webkitMaskPosition: '0 100%', maskPosition: '0 100%' },
+    ], { duration: 900, easing: 'linear' })
+    await waitUntil(2700)
+
+    // 3. 光がひとつに集まる（2.7〜3.5 秒）
+    setPhase('condense')
+    setCopy(COPY.condense)
+    sound.effect('condense')
+    before.classList.add('is-gone')
+    setMode('condense')
+    play(core, [
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(.1)' },
+      { opacity: .9, transform: 'translate(-50%, -50%) scale(.55)', offset: .6 },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+    ], { duration: 800, easing: 'ease-in' })
+    await waitUntil(3500)
+
+    // 4. はじけて、粒が新しい姿を組み上げる（3.5〜4.9 秒）
+    setPhase('burst')
+    copy.classList.add('is-hushed')
+    sound.effect('burst')
+    placeFlash()
+    spawnSparks(corePoint())
+    aimDots()
+    setMode('form')
+    play(core, [
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(1.8)', offset: .25 },
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(.4)' },
+    ], { duration: 900, easing: 'ease-out' })
+    play(flash, [{ opacity: 0 }, { opacity: .8, offset: .18 }, { opacity: 0 }], { duration: 900, easing: 'ease-out' })
+    play(waves[0], [
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(.3)' },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(.9)', offset: .12 },
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(4.2)' },
+    ], { duration: 1300, easing: 'cubic-bezier(.2, .7, .3, 1)' })
+    await waitUntil(4900)
+
+    // 5. 新しい姿が光の中から現れる（4.9 秒〜）
+    setPhase('reveal')
+    sound.effect('reveal')
+    setMode('reveal')
+    after.classList.add('is-shown')
+    play(after, [
+      { transform: 'scale(.97)' },
+      { transform: 'scale(1.015)', offset: .5 },
+      { transform: 'scale(1)' },
+    ], { duration: 1500, easing: 'cubic-bezier(.2, .8, .25, 1)' })
+    play(afterImg, [{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease-out' })
+    play(afterLight, [{ opacity: 1 }, { opacity: .9, offset: .25 }, { opacity: 0 }], { duration: 1500, easing: 'ease-in-out' })
+    play(waves[1], [
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(.5)' },
+      { opacity: .9, transform: 'translate(-50%, -50%) scale(1.2)', offset: .15 },
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(5)' },
+    ], { duration: 1600, easing: 'cubic-bezier(.2, .7, .3, 1)' })
+    constellationLines.forEach((path, index) => {
+      play(path, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 700, delay: 300 + index * 90, easing: 'ease-out' })
+    })
+    constellationStars.forEach((star, index) => {
+      window.setTimeout(() => { if (busy) star.setAttribute('opacity', '1') }, 250 + index * 80)
+    })
+    await waitUntil(6400)
+
     setPhase('done')
+    setMode('after')
+    dots = []
     copy.classList.remove('is-hushed')
-    setCopy(COPY.born)
+    setCopy(COPY.done)
     finish()
   }
 

@@ -1,0 +1,438 @@
+/* 孵化の間：虹色の卵がかえり、虹の翼の小さな竜が生まれる演出。
+   すみかと同じ、夜の青と金の世界観でつくる。 */
+:root {
+  --ev-gold: #f2d28a;
+  --ev-cream: #fff8ea;
+  --ev-navy: #07182c;
+  --ev-serif: "Iowan Old Style", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+  /* 卵の高さを基準に、ほかの大きさを決める */
+  --egg-h: min(50vh, 440px, 72vw);
+  --egg-w: calc(var(--egg-h) * 0.782);
+  --hatch-h: calc(var(--egg-h) * 1.1);
+  --hatch-w: calc(var(--hatch-h) * 1.228);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body.ev {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ev-cream);
+  background: var(--ev-navy);
+  font-family: var(--ev-serif);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 背景：すみかの庭を、夜の帳で包む */
+.ev-backdrop { position: fixed; inset: -24px; z-index: 0; }
+.ev-backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(5px) brightness(.5) saturate(1.05);
+  transform: scale(1.04);
+  transition: filter 1.6s ease;
+}
+.ev-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse 60% 52% at 50% 46%, rgba(30, 48, 86, 0) 0%, rgba(7, 24, 44, .55) 62%, rgba(4, 12, 26, .92) 100%),
+    linear-gradient(180deg, rgba(7, 24, 44, .55), rgba(7, 24, 44, .35) 40%, rgba(4, 12, 26, .7));
+  transition: opacity 1.4s ease, background 1.4s ease;
+}
+.ev-veil::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 46% 40% at 50% 46%, rgba(255, 226, 246, .2), rgba(190, 214, 255, .08) 45%, transparent 70%);
+  opacity: 0;
+  transition: opacity 1.6s ease;
+}
+[data-phase="charge"] .ev-backdrop img,
+[data-phase="crack"] .ev-backdrop img,
+[data-phase="burst"] .ev-backdrop img { filter: blur(7px) brightness(.32) saturate(1); }
+[data-phase="born"] .ev-backdrop img,
+[data-phase="done"] .ev-backdrop img { filter: blur(4px) brightness(.62) saturate(1.12); }
+[data-phase="born"] .ev-veil::after,
+[data-phase="done"] .ev-veil::after { opacity: 1; }
+
+.ev-particles { position: fixed; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+
+/* 上部 */
+.ev-head {
+  position: fixed;
+  z-index: 10;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+}
+.ev-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  border: 1px solid rgba(242, 210, 138, .3);
+  border-radius: 999px;
+  color: var(--ev-cream);
+  background: rgba(7, 24, 44, .5);
+  backdrop-filter: blur(10px);
+  font-size: 14px;
+  text-decoration: none;
+  transition: background .2s ease, color .2s ease;
+}
+.ev-back:hover, .ev-back:focus-visible { color: #fff; background: rgba(13, 38, 62, .82); }
+.ev-back:focus-visible { outline: 2px solid var(--ev-gold); outline-offset: 3px; }
+.ev-back svg { width: 18px; height: 18px; fill: none; stroke: var(--ev-gold); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ev-brand { width: 40px; height: 40px; border-radius: 50%; }
+
+/* 配置：上に演出、下に言葉とボタン */
+.ev-main {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  height: 100%;
+  height: 100dvh;
+  padding: 64px 20px max(22px, env(safe-area-inset-bottom));
+}
+.ev-scene { position: relative; min-height: 0; }
+.ev-core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  perspective: 900px;
+}
+
+/* 足もとの紋章（ゆっくり回る） */
+.ev-glyph {
+  position: absolute;
+  top: calc(var(--egg-h) * .46);
+  left: 0;
+  width: calc(var(--egg-h) * 1.5);
+  aspect-ratio: 1;
+  color: var(--ev-gold);
+  transform: translate(-50%, -50%) rotateX(72deg);
+  opacity: .5;
+  filter: drop-shadow(0 0 6px rgba(242, 210, 138, .55));
+  transition: opacity 1.2s ease, filter 1.2s ease;
+}
+.ev-glyph-svg { width: 100%; height: 100%; overflow: visible; animation: evSpin 48s linear infinite; }
+.ev-glyph-svg .is-counter { transform-origin: 200px 200px; animation: evSpinBack 30s linear infinite; }
+.ev-glyph-svg * { vector-effect: non-scaling-stroke; }
+[data-phase="charge"] .ev-glyph { opacity: .9; filter: drop-shadow(0 0 10px rgba(255, 226, 160, .9)) drop-shadow(0 0 26px rgba(255, 190, 230, .5)); }
+[data-phase="charge"] .ev-glyph-svg { animation-duration: 9s; }
+[data-phase="crack"] .ev-glyph,
+[data-phase="burst"] .ev-glyph { opacity: 1; filter: drop-shadow(0 0 12px rgba(255, 236, 190, 1)) drop-shadow(0 0 34px rgba(255, 200, 236, .7)); }
+[data-phase="crack"] .ev-glyph-svg,
+[data-phase="burst"] .ev-glyph-svg { animation-duration: 4s; }
+[data-phase="born"] .ev-glyph,
+[data-phase="done"] .ev-glyph { top: calc(var(--hatch-h) * .5); opacity: .62; transition: top 1.6s cubic-bezier(.2, .8, .2, 1), opacity 1.2s ease; }
+
+/* 卵の後ろの光の筋 */
+.ev-rays {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--egg-h) * 2.7);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% -50%;
+  background:
+    repeating-conic-gradient(from 0deg, rgba(255, 246, 214, 0) 0deg 6deg, rgba(255, 246, 220, .55) 8.5deg, rgba(255, 246, 214, 0) 11deg 19deg),
+    conic-gradient(from 30deg, rgba(255, 190, 226, .3), rgba(255, 232, 170, .3), rgba(186, 240, 214, .3), rgba(180, 216, 255, .3), rgba(214, 196, 255, .3), rgba(255, 190, 226, .3));
+  -webkit-mask: radial-gradient(circle, #000 0 18%, rgba(0, 0, 0, .55) 38%, transparent 68%);
+  mask: radial-gradient(circle, #000 0 18%, rgba(0, 0, 0, .55) 38%, transparent 68%);
+  opacity: .14;
+  animation: evSpin 60s linear infinite;
+  transition: opacity 1.2s ease, scale 1.2s ease;
+}
+[data-phase="charge"] .ev-rays { opacity: .34; }
+[data-phase="crack"] .ev-rays,
+[data-phase="burst"] .ev-rays { opacity: .9; scale: 1.12; animation-duration: 14s; }
+[data-phase="born"] .ev-rays,
+[data-phase="done"] .ev-rays { opacity: .4; scale: 1.25; animation-duration: 80s; }
+
+/* 卵のまわりの虹色のもや */
+.ev-aura {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--egg-w) * 1.5);
+  height: calc(var(--egg-h) * 1.2);
+  border-radius: 50%;
+  translate: -50% -50%;
+  background: conic-gradient(from 0deg, #ffc9e4, #ffe6a8, #c4f2d6, #b8dcff, #d9c4ff, #ffc9e4);
+  filter: blur(42px);
+  opacity: .34;
+  animation: evSpin 14s linear infinite;
+  transition: opacity 1.2s ease, width 1.2s ease, height 1.2s ease;
+}
+[data-phase="charge"] .ev-aura { opacity: .7; }
+[data-phase="crack"] .ev-aura,
+[data-phase="burst"] .ev-aura { opacity: .95; width: calc(var(--egg-w) * 1.9); height: calc(var(--egg-h) * 1.45); }
+[data-phase="born"] .ev-aura,
+[data-phase="done"] .ev-aura { opacity: .42; width: calc(var(--hatch-w) * 1.05); height: calc(var(--hatch-h) * 1.05); }
+
+/* 卵 */
+.ev-egg-float {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--egg-w);
+  height: var(--egg-h);
+  margin: calc(var(--egg-h) / -2) 0 0 calc(var(--egg-w) / -2);
+  animation: evEggFloat 4.8s ease-in-out infinite;
+}
+.ev-egg { position: absolute; inset: 0; transform-origin: 50% 82%; }
+.ev-egg img,
+.ev-shards img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.ev-egg-img { filter: drop-shadow(0 18px 30px rgba(4, 12, 26, .45)) drop-shadow(0 0 22px rgba(255, 226, 246, .35)); }
+/* 内側から満ちる光：卵と同じ形の白い影 */
+.ev-egg-light {
+  opacity: 0;
+  filter: brightness(0) invert(1) drop-shadow(0 0 18px rgba(255, 246, 220, .95)) drop-shadow(0 0 42px rgba(255, 200, 236, .8));
+  mix-blend-mode: screen;
+}
+.ev-cracks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  -webkit-mask: url("./egg.webp") center / 100% 100% no-repeat;
+  mask: url("./egg.webp") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 6px rgba(255, 214, 140, 1)) drop-shadow(0 0 14px rgba(255, 150, 210, .85));
+}
+.ev-cracks path {
+  fill: none;
+  stroke: #fffdf2;
+  /* 線の長さを pathLength=1 で数えるため、太さは図の単位（卵の幅の1/100）で指定する */
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+}
+.ev-cracks path[data-at="3"] { stroke-width: .85; }
+.ev-shards img { opacity: 0; filter: brightness(1.35) saturate(1.15); will-change: transform, opacity; }
+
+/* 光の玉・波紋・後光 */
+.ev-orb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--egg-h);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(.2);
+  background: radial-gradient(circle, #fff 0 16%, rgba(255, 248, 228, .95) 28%, rgba(255, 206, 236, .62) 46%, rgba(176, 208, 255, .34) 60%, transparent 71%);
+  opacity: 0;
+  pointer-events: none;
+}
+.ev-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--egg-h);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(.2);
+  background: radial-gradient(circle, transparent 60%, rgba(255, 255, 255, .95) 65%, rgba(255, 214, 238, .7) 68%, rgba(190, 220, 255, .45) 71%, transparent 75%);
+  opacity: 0;
+  pointer-events: none;
+}
+.ev-halo {
+  position: absolute;
+  top: calc(var(--hatch-h) * -.08);
+  left: 0;
+  width: calc(var(--hatch-h) * 1.02);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(.8);
+  background:
+    radial-gradient(circle, transparent 58%, rgba(255, 246, 220, .5) 61%, transparent 64%),
+    radial-gradient(circle, rgba(255, 238, 250, .22), rgba(200, 220, 255, .08) 50%, transparent 66%);
+  opacity: 0;
+  transition: opacity 1.6s ease .4s, transform 1.8s cubic-bezier(.2, .8, .2, 1) .4s;
+}
+[data-phase="born"] .ev-halo,
+[data-phase="done"] .ev-halo { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+/* 生まれた竜 */
+.ev-hatch {
+  position: absolute;
+  top: calc(var(--hatch-h) * -.06);
+  left: 0;
+  width: var(--hatch-w);
+  height: var(--hatch-h);
+  margin: calc(var(--hatch-h) / -2) 0 0 calc(var(--hatch-w) / -2);
+  opacity: 0;
+  visibility: hidden;
+  transform-origin: 50% 60%;
+}
+.ev-hatch.is-shown { opacity: 1; visibility: visible; }
+.ev-hatch-float { position: absolute; inset: 0; }
+[data-phase="done"] .ev-hatch-float { animation: evHatchFloat 5.2s ease-in-out infinite; }
+.ev-hatch img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+.ev-hatch-img { filter: drop-shadow(0 20px 36px rgba(4, 12, 26, .4)) drop-shadow(0 0 26px rgba(255, 230, 246, .45)); }
+.ev-hatch-light {
+  opacity: 0;
+  filter: brightness(0) invert(1) drop-shadow(0 0 20px rgba(255, 248, 228, .95)) drop-shadow(0 0 48px rgba(255, 206, 238, .8));
+}
+
+/* 画面いっぱいの光 */
+.ev-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  background: radial-gradient(circle at var(--cx, 50%) var(--cy, 45%), #fff 0%, #fffaf0 30%, rgba(255, 236, 248, .96) 62%, rgba(236, 240, 255, .92) 100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 言葉 */
+.ev-copy { text-align: center; padding: 6px 0 14px; min-height: 104px; }
+.ev-kicker {
+  margin: 0 0 6px;
+  color: var(--ev-gold);
+  font-size: 11px;
+  letter-spacing: .32em;
+  opacity: .85;
+}
+.ev-line {
+  margin: 0;
+  font-size: clamp(20px, 2.6vw, 28px);
+  font-weight: 600;
+  letter-spacing: .06em;
+  line-height: 1.5;
+  text-wrap: balance;
+  text-shadow: 0 2px 18px rgba(4, 12, 26, .8);
+}
+.ev-sub {
+  margin: 8px 0 0;
+  color: rgba(255, 248, 234, .78);
+  font-size: 14px;
+  line-height: 1.8;
+  text-shadow: 0 2px 14px rgba(4, 12, 26, .8);
+}
+.ev-copy.is-changing { animation: evCopyIn .7s ease-out both; }
+/* 殻が砕けてから竜が姿を現すまでは、言葉を消して光だけを見せる */
+.ev-copy.is-hushed { opacity: 0; animation: none; }
+
+/* ボタン */
+.ev-actions { display: flex; justify-content: center; gap: 12px; min-height: 56px; }
+.ev-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 220px;
+  min-height: 56px;
+  padding: 0 30px;
+  border: 1px solid rgba(255, 240, 200, .7);
+  border-radius: 999px;
+  color: #2a1a06;
+  background: linear-gradient(135deg, #fff1c6 0%, #f2d28a 48%, #e9b9d8 100%);
+  box-shadow: 0 0 0 4px rgba(242, 210, 138, .14), 0 10px 30px rgba(242, 190, 160, .35), inset 0 1px 0 rgba(255, 255, 255, .7);
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: .18em;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform .2s ease, box-shadow .2s ease, opacity .5s ease;
+}
+.ev-button::before {
+  content: "";
+  position: absolute;
+  inset: -40% -60%;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, .75) 50%, transparent 60%);
+  transform: translateX(-60%);
+  animation: evSheen 3.6s ease-in-out infinite;
+}
+.ev-button svg { position: relative; width: 22px; height: 22px; fill: currentColor; }
+.ev-button span { position: relative; }
+.ev-button:hover { transform: translateY(-1px); box-shadow: 0 0 0 6px rgba(242, 210, 138, .2), 0 14px 36px rgba(242, 190, 160, .45), inset 0 1px 0 rgba(255, 255, 255, .7); }
+.ev-button:focus-visible { outline: 2px solid #fff4d7; outline-offset: 4px; }
+.ev-button:disabled { opacity: 0; transform: scale(.96); pointer-events: none; }
+.ev-button.is-ghost {
+  color: var(--ev-cream);
+  background: rgba(7, 24, 44, .6);
+  border-color: rgba(242, 210, 138, .45);
+  box-shadow: 0 10px 26px rgba(4, 12, 26, .3);
+  backdrop-filter: blur(10px);
+  letter-spacing: .12em;
+  font-size: 15px;
+}
+.ev-button.is-ghost::before { display: none; }
+.ev-button.is-ghost svg { fill: none; stroke: var(--ev-gold); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ev-button[hidden] { display: none; }
+.ev-button.is-appearing { animation: evCopyIn .8s ease-out both; }
+
+@keyframes evSpin { to { transform: rotate(360deg); } }
+@keyframes evSpinBack { to { transform: rotate(-360deg); } }
+@keyframes evEggFloat {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-10px) rotate(1deg); }
+}
+@keyframes evHatchFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12px); }
+}
+@keyframes evSheen {
+  0%, 55% { transform: translateX(-60%); }
+  100% { transform: translateX(60%); }
+}
+@keyframes evCopyIn {
+  from { opacity: 0; transform: translateY(8px); filter: blur(4px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
+/* 横向きの低い画面：演出を左、言葉とボタンを右に */
+@media (max-height: 520px) and (min-width: 600px) {
+  :root { --egg-h: min(66vh, 300px); }
+  .ev-main {
+    grid-template-columns: 1.2fr 1fr;
+    grid-template-rows: 1fr auto auto 1fr;
+    column-gap: 12px;
+    padding-top: 56px;
+  }
+  .ev-scene { grid-column: 1; grid-row: 1 / span 4; }
+  .ev-copy { grid-column: 2; grid-row: 2; align-self: end; min-height: 0; }
+  .ev-actions { grid-column: 2; grid-row: 3; align-self: start; }
+  .ev-line { font-size: 20px; }
+}
+@media (max-width: 480px) {
+  .ev-line { font-size: 19px; }
+  .ev-sub { font-size: 13px; }
+  .ev-button { min-width: 200px; font-size: 16px; }
+  .ev-back span { font-size: 13px; }
+}
+
+/* サイトの「静止モード」のときは、動きを止めて、光で切り替えるだけにする */
+.is-reduced .ev-glyph-svg,
+.is-reduced .ev-glyph-svg .is-counter,
+.is-reduced .ev-rays,
+.is-reduced .ev-aura,
+.is-reduced .ev-egg-float,
+.is-reduced .ev-button::before,
+.is-reduced [data-phase="done"] .ev-hatch-float,
+.is-reduced.ev[data-phase="done"] .ev-hatch-float { animation: none; }
