@@ -176,7 +176,6 @@
   let introPreludeIndex = -1
   let introEndingStep = 0
   let introAdvancing = false
-  let introDarkReleaseTimer = 0
   let introGlowStarted = false
   const INTRO_LINES = Object.freeze([
     '暖かい木漏れ日を感じた。',
@@ -220,21 +219,6 @@
     layoutImageControls()
   }
 
-  function scheduleIntroDarkRelease() {
-    window.clearTimeout(introDarkReleaseTimer)
-    introDarkReleaseTimer = 0
-    // 途中で閉じたあとの再開は、暗転と最初のト書きから手動で読み進める。
-    if (RESTART_MODE) return
-    const mobile = window.innerWidth < 700 || window.matchMedia('(pointer: coarse)').matches
-    if (!mobile) return
-    introDarkReleaseTimer = window.setTimeout(() => {
-      introDarkReleaseTimer = 0
-      if (!introActive || typing || introLineIndex !== 0 || scene.dataset.scene1Intro !== 'dark') return
-      // スマホで暗転だけが残って止まって見える状態を作らず、庭のフェードインまで進める。
-      advanceScene1Intro()
-    }, 1200)
-  }
-
   function renderIntroLine() {
     const finalLine = introEndingStep === 0 && introPreludeIndex < 0 && introLineIndex === INTRO_LINES.length - 1
     const text = introPreludeIndex >= 0 ? INTRO_PRELUDES[introPreludeIndex] : INTRO_LINES[introLineIndex]
@@ -251,7 +235,6 @@
         typeController = null
         updateIntroControls()
         narration.setAttribute('aria-label', finalLine ? '次へ進み、机のあたりの光を確認する' : '次のセリフを表示する')
-        if (introLineIndex === 0 && introPreludeIndex < 0) scheduleIntroDarkRelease()
         if (finalLine) introAdvancing = false
       },
     })
@@ -288,9 +271,8 @@
     renderScene()
   }
 
+  // シーン1のト書きは、どの端末でもタップしたときだけ次へ進む（時間で勝手に進めない）。
   function advanceScene1Intro() {
-    window.clearTimeout(introDarkReleaseTimer)
-    introDarkReleaseTimer = 0
     if (!introActive || typing || introAdvancing) return
     if (introLineIndex === INTRO_LINES.length - 1 && introPreludeIndex < 0) {
       if (introEndingStep === 0) {
