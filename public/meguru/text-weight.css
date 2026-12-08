@@ -64,11 +64,12 @@ body :where(h1, h2, h3, h4, h5, h6) {
 }
 
 
-/* セリフ内の手動改行を強制せず、画面幅に応じて自然に折り返す。 */
+/* セリフ内の手動改行を強制せず、画面幅に応じて自然に折り返す。
+   1行には入るだけ文字を入れる（text-wrap: pretty だと iPhone の Safari が各行を同じ長さにそろえ、右に大きな空きが出るため）。 */
 .scene .narration-text,
 .scene3-opening .narration-text {
   white-space: normal;
   word-break: normal;
   overflow-wrap: break-word;
-  text-wrap: pretty;
+  text-wrap: wrap;
 }
