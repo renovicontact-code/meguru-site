@@ -131,7 +131,10 @@ type SanctuaryProps = {
   videoLearningCompleted: boolean
   storyLearningStep: 'video' | 'continue' | 'loop' | null
   videoResumeAvailable: boolean
+  scene5Ready: boolean
   scene6Available: boolean
+  vitalityRise: { before: number; after: number } | null
+  onVitalityRiseSeen: () => void
   scene7Available: boolean
   scene7HomeReady: boolean
   inheritanceAvailable: boolean
@@ -183,6 +186,15 @@ const EGG_REACTIONS = [
   '殻の内側で、小さな命が動いた気がする。',
   '卵の表面が、ほんのりとあたたかい。',
 ]
+
+// チュートリアルで次のシーンを再生するまでは、「次の一歩」に、そのシーンへ進むボタンを出す。
+const NEXT_SCENE_HREFS: Partial<Record<string, string>> = {
+  scene5: 'meguru/scene5/index.html',
+  scene6: 'meguru/scene6/index.html',
+  scene7: 'meguru/scene7/index.html',
+  scene9: 'meguru/scene9/index.html',
+  scene10: 'meguru/scene10/index.html',
+}
 
 const DRAGON_TOUCH_LINES = {
   '0-25': [
@@ -356,7 +368,8 @@ function randomBetween(min: number, max: number) {
 }
 
 function playCompanionTouch({ event, image, layer, tone, reduced }: {
-  event: ReactMouseEvent<HTMLElement>
+  // ふれた位置（キーボード操作や演出から呼ぶときは detail 0 で、体の中ほどから光る）
+  event: Pick<ReactMouseEvent<HTMLElement>, 'detail' | 'clientX' | 'clientY'>
   image: HTMLImageElement | null
   layer: HTMLElement | null
   tone: CompanionTouchTone
@@ -522,7 +535,7 @@ const STORY_SCENE_LINKS = Array.from({ length: 10 }, (_, index) => {
   }
 })
 
-export default function Sanctuary({ stats, memories, stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene6Available, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene10Available, form, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onMemory, onEvolution, onLearningStory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
+export default function Sanctuary({ stats, memories, stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene10Available, form, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onMemory, onEvolution, onLearningStory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
   const weakDragonCompanion = dragonCompanion && !eggReceived && !evolved
@@ -562,6 +575,10 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   const [evolutionHintPulse, setEvolutionHintPulse] = useState(0)
   const [responding, setResponding] = useState(false)
   const [dragonInfoVisible, setDragonInfoVisible] = useState(false)
+  // 学びのページを与えて戻ってきたとき：'before' は与える前の生命力を見せている間、'rising' は上がっていく間。
+  const [risePhase, setRisePhase] = useState<'idle' | 'before' | 'rising'>(() => vitalityRise && weakDragonCompanion ? 'before' : 'idle')
+  const [riseWhisper, setRiseWhisper] = useState<string | null>(null)
+  const dragonButtonRef = useRef<HTMLButtonElement | null>(null)
   const [dragonTouchCount, setDragonTouchCount] = useState(-1)
   const [sceneMenuOpen, setSceneMenuOpen] = useState(false)
   const [placeMenuOpen, setPlaceMenuOpen] = useState(false)
@@ -772,6 +789,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   }
 
   const touchWeakDragon = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    setRiseWhisper(null)
     if (dragonVitality < 25) {
       // 最も弱った状態では、状態カードや通常のセリフを出さず「…」だけを返す。
       setDragonInfoVisible(false)
@@ -797,9 +815,58 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
     : financialEcho
       ? { src: vitalityState.image, alt: `金融資産エコー（${vitalityState.label}）` }
       : echoAppearance(stage, form)
-  const dragonAppearance = dragonVitalityAppearance(dragonVitality)
-  const nextDragonAppearance = dragonVitalityAppearance(Math.min(100, dragonVitality + 20))
+  // 生命力が上がる演出の前は、与える前の値で見せる（演出が始まると、いまの値へ動く）。
+  const shownVitality = risePhase === 'before' && vitalityRise ? vitalityRise.before : dragonVitality
+  const dragonAppearance = dragonVitalityAppearance(shownVitality)
+  const nextDragonAppearance = dragonVitalityAppearance(risePhase === 'before' ? dragonVitality : Math.min(100, dragonVitality + 20))
   const dragonImageClass = dragonAppearance.band === '0-25' ? 'is-crouched' : 'is-vitality-recovering'
+
+  // 学びのページを与えてすみかへ戻ったら、ロード画面が消えてから、エコーの生命力カードを開き、
+  // 与える前の値から、いまの値まで生命力が上がっていく様子を見せる。
+  useEffect(() => {
+    if (!vitalityRise) return
+    if (!weakDragonCompanion) {
+      onVitalityRiseSeen()
+      return
+    }
+    const timers: number[] = []
+    const later = (ms: number, run: () => void) => { timers.push(window.setTimeout(run, ms)) }
+    const begin = () => {
+      later(reduced ? 200 : 650, () => setDragonInfoVisible(true))
+      later(reduced ? 500 : 1500, () => {
+        setRisePhase('rising')
+        // 姿が変わったあとの絵に、体の中ほどから光をにじませる。
+        later(90, () => {
+          playCompanionTouch({
+            event: { detail: 0, clientX: 0, clientY: 0 },
+            image: dragonButtonRef.current?.querySelector<HTMLImageElement>(':scope > img') ?? null,
+            layer: dragonFxRef.current,
+            tone: 'dragon',
+            reduced,
+          })
+        })
+        const band = dragonVitalityAppearance(vitalityRise.after).band
+        setRiseWhisper(vitalityRise.after >= 100
+          ? '体じゅうに力が戻ってきた……！学びのページ、ありがとう。'
+          : band === '0-25'
+            ? '……少しだけ、温かい。学びのページ、ありがとう。'
+            : '体が、少し軽くなった。学びのページ、ありがとう。')
+      })
+      later(reduced ? 900 : 4200, () => {
+        setRisePhase('idle')
+        onVitalityRiseSeen()
+      })
+    }
+    const waiting = document.documentElement.classList.contains('meguru-content-waiting')
+    if (waiting) window.addEventListener('meguru:site-loader-hidden', begin, { once: true })
+    else begin()
+    return () => {
+      window.removeEventListener('meguru:site-loader-hidden', begin)
+      timers.forEach((timer) => window.clearTimeout(timer))
+    }
+  // 演出は一度だけ。途中で設定が変わっても、やり直さない。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vitalityRise])
 
   useEffect(() => {
     if (!weakDragonCompanion || nextDragonAppearance.src === dragonAppearance.src) return
@@ -814,14 +881,15 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
     : siteUrl('meguru/act2/index.html')
   // 現在の進行から、次に必要な一つの操作を案内する。
   const nextTask = (() => {
+    if (scene5Ready) return { kind: 'scene5', title: '物語の続きへ進もう', body: 'エコーの生命力が戻ってきました。「次のシーンに進む」から、シーン5を再生してください。' } as const
     if (storyLearningStep === 'video') return { kind: 'video', title: '次の動画を学んでみよう', body: '「＋」から「動画で学習する」を選んでください。次の動画学習が開きます。' } as const
     if (storyLearningStep === 'continue') return { kind: 'video', title: '学習の続きへ進もう', body: '「＋」から動画学習を開き、学びのページをドラゴンに届けましょう。' } as const
     if (storyLearningStep === 'loop') return { kind: 'video', title: '次の動画で、エコーに力を', body: '「＋」から次の動画を学び、学びのページを与えて生命力を高めましょう。' } as const
-    if (scene7Available) return { kind: 'scene7', title: '物語の続きを見届けよう', body: '「＋」から「物語の続き」を開き、シーン7を再生してください。' } as const
+    if (scene7Available) return { kind: 'scene7', title: '物語の続きを見届けよう', body: '「次のシーンに進む」から、シーン7を再生してください。' } as const
     if (scene7HomeReady && scene8Available && !scene8HomeReady) return { kind: 'self-analysis', title: '自己分析ワークを始めよう', body: selfAnalysisCompleted ? '「＋」から「卵の様子を見る」を開き、孵化を見届けましょう。' : '「＋」から「自己分析ワーク」を選びましょう。大切にしたいことや望む暮らしを見つめ、ワークを終えると卵が孵化します。' } as const
-    if (scene9Available) return { kind: 'scene9', title: 'Mr.Sからの招待を確認しよう', body: '「＋」から「Mr.Sからの招待」を開いてください。' } as const
-    if (scene10Available) return { kind: 'scene10', title: 'エコーの成長を見届けよう', body: '「＋」から「成長を見届ける」を開いてください。' } as const
-    if (scene6Available) return { kind: 'scene6', title: '回復後の記憶を開こう', body: '「＋」から「回復後の記憶」を選び、エコーの記憶を確認してください。' } as const
+    if (scene9Available) return { kind: 'scene9', title: 'Mr.Sからの招待を確認しよう', body: '「次のシーンに進む」から、Mr.Sからの招待を開いてください。' } as const
+    if (scene10Available) return { kind: 'scene10', title: 'エコーの成長を見届けよう', body: '「次のシーンに進む」から、エコーの成長を見届けてください。' } as const
+    if (scene6Available) return { kind: 'scene6', title: '回復後の記憶を開こう', body: '「次のシーンに進む」から、エコーの回復後の記憶を確認してください。' } as const
     if (eggReceived && !evolved) return { kind: 'birth', title: 'エコーの進化先を選ぼう', body: '「＋」から「進化先を選ぶ」を選び、卵の様子を確認してください。' } as const
     if (weakDragonCompanion && dragonAct2Stage === 'ready-to-resume') return { kind: 'archive', title: '学びのページを確認しよう', body: '「＋」から「学びの書」を開き、獲得したページをエコーに届けましょう。' } as const
     if (videoLearningCompleted && !storyLearningStep && !videoResumeAvailable) return { kind: 'quadrant2', title: '第2象限リストを開いてみよう', body: '「＋」から、新しく開いた「第2象限リスト」を選んでください。' } as const
@@ -917,11 +985,11 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   // セリフはふれるまで表示せず、ふれるたびに次の一言へ進む。
   // 銀灰のドラゴンは、名前と生命力だけをタップ表示に切り替える。
   const whisper = weakDragonCompanion
-    ? dragonTouchCount < 0
+    ? riseWhisper ?? (dragonTouchCount < 0
       ? null
       : dragonVitality < 25
         ? '…'
-        : DRAGON_TOUCH_LINES[dragonAppearance.band][dragonTouchCount % DRAGON_TOUCH_LINES[dragonAppearance.band].length]
+        : DRAGON_TOUCH_LINES[dragonAppearance.band][dragonTouchCount % DRAGON_TOUCH_LINES[dragonAppearance.band].length])
     : !evolved
       ? eggReactionIndex >= 0
         ? EGG_REACTIONS[eggReactionIndex]
@@ -996,15 +1064,17 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
             ) : weakDragonCompanion ? (
               <button
                 type="button"
-                className={`habitat-weak-dragon ${dragonImageClass}${dragonVitality >= 100 ? ' is-recovered' : ''}`}
+                ref={dragonButtonRef}
+                className={`habitat-weak-dragon ${dragonImageClass}${shownVitality >= 100 ? ' is-recovered' : ''}${risePhase === 'rising' ? ' is-vitality-rising' : ''}`}
                 data-vitality-band={dragonAppearance.band}
                 onClick={touchWeakDragon}
                 aria-expanded={dragonInfoVisible}
                 aria-controls={dragonInfoVisible ? 'habitat-dragon-info' : undefined}
-                aria-label={`銀灰のドラゴン、生命力${dragonVitality}％。触れて反応を見る`}
+                aria-label={`銀灰のドラゴン、生命力${shownVitality}％。触れて反応を見る`}
               >
                 <img
-                  className={`${dragonImageClass}${dragonVitality >= 100 ? ' is-recovered' : ''}`}
+                  key={dragonAppearance.src}
+                  className={`${dragonImageClass}${shownVitality >= 100 ? ' is-recovered' : ''}`}
                   src={dragonAppearance.src}
                   alt={dragonAppearance.alt}
                   width={dragonAppearance.width}
@@ -1019,7 +1089,16 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
                   }}
                 />
                 <span className="companion-touch-fx" ref={dragonFxRef} aria-hidden="true" />
-                {dragonInfoVisible && <DragonVitalCard name="銀灰のドラゴン" vitality={dragonVitality} band={dragonAppearance.band} reduced={reduced} />}
+                {dragonInfoVisible && (
+                  <DragonVitalCard
+                    name="銀灰のドラゴン"
+                    vitality={shownVitality}
+                    band={dragonAppearance.band}
+                    reduced={reduced}
+                    startValue={vitalityRise ? vitalityRise.before : undefined}
+                    rising={risePhase === 'rising'}
+                  />
+                )}
               </button>
             ) : null}
           </div>
@@ -1124,6 +1203,13 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
         <span>次の一歩</span>
         <h2>{nextTask.title}</h2>
         <p>{nextTask.body}</p>
+        {NEXT_SCENE_HREFS[nextTask.kind] && (
+          <a className="habitat-next-scene-button" href={siteUrl(NEXT_SCENE_HREFS[nextTask.kind] as string)} tabIndex={placeMenuOpen || sceneMenuOpen ? -1 : undefined}>
+            <Play size={15} aria-hidden="true" />
+            <span>次のシーンに進む</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </a>
+        )}
       </section>
       {sceneMenuOpen && (
         <div className="scene-playback-sheet">

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { Atmosphere, PageSheet, PageTuck, Sigil } from './components/Artwork'
 import BookManager from './BookManager'
+import type { EchoGiftResult, EchoGiftState } from './EchoGiftSection'
 import BookOpeningIntro from './BookOpeningIntro'
 import StoryLearningAcquisition from './StoryLearningAcquisition'
 import { cloneInitialLearningBook, INITIAL_LEARNING_BOOK_ID } from './learningContent'
@@ -565,9 +566,13 @@ type Props = {
   storyLearning?: boolean
   onStoryLearningComplete?: () => void
   storyTask?: 'first' | 'next'
+  /** エコーに与えたページの状況（すみか側の記録） */
+  echoGifts?: EchoGiftState
+  /** まだ与えていないページを、まとめてエコーに与える */
+  onGiveEchoPages?: (giftIds: string[]) => EchoGiftResult | null
 }
 
-export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, initialScreen = 'home', storyLearning = false, onStoryLearningComplete, storyTask = 'first' }: Props) {
+export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, initialScreen = 'home', storyLearning = false, onStoryLearningComplete, storyTask = 'first', echoGifts, onGiveEchoPages }: Props) {
   const { state, setState, reset } = usePersistentState()
   const nextStoryTask = storyTask === 'next'
   const storyStorageKey = nextStoryTask ? SCENE4_STORAGE_KEY : SCENE3_STORAGE_KEY
@@ -823,7 +828,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
 
   const renderScreen = () => {
     if (screen === 'reading' && activeBook) return <Reading key={`${activeBook.id}-${storyLearning ? 1 : readingStage}`} book={activeBook} onClose={storyLearning ? onExit : () => navigate(readingReturnScreen)} onNote={storyLearning ? updateStoryNote : (note) => updateBook(activeBook.id, { note })} onReview={() => startReview(activeBook.id)} storyMode={storyLearning} onStoryComplete={completeStoryLearning} initialStage={storyLearning ? 1 : readingStage} closeLabel={storyLearning ? undefined : readingReturnScreen === 'collection' ? 'ページの一覧にもどる' : '学びの詳細にもどる'} />
-    if (screen === 'manage') return <BookManager catalogBooks={state.catalogBooks} ownedBooks={state.books} genre={libraryGenre} onGenreChange={setLibraryGenre} onSave={saveManagedBook} reduced={reduced} />
+    if (screen === 'manage') return <BookManager catalogBooks={state.catalogBooks} ownedBooks={state.books} genre={libraryGenre} onGenreChange={setLibraryGenre} onSave={saveManagedBook} reduced={reduced} echoGifts={echoGifts} onGiveEchoPages={onGiveEchoPages} onGoHome={onExit} />
     if (screen === 'detail' && activeBook) return <Detail book={activeBook} answers={state.answers} onBack={openLibrary} onRead={() => { setReadingStage(1); setReadingReturnScreen('detail'); navigate('reading'); sound('paper') }} onAppend={appendReflection} onReview={(originQuestionId) => startReview(activeBook.id, originQuestionId)} onDaily={() => navigate('daily')} onOpenAnswer={openAnswerRecord} />
     if (screen === 'daily') return <DailyQuestions state={state} onAnswer={openDailyAssignment} onBack={openLibrary} onLibrary={openLibrary} />
     if (screen === 'review-learning' && activeBook && activeReviewSession) {

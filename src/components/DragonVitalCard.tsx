@@ -15,7 +15,9 @@ const STATUS_LABELS: Record<DragonVitalityBand, string> = {
   '100': '卵を守っています',
 }
 
-export default function DragonVitalCard({ name, vitality, band, reduced }: { name: string; vitality: number; band: DragonVitalityBand; reduced: boolean }) {
+// startValue：カードを開いた時点で見せる値（学びのページを与えた直後は、与える前の値から上がっていく）。
+// rising：生命力が上がっている間。数字とメーターをゆっくり動かし、カードを光らせる。
+export default function DragonVitalCard({ name, vitality, band, reduced, startValue, rising = false }: { name: string; vitality: number; band: DragonVitalityBand; reduced: boolean; startValue?: number; rising?: boolean }) {
   const cardRef = useRef<HTMLSpanElement>(null)
   const status = STATUS_LABELS[band]
 
@@ -83,12 +85,12 @@ export default function DragonVitalCard({ name, vitality, band, reduced }: { nam
   }, [vitality, band])
 
   return (
-    <span ref={cardRef} id="habitat-dragon-info" className="habitat-dragon-vital-card is-digital" role="status" aria-label={`${name}。生命力${vitality}％。${status}`}>
+    <span ref={cardRef} id="habitat-dragon-info" className={`habitat-dragon-vital-card is-digital${rising ? ' is-rising' : ''}`} role="status" aria-label={`${name}。生命力${vitality}％。${status}`}>
       <span className="habitat-dragon-vital-kicker"><i />ECHO DATA STREAM</span>
       <span className="habitat-dragon-vital-name"><DecodedText text={name} reduced={reduced} startDelay={70} /></span>
       <span className="habitat-dragon-vital-value">
         <span><HeartPulse size={14} aria-hidden="true" />生命力</span>
-        <strong><AnimatedNumber value={vitality} reduced={reduced} />％</strong>
+        <strong><AnimatedNumber value={vitality} reduced={reduced} start={startValue} duration={startValue === undefined ? 650 : 1500} />％</strong>
       </span>
       <span className="habitat-dragon-vital-meter" aria-hidden="true"><i style={{ transform: `scaleX(${vitality / 100})` }} /></span>
       <span className="habitat-dragon-vital-status"><small>STATUS</small><DecodedText text={status} reduced={reduced} startDelay={150} /></span>

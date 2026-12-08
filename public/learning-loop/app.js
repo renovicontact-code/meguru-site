@@ -5,7 +5,8 @@
   const MAIN_STORAGE_KEY = 'meguru-echo-prototype-v1'
   const ARCHIVE_STORAGE_KEY = 'meguru-echo-archive-v1'
   const SCENE4_STORAGE_KEY = 'meguru-scene4-progress-v1'
-  const SCENE5_STORAGE_KEY = 'meguru-scene5-progress-v1'
+  // 映像のあとにすみかへ戻ったとき、エコーの生命力が上がる様子を見せるための記録（すみか側で一度だけ読む）
+  const VITALITY_RISE_KEY = 'meguru-vitality-rise-v1'
   const INITIAL_BOOK_ID = 'ECHO-V1201818908-01'
   const NEXT_CONTENT_ID = `${INITIAL_BOOK_ID}-V02`
   const DEFAULT_LOOP_VIDEO_URL = 'https://vimeo.com/1247914285/12bb5e3da8?share=copy&fl=sv&fe=ci'
@@ -36,18 +37,7 @@
   const bindingErrorText = document.getElementById('loop-binding-error-text')
   const bindingPlay = document.getElementById('loop-binding-play')
   const bindingContinue = document.getElementById('loop-binding-continue')
-  const resultEchoImage = document.getElementById('loop-result-echo-image')
-  const resultScreen = document.getElementById('loop-result')
-  const vitalityBefore = document.getElementById('loop-vitality-before')
-  const vitalityAfter = document.getElementById('loop-vitality-after')
-  const vitalityFill = document.getElementById('loop-vitality-fill')
-  const vitalityMeter = document.querySelector('.loop-vitality-meter')
-  const resultMessage = document.getElementById('loop-result-message')
-  const resultError = document.getElementById('loop-result-error')
-  const nextButton = document.getElementById('loop-next')
-  const scene5Button = document.getElementById('loop-scene5')
-  const scene6Button = document.getElementById('loop-scene6')
-  const homeButton = document.getElementById('loop-home')
+  const bindingUnmute = document.getElementById('loop-binding-unmute')
   const reviewStage = document.getElementById('loop-review-stage')
   const reviewPrompt = document.getElementById('loop-review-prompt')
   const reviewAnswer = document.getElementById('loop-review-answer')
@@ -62,8 +52,6 @@
   let videoCompletionFallback = false
   let previewVitality = 25
   let previewOwnedStage = 0
-  let resultAnimationKey = ''
-  let resultAnimationFrame = 0
 
   function initialProgress() {
     return { version: 1, sequence: 3, stage: 'video', videoEnded: false, currentPageId: null, activeContentId: ACTIVE_CONTENT_ID }
@@ -113,18 +101,15 @@
 
   function mainState() { return readJson(MAIN_STORAGE_KEY) }
   function archiveState() { return window.MeguruLearningPages.migrateArchive(readJson(ARCHIVE_STORAGE_KEY)) }
-  function scene5Completed() { return PREVIEW_MODE ? false : readJson(SCENE5_STORAGE_KEY).completed === true }
+  // このページをエコーにすでに与えているか（学びの書からの一括付与など、ほかの経路で与えた分も含める）
+  function pageAlreadyGiven(given, eventId, stage) {
+    const scene4BookId = readJson(SCENE4_STORAGE_KEY).learningContent?.id || INITIAL_BOOK_ID
+    return given.includes(eventId) || window.MeguruLearningPages.isPageGiven(given, ACTIVE_BOOK_ID, stage, scene4BookId)
+  }
 
   function currentVitality() {
     const value = PREVIEW_MODE ? previewVitality : mainState().dragonVitality
     return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 0
-  }
-
-  function openScene5() {
-    const after = Number.isFinite(progress.resultAfter) ? progress.resultAfter : currentVitality()
-    // シーン5へは、ページをエコーへ与える映像の完了後にだけ進める。
-    if (progress.stage !== 'result' || !progress.confirmedAt || after < 51 || scene5Completed()) return
-    window.location.assign(((window.__SITE_ROOT__||'/')+'meguru/scene5/index.html'))
   }
 
   function echoAppearance(vitality) {
@@ -341,10 +326,10 @@
 
       const main = mainState()
       const given = Array.isArray(main.dragonGivenBookIds) ? [...main.dragonGivenBookIds] : []
-      const alreadyGiven = given.includes(eventId)
+      const alreadyGiven = pageAlreadyGiven(given, eventId, 1)
       const after = alreadyGiven ? before : Math.min(100, before + 25)
       main.dragonVitality = after
-      main.dragonGivenBookIds = alreadyGiven ? given : [...given, eventId]
+      main.dragonGivenBookIds = given.includes(eventId) ? given : [...given, eventId]
       main.dragonCompanion = true
       main.dragonAct2Stage = 'complete'
       main.dragonPendingBookId = null
@@ -465,10 +450,10 @@
       const eventId = `${pageId()}-STAGE-${target}`
       const main = mainState()
       const given = Array.isArray(main.dragonGivenBookIds) ? [...main.dragonGivenBookIds] : []
-      const alreadyGiven = given.includes(eventId)
+      const alreadyGiven = pageAlreadyGiven(given, eventId, target)
       const after = alreadyGiven ? before : Math.min(100, before + 25)
       main.dragonVitality = after
-      main.dragonGivenBookIds = alreadyGiven ? given : [...given, eventId]
+      main.dragonGivenBookIds = given.includes(eventId) ? given : [...given, eventId]
       main.dragonCompanion = true
       main.dragonAct2Stage = 'complete'
       main.dragonPendingBookId = null
@@ -494,10 +479,15 @@
     render()
   }
 
-  // 動画会員サイトのタスクで獲得したページを、エコーに与える準備をする（?from=video-site&give=1）。
-  // 動画の視聴とページの獲得は動画会員サイトで済んでいるので、ここでは生命力の記録だけを行い、
-  // 「エコーに与える」画面（reward）から始める。生命力は、同じページで二重に増えないようにする。
+  // 動画会員サイトのタスクで獲得したページを、エコーに与える（?from=video-site&give=1）。
+  // 動画の視聴とページの獲得、「与える」ボタンは動画会員サイトで済んでいるので、ここでは生命力を記録して、
+  // すぐに本へページを綴じる映像（binding）を再生する。生命力は、同じページで二重に増えないようにする。
   function prepareGiftFromVideoSite() {
+    // 前に与えたページの記録（結果・与える前・映像の途中）が残っていても、その分の生命力は記録済みなので、
+    // 新しいページのために次の学習へ進めてから与える。復習の途中だけは、回答を消さないようにそのまま残す。
+    if (['reward', 'binding', 'result'].includes(progress.stage)) {
+      progress = { ...initialProgress(), sequence: progress.sequence + 1 }
+    }
     if (progress.stage !== 'video') return
     const book = archiveState().books?.find((item) => item.id === ACTIVE_BOOK_ID)
     if (!book || !(Number(book.acquiredStage) >= 1)) return
@@ -509,19 +499,19 @@
     try {
       const main = mainState()
       const given = Array.isArray(main.dragonGivenBookIds) ? [...main.dragonGivenBookIds] : []
-      const alreadyGiven = given.includes(eventId)
+      const alreadyGiven = pageAlreadyGiven(given, eventId, 1)
       const after = alreadyGiven ? before : Math.min(100, before + 25)
       main.dragonVitality = after
-      main.dragonGivenBookIds = alreadyGiven ? given : [...given, eventId]
+      main.dragonGivenBookIds = given.includes(eventId) ? given : [...given, eventId]
       main.dragonCompanion = true
       main.dragonAct2Stage = 'complete'
       main.dragonPendingBookId = null
       localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(main))
-      const next = { ...progress, stage: 'reward', videoEnded: true, currentPageId: ACTIVE_BOOK_ID, learningEventId: eventId, acquiredAt: now, resultBefore: before, resultAfter: after, givenAt: now, fromVideoSite: true, updatedAt: now }
+      const next = { ...progress, stage: 'binding', videoEnded: true, currentPageId: ACTIVE_BOOK_ID, learningEventId: eventId, acquiredAt: now, resultBefore: before, resultAfter: after, givenAt: now, fromVideoSite: true, updatedAt: now }
       localStorage.setItem(LOOP_STORAGE_KEY, JSON.stringify(next))
       const savedMain = mainState()
       const savedLoop = readJson(LOOP_STORAGE_KEY)
-      if (savedMain.dragonVitality !== after || !savedMain.dragonGivenBookIds?.includes(eventId) || savedLoop.stage !== 'reward' || savedLoop.learningEventId !== eventId) throw new Error('verify')
+      if (savedMain.dragonVitality !== after || !savedMain.dragonGivenBookIds?.includes(eventId) || savedLoop.stage !== 'binding' || savedLoop.learningEventId !== eventId) throw new Error('verify')
       progress = next
     } catch {
       restoreKey(MAIN_STORAGE_KEY, mainRaw)
@@ -539,16 +529,22 @@
     render()
   }
 
+  // 映像を見終えたら、すみか（トップページ）へ戻る。生命力の上がり方は、すみかのエコーの横で見せる。
   function completeGift() {
     if (progress.stage !== 'binding' || !progress.currentPageId) return
     const now = new Date().toISOString()
     if (!persistProgress({ stage: 'result', confirmedAt: now })) {
-      bindingErrorText.textContent = '確認画面への進行を保存できませんでした。ページと生命力は保存済みです。もう一度お試しください。'
+      bindingErrorText.textContent = 'すみかへ戻る準備を保存できませんでした。ページと生命力は保存済みです。もう一度お試しください。'
       bindingError.hidden = false
       return
     }
     bindingStarted = false
-    render()
+    const after = Number.isFinite(progress.resultAfter) ? progress.resultAfter : currentVitality()
+    const before = Number.isFinite(progress.resultBefore) ? progress.resultBefore : after
+    if (!PREVIEW_MODE && after > before) {
+      try { localStorage.setItem(VITALITY_RISE_KEY, JSON.stringify({ before, after, at: now, bookId: ACTIVE_BOOK_ID })) } catch { /* 演出なしでも、すみかへは戻る */ }
+    }
+    window.location.assign((window.__SITE_ROOT__ || '/'))
   }
 
   function startBindingVideo() {
@@ -557,65 +553,20 @@
     bindingError.hidden = true
     bindingVideo.muted = mainState().soundOn === false
     try { bindingVideo.currentTime = 0 } catch { /* 最初から再生する。 */ }
+    if (bindingUnmute) bindingUnmute.hidden = true
     window.MeguruStory.playBookOpen()
-    bindingVideo.play().catch(() => {
+    const fail = () => {
       bindingStarted = false
-      bindingErrorText.textContent = '自動再生できませんでした。「動画を再生する」を使うか、生命力を確認してください。'
+      bindingErrorText.textContent = '自動再生できませんでした。「動画を再生する」を使うか、すみかで生命力を確かめてください。'
       bindingError.hidden = false
+    }
+    bindingVideo.play().catch(() => {
+      // 動画会員サイトから移ってきた直後は、ブラウザによっては音つきの自動再生が止められる。
+      // そのときは音を消して再生を始め、「音を出す」ボタンで音を戻せるようにする。
+      if (bindingVideo.muted) { fail(); return }
+      bindingVideo.muted = true
+      bindingVideo.play().then(() => { if (bindingUnmute) bindingUnmute.hidden = false }).catch(fail)
     })
-  }
-
-  function animateResult(before, after) {
-    const key = `${progress.currentPageId}:${progress.confirmedAt || ''}`
-    if (resultAnimationKey === key) return
-    resultAnimationKey = key
-    window.cancelAnimationFrame(resultAnimationFrame)
-    resultScreen.classList.remove('is-celebrating')
-    const reduced = window.MeguruMotion.reduced()
-    if (reduced) {
-      vitalityAfter.textContent = `${after}％`
-      vitalityFill.style.width = `${after}%`
-      vitalityMeter.setAttribute('aria-valuenow', String(after))
-      return
-    }
-    resultScreen.classList.add('is-celebrating')
-    if (mainState().soundOn !== false) {
-      window.setTimeout(() => window.MeguruStory.playGlowReveal(), 120)
-    }
-    const started = performance.now()
-    const duration = 1600
-    const step = (now) => {
-      const progress = Math.min(1, Math.max(0, (now - started) / duration))
-      const eased = 0.5 - Math.cos(Math.PI * progress) / 2
-      const value = Math.round(before + (after - before) * eased)
-      vitalityAfter.textContent = `${value}％`
-      vitalityFill.style.width = `${before + (after - before) * eased}%`
-      vitalityMeter.setAttribute('aria-valuenow', String(value))
-      if (progress < 1) resultAnimationFrame = window.requestAnimationFrame(step)
-    }
-    resultAnimationFrame = window.requestAnimationFrame(step)
-  }
-
-  function renderResult() {
-    const after = Number.isFinite(progress.resultAfter) ? progress.resultAfter : currentVitality()
-    const before = Number.isFinite(progress.resultBefore) ? progress.resultBefore : Math.max(0, after - 25)
-    const appearance = echoAppearance(after)
-    resultEchoImage.src = appearance.src
-    resultEchoImage.alt = appearance.alt
-    vitalityBefore.textContent = `${before}％`
-    vitalityAfter.textContent = `${after}％`
-    vitalityFill.style.width = `${after}%`
-    vitalityMeter.setAttribute('aria-valuenow', String(after))
-    const scene5Done = scene5Completed()
-    nextButton.hidden = after >= 100 || (after >= 51 && !scene5Done)
-    scene5Button.hidden = !(after >= 51 && !scene5Done)
-    scene6Button.hidden = after < 100
-    if (after >= 100) resultMessage.textContent = '生命力が100になりました。シーン6を再生して、エコーの記憶を開きましょう。'
-    else if (after >= 51 && !scene5Done) resultMessage.textContent = '生命力が51をこえました。シーン5を再生して、エコーに触れ、記録を確認してみましょう。'
-    else if (scene5Done) resultMessage.textContent = '記録を確かめたあとも、次の動画で学びを続け、生命力を100に育てましょう。'
-    else resultMessage.textContent = 'もう少し動画で学ぶと、エコーの記録を開けます。'
-    showScreen('loop-result')
-    animateResult(before, after)
   }
 
   function render() {
@@ -635,7 +586,6 @@
     rewardSummary.textContent = content.summary
     videoError.textContent = ''
     rewardError.textContent = ''
-    resultError.textContent = ''
 
     if (progress.stage === 'review') {
       renderReview()
@@ -659,7 +609,8 @@
       return
     }
     if (progress.stage === 'result') {
-      renderResult()
+      // 生命力の結果画面はなくした。ページを与え終えたあとにこの画面を開いたときは、次の動画の学習へ進む。
+      startNext()
       return
     }
     showScreen('loop-video')
@@ -670,9 +621,8 @@
     const next = progress.sequence + 1
     destroyVimeoPlayer()
     activeVideoKey = ''
-    if (!persistProgress({ sequence: next, stage: 'video', videoEnded: false, currentPageId: null, learningEventId: undefined, resultBefore: undefined, resultAfter: undefined, acquiredAt: undefined, givenAt: undefined, confirmedAt: undefined, reviewSessionId: undefined, reviewDraft: undefined, earnedStage: undefined })) {
-      resultError.textContent = '次の学習を保存できませんでした。もう一度お試しください。'
-      return
+    if (!persistProgress({ sequence: next, stage: 'video', videoEnded: false, currentPageId: null, learningEventId: undefined, resultBefore: undefined, resultAfter: undefined, acquiredAt: undefined, givenAt: undefined, confirmedAt: undefined, reviewSessionId: undefined, reviewDraft: undefined, earnedStage: undefined, fromVideoSite: undefined })) {
+      // 保存できなくても、動画の一覧へは進める（次に開いたときに、もう一度保存を試す）
     }
     // 次の動画を開ける状態を保存してから、学びの庭の動画一覧へ戻る。
     window.location.assign(((window.__SITE_ROOT__||'/')+'video-learning/index.html?mode=loop'))
@@ -707,13 +657,16 @@
   bindingVideo.addEventListener('ended', completeGift)
   bindingVideo.addEventListener('error', () => {
     bindingStarted = false
-    bindingErrorText.textContent = '映像を再生できませんでした。このまま生命力を確認できます。'
+    bindingErrorText.textContent = '映像を再生できませんでした。このまますみかで生命力を確かめられます。'
     bindingError.hidden = false
   })
-  nextButton.addEventListener('click', startNext)
-  scene5Button.addEventListener('click', openScene5)
-  scene6Button.addEventListener('click', () => window.location.assign(((window.__SITE_ROOT__||'/')+'meguru/scene6/index.html')))
-  homeButton.addEventListener('click', () => window.location.assign((window.__SITE_ROOT__||'/')))
+  if (bindingUnmute) {
+    bindingUnmute.addEventListener('click', () => {
+      bindingVideo.muted = false
+      bindingUnmute.hidden = true
+      bindingVideo.play().catch(() => {})
+    })
+  }
   reviewSubmit.addEventListener('click', submitReviewAnswer)
   reviewAnswer.addEventListener('input', () => {
     progress.reviewDraft = reviewAnswer.value

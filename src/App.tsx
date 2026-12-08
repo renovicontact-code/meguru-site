@@ -86,9 +86,29 @@ const PROGRESS_STORAGE_KEYS = [
   'meguru-layer0-invitation-v1',
   'meguru-video-playback-v1',
   'meguru-learning-loop-v1',
+  'meguru-vitality-rise-v1',
   'meguru-video-site-progress-v1',
   'meguru-quadrant2-v1',
 ] as const
+
+const VITALITY_RISE_KEY = 'meguru-vitality-rise-v1'
+const VITALITY_RISE_MAX_AGE = 10 * 60 * 1000
+
+// 学びのページを与えたあとの記録を読む。古い記録や、いまの生命力と合わない記録は使わない。
+function readVitalityRise(current: number): { before: number; after: number } | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VITALITY_RISE_KEY) || 'null') as { before?: unknown; after?: unknown; at?: unknown } | null
+    if (!saved) return null
+    const before = Number(saved.before)
+    const after = Number(saved.after)
+    const at = typeof saved.at === 'string' ? Date.parse(saved.at) : NaN
+    if (!Number.isFinite(before) || !Number.isFinite(after) || !Number.isFinite(at)) return null
+    if (after <= before || after !== current || Date.now() - at > VITALITY_RISE_MAX_AGE || at > Date.now() + 60_000) return null
+    return { before: Math.max(0, Math.min(100, before)), after: Math.max(0, Math.min(100, after)) }
+  } catch {
+    return null
+  }
+}
 
 // ズーム遷移専用の軽い背景。ぼかし層を持たず、縦横2枚を不透明度で混ぜるだけにして、
 // モバイルでも変換の合成だけで滑らかにズームできるようにする。
@@ -288,6 +308,32 @@ export default function App() {
       return false
     }
   })
+  // シーン4（最初のページを物語でエコーに与える場面）を見終えているか。見終えたあとは、学びの書からもページを与えられる。
+  const [scene4Gift] = useState(() => {
+    const fallbackId = window.MeguruLearningPages?.INITIAL_LEARNING_BOOK_ID ?? 'ECHO-V1201818908-01'
+    try {
+      const scene4 = JSON.parse(localStorage.getItem('meguru-scene4-progress-v1') || '{}')
+      const scene5 = JSON.parse(localStorage.getItem('meguru-scene5-progress-v1') || '{}')
+      return {
+        ready: scene4.completed === true && scene4.bound === true,
+        bookId: typeof scene4.learningContent?.id === 'string' && scene4.learningContent.id ? scene4.learningContent.id as string : fallbackId,
+        scene5Completed: scene5.completed === true,
+      }
+    } catch {
+      return { ready: false, bookId: fallbackId, scene5Completed: false }
+    }
+  })
+  // エコーに学びのページを与えて生命力が51％以上になったら、シーン5を再生するまで「次のシーンに進む」を出す。
+  const scene5Ready = scene4Gift.ready && !scene4Gift.scene5Completed && dragonVitality >= 51
+  // 学びのページを与えた直後にすみかへ戻ったときだけ、エコーの生命力が上がる様子を見せる（記録は一度だけ使う）。
+  const [vitalityRise, setVitalityRise] = useState<{ before: number; after: number } | null>(() => readVitalityRise(initial.dragonVitality))
+  const clearVitalityRise = useCallback(() => {
+    setVitalityRise(null)
+    try { localStorage.removeItem(VITALITY_RISE_KEY) } catch { /* 次に開いたときは期限切れで使わない */ }
+  }, [])
+  useEffect(() => {
+    try { localStorage.removeItem(VITALITY_RISE_KEY) } catch { /* 次に開いたときは期限切れで使わない */ }
+  }, [])
   const [previewSalonLearningReady] = useState(() => {
     try {
       return sessionStorage.getItem('meguru-salon-learning-ready-v1') === 'true'
@@ -775,6 +821,25 @@ export default function App() {
     if (evolutionStage > 0) setTeachingBook(book)
   }, [weakDragonCompanion, handleDragonBookReady, evolutionStage])
 
+  // 学びの書の管理画面から、まだエコーに与えていないページをまとめて与える。1枚ごとに生命力 +25（最大100）。
+  const giveArchivePagesToEcho = useCallback((giftIds: string[]) => {
+    if (!scene4Gift.ready) return null
+    const fresh = Array.from(new Set(giftIds)).filter((id) => id && !dragonGivenBookIds.includes(id))
+    if (!fresh.length) return null
+    const before = dragonVitality
+    const after = Math.min(100, before + 25 * fresh.length)
+    setDragonGivenBookIds((current) => [...current, ...fresh.filter((id) => !current.includes(id))])
+    setDragonVitality(after)
+    setDragonAct2Stage('complete')
+    setDragonPendingBookId(null)
+    if (after > before) {
+      setVitalityRise({ before, after })
+      try { localStorage.setItem(VITALITY_RISE_KEY, JSON.stringify({ before, after, at: new Date().toISOString(), source: 'archive' })) } catch { /* すみかへ戻ると、画面の記録から演出する */ }
+    }
+    return { before, after, count: fresh.length }
+  }, [scene4Gift.ready, dragonGivenBookIds, dragonVitality])
+  const archiveEchoGifts = { givenIds: dragonGivenBookIds, vitality: dragonVitality, ready: scene4Gift.ready, scene4BookId: scene4Gift.bookId }
+
   const giveDragonBook = useCallback((book: Book) => {
     if (dragonGivenBookIds.includes(book.id)) return dragonVitality
     const next = Math.min(100, dragonVitality + 20)
@@ -997,6 +1062,8 @@ export default function App() {
             storyLearning={storyLearning}
             storyTask={nextStoryTask ? 'next' : 'first'}
             onStoryLearningComplete={() => window.location.assign(nextStoryTask ? siteUrl('meguru/scene4/index.html') : siteUrl('meguru/scene3/index.html'))}
+            echoGifts={archiveEchoGifts}
+            onGiveEchoPages={giveArchivePagesToEcho}
           />
         </Suspense>
       </EchoNameContext.Provider>
@@ -1030,7 +1097,10 @@ export default function App() {
           videoLearningCompleted={videoLearningCompleted}
           storyLearningStep={storyLearningStep}
           videoResumeAvailable={videoResumeAvailable}
+          scene5Ready={scene5Ready}
           scene6Available={dragonVitality >= 100 || scene6RecoveryAvailable}
+          vitalityRise={vitalityRise}
+          onVitalityRiseSeen={clearVitalityRise}
           scene7Available={scene7Status.available}
           scene7HomeReady={scene7Status.homeReady}
           inheritanceAvailable={scene7Status.inheritance}

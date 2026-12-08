@@ -6,6 +6,8 @@ import {
 import AnimatedNumber from './AnimatedNumber'
 import { PageSheet, Sigil } from './components/Artwork'
 import VideoSiteManager from './VideoSiteManager'
+import EchoGiftSection from './EchoGiftSection'
+import type { EchoGiftResult, EchoGiftState } from './EchoGiftSection'
 import { formatDate, GENRES } from './data'
 import {
   EVALUATION_LABELS, QUESTION_REVIEW_USE, QUESTION_STAGE, VOLUME_LABELS,
@@ -342,18 +344,26 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
   )
 }
 
-export default function BookManager({ catalogBooks, ownedBooks, genre, onGenreChange, onSave, reduced }: {
+export default function BookManager({ catalogBooks, ownedBooks, genre, onGenreChange, onSave, reduced, echoGifts, onGiveEchoPages, onGoHome }: {
   catalogBooks: Book[]
   ownedBooks: Book[]
   genre: GenreId
   onGenreChange: (genre: GenreId) => void
   onSave: (book: Book, publish: boolean) => boolean
   reduced: boolean
+  echoGifts?: EchoGiftState
+  onGiveEchoPages?: (giftIds: string[]) => EchoGiftResult | null
+  onGoHome: () => void
 }) {
   const [status, setStatus] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
   const [editor, setEditor] = useState<EditorState>(() => new URLSearchParams(window.location.search).get('book-editor') === 'new' ? { mode: 'create' } : null)
-  const [section, setSection] = useState<'pages' | 'videos'>(() => new URLSearchParams(window.location.search).get('video-manager') === '1' ? 'videos' : 'pages')
+  const [section, setSection] = useState<'pages' | 'videos' | 'gifts'>(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('video-manager') === '1') return 'videos'
+    if (params.get('echo-gifts') === '1') return 'gifts'
+    return 'pages'
+  })
   const [videoCreate, setVideoCreate] = useState(0)
   const books = useMemo<ManagedBook[]>(() => {
     const ownedIds = new Set(ownedBooks.map((book) => book.id))
@@ -380,15 +390,19 @@ export default function BookManager({ catalogBooks, ownedBooks, genre, onGenreCh
   return (
     <main className="manager-screen screen" id="main-content">
       <section className="manager-heading">
-        <div><span className="chapter-label"><span />{section === 'videos' ? 'VIDEO SITE MANAGEMENT' : 'LEARNING PAGE MANAGEMENT'}</span><h1 tabIndex={-1} data-screen-heading>{section === 'videos' ? '動画会員サイト管理' : '学びのページ管理'}</h1><p>{section === 'videos' ? 'カテゴリ・トピック・タスク（動画）の追加・編集・表示順を、会員側の一覧と同じ内容で管理します。' : '学びのページ一枚ごとに、初級・中級・上級の書き込みとQ1〜Q5、元動画・出典・公開状態を管理します。'}</p></div>
+        <div><span className="chapter-label"><span />{section === 'videos' ? 'VIDEO SITE MANAGEMENT' : section === 'gifts' ? 'GIFTS TO ECHO' : 'LEARNING PAGE MANAGEMENT'}</span><h1 tabIndex={-1} data-screen-heading>{section === 'videos' ? '動画会員サイト管理' : section === 'gifts' ? 'エコーへの付与' : '学びのページ管理'}</h1><p>{section === 'videos' ? 'カテゴリ・トピック・タスク（動画）の追加・編集・表示順を、会員側の一覧と同じ内容で管理します。' : section === 'gifts' ? '獲得した学びのページを、エコーに与えたかどうかで一覧にします。まだ与えていないページは、まとめてエコーに与えられます。' : '学びのページ一枚ごとに、初級・中級・上級の書き込みとQ1〜Q5、元動画・出典・公開状態を管理します。'}</p></div>
         {section === 'pages' && <div className="manager-overview" aria-label={`登録${books.length}項目、獲得${acquiredCount}項目`}><span><strong><AnimatedNumber value={books.length} reduced={reduced} /></strong><small>学びのページ</small></span><span><strong><AnimatedNumber value={acquiredCount} reduced={reduced} /></strong><small>獲得済み</small></span><span><strong><AnimatedNumber value={books.filter((book) => book.draft).length} reduced={reduced} /></strong><small>下書きあり</small></span></div>}
-        <button className="primary-button manager-new-button" onClick={() => section === 'videos' ? setVideoCreate((count) => count + 1) : openEditor({ mode: 'create' })}><Plus size={18} />{section === 'videos' ? 'タスクを追加' : '新しいページを登録'}</button>
+        {section !== 'gifts' && <button className="primary-button manager-new-button" onClick={() => section === 'videos' ? setVideoCreate((count) => count + 1) : openEditor({ mode: 'create' })}><Plus size={18} />{section === 'videos' ? 'タスクを追加' : '新しいページを登録'}</button>}
       </section>
       <div className="manager-view-tabs" role="group" aria-label="管理する項目の種類">
         <button type="button" className={section === 'pages' ? 'active' : ''} aria-pressed={section === 'pages'} onClick={() => { setSection('pages'); setEditor(null) }}>学びのページ管理</button>
         <button type="button" className={section === 'videos' ? 'active' : ''} aria-pressed={section === 'videos'} onClick={() => { setSection('videos'); setEditor(null) }}>動画会員サイト管理</button>
+        <button type="button" className={section === 'gifts' ? 'active' : ''} aria-pressed={section === 'gifts'} onClick={() => { setSection('gifts'); setEditor(null) }}>エコーへの付与</button>
       </div>
-      {section === 'videos' ? <VideoSiteManager books={books} reduced={reduced} createRequest={videoCreate} /> : editor ? <Editor key={editor.mode === 'edit' ? editor.id : `create-${genre}-${section}`} book={editingBook} initialGenre={genre} existingIds={books.map((book) => book.id)} onCancel={() => setEditor(null)} onSave={save} /> : <>
+      {section === 'gifts' ? (echoGifts && onGiveEchoPages
+        ? <EchoGiftSection ownedBooks={ownedBooks} gifts={echoGifts} onGive={onGiveEchoPages} onGoHome={onGoHome} reduced={reduced} />
+        : <div className="manager-empty"><BookOpen size={32} /><h2>エコーへの付与を確かめられません</h2><p>すみかから学びの書を開き直してください。</p></div>
+      ) : section === 'videos' ? <VideoSiteManager books={books} reduced={reduced} createRequest={videoCreate} /> : editor ? <Editor key={editor.mode === 'edit' ? editor.id : `create-${genre}-${section}`} book={editingBook} initialGenre={genre} existingIds={books.map((book) => book.id)} onCancel={() => setEditor(null)} onSave={save} /> : <>
         <section className="manager-asset-tabs" aria-label="資産ごとの獲得状況">{allGenres.map((id) => { const total = books.filter((book) => book.genre === id).length; const acquired = books.filter((book) => book.genre === id && book.acquired).length; const percent = total ? Math.round((acquired / total) * 100) : 0; return <button key={id} className={`manager-asset-tab genre-${id} ${genre === id ? 'active' : ''}`} aria-pressed={genre === id} onClick={() => onGenreChange(id)}><span className="manager-asset-title"><Sigil genre={id} size={23} /><span><b>{GENRES[id].label}</b><small>{GENRES[id].english}</small></span><strong>{acquired}<i>/</i>{total}</strong></span><span className="manager-asset-progress" aria-hidden="true"><i style={{ width: `${percent}%` }} /></span><span className="manager-asset-caption">獲得{acquired}項目・未獲得{total - acquired}項目</span></button> })}</section>
         <section className="manager-catalogue" key={genre} aria-label={`${GENRES[genre].label}の学び`}>
           <div className="manager-catalogue-heading"><div><span className={`asset-english genre-${genre}`}>{GENRES[genre].english} ASSET</span><h2>{GENRES[genre].label}の学びのページ</h2><p>{assetDescriptions[genre]}</p></div><span className="manager-genre-count"><strong>{genreAcquired}</strong><small>獲得済み / 全{genreBooks.length}項目</small></span></div>

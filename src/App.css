@@ -21010,3 +21010,66 @@ html .sanctuary-habitat .habitat-scene-button > .habitat-learning-signifier { to
 @media (max-width: 699px) {
   .scene-playback-sheet { padding: 62px 12px 16px; }
 }
+
+/* 「次の一歩」の中の「次のシーンに進む」ボタン（チュートリアルで次のシーンを再生するまで出す） */
+.habitat-next-step-dock .habitat-next-scene-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 0 16px 0 14px;
+  border: 1px solid rgba(255, 236, 190, .75);
+  border-radius: 999px;
+  color: #2a1d02;
+  background: linear-gradient(180deg, #f8e2a6, #e8c06a);
+  box-shadow: 0 8px 20px rgba(242, 210, 138, .22), inset 0 1px 0 rgba(255, 255, 255, .55);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  text-decoration: none;
+  pointer-events: auto;
+  transition: transform 160ms ease-out, box-shadow 200ms ease-out, filter 200ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.habitat-next-step-dock .habitat-next-scene-button:hover { filter: brightness(1.05); box-shadow: 0 10px 26px rgba(242, 210, 138, .34), inset 0 1px 0 rgba(255, 255, 255, .55); }
+.habitat-next-step-dock .habitat-next-scene-button:active { transform: translateY(1px) scale(.985); }
+.habitat-next-step-dock .habitat-next-scene-button:focus-visible { outline: 2px solid #f2d28a; outline-offset: 3px; }
+.habitat-next-step-dock .habitat-next-scene-button > svg:last-child { margin-left: 2px; }
+.habitat-next-step-dock.is-hidden .habitat-next-scene-button { pointer-events: none; }
+@media (max-width: 699px) {
+  .habitat-next-step-dock .habitat-next-scene-button { margin-top: 8px; }
+}
+
+/* 学びのページを与えてすみかへ戻ったとき：エコーの新しい姿が光の中から現れ、生命力の数字とメーターが上がっていく */
+.habitat-weak-dragon.is-vitality-rising > img {
+  animation: habitatDragonRiseIn 900ms cubic-bezier(.2, .7, .2, 1) both;
+}
+.sanctuary-habitat .habitat-echo-stage:has(.is-vitality-rising) .habitat-ground-light {
+  animation: habitatDragonRiseGround 2400ms ease-out both;
+}
+.habitat-dragon-vital-card.is-rising .habitat-dragon-vital-meter > i {
+  transition-duration: 1500ms;
+  box-shadow: 0 0 14px rgba(242, 210, 138, .7);
+}
+.habitat-dragon-vital-card.is-rising .habitat-dragon-vital-value strong {
+  animation: habitatVitalValueRise 1800ms ease-out both;
+}
+@keyframes habitatDragonRiseIn {
+  0% { opacity: .2; }
+  100% { }
+}
+@keyframes habitatDragonRiseGround {
+  0% { opacity: .6; }
+  30% { opacity: 1; filter: brightness(1.6); }
+  100% { }
+}
+@keyframes habitatVitalValueRise {
+  0% { color: inherit; text-shadow: none; }
+  25% { color: #ffe9ad; text-shadow: 0 0 14px rgba(242, 210, 138, .75); }
+  100% { color: inherit; text-shadow: none; }
+}
+html.motion-reduced .habitat-weak-dragon.is-vitality-rising > img,
+html.motion-reduced .sanctuary-habitat .habitat-echo-stage:has(.is-vitality-rising) .habitat-ground-light,
+html.motion-reduced .habitat-dragon-vital-card.is-rising .habitat-dragon-vital-value strong { animation: none; }
+html.motion-reduced .habitat-dragon-vital-card.is-rising .habitat-dragon-vital-meter > i { transition: none; }

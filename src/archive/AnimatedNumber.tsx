@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 
-export default function AnimatedNumber({ value, reduced, duration = 650 }: { value: number; reduced: boolean; duration?: number }) {
-  const [display, setDisplay] = useState(0)
-  const previous = useRef(0)
+// start を渡すと、最初はその値から表示する（渡さないときは 0 から数え上げる）。
+export default function AnimatedNumber({ value, reduced, duration = 650, start = 0 }: { value: number; reduced: boolean; duration?: number; start?: number }) {
+  const [display, setDisplay] = useState(start)
+  const previous = useRef(start)
 
   useEffect(() => {
     const from = previous.current

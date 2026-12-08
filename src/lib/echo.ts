@@ -4,6 +4,17 @@ import { EVOLUTION_NAMES } from './data'
 
 export type EchoStage = 0 | 1 | 2
 export type EvolvedEchoStage = Exclude<EchoStage, 0>
+
+// 卵から孵化したエコーの成長段階（5段階）。幼児期は自己分析ワークの結果で4体に分かれ、
+// 反抗期より後は、与えた学びによってランダムに分岐する（分岐先は未確定）。docs/echo-evolution.md を参照。
+export const ECHO_GROWTH_STAGES = [
+  { id: 'infant', label: '幼児期' },
+  { id: 'rebellious', label: '反抗期' },
+  { id: 'adolescent', label: '思春期' },
+  { id: 'adult', label: '成体' },
+  { id: 'complete', label: '完全体' },
+] as const
+export type EchoGrowthStageId = typeof ECHO_GROWTH_STAGES[number]['id']
 export type EchoAppearance = { src: string; alt: string }
 
 export const ECHO_APPEARANCES: Record<EchoStage, EchoAppearance> = {

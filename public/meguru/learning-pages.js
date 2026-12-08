@@ -492,6 +492,24 @@
     return { ...base, ...(item?.ratingLabels || {}) }
   }
 
+  // エコーに与えたページの記録（dragonGivenBookIds）は、経路ごとに書き方が違う。
+  //   学びの書からの一括付与：「本のID-GIFT-段階」／動画で学ぶ流れ：「本のID-LOOP-連番」「本のID-LOOP-連番-STAGE-段階」
+  //   シーン4：「learning-page-…」（シーン4で届けた最初のページ）／古い記録：本のIDそのもの（初級）
+  // どの書き方でも「この本の、この段階のページを与えたか」を同じように判定する。
+  const SCENE4_GIFT_PREFIX = 'learning-page-'
+  function escapeRegExp(value) { return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }
+  function giftId(bookId, stage) { return `${bookId}-GIFT-${stage}` }
+  function isPageGiven(givenIds, bookId, stage = 1, scene4BookId = INITIAL_LEARNING_BOOK_ID) {
+    if (!Array.isArray(givenIds) || !bookId) return false
+    const id = escapeRegExp(bookId)
+    const loop = stage === 1 ? new RegExp(`^${id}-LOOP-\\d+$`) : new RegExp(`^${id}-LOOP-\\d+-STAGE-${stage}$`)
+    return givenIds.some((item) => typeof item === 'string' && (
+      item === giftId(bookId, stage)
+      || loop.test(item)
+      || (stage === 1 && (item === bookId || (bookId === scene4BookId && item.startsWith(SCENE4_GIFT_PREFIX))))
+    ))
+  }
+
   window.MeguruLearningPages = Object.freeze({
     INITIAL_LEARNING_BOOK_ID,
     LEGACY_LEARNING_BOOK_ID,
@@ -512,5 +530,7 @@
     defaultClozePhrases: (stage) => [...(CLOZE_PHRASES[stage] || [])],
     clozeSegments,
     renderClozeBody,
+    giftId,
+    isPageGiven,
   })
 })()

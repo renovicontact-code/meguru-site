@@ -770,7 +770,7 @@
   // 「タスクを完了する」を押すと、完了を記録し、まだ受け取っていなければ「学びのページ」も獲得する。
   // そのあと、動画の画面の上（少し透ける幕）で、完了の印 → 動画に完了印がつく → 学びのページの獲得、と演出する。
   // 次の一歩は物語の進み具合で変わる：シーン3のあとに最初に獲得したページはシーン4で届け、
-  // シーン4のあとは、獲得したページをエコーに与える（learning-loop の「与える」画面へ）。
+  // シーン4のあとは、獲得したページをエコーに与える（learning-loop で本にページを綴じる映像を再生し、すみかへ戻る）。
   const ARCHIVE_KEY = 'meguru-echo-archive-v1'
   const SCENE3_KEY = 'meguru-scene3-progress-v1'
   const SCENE4_KEY = 'meguru-scene4-progress-v1'
@@ -946,7 +946,7 @@
       state.next = () => window.location.assign(`${siteRoot()}meguru/scene4/index.html`)
     } else if (state.step === 'echo') {
       next.innerHTML = 'エコーに<span class="learning-page-term">「学びのページ」</span>を与える'
-      note.textContent = 'エコーにページを与えると、エコーの生命力が上がります。'
+      note.textContent = 'エコーにページを与えると、本にページを綴じる映像のあと、すみかでエコーの生命力が上がります。'
       state.next = () => window.location.assign(`${siteRoot()}learning-loop/index.html?from=video-site&give=1&book=${encodeURIComponent(state.bookId)}&content=${encodeURIComponent(state.bookId)}`)
     } else {
       next.textContent = '学びの書で読む'

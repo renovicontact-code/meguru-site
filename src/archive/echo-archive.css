@@ -2561,3 +2561,61 @@
 /* 本文：まだの段階の獲得条件を、段階の切り替えのすぐ下に書く */
 .echo-archive-app .reading-next-condition { position: relative; margin: -6px 0 18px; padding: 10px 14px; border-left: 3px solid #b88a3a; color: #3f3420; background: rgba(184, 138, 58, .1); font-size: 13px; line-height: 1.75; }
 .echo-archive-app .reading-next-condition b { margin-right: 8px; color: #7a5716; }
+
+/* エコーへの付与：獲得したページを「与えた／まだ与えていない」で一覧にし、まとめて与える */
+.echo-archive-app .echo-gift-manager { padding-top: 26px; animation: echo-archive-assetContentIn .3s ease-out; }
+.echo-archive-app .echo-gift-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 26px; padding-bottom: 20px; }
+.echo-archive-app .echo-gift-intro p { max-width: 560px; margin: 0; color: #b4c5b7; font-size: 13px; line-height: 1.8; }
+.echo-archive-app .echo-gift-counts { display: flex; gap: 22px; flex: none; }
+.echo-archive-app .echo-gift-counts > span { display: grid; gap: 4px; min-width: 64px; }
+.echo-archive-app .echo-gift-counts strong { color: #dccb96; font-family: var(--font-display); font-size: 34px; font-weight: 400; line-height: 1; }
+.echo-archive-app .echo-gift-counts .is-pending strong { color: #f2d28a; text-shadow: 0 0 14px rgba(242, 210, 138, .35); }
+.echo-archive-app .echo-gift-counts small { color: #a7bcad; font-size: 10px; white-space: nowrap; }
+
+.echo-archive-app .echo-gift-action { display: grid; gap: 14px; margin-bottom: 18px; padding: 18px 20px; border: 1px solid rgba(242, 210, 138, .24); border-radius: 10px; background: linear-gradient(180deg, rgba(14, 36, 66, .78), rgba(8, 24, 46, .78)); }
+.echo-archive-app .echo-gift-vitality { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 10px; color: #cdd8cf; font-size: 13px; }
+.echo-archive-app .echo-gift-vitality > svg { color: #f2d28a; }
+.echo-archive-app .echo-gift-vitality strong { color: #f2e6c2; font-family: var(--font-display); font-size: 22px; font-weight: 400; }
+.echo-archive-app .echo-gift-meter { grid-column: 1 / -1; display: block; height: 5px; overflow: hidden; border-radius: 999px; background: rgba(134, 216, 255, .14); }
+.echo-archive-app .echo-gift-meter i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #86d8ff, #f2d28a); transition: width .6s cubic-bezier(.2, .72, .2, 1); }
+.echo-archive-app .echo-gift-button { justify-self: start; min-height: 52px; text-align: left; line-height: 1.5; }
+.echo-archive-app .echo-gift-button:disabled { transform: none; box-shadow: none; }
+.echo-archive-app .echo-gift-note { display: flex; align-items: flex-start; gap: 7px; margin: 0; color: #b4c5b7; font-size: 12px; line-height: 1.7; }
+.echo-archive-app .echo-gift-note > svg { flex: none; margin-top: 3px; color: #d9cb96; }
+.echo-archive-app .echo-gift-result { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px 14px; padding: 14px 16px; border: 1px solid rgba(158, 214, 194, .35); border-radius: 8px; background: rgba(95, 156, 134, .12); animation: echo-archive-assetContentIn .35s ease-out; }
+.echo-archive-app .echo-gift-result > svg { color: #9ed6c2; }
+.echo-archive-app .echo-gift-result b { display: block; color: #f0ead6; font-size: 15px; font-weight: 600; }
+.echo-archive-app .echo-gift-result span { color: #c4d6c9; font-size: 13px; }
+.echo-archive-app .echo-gift-action .form-error { margin: 0; color: #f0a99c; font-size: 12px; }
+
+.echo-archive-app .echo-gift-controls { margin-top: 4px; }
+.echo-archive-app .echo-gift-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.echo-archive-app .echo-gift-item { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 14px 4px 14px 14px; border-bottom: 1px solid rgba(190, 209, 187, .14); border-left: 3px solid var(--book-color, #b99854); }
+.echo-archive-app .echo-gift-item.is-given { opacity: .78; }
+.echo-archive-app .echo-gift-item-main { display: grid; gap: 4px; min-width: 0; }
+.echo-archive-app .echo-gift-item-main b { overflow-wrap: anywhere; color: #f0ead6; font-family: var(--font-book); font-size: 16px; font-weight: 400; line-height: 1.5; }
+.echo-archive-app .echo-gift-item-labels { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.echo-archive-app .echo-gift-item-labels small { color: #a7bcad; font-size: 11px; }
+.echo-archive-app .echo-gift-stage { display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border: 1px solid rgba(218, 203, 151, .4); border-radius: 999px; color: #e7d9a8; font-size: 11px; }
+.echo-archive-app .echo-gift-stage.stage-2 { border-color: rgba(158, 214, 194, .45); color: #b5e2d2; }
+.echo-archive-app .echo-gift-stage.stage-3 { border-color: rgba(227, 176, 162, .5); color: #f0c6ba; }
+.echo-archive-app .echo-gift-status { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
+.echo-archive-app .echo-gift-status.is-given { color: #b5e2d2; background: rgba(95, 156, 134, .16); }
+.echo-archive-app .echo-gift-status.is-pending { color: #2a1d02; background: #f0d791; font-weight: 600; }
+
+@media (max-width: 760px) {
+  .echo-archive-app .echo-gift-intro { flex-direction: column; align-items: stretch; gap: 16px; }
+  .echo-archive-app .echo-gift-counts { justify-content: space-between; padding: 12px 0; border-top: 1px solid rgba(195, 213, 190, .14); border-bottom: 1px solid rgba(195, 213, 190, .14); }
+  .echo-archive-app .echo-gift-button { justify-self: stretch; padding: 12px 16px; font-size: 14px; }
+  .echo-archive-app .echo-gift-result { grid-template-columns: auto 1fr; }
+  .echo-archive-app .echo-gift-result .primary-button { grid-column: 1 / -1; }
+  .echo-archive-app .echo-gift-item { grid-template-columns: auto 1fr; gap: 8px 12px; padding-right: 0; }
+  .echo-archive-app .echo-gift-status { grid-column: 2; justify-self: start; }
+  .echo-archive-app .echo-gift-controls .manager-status-filters { flex-wrap: wrap; }
+  .echo-archive-app .echo-gift-controls .manager-status-filters button { padding: 8px 10px; white-space: nowrap; }
+  .echo-archive-app .manager-view-tabs { gap: 16px; overflow-x: auto; }
+  .echo-archive-app .manager-view-tabs button { flex: none; }
+}
+html.motion-reduced .echo-archive-app .echo-gift-manager,
+html.motion-reduced .echo-archive-app .echo-gift-result { animation: none; }
+html.motion-reduced .echo-archive-app .echo-gift-meter i { transition: none; }

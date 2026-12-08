@@ -13,13 +13,13 @@
   <meta name="description" content="動画の学習完了で学びのページをエコーの本に自動追加し、生命力を育てる学習ループです。">
   <title>動画で学び、ページを蓄える｜めぐるマネーサロン</title>
   <link rel="icon" type="image/png" href="../favicon.png">
-  <link rel="stylesheet" href="./styles.css?v=20261207-site-motion">
+  <link rel="stylesheet" href="./styles.css?v=20261208-gift-home">
   <script src="../meguru/motion-preference.js" defer></script>
   <script src="../meguru/story-audio.js" defer></script>
-  <script src="../meguru/learning-pages.js?v=20261201-custom-cloze" defer></script>
+  <script src="../meguru/learning-pages.js?v=20261208-gift-state" defer></script>
   <script src="../meguru/site-config.js?v=20261206-site-config"></script>
   <script src="../meguru/local-video.js?v=20261206-site-config" defer></script>
-  <script src="./app.js?v=20261207-nav-home" defer></script>
+  <script src="./app.js?v=20261208-gift-home" defer></script>
   <link rel="stylesheet" href="../meguru/text-weight.css">
   <link rel="stylesheet" href="../meguru/video-fullscreen.css?v=20261202-binding-cover">
   <link rel="stylesheet" href="../meguru/video-player.css?v=20261207-site-motion">
@@ -95,34 +95,15 @@
       <source src="../meguru/scene3/assets/book-close.webm" type="video/webm">
       <source src="../meguru/scene3/assets/book-close.mp4" type="video/mp4">
     </video>
+    <button id="loop-binding-unmute" class="loop-binding-unmute" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" /><path d="M15.5 9a4.2 4.2 0 0 1 0 6" /><path d="M18 6.5a7.8 7.8 0 0 1 0 11" /></svg>
+      <span>音を出す</span>
+    </button>
     <div id="loop-binding-error" class="loop-binding-error" hidden>
-      <p id="loop-binding-error-text">映像を再生できない場合は、このまま生命力の確認へ進めます。</p>
+      <p id="loop-binding-error-text">映像を再生できない場合は、このまますみかで生命力を確かめられます。</p>
       <button id="loop-binding-play" class="loop-secondary-button" type="button">動画を再生する</button>
-      <button id="loop-binding-continue" class="loop-primary-button" type="button">生命力を確認する</button>
+      <button id="loop-binding-continue" class="loop-primary-button" type="button">すみかで生命力を確かめる</button>
     </div>
-  </main>
-
-  <main id="loop-result" class="loop-screen" aria-labelledby="loop-result-title" hidden>
-    <section class="loop-panel loop-result-panel">
-      <span class="loop-kicker">ECHO'S VITALITY</span>
-      <h1 id="loop-result-title">エコーの生命力が上がりました</h1>
-      <div class="loop-result-layout">
-        <img id="loop-result-echo-image" class="loop-echo-image" src="../meguru/assets/illustrations/dragon-vitality-0-25.webp" alt="" draggable="false">
-        <div class="loop-result-copy">
-          <span>生命力が変わりました</span>
-          <div class="loop-vitality-values"><strong id="loop-vitality-before"></strong><i>→</i><strong id="loop-vitality-after"></strong></div>
-          <div class="loop-vitality-meter" role="progressbar" aria-label="エコーの生命力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="loop-vitality-fill"></i></div>
-          <p id="loop-result-message"></p>
-        </div>
-      </div>
-      <p id="loop-result-error" class="loop-error" role="alert"></p>
-      <div class="loop-result-actions">
-        <button id="loop-next" class="loop-primary-button" type="button">引き続き動画を学習する</button>
-        <button id="loop-scene5" class="loop-primary-button" type="button" hidden>シーン5を再生</button>
-        <button id="loop-scene6" class="loop-primary-button" type="button" hidden>シーン6を再生</button>
-        <button id="loop-home" class="loop-secondary-button" type="button">すみかへ戻る</button>
-      </div>
-    </section>
   </main>
 
   <main id="loop-unavailable" class="loop-screen" hidden>

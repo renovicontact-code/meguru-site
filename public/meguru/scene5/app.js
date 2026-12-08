@@ -124,9 +124,11 @@
       const scene4Completed = previous.completed === true && previous.bound === true
       const scene5Completed = readProgress().completed === true
       const resultAfter = Number.isFinite(loop.resultAfter) ? loop.resultAfter : main.dragonVitality
-      // ページ獲得だけでは開放せず、エコーへの付与演出を終えた結果画面まで必須にする。
+      // ページ獲得だけでは開放せず、エコーへページを与え終えて生命力が51％以上になってから開放する。
+      // （映像のあとはすみかへ戻るので、学習ループの記録だけでなく、すみかの生命力も見る。学びの書からの一括付与も含む）
       const giftCompleted = loop.stage === 'result' && typeof loop.confirmedAt === 'string' && Boolean(loop.confirmedAt) && resultAfter >= 51
-      allowed = scene4Completed && (scene5Completed || giftCompleted)
+      const vitalityReady = Number(main.dragonVitality) >= 51
+      allowed = scene4Completed && (scene5Completed || giftCompleted || vitalityReady)
       if (scene4Completed) destination = ((window.__SITE_ROOT__||'/')+'learning-loop/index.html')
     } catch { allowed = false }
     if (!allowed) {

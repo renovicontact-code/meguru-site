@@ -48,6 +48,10 @@ export interface LearningPagesApi {
   ratingLabels: (question?: LearningQuestion) => Record<RatingCode, string>
   defaultClozePhrases: (stage: VolumeStage) => string[]
   clozeSegments: (body: string, stage: VolumeStage, customPhrases?: string[]) => LearningClozeSegment[]
+  /** 学びの書からエコーへページを与えたときの記録ID */
+  giftId: (bookId: string, stage: VolumeStage) => string
+  /** そのページをエコーにすでに与えているか（動画会員サイト・学習ループ・物語・学びの書のどこで与えたものも含める） */
+  isPageGiven: (givenIds: unknown, bookId: string, stage?: VolumeStage, scene4BookId?: string) => boolean
 }
 
 declare global {
