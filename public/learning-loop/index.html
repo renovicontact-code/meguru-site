@@ -13,13 +13,13 @@
   <meta name="description" content="動画の学習完了で学びのページをエコーの本に自動追加し、生命力を育てる学習ループです。">
   <title>動画で学び、ページを蓄える｜めぐるマネーサロン</title>
   <link rel="icon" type="image/png" href="../favicon.png">
-  <link rel="stylesheet" href="./styles.css?v=20261208-binding-contain">
+  <link rel="stylesheet" href="./styles.css?v=20261208-no-unmute">
   <script src="../meguru/motion-preference.js" defer></script>
   <script src="../meguru/story-audio.js" defer></script>
   <script src="../meguru/learning-pages.js?v=20261208-gift-state" defer></script>
   <script src="../meguru/site-config.js?v=20261206-site-config"></script>
   <script src="../meguru/local-video.js?v=20261206-site-config" defer></script>
-  <script src="./app.js?v=20261208-gift-home" defer></script>
+  <script src="./app.js?v=20261208-no-unmute" defer></script>
   <link rel="stylesheet" href="../meguru/text-weight.css?v=20261208-fill-lines">
   <link rel="stylesheet" href="../meguru/video-fullscreen.css?v=20261208-binding-contain">
   <link rel="stylesheet" href="../meguru/video-player.css?v=20261207-site-motion">
@@ -95,10 +95,6 @@
       <source src="../meguru/scene3/assets/book-close.webm" type="video/webm">
       <source src="../meguru/scene3/assets/book-close.mp4" type="video/mp4">
     </video>
-    <button id="loop-binding-unmute" class="loop-binding-unmute" type="button" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" /><path d="M15.5 9a4.2 4.2 0 0 1 0 6" /><path d="M18 6.5a7.8 7.8 0 0 1 0 11" /></svg>
-      <span>音を出す</span>
-    </button>
     <div id="loop-binding-error" class="loop-binding-error" hidden>
       <p id="loop-binding-error-text">映像を再生できない場合は、このまますみかで生命力を確かめられます。</p>
       <button id="loop-binding-play" class="loop-secondary-button" type="button">動画を再生する</button>

@@ -37,7 +37,7 @@
   const bindingErrorText = document.getElementById('loop-binding-error-text')
   const bindingPlay = document.getElementById('loop-binding-play')
   const bindingContinue = document.getElementById('loop-binding-continue')
-  const bindingUnmute = document.getElementById('loop-binding-unmute')
+  let bindingMutedBySystem = false
   const reviewStage = document.getElementById('loop-review-stage')
   const reviewPrompt = document.getElementById('loop-review-prompt')
   const reviewAnswer = document.getElementById('loop-review-answer')
@@ -530,7 +530,7 @@
   }
 
   // 映像を見終えたら、すみか（トップページ）へ戻る。生命力の上がり方は、すみかのエコーの横で見せる。
-  function completeGift() {
+  function completeGift({ replace = false } = {}) {
     if (progress.stage !== 'binding' || !progress.currentPageId) return
     const now = new Date().toISOString()
     if (!persistProgress({ stage: 'result', confirmedAt: now })) {
@@ -544,7 +544,9 @@
     if (!PREVIEW_MODE && after > before) {
       try { localStorage.setItem(VITALITY_RISE_KEY, JSON.stringify({ before, after, at: now, bookId: ACTIVE_BOOK_ID })) } catch { /* 演出なしでも、すみかへは戻る */ }
     }
-    window.location.assign((window.__SITE_ROOT__ || '/'))
+    // 動画会員サイトで映像を流し終えてから来たときは、この画面を履歴に残さない（戻るで動画会員サイトへ戻る）
+    if (replace) window.location.replace((window.__SITE_ROOT__ || '/'))
+    else window.location.assign((window.__SITE_ROOT__ || '/'))
   }
 
   function startBindingVideo() {
@@ -553,7 +555,6 @@
     bindingError.hidden = true
     bindingVideo.muted = mainState().soundOn === false
     try { bindingVideo.currentTime = 0 } catch { /* 最初から再生する。 */ }
-    if (bindingUnmute) bindingUnmute.hidden = true
     window.MeguruStory.playBookOpen()
     const fail = () => {
       bindingStarted = false
@@ -561,11 +562,11 @@
       bindingError.hidden = false
     }
     bindingVideo.play().catch(() => {
-      // 動画会員サイトから移ってきた直後は、ブラウザによっては音つきの自動再生が止められる。
-      // そのときは音を消して再生を始め、「音を出す」ボタンで音を戻せるようにする。
+      // 音つきで始められない環境では、音を消して映像だけ流す（ボタンは出さない。画面にふれると音が出る）。
       if (bindingVideo.muted) { fail(); return }
       bindingVideo.muted = true
-      bindingVideo.play().then(() => { if (bindingUnmute) bindingUnmute.hidden = false }).catch(fail)
+      bindingMutedBySystem = true
+      bindingVideo.play().catch(fail)
     })
   }
 
@@ -660,13 +661,13 @@
     bindingErrorText.textContent = '映像を再生できませんでした。このまますみかで生命力を確かめられます。'
     bindingError.hidden = false
   })
-  if (bindingUnmute) {
-    bindingUnmute.addEventListener('click', () => {
-      bindingVideo.muted = false
-      bindingUnmute.hidden = true
-      bindingVideo.play().catch(() => {})
-    })
-  }
+  // 音を消して流し始めたときは、画面にふれたところで音を出す
+  document.getElementById('loop-binding').addEventListener('pointerup', () => {
+    if (!bindingMutedBySystem || bindingVideo.paused) return
+    bindingMutedBySystem = false
+    bindingVideo.muted = false
+    bindingVideo.play().catch(() => {})
+  })
   reviewSubmit.addEventListener('click', submitReviewAnswer)
   reviewAnswer.addEventListener('input', () => {
     progress.reviewDraft = reviewAnswer.value
@@ -682,6 +683,11 @@
     }
     if (pageParams.get('from') === 'video-site' && pageParams.get('give') === '1') {
       prepareGiftFromVideoSite()
+      // 本にページを挟む映像は、動画会員サイトで音つきで流し終えている。保存だけしてすみかへ戻る。
+      if (pageParams.get('played') === '1' && progress.stage === 'binding') {
+        completeGift({ replace: true })
+        return
+      }
       // 再読み込みで準備を繰り返さないよう、URL から give を外す
       pageParams.delete('give')
       try { window.history.replaceState(null, '', `${window.location.pathname}?${pageParams.toString()}`) } catch { /* 表示は続ける */ }

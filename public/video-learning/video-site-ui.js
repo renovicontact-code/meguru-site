@@ -922,6 +922,55 @@
   }
 
   // 物語の動画の画面（app.js）で学習を完了したときも、動画の上に完了の印がつき、「学びのページ」が浮かび上がる同じ演出を使う
+  // エコーにページを与えたら、本にページを挟む映像を、押したこの画面のまま音つきで再生する。
+  // 別の画面へ移ってから再生すると、iPhone では音を出せない（画面の操作が必要になる）ため。
+  // 映像のあとは、学びの循環の画面で生命力と記録を保存し（映像は省く）、すみかへ戻る。
+  function playGiftBinding(bookId) {
+    if (document.querySelector('.vs-gift-binding')) return
+    const root = siteRoot()
+    const book = encodeURIComponent(bookId || '')
+    const afterUrl = `${root}learning-loop/index.html?from=video-site&give=1&played=1&book=${book}&content=${book}`
+    let soundOn = true
+    try { soundOn = JSON.parse(localStorage.getItem('meguru-echo-prototype-v1') || '{}').soundOn !== false } catch { /* 音ありで再生する */ }
+    const overlay = document.createElement('div')
+    overlay.className = 'vs-gift-binding'
+    overlay.setAttribute('role', 'dialog')
+    overlay.setAttribute('aria-modal', 'true')
+    overlay.setAttribute('aria-label', '学びのページを本に綴じる映像')
+    overlay.innerHTML = `<video class="vs-gift-binding-video" poster="${root}meguru/scene3/assets/book-close-poster.webp" playsinline disablepictureinpicture disableremoteplayback preload="auto" tabindex="-1" aria-label="学びのページを本に綴じて閉じる動画" data-inline-story-video="true" data-inline-audio="${root}meguru/scene3/assets/book-close-audio.mp3">
+        <source src="${root}meguru/scene3/assets/book-close.webm" type="video/webm">
+        <source src="${root}meguru/scene3/assets/book-close.mp4" type="video/mp4">
+      </video>`
+    document.body.appendChild(overlay)
+    const video = overlay.querySelector('video')
+    let left = false
+    const leave = () => {
+      if (left) return
+      left = true
+      window.MeguruVideoBgm?.videoStopped?.('gift-binding')
+      window.location.assign(afterUrl)
+    }
+    video.muted = !soundOn
+    video.addEventListener('ended', leave)
+    video.addEventListener('error', leave)
+    overlay.querySelector('source:last-of-type')?.addEventListener('error', leave)
+    window.MeguruVideoBgm?.videoStarted?.('gift-binding', video)
+    try { window.MeguruStory?.playBookOpen?.() } catch { /* 効果音なしでも映像は流す */ }
+    // 押した操作の中で再生を始める（ここで始めると、iPhone でも音が出る）
+    const attempt = video.play()
+    if (attempt?.catch) {
+      attempt.catch(() => {
+        if (video.muted) { leave(); return }
+        // それでも音つきで始められない環境では、音を消して映像だけ流す
+        video.muted = true
+        video.play().catch(leave)
+      })
+    }
+    window.requestAnimationFrame(() => overlay.classList.add('is-open'))
+    // 映像がまったく始まらないときは、映像を省いて先へ進む
+    window.setTimeout(() => { if (!left && !(video.currentTime > 0)) leave() }, 15000)
+  }
+
   function celebrateStory({ frame, stamp, title, nextLabel, note, onNext } = {}) {
     if (celebration || !frame) return false
     const state = {
@@ -1006,7 +1055,7 @@
     } else if (state.step === 'echo') {
       next.innerHTML = 'エコーに<span class="learning-page-term">「学びのページ」</span>を与える'
       note.textContent = 'エコーにページを与えると、本にページを綴じる映像のあと、すみかでエコーの生命力が上がります。'
-      state.next = () => window.location.assign(`${siteRoot()}learning-loop/index.html?from=video-site&give=1&book=${encodeURIComponent(state.bookId)}&content=${encodeURIComponent(state.bookId)}`)
+      state.next = () => playGiftBinding(state.bookId)
     } else {
       next.textContent = '学びの書で読む'
       note.textContent = '獲得したページは、「学びの書」からいつでも読み返せます。'
