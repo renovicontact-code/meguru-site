@@ -2,7 +2,7 @@ import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { Archive, ArrowRight, BookMarked, BookOpen, CircleHelp, CirclePlay, Egg, Film, HeartPulse, LayoutDashboard, LockKeyhole, Mail, Play, Plus, Settings2, Sparkles, Sprout, X } from 'lucide-react'
+import { Archive, ArrowRight, BookMarked, BookOpen, CircleHelp, CirclePlay, Egg, Film, HeartPulse, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings2, Sparkles, Sprout, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
 import AssetInstruments from './AssetInstruments'
@@ -522,7 +522,7 @@ const STORY_SCENE_LINKS = Array.from({ length: 10 }, (_, index) => {
   }
 })
 
-export default function Sanctuary({ stats, memories, stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene6Available, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene10Available, form, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onVideoLearning, onQuadrant2, onMemory, onEvolution, onLearningStory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
+export default function Sanctuary({ stats, memories, stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene6Available, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene10Available, form, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onMemory, onEvolution, onLearningStory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
   const weakDragonCompanion = dragonCompanion && !eggReceived && !evolved
@@ -578,6 +578,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
   const rootRef = useRef<HTMLElement | null>(null)
   const deskLayerRef = useRef<HTMLDivElement | null>(null)
   const sceneMenuRef = useRef<HTMLDivElement | null>(null)
+  const sceneMenuTriggerRef = useRef<HTMLButtonElement | null>(null)
   const placeMenuRef = useRef<HTMLElement | null>(null)
   const placeLauncherRef = useRef<HTMLDivElement | null>(null)
   const placeMenuTriggerRef = useRef<HTMLButtonElement | null>(null)
@@ -652,10 +653,11 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       setSceneMenuOpen(false)
-      placeMenuTriggerRef.current?.focus({ preventScroll: true })
+      sceneMenuTriggerRef.current?.focus({ preventScroll: true })
     }
     const closeOnOutsidePress = (event: PointerEvent) => {
-      if (!sceneMenuRef.current?.contains(event.target as Node)) setSceneMenuOpen(false)
+      const target = event.target as Node
+      if (!sceneMenuRef.current?.contains(target) && !sceneMenuTriggerRef.current?.contains(target)) setSceneMenuOpen(false)
     }
     document.addEventListener('keydown', closeOnEscape)
     document.addEventListener('pointerdown', closeOnOutsidePress)
@@ -824,7 +826,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
     if (weakDragonCompanion && dragonAct2Stage === 'ready-to-resume') return { kind: 'archive', title: '学びのページを確認しよう', body: '「＋」から「学びの書」を開き、獲得したページをエコーに届けましょう。' } as const
     if (videoLearningCompleted && !storyLearningStep && !videoResumeAvailable) return { kind: 'quadrant2', title: '第2象限リストを開いてみよう', body: '「＋」から、新しく開いた「第2象限リスト」を選んでください。' } as const
     if (salonLearningReady || videoResumeAvailable) return { kind: 'video', title: '次の動画を学んでみよう', body: '「＋」から「動画で学習する」を選んでください。' } as const
-    return { kind: 'scenes', title: '物語を始めよう', body: '「＋」から「シーンを選ぶ」を開き、「シーン1」から庭の物語を始めてください。' } as const
+    return { kind: 'scenes', title: '物語を始めよう', body: '右上の「シーン」を開き、「シーン1」から庭の物語を始めてください。' } as const
   })()
   const nextTaskCue = <span className="habitat-learning-signifier" aria-hidden="true" />
   // 「＋」から回転して出てくる行き先。進行に応じて増え、並び順がそのまま円周上の順番になる。
@@ -862,7 +864,8 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
       // 開く前の第2象限リストは、鍵のかかった行き先として先に見せておく（最初の動画学習で開く）。
       : { key: 'quadrant2', lines: ['第2象限', 'リスト'], note: '動画を学ぶと開きます', tone: 'sage', icon: <Sprout size={21} strokeWidth={1.7} aria-hidden="true" />, disabled: true, ariaLabel: '第2象限リスト', title: '動画を学ぶと開きます' },
     videoPill,
-    { key: 'scenes', lines: ['シーンを', '選ぶ'], tone: 'violet', icon: <Film size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: () => setSceneMenuOpen(true), ariaLabel: 'シーン1〜10の個別再生と全体管理をひらく', cue: nextTask.kind === 'scenes' },
+    // サロン全体のチャットルーム（掲示板へズームしてから開く）。シーンの個別再生は右上へ移した。
+    { key: 'chat', lines: ['チャット', 'ルーム'], tone: 'violet', icon: <MessagesSquare size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onSalonLearning, ariaLabel: 'サロン全体のチャットルームをひらく', title: 'サロン全体のチャットルーム' },
     { key: 'settings', lines: ['設定', ''], tone: 'slate', icon: <Settings2 size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onSettings, ariaLabel: '音声・演出などの設定をひらく' },
   ]
   // 物語の進み具合で現れる行き先（外側の輪）。
@@ -1088,6 +1091,23 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
               </a>
             </>
           )}
+          {/* シーンの個別再生は「＋」の中ではなく、右上に常に出しておく。 */}
+          <button
+            ref={sceneMenuTriggerRef}
+            type="button"
+            className={`icon-text-button habitat-scene-button${sceneMenuOpen ? ' is-open' : ''}${nextTask.kind === 'scenes' ? ' is-next-task' : ''}`}
+            aria-label="シーン1〜10の個別再生と全体管理をひらく"
+            title="シーンを選ぶ"
+            aria-expanded={sceneMenuOpen}
+            aria-controls="scene-playback-menu"
+            onClick={() => {
+              if (placeMenuOpen) closePlaceMenu(false)
+              setSceneMenuOpen((open) => !open)
+            }}
+          >
+            <Film size={17} strokeWidth={1.7} aria-hidden="true" /><span>シーン</span>
+            {nextTask.kind === 'scenes' && nextTaskCue}
+          </button>
           <button type="button" className="icon-text-button" onClick={onTutorial} aria-label="使い方とチュートリアルを開く">
             <CircleHelp size={18} /><span>使い方</span>
           </button>
@@ -1111,7 +1131,7 @@ export default function Sanctuary({ stats, memories, stage, eggReceived, dragonC
           <nav id="scene-playback-menu" className="scene-playback-menu" aria-label="シーン1〜10の個別再生">
             <div className="scene-playback-menu-head">
               <span className="scene-playback-menu-title">シーンを個別再生</span>
-              <button type="button" className="scene-playback-close" onClick={() => { setSceneMenuOpen(false); placeMenuTriggerRef.current?.focus({ preventScroll: true }) }} aria-label="シーンの個別再生を閉じる"><X size={18} aria-hidden="true" /></button>
+              <button type="button" className="scene-playback-close" onClick={() => { setSceneMenuOpen(false); sceneMenuTriggerRef.current?.focus({ preventScroll: true }) }} aria-label="シーンの個別再生を閉じる"><X size={18} aria-hidden="true" /></button>
             </div>
             <div className="scene-playback-grid">
               {STORY_SCENE_LINKS.map(({ scene, href }) => (

@@ -20885,7 +20885,6 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
   .habitat-next-step-dock > span { font-size: 12px; }
   .habitat-next-step-dock h2 { margin: 2px 0 4px; font-size: 16px; }
   .habitat-next-step-dock p { font-size: 12px; }
-  .scene-playback-sheet { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
 /* 横向きで高さの低い画面では、輪を低く平たくする */
 @media (max-height: 599px) {
@@ -20963,4 +20962,51 @@ html .habitat-weak-dragon-whisper.is-placed[data-placement="right"]::after { top
 html .habitat-weak-dragon-whisper.is-placed[data-placement="stack"]::after { display: none; }
 @media (max-width: 699px) {
   html .habitat-weak-dragon-whisper.is-placed { padding: 8px 13px; font-size: 13px; line-height: 1.6; }
+}
+
+
+/* シーンの個別再生は、右上の「シーン」ボタンから開く（「＋」の輪からは外した）。 */
+html .sanctuary-habitat .sanctuary-header-actions .icon-text-button.habitat-scene-button:not(.habitat-act-link) {
+  position: relative;
+  width: auto;
+  min-height: 40px;
+  padding: 0 14px 0 12px;
+  gap: 6px;
+  border: 1px solid rgba(242, 210, 138, .34);
+  border-radius: 999px;
+  color: #f5e6b8;
+  background: rgba(7, 24, 44, .56);
+  box-shadow: 0 6px 18px rgba(3, 12, 24, .22);
+  backdrop-filter: blur(10px);
+  font-size: 13px;
+  cursor: pointer;
+}
+html .sanctuary-habitat .sanctuary-header-actions .icon-text-button.habitat-scene-button:not(.habitat-act-link) > span { display: inline; }
+html .sanctuary-habitat .sanctuary-header-actions .icon-text-button.habitat-scene-button:not(.habitat-act-link):hover,
+html .sanctuary-habitat .sanctuary-header-actions .icon-text-button.habitat-scene-button:not(.habitat-act-link):focus-visible,
+html .sanctuary-habitat .sanctuary-header-actions .icon-text-button.habitat-scene-button:not(.habitat-act-link).is-open {
+  color: #fff4d7;
+  background: rgba(13, 38, 62, .82);
+  transform: none;
+}
+html .sanctuary-habitat .sanctuary-header-actions .icon-text-button.habitat-scene-button:not(.habitat-act-link):focus-visible { outline: 2px solid #f2d28a; outline-offset: 3px; }
+html .sanctuary-habitat .habitat-scene-button > .habitat-learning-signifier { top: -8px; right: -8px; transform: none; }
+@media (max-width: 699px) {
+  html .sanctuary-habitat .sanctuary-header-actions .icon-text-button.habitat-scene-button:not(.habitat-act-link) { min-height: 38px; padding: 0 12px 0 10px; font-size: 12px; }
+}
+.scene-playback-sheet {
+  place-items: start end;
+  padding: 68px max(16px, var(--habitat-desktop-gutter, 16px)) 16px 14px;
+}
+.scene-playback-sheet .scene-playback-menu {
+  max-height: calc(100dvh - 92px);
+  transform-origin: top right;
+  animation-name: scenePlaybackDropIn;
+}
+@keyframes scenePlaybackDropIn {
+  from { opacity: 0; transform: translateY(-12px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (max-width: 699px) {
+  .scene-playback-sheet { padding: 62px 12px 16px; }
 }
