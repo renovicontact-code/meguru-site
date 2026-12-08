@@ -13,17 +13,17 @@
   <link rel="icon" type="image/png" href="../../favicon.png">
   <link rel="preload" as="image" href="../../meguru/assets/morning-garden.webp" fetchpriority="high">
   <link rel="stylesheet" href="../scene1/styles.css?v=20261202-dialogue-theme-v2">
-  <link rel="stylesheet" href="./direct-layout.css?v=20261207-dark-first">
+  <link rel="stylesheet" href="./direct-layout.css?v=20261208-book-spotlight">
   <link rel="stylesheet" href="./monitor-video.css?v=20261201-video-color">
   <script src="../inline-video.js?v=20261202-inline-muted-audio"></script>
   <script src="../site-loader.js?v=20261207-site-motion"></script>
   <script src="../scene-return.js"></script>
   <script src="../motion-preference.js" defer></script>
   <script src="../scene-layout.js" defer></script>
-  <script src="../story-audio.js?v=20261201-type-stable" defer></script>
+  <script src="../story-audio.js?v=20261208-bgm-fade" defer></script>
   <script src="../sanctuary-light.js" defer></script>
   <script src="../scene-light.js?v=20261207-site-motion" defer></script>
-  <script src="./app.js?v=20261208-tap-only" defer></script>
+  <script src="./app.js?v=20261208-book-spotlight" defer></script>
   <script src="../tap-anywhere.js" defer></script>
   <link rel="stylesheet" href="../sanctuary-light.css">
   <link rel="stylesheet" href="../text-weight.css?v=20261202-echo-caption">
@@ -54,6 +54,7 @@
         fetchpriority="high"
       >
       <canvas class="komorebi-canvas sanctuary-scene-light" aria-hidden="true" data-effect="sunlight-wind-motes" data-motion-strength="1.35" data-light-strength="1.15" data-frame="0"></canvas>
+      <div id="book-spotlight" class="book-spotlight" aria-hidden="true"></div>
       <div id="desk-glow" class="desk-glow" aria-hidden="true" hidden></div>
       <img
         id="book-layer"

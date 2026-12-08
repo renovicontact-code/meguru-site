@@ -60,6 +60,7 @@
       action: '机の上の本を開く',
       hotspot: { x: 535, y: 720, width: 140, height: 140, label: '机の上の本を開く' },
       cue: { x: 565, y: 750, width: 90, height: 90 },
+      spotlight: true,
       book: DESK_BOOK_RECT,
       bookPose: 'desk',
       imageWidth: 1024,
@@ -74,6 +75,7 @@
       action: 'ほかのページを見る',
       hotspot: { x: 420, y: 610, width: 360, height: 283, label: '開いた本のほかのページに触れる' },
       cue: { x: 650, y: 760, width: 70, height: 70 },
+      spotlight: true,
       openBook: true,
       showPageText: true,
       imageWidth: 1024,
@@ -91,6 +93,7 @@
       action: '本を閉じる',
       hotspot: { x: 420, y: 610, width: 360, height: 283, label: '開いた本を閉じる' },
       cue: { x: 650, y: 760, width: 70, height: 70 },
+      spotlight: true,
       openBook: true,
       smudged: true,
       imageWidth: 1024,
@@ -146,6 +149,7 @@
   const nextLabel = document.getElementById('next-label')
   const objectHotspot = document.getElementById('object-hotspot')
   const deskGlow = document.getElementById('desk-glow')
+  const bookSpotlight = document.getElementById('book-spotlight')
   const bookLayer = document.getElementById('book-layer')
   const openBookLayer = document.getElementById('open-book-layer')
   const digitalMonitor = document.getElementById('digital-monitor')
@@ -209,9 +213,14 @@
     scene.dataset.cueVisible = 'false'
   }
 
+  // 「人生をもっと豊かにしたい」のあいだはBGMを流したままにし、
+  // 机が光る場面へ移るときに、少しずつ小さくして消す。
+  const INTRO_BGM_FADE_OUT_MS = 3200
+
   function revealIntroDesk() {
     if (introGlowStarted) return
     introGlowStarted = true
+    window.MeguruStory.stopBgm(window.MeguruMotion.reduced() ? 1200 : INTRO_BGM_FADE_OUT_MS)
     window.MeguruStory.playGlowReveal()
     deskGlow.hidden = false
     scene.dataset.deskGlow = 'true'
@@ -225,7 +234,6 @@
     scene.dataset.phase = introPreludeIndex >= 0 ? 'ellipsis' : finalLine ? 'final' : 'story'
     scene.dataset.ellipsisBeat = introPreludeIndex >= 0 ? String(introPreludeIndex + 1) : ''
     scene.dataset.line = String(introLineIndex + 1)
-    if (finalLine) window.MeguruStory.stopBgm(700)
     typeController?.cancel()
     typing = true
     updateIntroControls()
@@ -660,6 +668,18 @@
     element.style.height = `${size}px`
   }
 
+  // 本を拾ってから閉じるまでは、まわりを暗くして本に視線を集める（光の中心と大きさを本に合わせる）。
+  function placeSpotlight(rect, open) {
+    const centerX = rect.left + rect.width / 2
+    const centerY = rect.top + rect.height / 2
+    const radiusX = rect.width * (open ? 0.78 : 1.1)
+    const radiusY = rect.height * (open ? 0.9 : 1.2)
+    bookSpotlight.style.setProperty('--spot-x', `${Math.round(centerX)}px`)
+    bookSpotlight.style.setProperty('--spot-y', `${Math.round(centerY)}px`)
+    bookSpotlight.style.setProperty('--spot-rx', `${Math.round(Math.max(90, radiusX))}px`)
+    bookSpotlight.style.setProperty('--spot-ry', `${Math.round(Math.max(90, radiusY))}px`)
+  }
+
   function layoutImageControls() {
     const current = SCENES[sceneIndex]
     applyImageView()
@@ -687,8 +707,10 @@
       if (rect && current.deskGlow) placeCircle(deskGlow, current.hotspot)
       if (rect && current.cue) placeCircle(objectCue, current.cue)
     }
-    if (current.book) placeRect(bookLayer, current.book)
-    if (current.openBook) placeRect(openBookLayer, OPEN_BOOK_RECT)
+    const bookRect = current.openBook
+      ? placeRect(openBookLayer, OPEN_BOOK_RECT)
+      : current.book ? placeRect(bookLayer, current.book) : null
+    if (current.spotlight && bookRect) placeSpotlight(bookRect, Boolean(current.openBook))
 
     if (!current.showPageText) return
     placeRect(pageText, PAGE_TEXT_RECT)
@@ -706,6 +728,7 @@
     openBookLayer.dataset.smudged = String(Boolean(current.smudged))
     scene.dataset.zoom = current.zoom ? 'true' : 'false'
     scene.dataset.openBookVisible = String(Boolean(current.openBook))
+    scene.dataset.bookSpotlight = String(Boolean(current.spotlight))
     scene.dataset.videoIntro = String(Boolean(current.videoIntro))
     pageText.textContent = BOOK_PAGE_TEXT
     pageText.hidden = !current.showPageText

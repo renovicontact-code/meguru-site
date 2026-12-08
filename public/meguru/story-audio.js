@@ -531,10 +531,68 @@
     haltSandstorm()
   }
 
+  // iPhone の Safari では audio 要素の volume を変えられない（常に最大のまま）。
+  // そのため音を徐々に小さくするときは、Web Audio のゲインを通して下げる。
+  const mediaVolumeLocked = (() => {
+    try {
+      const probe = document.createElement('audio')
+      probe.volume = 0.5
+      return probe.volume !== 0.5
+    } catch {
+      return false
+    }
+  })()
+  const bgmGainRoutes = new WeakMap()
+  const fadingOutElements = new WeakSet()
+
+  function bgmGainFor(element) {
+    if (bgmGainRoutes.has(element)) return bgmGainRoutes.get(element)
+    const context = ensureAudio()
+    if (!context || context.state !== 'running') return null
+    try {
+      const source = context.createMediaElementSource(element)
+      const gain = context.createGain()
+      gain.gain.value = 1
+      source.connect(gain)
+      gain.connect(context.destination)
+      bgmGainRoutes.set(element, gain)
+      return gain
+    } catch {
+      return null
+    }
+  }
+
+  // 鳴っているBGMを、指定した時間をかけて徐々に小さくしてから止める。
+  // 途中で次の曲に切り替わっても、この曲はそのまま小さくなって消える（ぶつ切りにしない）。
+  function fadeOutElement(element, duration) {
+    if (fadingOutElements.has(element)) return
+    fadingOutElements.add(element)
+    const gain = mediaVolumeLocked ? bgmGainFor(element) : null
+    const initialVolume = element.volume
+    const startedAt = performance.now()
+    const step = (now) => {
+      const progress = Math.min(1, (now - startedAt) / duration)
+      // 耳に自然に聞こえるよう、終わりに向かってなめらかに小さくする
+      const level = (1 - progress) * (1 - progress)
+      if (gain) gain.gain.value = level
+      else element.volume = initialVolume * level
+      if (progress < 1 && !element.paused) {
+        window.requestAnimationFrame(step)
+        return
+      }
+      element.pause()
+      if (gain) gain.gain.value = 1
+      else element.volume = initialVolume
+      fadingOutElements.delete(element)
+    }
+    window.requestAnimationFrame(step)
+  }
+
   function registerBgm(source, replace = false) {
     if (bgmElement) {
       if (!replace) return
-      stopBgm(0)
+      // フェードアウト中の曲は、そのまま消えていくのに任せる
+      if (!fadingOutElements.has(bgmElement)) stopBgm(0)
       bgmElement = null
       bgmStarting = false
     }
@@ -611,21 +669,7 @@
       bgmElement.pause()
       return
     }
-
-    const element = bgmElement
-    const initialVolume = element.volume
-    const startedAt = performance.now()
-    const fade = (now) => {
-      const progress = Math.min(1, (now - startedAt) / fadeDuration)
-      element.volume = initialVolume * (1 - progress)
-      if (progress < 1) {
-        bgmFadeFrame = window.requestAnimationFrame(fade)
-      } else {
-        bgmFadeFrame = 0
-        element.pause()
-      }
-    }
-    bgmFadeFrame = window.requestAnimationFrame(fade)
+    fadeOutElement(bgmElement, fadeDuration)
   }
 
   function restartBgmFromStart() {
