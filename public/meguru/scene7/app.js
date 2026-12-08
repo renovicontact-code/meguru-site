@@ -79,6 +79,9 @@
   const introErrorText = document.getElementById('egg-intro-error-text')
   const introPlay = document.getElementById('egg-intro-play')
   const introContinue = document.getElementById('egg-intro-continue')
+  const introAmbient = document.getElementById('egg-intro-ambient')
+  // シーン6で「ドラゴンについていく」を押したときに、同じ映像を（音つきで）見終えている
+  const introAlreadyPlayed = new URLSearchParams(window.location.search).get('intro') === 'done'
 
   function readProgress() {
     try { return { ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') } } catch { return {} }
@@ -243,8 +246,16 @@
     introStarting = true
     scene.dataset.introVideo = 'starting'
     try {
-      introVideo.muted = true
-      await introVideo.play()
+      // 音つきで始められる環境では、最初から音を出す。断られたときだけ音を消して映像を流し、
+      // 画面に触れたときに音を出す（iPhone では、ページを移った直後は触れるまで音を出せない）。
+      introVideo.muted = mainState().soundOn === false
+      try {
+        await introVideo.play()
+      } catch (error) {
+        if (introVideo.muted || introVideoFinished || !introPlayRequested) throw error
+        introVideo.muted = true
+        await introVideo.play()
+      }
       await waitForIntroFrame()
       if (introVideoFinished || !introPlayRequested) return
       if (!introVideo.videoWidth || !introVideo.videoHeight) throw new Error('映像フレームを確認できません')
@@ -256,8 +267,6 @@
       introError.hidden = true
       introPlay.hidden = false
       scene.dataset.introVideo = 'playing'
-      const hasUserActivation = navigator.userActivation?.hasBeenActive ?? false
-      introVideo.muted = mainState().soundOn === false || !hasUserActivation
     } catch {
       if (introVideoFinished) return
       introPlayRequested = false
@@ -828,7 +837,21 @@
   window.MeguruStory.stopBgm(0)
   window.MeguruStory.bindClickSound(document)
   renderStage()
-  introVideo.muted = true
-  try { introVideo.currentTime = 0 } catch { /* メタデータの読み込み後も最初から再生する。 */ }
-  startIntroVideo()
+  if (introAlreadyPlayed) {
+    // 再読み込みしたときは、もう一度映像から見られるように、印をアドレスから外しておく
+    const url = new URL(window.location.href)
+    url.searchParams.delete('intro')
+    window.history.replaceState(window.history.state, '', url)
+    introOverlay.hidden = true
+    introOverlay.setAttribute('aria-hidden', 'true')
+    finishIntroVideo()
+    // もう流さない映像の読み込みは止める
+    for (const source of introVideo.querySelectorAll('source')) source.remove()
+    try { introVideo.load() } catch { /* 読み込みが続いても物語は進められる */ }
+  } else {
+    window.MeguruVideoAmbient?.attach(introVideo, introAmbient)
+    introVideo.muted = true
+    try { introVideo.currentTime = 0 } catch { /* メタデータの読み込み後も最初から再生する。 */ }
+    startIntroVideo()
+  }
 })()

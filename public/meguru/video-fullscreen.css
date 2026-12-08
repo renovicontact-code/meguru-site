@@ -13,3 +13,17 @@
   object-fit: contain;
   object-position: 50% 50%;
 }
+
+/* 映像の余白には、その映像をぼかした背景を流す（video-ambient.js が描く）。上下が真っ暗にならない。 */
+.video-ambient {
+  position: absolute;
+  z-index: 0;
+  inset: -48px;
+  display: block;
+  width: calc(100% + 96px);
+  height: calc(100% + 96px);
+  object-fit: cover;
+  filter: blur(26px) brightness(.62) saturate(1.06);
+  transform: scale(1.06);
+  pointer-events: none;
+}

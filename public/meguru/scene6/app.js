@@ -392,6 +392,7 @@
 
   function renderStage() {
     const current = currentStage()
+    if (current.id === 's7' || current.id === 's8') prepareEggIntro()
     sceneImage.src = current.image || ASSETS.desk
     // 横長に描き広げた記憶の絵は、PCでは画面いっぱいに、縦長の画面では中央を切り抜いて見せる
     sceneImage.classList.toggle('is-wide-memory', Boolean(current.memory) && /-wide\.(?:png|webp)$/.test(sceneImage.src))
@@ -472,10 +473,74 @@
           detail: { completedScene: 6, nextScene: 'egg-gift', recoverySnapshot: 100 },
         }))
       }
-      scene.dataset.leaving = 'true'
-      const destination = PREVIEW_MODE ? ((window.__SITE_ROOT__||'/')+'meguru/scene7/index.html?preview=1') : ((window.__SITE_ROOT__||'/')+'meguru/scene7/index.html')
-      window.setTimeout(() => window.location.assign(destination), window.MeguruMotion.reduced() ? 0 : 180)
+      const scene7 = (window.__SITE_ROOT__||'/')+'meguru/scene7/index.html'
+      const destination = PREVIEW_MODE ? `${scene7}?preview=1` : scene7
+      const afterIntro = PREVIEW_MODE ? `${scene7}?preview=1&intro=done` : `${scene7}?intro=done`
+      // 卵を取り出す映像は、押したこのページで流す（押した操作の中で始めると、iPhone でも最初から音が出る）
+      playEggIntroThen(afterIntro, destination)
     }
+  }
+
+  let eggIntro = null
+  function prepareEggIntro() {
+    if (eggIntro) return eggIntro
+    const overlay = document.createElement('section')
+    overlay.className = 'egg-intro-overlay'
+    overlay.setAttribute('aria-label', '身体から卵を出すドラゴンの映像')
+    overlay.hidden = true
+    overlay.innerHTML = `<canvas class="video-ambient" width="96" height="54" aria-hidden="true"></canvas>
+      <img class="egg-intro-poster" src="./assets/egg-intro-poster.webp" alt="" width="1280" height="720" draggable="false" aria-hidden="true">
+      <video poster="./assets/egg-intro-poster.webp" playsinline disablepictureinpicture disableremoteplayback preload="auto" tabindex="-1" aria-label="身体から卵を出すドラゴンの動画" data-inline-story-video="true" data-inline-audio="./assets/egg-intro-audio.mp3">
+        <source src="./assets/egg-intro.webm" type="video/webm">
+        <source src="./assets/egg-intro.mp4" type="video/mp4">
+      </video>`
+    document.body.appendChild(overlay)
+    const video = overlay.querySelector('video')
+    window.MeguruVideoAmbient?.attach(video, overlay.querySelector('canvas'))
+    eggIntro = { overlay, video }
+    return eggIntro
+  }
+
+  function playEggIntroThen(afterUrl, fallbackUrl) {
+    const { overlay, video } = prepareEggIntro()
+    if (!overlay.hidden) return
+    let left = false
+    const leave = (url) => {
+      if (left) return
+      left = true
+      scene.dataset.leaving = 'true'
+      window.location.assign(url)
+    }
+    // 見終えたら、シーン7は映像を省いて物語から始める。流せなかったときは、シーン7で映像から見られる。
+    const finished = () => leave(afterUrl)
+    const failed = () => leave(fallbackUrl)
+    const soundOn = mainState().soundOn !== false
+    video.muted = !soundOn
+    video.addEventListener('ended', finished, { once: true })
+    video.addEventListener('error', failed, { once: true })
+    video.querySelector('source:last-of-type')?.addEventListener('error', failed, { once: true })
+    video.addEventListener('playing', () => {
+      const ready = () => overlay.classList.add('is-frame-ready')
+      if (typeof video.requestVideoFrameCallback === 'function') video.requestVideoFrameCallback(ready)
+      else window.requestAnimationFrame(() => window.requestAnimationFrame(ready))
+    }, { once: true })
+    // 音を消して流れているときは、画面に触れると音が出る
+    overlay.addEventListener('pointerdown', () => { if (soundOn && video.muted) video.muted = false })
+    overlay.hidden = false
+    window.MeguruStory.stopBgm(500)
+    try { video.currentTime = 0 } catch { /* 読み込み後も最初から流れる */ }
+    const attempt = video.play()
+    if (attempt?.catch) {
+      attempt.catch(() => {
+        if (left) return
+        if (video.muted) { failed(); return }
+        // それでも音つきで始められない環境では、音を消して映像だけ流す
+        video.muted = true
+        video.play().catch(failed)
+      })
+    }
+    // 映像がまったく始まらないときは、シーン7へ進んで、そちらで流す
+    window.setTimeout(() => { if (!left && !(video.currentTime > 0)) failed() }, 15000)
   }
 
   narration.addEventListener('click', advanceNarration)
