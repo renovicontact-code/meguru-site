@@ -13,12 +13,29 @@
     return inAppBrowser.test(ua) || !/Safari/i.test(ua)
   }
 
+  function isTouchDevice() {
+    const ua = navigator.userAgent
+    if (/iP(?:hone|ad|od)|Android/i.test(ua)) return true
+    // iPad の「デスクトップ用サイト」表示は Mac として名乗るため、タッチ点の数で見分ける
+    if (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1) return true
+    return Boolean(window.matchMedia?.('(pointer: coarse)').matches)
+  }
+
   function audioSource(video) {
     return video.getAttribute('data-inline-audio') || ''
   }
 
+  // data-keep-bgm="true" の動画は、スマホでは「音を消した映像」と「別の音声」に分けて再生する。
+  // iPhone では音の出る動画を再生すると、流れているBGMが端末側で止められてしまうため。
+  // 音を消した映像と通常の音声なら、BGMと同時に鳴らせる。
+  function keepsBgm(video) {
+    return video.dataset.keepBgm === 'true' && isTouchDevice()
+  }
+
   function shouldForceInline(video) {
-    return video.dataset.forceInlineMuted === 'true' || (isIosWebView() && Boolean(audioSource(video)))
+    if (video.dataset.forceInlineMuted === 'true') return true
+    if (!audioSource(video)) return false
+    return isIosWebView() || keepsBgm(video)
   }
 
   function forceInlineMuted(video, soundEnabled) {
@@ -160,8 +177,15 @@
   function playVideo(video, ...args) {
     prepare(video)
     const soundEnabled = Boolean(audioSource(video)) && (video.dataset.inlineAudioSound === 'true' || !video.muted)
-    if (shouldForceInline(video)) forceInlineMuted(video, soundEnabled)
-    return window.MeguruNativeMediaPlay.apply(video, args)
+    const forced = shouldForceInline(video)
+    if (forced) forceInlineMuted(video, soundEnabled)
+    const playback = window.MeguruNativeMediaPlay.apply(video, args)
+    if (forced && keepsBgm(video)) {
+      // タップの操作の中で音声も鳴らし始める（あとから鳴らすと、iPhone では許可されないことがある）
+      syncInlineAudio(video)
+      if (playback?.catch) playback.catch(() => pauseInlineAudio(video))
+    }
+    return playback
   }
 
   // ロード画面の背後で動画だけ先に進まないよう、完了合図までは再生を待たせる。
