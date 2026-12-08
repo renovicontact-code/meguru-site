@@ -288,15 +288,13 @@
     </a>`
   }
 
-  // 物語の途中だけ、一覧の上に「今回の動画」を出す（物語の続きの動画は一覧にないため、ここから開く）
+  // 物語の続きの動画（シーン4へ進む動画）は一覧にないため、物語の途中だけ一覧の上に「今回の動画」を出して、ここから開く。
+  // シーン2のあと（最初の動画）は出さない。どの動画を再生するかは、AIアシスタントの案内（story-guide.js）で一覧の中の動画へ導く
   function storyPanelHtml() {
-    if (!storyInProgress()) return ''
-    // シーン3のあとは、最初の動画も一覧から見られるので、出すのは物語の続きの動画だけ
-    if (!storyLocked() && catalog.currentKey === 'scene2') return ''
-    const first = firstTask()
-    const title = storyAtFirst() ? first?.title || storyEntry()?.title : storyEntry()?.title
+    if (!storyInProgress() || catalog.currentKey === 'scene2') return ''
+    const title = storyEntry()?.title
     if (!title) return ''
-    const copy = storyAtFirst() ? '今は、この動画だけ再生できます。' : '物語の続きの動画です。'
+    const copy = '物語の続きの動画です。'
     return `<section class="panel vs-story-now" aria-labelledby="vs-story-now-title" data-motion-item>
       <p class="level">今回の動画</p>
       <h2 id="vs-story-now-title">${esc(title)}</h2>
@@ -1411,7 +1409,16 @@
   })
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void savePosition(true) })
 
-  window.MeguruVideoSiteUI = Object.freeze({ openAsset, route })
+  // シーン2のあと、最初の動画を学習するまでだけ、AIアシスタントの案内（story-guide.js）に、再生する動画を伝える
+  function storyGuide() {
+    if (!storyAtFirst()) return null
+    const first = firstTask()
+    if (!first) return null
+    const asset = site.findCategory(data, first.categoryId)?.asset || ASSET_IDS[0]
+    return { asset, assetLabel: assetInfo(asset).label, taskId: String(first.id), title: first.title || storyEntry()?.title || '' }
+  }
+
+  window.MeguruVideoSiteUI = Object.freeze({ openAsset, route, storyGuide })
   syncStoryProgress()
   navigateRoute()
 })()

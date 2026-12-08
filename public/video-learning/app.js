@@ -336,6 +336,8 @@
         // 動画の音と重ならないよう、再生中は背景BGMをフェードアウトする
         window.MeguruVideoBgm?.videoStarted('lesson', frame)
         videoCover.hidden = true
+        // 再生まで導くAIアシスタントの案内（story-guide.js）を閉じる
+        window.dispatchEvent(new Event('meguru:lesson-video-play'))
         void updateSoundHint(player)
         playToggle.textContent = '一時停止'
         const target = resumeSeconds
