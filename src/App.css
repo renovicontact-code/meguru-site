@@ -21095,3 +21095,584 @@ html.motion-reduced .salon-avatar-option:hover .salon-avatar-face {
   transform: none;
   transition: none;
 }
+
+
+/* ─── チャットルームのトーンを、動画サイト・学びの書・すみかに揃える ───
+   深い紺の地、生成りの文字、金の差し色、生成り金のボタン。見出しは明朝。
+   これより前のチャットの色指定（灰色・茶色の半透明）は、ここで上書きする。 */
+.dragon-salon.is-discord-salon {
+  --salon-navy-950: #051223;
+  --salon-navy-900: #061426;
+  --salon-navy-800: #0a1c35;
+  --salon-navy-700: #0e2442;
+  --salon-paper: #f2ead2;
+  --salon-paper-soft: #e3dccb;
+  --salon-muted: #cdc4ae;
+  --salon-faint: #a99f88;
+  --salon-gold: #f2d28a;
+  --salon-gold-deep: #c89d53;
+  --salon-action: #f0dfad;
+  --salon-action-text: #173624;
+  --salon-line: rgba(242, 210, 138, 0.16);
+  --salon-line-strong: rgba(242, 210, 138, 0.34);
+  --salon-panel: linear-gradient(160deg, var(--salon-navy-700), var(--salon-navy-800));
+  --salon-field: rgba(7, 24, 44, 0.78);
+  background: var(--salon-navy-900);
+  color: var(--salon-paper);
+  font-family: var(--font-ui);
+}
+
+/* 背景：読書室の絵はうっすら残し、紺の夜に沈める */
+.is-discord-salon .dragon-salon-backdrop {
+  opacity: 0.4;
+}
+
+.is-discord-salon .dragon-salon-backdrop img {
+  filter: saturate(0.5) brightness(0.7) blur(3px);
+}
+
+.is-discord-salon .dragon-salon-backdrop::after {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(32, 70, 120, 0.55), transparent 62%),
+    linear-gradient(180deg, rgba(6, 20, 38, 0.5), rgba(6, 20, 38, 0.86));
+}
+
+/* 上の帯：すみかへ戻るは、学びの書と同じ丸いボタン */
+.is-discord-salon .dragon-salon-header {
+  border-bottom-color: var(--salon-line);
+  background: rgba(5, 18, 35, 0.97);
+  backdrop-filter: none;
+}
+
+.is-discord-salon .dragon-salon-header > span {
+  color: var(--salon-paper);
+  font-family: var(--font-serif);
+}
+
+.is-discord-salon .dragon-salon-header .back-button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 15px 0 11px;
+  border: 1px solid var(--salon-line-strong);
+  border-radius: 999px;
+  background: rgba(7, 24, 44, 0.72);
+  color: var(--salon-paper);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  transition: border-color 180ms ease-out, color 180ms ease-out, background-color 180ms ease-out;
+}
+
+.is-discord-salon .dragon-salon-header .back-button svg,
+.is-discord-salon .dragon-salon-settings svg {
+  color: var(--salon-gold);
+}
+
+.is-discord-salon .dragon-salon-header .back-button:hover {
+  border-color: var(--salon-gold);
+  background: rgba(242, 210, 138, 0.08);
+  color: var(--salon-gold);
+  transform: none;
+}
+
+.is-discord-salon .dragon-salon-settings {
+  border-color: var(--salon-line-strong);
+  border-radius: 999px;
+  background: rgba(7, 24, 44, 0.72);
+  color: var(--salon-paper);
+}
+
+.is-discord-salon .dragon-salon-settings:hover {
+  border-color: var(--salon-gold);
+  background: rgba(242, 210, 138, 0.08);
+  color: var(--salon-gold);
+}
+
+/* ルーム一覧 */
+.is-discord-salon .discord-channel-sidebar {
+  border-right-color: var(--salon-line);
+  background: rgba(6, 20, 38, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.is-discord-salon .discord-channel-caption {
+  color: var(--salon-gold);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+.is-discord-salon .discord-channel-caption > span::before {
+  margin-right: 0.6em;
+  font-size: 0.8em;
+  content: "◆";
+}
+
+.is-discord-salon .discord-channel-caption small {
+  color: var(--salon-faint);
+  font-family: var(--font-ui);
+  letter-spacing: 0.04em;
+}
+
+.is-discord-salon .discord-channel-nav button {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--salon-paper-soft);
+}
+
+.is-discord-salon .discord-channel-nav button:hover {
+  border-color: var(--salon-line);
+  background: rgba(242, 210, 138, 0.06);
+  color: var(--salon-paper);
+}
+
+.is-discord-salon .discord-channel-nav button.is-selected {
+  border-color: var(--salon-line-strong);
+  background: var(--salon-panel);
+  color: var(--salon-gold);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22), inset 0 1px rgba(242, 210, 138, 0.08);
+}
+
+.is-discord-salon .discord-channel-leading-icon {
+  color: var(--salon-muted);
+}
+
+.is-discord-salon .discord-channel-nav button:hover .discord-channel-leading-icon,
+.is-discord-salon .discord-channel-nav button.is-selected .discord-channel-leading-icon {
+  color: var(--salon-gold);
+}
+
+.is-discord-salon .discord-channel-nav button.is-selected .discord-channel-dot {
+  background: var(--salon-gold);
+  box-shadow: 0 0 9px rgba(242, 210, 138, 0.6);
+}
+
+/* 自分の欄（アバターを変える） */
+.is-discord-salon .discord-local-user,
+.is-discord-salon button.discord-local-user {
+  border-top: 1px solid var(--salon-line);
+  background: rgba(5, 18, 35, 0.94);
+}
+
+.is-discord-salon button.discord-local-user:hover {
+  background: rgba(14, 36, 66, 0.96);
+}
+
+.is-discord-salon button.discord-local-user:focus-visible {
+  outline-color: var(--salon-gold);
+}
+
+.is-discord-salon .discord-local-user strong {
+  color: var(--salon-paper);
+}
+
+.is-discord-salon .discord-local-user small {
+  color: var(--salon-faint);
+}
+
+.is-discord-salon .discord-avatar-edit {
+  background: var(--salon-action);
+  color: var(--salon-action-text);
+  box-shadow: 0 0 0 2px var(--salon-navy-950);
+}
+
+/* チャット */
+.is-discord-salon .discord-chat {
+  background: rgba(6, 20, 38, 0.66);
+  backdrop-filter: blur(6px);
+}
+
+.is-discord-salon .discord-chat::before {
+  background:
+    radial-gradient(circle at 84% 8%, rgba(32, 70, 120, 0.42), transparent 40%),
+    radial-gradient(circle at 12% 92%, rgba(242, 210, 138, 0.05), transparent 40%);
+}
+
+.is-discord-salon .discord-chat-header {
+  border-bottom-color: var(--salon-line);
+  background: rgba(5, 18, 35, 0.86);
+}
+
+.is-discord-salon .discord-chat-title > strong {
+  color: var(--salon-paper);
+  font-family: var(--font-serif);
+  font-weight: 600;
+}
+
+.is-discord-salon .discord-chat-title > strong svg,
+.is-discord-salon .discord-chat-title svg {
+  color: var(--salon-gold);
+}
+
+.is-discord-salon .discord-chat-title > span {
+  color: var(--salon-muted);
+}
+
+.is-discord-salon .discord-mobile-back {
+  border-color: var(--salon-line-strong);
+  border-radius: 50%;
+  background: rgba(7, 24, 44, 0.72);
+  color: var(--salon-gold);
+}
+
+.is-discord-salon .discord-sample-badge {
+  border-color: var(--salon-line-strong);
+  border-radius: 999px;
+  background: rgba(7, 24, 44, 0.6);
+  color: var(--salon-muted);
+}
+
+.is-discord-salon .discord-message-scroll {
+  scrollbar-color: rgba(242, 210, 138, 0.28) transparent;
+}
+
+.is-discord-salon .discord-conversation-start > span {
+  color: var(--salon-gold);
+  letter-spacing: 0.12em;
+}
+
+.is-discord-salon .discord-conversation-start h2 {
+  color: var(--salon-paper);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.is-discord-salon .discord-conversation-start p {
+  color: var(--salon-muted);
+}
+
+.is-discord-salon .discord-swipe-hint {
+  color: var(--salon-faint);
+}
+
+.is-discord-salon .discord-date-divider {
+  color: var(--salon-faint);
+}
+
+.is-discord-salon .discord-date-divider::before,
+.is-discord-salon .discord-date-divider::after {
+  background: var(--salon-line);
+}
+
+.is-discord-salon .discord-message:hover {
+  background: rgba(242, 210, 138, 0.035);
+}
+
+.is-discord-salon .discord-message.is-message-menu-open,
+.is-discord-salon .discord-message.is-editing {
+  background: rgba(242, 210, 138, 0.05);
+}
+
+.is-discord-salon .discord-avatar {
+  color: var(--salon-navy-950);
+  box-shadow: 0 0 0 1px rgba(242, 210, 138, 0.22);
+}
+
+.is-discord-salon .discord-avatar.is-guide,
+.is-discord-salon .discord-avatar.is-self { background: var(--salon-action); }
+
+.is-discord-salon .discord-message-meta > strong.is-guide { color: var(--salon-gold); }
+.is-discord-salon .discord-message-meta > strong.is-self { color: var(--salon-action); }
+
+.is-discord-salon .discord-message-meta time,
+.is-discord-salon .discord-edited-label {
+  color: var(--salon-faint);
+}
+
+.is-discord-salon .discord-bot-tag {
+  background: var(--salon-gold);
+  color: var(--salon-navy-950);
+}
+
+.is-discord-salon .discord-message-body > p {
+  color: var(--salon-paper-soft);
+}
+
+.is-discord-salon .discord-message-embed,
+.is-discord-salon .discord-learning-embed {
+  border: 1px solid var(--salon-line);
+  border-left: 3px solid var(--salon-gold);
+  border-radius: 12px;
+  background: var(--salon-panel);
+}
+
+.is-discord-salon .discord-message-embed > strong,
+.is-discord-salon .discord-learning-embed strong {
+  color: var(--salon-paper);
+  font-family: var(--font-serif);
+}
+
+.is-discord-salon .discord-message-embed > p,
+.is-discord-salon .discord-learning-embed p {
+  color: var(--salon-muted);
+}
+
+.is-discord-salon .discord-learning-embed button {
+  border: 1px solid #ead9a6;
+  border-radius: 999px;
+  background: var(--salon-action);
+  color: var(--salon-action-text);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.26), inset 0 1px rgba(255, 255, 255, 0.55);
+}
+
+.is-discord-salon .discord-learning-embed button:hover {
+  background: var(--salon-action);
+  filter: brightness(1.05);
+}
+
+/* リアクション・返信 */
+.is-discord-salon .discord-reaction-trigger,
+.is-discord-salon .discord-message-menu-trigger {
+  color: var(--salon-muted);
+}
+
+.is-discord-salon .discord-reaction-trigger:hover,
+.is-discord-salon .discord-reaction-trigger[aria-expanded="true"],
+.is-discord-salon .discord-message-menu-trigger:hover,
+.is-discord-salon .discord-message-menu-trigger[data-state="open"] {
+  border-color: var(--salon-line-strong);
+  background: rgba(242, 210, 138, 0.1);
+  color: var(--salon-gold);
+}
+
+.is-discord-salon .discord-reaction-chip {
+  border-color: var(--salon-line);
+  border-radius: 999px;
+  background: rgba(7, 24, 44, 0.72);
+  color: var(--salon-paper-soft);
+}
+
+.is-discord-salon .discord-reaction-chip:hover {
+  border-color: var(--salon-line-strong);
+  background: rgba(242, 210, 138, 0.1);
+}
+
+.is-discord-salon .discord-reaction-chip.is-reacted {
+  border-color: rgba(242, 210, 138, 0.58);
+  background: rgba(242, 210, 138, 0.15);
+  color: var(--salon-gold);
+}
+
+.is-discord-salon .discord-reaction-picker {
+  border-color: var(--salon-line-strong);
+  border-radius: 12px;
+  background: rgba(10, 28, 53, 0.98);
+}
+
+.is-discord-salon .discord-reaction-picker button:hover,
+.is-discord-salon .discord-reaction-picker button.is-reacted {
+  background: rgba(242, 210, 138, 0.13);
+}
+
+.is-discord-salon .discord-reply-quote {
+  border-left-color: rgba(242, 210, 138, 0.5);
+  color: var(--salon-muted);
+}
+
+.is-discord-salon .discord-reply-quote strong { color: var(--salon-gold); }
+.is-discord-salon .discord-reply-quote span { color: var(--salon-muted); }
+
+/* 入力欄：動画サイトの検索欄と同じ紺の欄、送るは生成り金のボタン */
+.is-discord-salon .discord-composer-reply {
+  border-left-color: var(--salon-gold);
+  border-radius: 10px;
+  background: var(--salon-panel);
+  color: var(--salon-muted);
+}
+
+.is-discord-salon .discord-composer-reply strong { color: var(--salon-gold); }
+.is-discord-salon .discord-composer-reply span { color: var(--salon-paper-soft); }
+.is-discord-salon .discord-composer-reply > button { color: var(--salon-muted); }
+
+.is-discord-salon .discord-composer {
+  border: 1px solid var(--salon-line-strong);
+  border-radius: 14px;
+  background: var(--salon-field);
+  backdrop-filter: blur(10px);
+}
+
+.is-discord-salon .discord-composer:focus-within {
+  border-color: rgba(242, 210, 138, 0.62);
+  background: rgba(10, 28, 53, 0.92);
+  box-shadow: 0 0 0 1px rgba(242, 210, 138, 0.18), 0 9px 24px rgba(0, 0, 0, 0.24);
+}
+
+.is-discord-salon .discord-composer input {
+  color: var(--salon-paper);
+}
+
+.is-discord-salon .discord-composer input::placeholder {
+  color: var(--salon-faint);
+}
+
+.is-discord-salon .discord-composer button {
+  border-radius: 10px;
+  background: var(--salon-action);
+  color: var(--salon-action-text);
+}
+
+.is-discord-salon .discord-composer .discord-poll-create-trigger {
+  border: 1px solid var(--salon-line);
+  background: rgba(242, 210, 138, 0.06);
+  color: var(--salon-muted);
+}
+
+.is-discord-salon .discord-composer .discord-poll-create-trigger:hover:not(:disabled) {
+  border-color: var(--salon-line-strong);
+  background: rgba(242, 210, 138, 0.12);
+  color: var(--salon-gold);
+}
+
+.is-discord-salon .discord-composer-area > p,
+.is-discord-salon .discord-composer-note {
+  color: var(--salon-faint);
+}
+
+/* 投票 */
+.is-discord-salon .discord-poll-card {
+  border-color: var(--salon-line-strong);
+  border-radius: 14px;
+  background: var(--salon-panel);
+}
+
+.is-discord-salon .discord-poll-label,
+.is-discord-salon .discord-poll-result-copy > strong,
+.is-discord-salon .discord-poll-result-copy > span > svg,
+.is-discord-salon .discord-poll-result-footer > button {
+  color: var(--salon-gold);
+}
+
+.is-discord-salon .discord-poll-card > h3 {
+  color: var(--salon-paper);
+  font-family: var(--font-serif);
+}
+
+.is-discord-salon .discord-poll-mode,
+.is-discord-salon .discord-poll-deadline,
+.is-discord-salon .discord-poll-result-footer {
+  color: var(--salon-muted);
+}
+
+.is-discord-salon .discord-poll-deadline > strong {
+  background: rgba(242, 210, 138, 0.1);
+  color: var(--salon-paper);
+}
+
+.is-discord-salon .discord-poll-options > label,
+.is-discord-salon .discord-poll-result {
+  border-color: var(--salon-line);
+  border-radius: 10px;
+  background: rgba(7, 24, 44, 0.6);
+  color: var(--salon-paper-soft);
+}
+
+.is-discord-salon .discord-poll-options > label:hover,
+.is-discord-salon .discord-poll-options > label.is-selected,
+.is-discord-salon .discord-poll-result.is-selected {
+  border-color: rgba(242, 210, 138, 0.5);
+  background: rgba(242, 210, 138, 0.09);
+}
+
+.is-discord-salon .discord-poll-options label.is-selected .discord-poll-option-control {
+  border-color: var(--salon-gold);
+  background: var(--salon-gold);
+}
+
+.is-discord-salon .discord-poll-result-bar > i {
+  background: rgba(242, 210, 138, 0.14);
+}
+
+.is-discord-salon .discord-poll-result-copy {
+  color: var(--salon-paper-soft);
+}
+
+.is-discord-salon .discord-poll-vote-actions button {
+  border-color: #ead9a6;
+  border-radius: 999px;
+  background: var(--salon-action);
+  color: var(--salon-action-text);
+}
+
+.is-discord-salon .discord-poll-vote-actions button.is-cancel {
+  border-color: var(--salon-line-strong);
+  background: rgba(7, 24, 44, 0.72);
+  color: var(--salon-paper);
+}
+
+/* 画面の外に出るもの（投票づくり・アバターの選択・メッセージのメニュー）も同じ色にする */
+.discord-poll-dialog-overlay {
+  background: rgba(3, 10, 20, 0.66);
+}
+
+.discord-poll-dialog {
+  border-color: rgba(242, 210, 138, 0.3);
+  background: #0b1d35;
+  color: #f2ead2;
+}
+
+.discord-poll-dialog-header {
+  border-bottom-color: rgba(242, 210, 138, 0.16);
+}
+
+.discord-poll-dialog-header [data-slot="dialog-title"] {
+  color: #f2ead2;
+  font-family: var(--font-serif);
+}
+
+.discord-poll-dialog-header [data-slot="dialog-description"] {
+  color: #cdc4ae;
+}
+
+.discord-poll-dialog-close {
+  border-color: rgba(242, 210, 138, 0.3);
+  border-radius: 50%;
+  color: #f2ead2;
+}
+
+.discord-poll-create-actions button {
+  border-color: #ead9a6;
+  border-radius: 999px;
+  background: #f0dfad;
+  color: #173624;
+}
+
+.discord-poll-create-actions button.is-cancel {
+  border-color: rgba(242, 210, 138, 0.34);
+  background: rgba(7, 24, 44, 0.72);
+  color: #f2ead2;
+}
+
+.discord-message-menu {
+  border-color: rgba(242, 210, 138, 0.3) !important;
+  background: rgba(10, 28, 53, 0.985) !important;
+  color: #f2ead2 !important;
+}
+
+.discord-message-menu-label {
+  color: #f2d28a !important;
+}
+
+.discord-message-menu-emoji {
+  color: #f2ead2;
+}
+
+.discord-message-menu-emoji[data-highlighted],
+.discord-message-menu-action[data-highlighted] {
+  background: rgba(242, 210, 138, 0.12) !important;
+  color: #f2d28a !important;
+}
+
+.discord-message-menu-separator {
+  background: rgba(242, 210, 138, 0.16) !important;
+}
+
+.discord-message-menu-action {
+  color: #f2ead2 !important;
+}
+
+.discord-message-menu-action > svg {
+  color: #f2d28a !important;
+}
