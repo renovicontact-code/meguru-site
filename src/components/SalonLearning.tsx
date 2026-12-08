@@ -6,17 +6,16 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
-  CalendarDays,
   Check,
   CheckCircle2,
   CircleHelp,
   Clock3,
   Eye,
-  Film,
+  Feather,
+  Megaphone,
   MoreHorizontal,
   Newspaper,
   Pencil,
-  Play,
   Plus,
   Radio,
   Reply,
@@ -32,6 +31,8 @@ import type { LucideIcon } from 'lucide-react'
 import type { GenreId } from '../lib/data'
 import type { SalonProfile } from '../lib/salon-profile'
 import { getActiveSalonRole, salonRoleNameStyle } from '../lib/salon-profile'
+import { playSalonRoomSound } from '../lib/sound'
+import type { SalonRoomSound } from '../lib/sound'
 import { FluidSceneArtwork } from './Sanctuary'
 import {
   Dialog,
@@ -72,7 +73,7 @@ type SalonContent = {
   points: string[]
 }
 
-type RoomId = 'share' | 'news' | 'quiz' | 'workshop' | 'radio' | 'video'
+type RoomId = 'announce' | 'news' | 'share' | 'quiz' | 'radio' | 'murmur'
 
 type SalonRoom = {
   id: RoomId
@@ -175,13 +176,14 @@ const CONTENTS: SalonContent[] = [
   },
 ]
 
+// サロンのルーム一覧（上から表示される順）。
 const ROOMS: SalonRoom[] = [
-  { id: 'share', name: '学びと実践の完了シェア', shortName: '学びの広場', topic: '学びと実践を、完了シェアとして持ち寄るルーム', icon: CheckCircle2 },
-  { id: 'news', name: '日々のニュース', shortName: '日々の便り', topic: '暮らしやお金に関する日々の話題を確認するルーム', icon: Newspaper },
-  { id: 'quiz', name: 'リテラシークイズ', shortName: '知恵の試し', topic: 'クイズに参加して知識を確かめるルーム', icon: CircleHelp },
-  { id: 'workshop', name: 'ワークショップ告知', shortName: '集いの案内', topic: '開催予定と参加案内を知らせるルーム', icon: CalendarDays },
-  { id: 'radio', name: 'ラジオ配信', shortName: '音声の広間', topic: '声の配信を聴きながら参加するルーム', icon: Radio },
-  { id: 'video', name: '動画コンテンツ', shortName: '映像の書庫', topic: '学びの動画とサロンのコンテンツを見るルーム', icon: Film },
+  { id: 'announce', name: 'アナウンス', shortName: 'アナウンス', topic: 'サロンからのお知らせを届けるルーム', icon: Megaphone },
+  { id: 'news', name: 'めぐマネ時事ニュース', shortName: 'めぐマネ時事ニュース', topic: 'お金や暮らしに関わる時事ニュースを届けるルーム', icon: Newspaper },
+  { id: 'share', name: 'タスク完了シェア', shortName: 'タスク完了シェア', topic: '完了したタスクや実践を、みんなでシェアするルーム', icon: CheckCircle2 },
+  { id: 'quiz', name: '気軽に引き出しクイズ', shortName: '気軽に引き出しクイズ', topic: '気軽に答えて、知識の引き出しを増やすクイズのルーム', icon: CircleHelp },
+  { id: 'radio', name: 'ラジオ', shortName: 'ラジオ', topic: 'ラジオ配信を聴きながら参加するルーム', icon: Radio },
+  { id: 'murmur', name: 'サワタクのつぶやき', shortName: 'サワタクのつぶやき', topic: 'サワタクの日々のひとことが届くルーム', icon: Feather },
 ]
 
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '🎉', '🙏', '✨'] as const
@@ -189,30 +191,30 @@ const REACTION_EMOJIS = ['👍', '❤️', '😂', '🎉', '🙏', '✨'] as con
 const messagePreview = (message: ChatMessage) => message.poll ? `投票：${message.poll.question}` : message.text
 
 const INITIAL_MESSAGES: Record<RoomId, ChatMessage[]> = {
+  announce: [
+    { id: 'announce-1', author: 'サロン運営', avatar: '運', time: '09:00', text: 'サロンからのお知らせを掲載するルームです。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'お知らせ', text: 'イベントの告知や、サロンの大切なお知らせがここに届きます。' } },
+    { id: 'announce-2', author: 'みなと', avatar: 'み', time: '09:06', text: '大事なお知らせがまとまっていると見逃さずに済みますね。', tone: 'member-a' },
+  ],
+  news: [
+    { id: 'news-1', author: 'サロン編集部', avatar: '編', time: '09:30', text: 'めぐマネ時事ニュースがここに並びます。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: '今日の時事ニュース', text: 'ここにニュースの見出しと、お金の視点での要約が入ります。' } },
+    { id: 'news-2', author: 'みなと', avatar: 'み', time: '09:42', text: 'ニュースをお金の視点で読めるのがうれしいです。', tone: 'member-a' },
+  ],
   share: [
-    { id: 'share-1', author: 'サロン案内', avatar: 'サ', time: '10:00', text: '学びや実践の完了シェアをどうぞ。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: '今日の一歩を、ここに', text: '完了したタスク、学んだこと、試したことを投稿する場所です。' } },
+    { id: 'share-1', author: 'サロン案内', avatar: 'サ', time: '10:00', text: '完了したタスクや実践をシェアしましょう。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: '今日の一歩を、ここに', text: '完了したタスク、学んだこと、試したことを投稿する場所です。' } },
     { id: 'share-2', author: 'みなと', avatar: 'み', time: '10:04', text: '複利の要点を読んで、自分の言葉でメモできました。', tone: 'member-a' },
     { id: 'share-3', author: 'あおい', avatar: 'あ', time: '10:07', text: '私も今日の積立タスクを完了しました。', tone: 'member-b' },
   ],
-  news: [
-    { id: 'news-1', author: 'サロン編集部', avatar: '編', time: '09:00', text: '日々のニュースがここに並びます。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'デイリーニュース', text: 'ここにニュースの見出しと要約が入ります。' } },
-    { id: 'news-2', author: 'みなと', avatar: 'み', time: '09:12', text: '後で読む話題をここで確認できると便利ですね。', tone: 'member-a' },
-  ],
   quiz: [
-    { id: 'quiz-1', author: 'クイズ案内', avatar: 'Q', time: '11:00', text: 'リテラシークイズに参加する場所です。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'サンプル問題', text: 'ここに問題と選択肢が表示されます。' } },
+    { id: 'quiz-1', author: 'クイズ案内', avatar: 'Q', time: '11:00', text: '気軽に答えて、知識の引き出しを増やしましょう。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'サンプル問題', text: 'ここに問題と選択肢が表示されます。' } },
     { id: 'quiz-2', author: 'あおい', avatar: 'あ', time: '11:03', text: '回答を選びました。結果の表示も楽しみです。', tone: 'member-b' },
   ],
-  workshop: [
-    { id: 'workshop-1', author: 'サロン運営', avatar: '運', time: '12:00', text: 'ワークショップの告知を掲載するルームです。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: '次回のワークショップ', text: '開催日・テーマ・参加方法をここに掲載します。' } },
-    { id: 'workshop-2', author: 'みなと', avatar: 'み', time: '12:08', text: '参加したい回をここで確認したいです。', tone: 'member-a' },
-  ],
   radio: [
-    { id: 'radio-1', author: '配信案内', avatar: 'R', time: '13:00', text: 'ラジオ配信への参加案内を行います。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'ラジオ配信', text: 'ここに再生プレーヤーと配信予定が表示されます。' } },
+    { id: 'radio-1', author: '配信案内', avatar: 'R', time: '13:00', text: 'ラジオ配信の案内を行うルームです。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'ラジオ配信', text: 'ここに再生プレーヤーと配信予定が表示されます。' } },
     { id: 'radio-2', author: 'あおい', avatar: 'あ', time: '13:05', text: '聴きながら学べるのが楽しみです。', tone: 'member-b' },
   ],
-  video: [
-    { id: 'video-1', author: '動画案内', avatar: 'V', time: '14:00', text: '動画コンテンツを公開するルームです。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: '動画ライブラリ', text: 'ここに動画のサムネイルと再生ボタンが並びます。' } },
-    { id: 'video-2', author: 'みなと', avatar: 'み', time: '14:06', text: '後から見返せる場所があると助かります。', tone: 'member-a' },
+  murmur: [
+    { id: 'murmur-1', author: 'サロン案内', avatar: 'サ', time: '20:00', text: 'サワタクのつぶやきが届くルームです。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'サワタクのつぶやき', text: 'ここにサワタクの日々のひとことが入ります。' } },
+    { id: 'murmur-2', author: 'みなと', avatar: 'み', time: '20:12', text: '短いひとことでも、毎日読めるとうれしいです。', tone: 'member-a' },
   ],
 }
 
@@ -330,14 +332,20 @@ function SalonPollCard({ poll, now, onVote }: { poll: ChatPoll; now: number; onV
 
 type SalonLearningProps = {
   reduced: boolean
+  soundOn: boolean
   salonProfile: SalonProfile
-  storyLearningStep: 'video' | 'continue' | 'loop' | null
   onOpenSettings: () => void
   onClose: () => void
   onComplete: (draft: SalonLearningDraft) => void
 }
 
-export default function SalonLearning({ reduced, salonProfile, storyLearningStep, onOpenSettings, onClose, onComplete }: SalonLearningProps) {
+export default function SalonLearning({ reduced, soundOn, salonProfile, onOpenSettings, onClose, onComplete }: SalonLearningProps) {
+  // スワイプのネイティブリスナーからも最新の設定で鳴らせるよう、ref経由で読む。
+  const soundOnRef = useRef(soundOn)
+  soundOnRef.current = soundOn
+  const playSound = (kind: SalonRoomSound, roomId?: RoomId) => {
+    playSalonRoomSound(soundOnRef.current, kind, roomId ? ROOMS.findIndex((room) => room.id === roomId) : 0)
+  }
   // ネイティブタッチリスナーは登録時のクロージャを参照するため、最新値はref経由で読む。
   const mobileViewRef = useRef<'rooms' | 'chat'>('rooms')
   const [selectedRoomId, setSelectedRoomId] = useState<RoomId>('share')
@@ -492,6 +500,7 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
       tone: 'self',
       replyTo,
     }
+    playSound('send')
     setSendPhase('sending')
     sendTimers.current.push(window.setTimeout(() => {
       setMessages((current) => ({
@@ -552,6 +561,7 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
         viewerVotes: [],
       },
     }
+    playSound('send')
     setMessages((current) => ({
       ...current,
       [roomId]: [...current[roomId], localPollMessage],
@@ -583,6 +593,7 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
   }
 
   const toggleReaction = (messageId: string, emoji: string) => {
+    playSound('react')
     const roomId = selectedRoomId
     setMessages((current) => ({
       ...current,
@@ -691,6 +702,8 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
   }
 
   const openRoom = (roomId: RoomId) => {
+    // 同じルームをもう一度押しただけのとき（PC）は鳴らさない
+    if (roomId !== selectedRoomId || mobileViewRef.current !== 'chat') playSound('open', roomId)
     if (swipeOutTimer.current) {
       window.clearTimeout(swipeOutTimer.current)
       swipeOutTimer.current = null
@@ -710,6 +723,7 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
   }
 
   const closeMobileRoom = () => {
+    playSound('back')
     if (swipeOutTimer.current) {
       window.clearTimeout(swipeOutTimer.current)
       swipeOutTimer.current = null
@@ -724,38 +738,6 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
     setEditDraft('')
     setEditError('')
     setMobileView('rooms')
-  }
-
-  const renderVideoEntry = () => {
-    const nextStoryVideo = storyLearningStep === 'video' || storyLearningStep === 'loop'
-    const videoHref = storyLearningStep === 'loop'
-      ? siteUrl('learning-loop/index.html')
-      : nextStoryVideo
-        ? siteUrl('echo-archive/index.html?story-learning=1&story-task=next')
-        : siteUrl('video-learning/index.html')
-    return (
-      <>
-        {nextStoryVideo && (
-          <p className="discord-video-guide" role="note">
-            <strong>次の一歩</strong>
-            「サロンコンテンツ（動画）を観る」を押して、{storyLearningStep === 'loop' ? '次の動画を学び、ページと生命力を自動保存してください。' : '2つ目の動画を学んでください。'}
-          </p>
-        )}
-        <a
-          href={videoHref}
-          className={`discord-video-entry ${selectedRoomId === 'video' ? 'is-active' : ''}${nextStoryVideo ? ' is-next-story-video' : ''}`}
-          aria-label={nextStoryVideo ? `サロンコンテンツ（動画）を観て、${storyLearningStep === 'loop' ? '学習を完了する' : '2つ目の動画を学習する'}` : 'サロンコンテンツを簡易動画サイトで再生する'}
-        >
-          <span className="discord-video-entry-icon"><Play size={25} fill="currentColor" strokeWidth={1.4} aria-hidden="true" /></span>
-          <span className="discord-video-entry-copy">
-            <strong>サロンコンテンツ（動画）を観る</strong>
-            <small>{nextStoryVideo ? `${storyLearningStep === 'loop' ? '次の動画を学習して、ページを自動保存しよう' : '2つ目の動画を学習して、学びのページを確認しよう'}` : '学びの動画とサロンのコンテンツをまとめて見る'}</small>
-          </span>
-          <span className="discord-video-entry-action">映像の書庫へ <ArrowUpRight size={19} /></span>
-          {nextStoryVideo && <span className="habitat-learning-signifier" aria-hidden="true" />}
-        </a>
-      </>
-    )
   }
 
   const SWIPE_COMMIT_PX = 96
@@ -792,6 +774,7 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
     setIsSwipeDragging(false)
     if (committed && mobileViewRef.current === 'chat') {
       // コミット: 右へスライドアウトしてからルーム一覧に戻る
+      playSound('back')
       setIsSwipeOut(true)
       if (swipeOutTimer.current) window.clearTimeout(swipeOutTimer.current)
       swipeOutTimer.current = window.setTimeout(() => {
@@ -874,9 +857,9 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
       />
       <header className="dragon-salon-header">
         {learningMode ? (
-          <button type="button" className="back-button" onClick={() => { setLearningMode(false); setMobileView('rooms') }}><ArrowLeft size={18} /> ルーム一覧へ戻る</button>
+          <button type="button" className="back-button" onClick={() => { playSound('back'); setLearningMode(false); setMobileView('rooms') }}><ArrowLeft size={18} /> ルーム一覧へ戻る</button>
         ) : (
-          <button type="button" className="back-button" onClick={onClose}><ArrowLeft size={18} /> すみかへ戻る</button>
+          <button type="button" className="back-button" onClick={() => { playSound('back'); onClose() }}><ArrowLeft size={18} /> すみかへ戻る</button>
         )}
         <span id="dragon-salon-title">めぐるマネーサロン</span>
         <button type="button" className="dragon-salon-settings" onClick={onOpenSettings} aria-label="サロンの名前とアイコンを設定" title="名前・ロール・アイコン設定">
@@ -942,8 +925,7 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
           data-room-reveal={isSwipeDragging || isSwipeOut ? 'true' : 'false'}
         >
           <aside className="discord-channel-sidebar">
-            <div className="discord-mobile-video-entry">{renderVideoEntry()}</div>
-            <div className="discord-channel-caption"><span>集いの部屋</span><small>6</small></div>
+            <div className="discord-channel-caption"><span>集いの部屋</span><small>{ROOMS.length}</small></div>
             <nav className="discord-channel-nav" aria-label="サロンのルーム一覧">
               {ROOMS.map((room, index) => {
                 const Icon = room.icon
@@ -1270,7 +1252,7 @@ export default function SalonLearning({ reduced, salonProfile, storyLearningStep
                 <div className="discord-learning-embed">
                   <BookOpen size={24} strokeWidth={1.4} aria-hidden="true" />
                   <div><strong>学びの書をつくる</strong><p>コンテンツの要点を読んで、自分の言葉で綴じます。</p></div>
-                  <button type="button" onClick={() => setLearningMode(true)}>開く <ArrowUpRight size={16} /></button>
+                  <button type="button" onClick={() => { playSound('open', 'share'); setLearningMode(true) }}>開く <ArrowUpRight size={16} /></button>
                 </div>
               )}
               <div ref={messagesEndRef} />

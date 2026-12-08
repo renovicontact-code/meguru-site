@@ -1202,8 +1202,8 @@ export default function App() {
       {showSalonLearning && (
         <SalonLearning
           reduced={reduced}
+          soundOn={soundOn}
           salonProfile={salonProfile}
-          storyLearningStep={storyLearningStep}
           onOpenSettings={() => setShowSettings(true)}
           onClose={goHome}
           onComplete={completeSalonContent}

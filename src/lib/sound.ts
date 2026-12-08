@@ -834,3 +834,43 @@ export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSo
     echoGain.disconnect()
   }, 2200)
 }
+
+// チャットルームの効果音。ファイルを使わずに合成する。
+// open：ルームを開く・別のルームへ移る（ルームごとに鈴の高さを変え、どの部屋に入ったか耳でもわかるようにする）
+// back：ルーム一覧へ戻る・すみかへ戻る（空気が下がって、小さく収まる）
+// send：メッセージや投票を送る（ふわっと飛んでいく音）
+// react：絵文字リアクション（ごく小さなきらめき）
+export type SalonRoomSound = 'open' | 'back' | 'send' | 'react'
+
+export function playSalonRoomSound(enabled: boolean, kind: SalonRoomSound, roomIndex = 0) {
+  if (!enabled) return
+  let ctx: AudioContext
+  try { ctx = context() } catch { return }
+  const now = ctx.currentTime + 0.01
+  const master = ctx.createGain()
+  // 何度も押す音なので、エコーにふれたときの音と同じくらいの大きさにする
+  master.gain.value = 1.7
+  master.connect(ctx.destination)
+  const pentatonic = [523.25, 587.33, 659.25, 783.99, 880, 1046.5]
+
+  if (kind === 'open') {
+    const root = pentatonic[Math.abs(roomIndex) % pentatonic.length]
+    // 扉がすっと開くような空気の音と、そのルームの鈴を二つ
+    softAir(ctx, master, now, 0.3, 700, 2600, 0.05)
+    softPop(ctx, master, now + 0.02, root * 0.75, root, 0.12, 0.08)
+    bell(ctx, master, root, now + 0.07, 0.5, 0.04)
+    bell(ctx, master, root * 1.5, now + 0.15, 0.55, 0.03)
+  } else if (kind === 'back') {
+    softAir(ctx, master, now, 0.26, 2200, 600, 0.045)
+    softPop(ctx, master, now + 0.03, 660, 440, 0.13, 0.08)
+    bell(ctx, master, 587.33, now + 0.1, 0.45, 0.026)
+  } else if (kind === 'send') {
+    softAir(ctx, master, now, 0.18, 1200, 4200, 0.04)
+    softPop(ctx, master, now, 600, 1100, 0.09, 0.08)
+    bell(ctx, master, 1318.51, now + 0.08, 0.4, 0.028)
+  } else {
+    softPop(ctx, master, now, 1400, 1800, 0.06, 0.045)
+    bell(ctx, master, 1760, now + 0.02, 0.3, 0.018)
+  }
+  window.setTimeout(() => master.disconnect(), 1500)
+}
