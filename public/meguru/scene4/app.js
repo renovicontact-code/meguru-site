@@ -671,12 +671,22 @@
     updateControls()
     bookCloseVideo.focus({ preventScroll: true })
     startBookCloseVideo()
+    // スマホの回線では読み込みに数秒かかることがあるため、すぐには案内を出さない。
+    // しばらくして始まっていなければ、もう一度だけ静かに再生を試す。
+    // それでも始まらないときだけ、そのまま進める案内を出す。
     window.clearTimeout(bookClosePlaybackTimer)
     bookClosePlaybackTimer = window.setTimeout(() => {
-      if (bookCloseFinished || bookCloseOverlay.hidden) return
-      if (!bookCloseVideo.paused && bookCloseVideo.currentTime > 0) return
-      showBookCloseFallback('映像を開始できない場合は、このまま次へ進めます。')
-    }, 3500)
+      if (bookCloseFinished || bookCloseOverlay.hidden || bookCloseStarted()) return
+      startBookCloseVideo()
+      bookClosePlaybackTimer = window.setTimeout(() => {
+        if (bookCloseFinished || bookCloseOverlay.hidden || bookCloseStarted()) return
+        showBookCloseFallback('映像を再生できませんでした。このままドラゴンの場面へ進めます。')
+      }, 11000)
+    }, 4000)
+  }
+
+  function bookCloseStarted() {
+    return bookCloseVideo.currentTime > 0 || (!bookCloseVideo.paused && bookCloseVideo.readyState >= 3)
   }
 
   function finishBookCloseTransition() {
@@ -894,10 +904,11 @@
   bookCloseVideo.addEventListener('error', () => {
     showBookCloseFallback('映像を再生できませんでした。このままドラゴンの場面へ進めます。')
   })
-  bookCloseVideo.addEventListener('stalled', () => {
-    showBookCloseFallback('映像の読み込みが止まっている場合は、このまま次へ進めます。')
-  })
+  // 読み込みの一時停止（stalled）では案内を出さない。iPhone では再生中でも起きるため。
   bookCloseVideo.addEventListener('playing', () => { bookCloseError.hidden = true })
+  bookCloseVideo.addEventListener('timeupdate', () => {
+    if (bookCloseVideo.currentTime > 0) bookCloseError.hidden = true
+  })
   bookCloseContinue.addEventListener('click', finishBookCloseTransition)
   insightInput.addEventListener('input', () => {
     insightError.textContent = ''
