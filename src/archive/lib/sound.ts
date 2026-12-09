@@ -109,10 +109,17 @@ function playOpeningScore(context: AudioContext, now: number) {
   ;[1174.66, 1479.98, 1760].forEach((note, index) => bell(context, note, now + 5.12 + index * 0.36, 1.15, 0.012))
 }
 
-export function playSound(kind: 'open' | 'paper' | 'share' | 'tap', volume = soundVolume) {
+export function playSound(kind: 'open' | 'paper' | 'share' | 'tap' | 'type', volume = soundVolume) {
   try {
     setSoundVolume(volume)
     const context = getContext()
+    if (kind === 'type') {
+      // セリフの文字送りの音（物語のタイプライター音と同じ高さと長さ）。
+      // まだ音が使えない（再開を待っている）ときは、音をためずに鳴らさない。
+      if (context.state !== 'running') return
+      tone(context, 980 + Math.random() * 180, context.currentTime, 0.024, 0.078, 'sine', 0.008)
+      return
+    }
     const now = context.currentTime + 0.02
     if (kind === 'open') {
       playOpeningScore(context, now)

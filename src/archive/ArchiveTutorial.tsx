@@ -28,7 +28,7 @@ type Props = {
   reduced: boolean
   selectedId?: string
   onSelect: (id?: string) => void
-  onSound: (kind: 'tap' | 'paper') => void
+  onSound: (kind: 'tap' | 'paper' | 'type') => void
   onFinish: (where: 'home' | 'stay') => void
 }
 
@@ -134,16 +134,24 @@ export default function ArchiveTutorial({ reduced, selectedId, onSelect, onSound
     return () => window.cancelAnimationFrame(frame)
   }, [index, steps])
 
-  // セリフを一文字ずつ出す（動きを減らす設定では、すぐに全文）
+  // セリフを一文字ずつ出す（動きを減らす設定では、すぐに全文）。
+  // 物語のセリフと同じく、三文字ごとにタイプライターの音を鳴らす（押して全文を出したら、音も止める）。
+  const typedRef = useRef(0)
+  useEffect(() => { typedRef.current = typed }, [typed])
+  const onSoundRef = useRef(onSound)
+  useEffect(() => { onSoundRef.current = onSound })
   useEffect(() => {
     if (!text) return
     if (reduced) { setTyped(text.length); return }
     setTyped(0)
+    typedRef.current = 0
+    let count = 0
     const timer = window.setInterval(() => {
-      setTyped((value) => {
-        if (value + 1 >= text.length) window.clearInterval(timer)
-        return Math.min(value + 1, text.length)
-      })
+      if (typedRef.current >= text.length) { window.clearInterval(timer); return }
+      count += 1
+      if (count % 3 === 0) onSoundRef.current('type')
+      if (count >= text.length) window.clearInterval(timer)
+      setTyped((value) => (value >= text.length ? value : Math.min(count, text.length)))
     }, 34)
     return () => window.clearInterval(timer)
   }, [text, reduced])
