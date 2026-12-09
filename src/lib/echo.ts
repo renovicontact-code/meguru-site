@@ -183,14 +183,14 @@ export function financialEchoVitalityDecay(
   }
 }
 
+// 学びのページ1枚で上がる生命力。孵化したあとのエコーも、最初のエコー（ドラゴン）と同じ +25（最大100）。
+export const ECHO_PAGE_VITALITY_GAIN = 25
+
 export function financialEchoLearningRecovery(vitality: number, genre: GenreId, recentGenres: GenreId[]) {
   const wasKnownGenre = recentGenres.includes(genre)
-  const previousDiversity = new Set(recentGenres).size
   const nextRecentGenres = [genre, ...recentGenres].slice(0, 4)
   const nextDiversity = new Set(nextRecentGenres).size
-  const varietyBonus = nextDiversity > previousDiversity ? (nextDiversity === 4 ? 8 : 4) : 0
-  const potentialGain = (wasKnownGenre ? 8 : 18) + varietyBonus
-  const nextVitality = Math.min(100, normalizeFinancialEchoVitality(vitality) + potentialGain)
+  const nextVitality = Math.min(100, normalizeFinancialEchoVitality(vitality) + ECHO_PAGE_VITALITY_GAIN)
   return {
     vitality: nextVitality,
     amount: nextVitality - normalizeFinancialEchoVitality(vitality),

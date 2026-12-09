@@ -21,12 +21,12 @@
     try { return JSON.parse(localStorage.getItem('meguru-echo-prototype-v1') || '{}') || {} } catch { return {} }
   }
 
-  // options.dragonVitality：ページを与える前の値など、保存済みの値の代わりに使うドラゴンの生命力
+  // options.dragonVitality：ページを与える前の値など、保存済みの値の代わりに使う生命力（孵化の前後どちらのエコーでも）
   function vitality(main = readMain(), options = {}) {
     const hatched = Number(main.evolutionStage) > 0
-    const raw = hatched
-      ? main.financialEchoVitality
-      : (Number.isFinite(options.dragonVitality) ? options.dragonVitality : main.dragonVitality)
+    const raw = Number.isFinite(options.dragonVitality)
+      ? options.dragonVitality
+      : hatched ? main.financialEchoVitality : main.dragonVitality
     const value = Number(raw)
     return Number.isFinite(value) ? value : 0
   }

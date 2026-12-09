@@ -17,9 +17,10 @@ const STATUS_LABELS: Record<DragonVitalityBand, string> = {
 
 // startValue：カードを開いた時点で見せる値（学びのページを与えた直後は、与える前の値から上がっていく）。
 // rising：生命力が上がっている間。数字とメーターをゆっくり動かし、カードを光らせる。
-export default function DragonVitalCard({ name, vitality, band, reduced, startValue, rising = false }: { name: string; vitality: number; band: DragonVitalityBand; reduced: boolean; startValue?: number; rising?: boolean }) {
+// statusText：孵化したあとのエコーなど、ドラゴンの段階名の代わりに見せる状態（カードの見た目と動きはドラゴンと同じ）。
+export default function DragonVitalCard({ name, vitality, band, statusText, reduced, startValue, rising = false }: { name: string; vitality: number; band: DragonVitalityBand; statusText?: string; reduced: boolean; startValue?: number; rising?: boolean }) {
   const cardRef = useRef<HTMLSpanElement>(null)
-  const status = STATUS_LABELS[band]
+  const status = statusText ?? STATUS_LABELS[band]
 
   useLayoutEffect(() => {
     const card = cardRef.current
@@ -82,7 +83,7 @@ export default function DragonVitalCard({ name, vitality, band, reduced, startVa
       stopWaiting()
       observer.disconnect()
     }
-  }, [vitality, band])
+  }, [vitality, band, status])
 
   return (
     <span ref={cardRef} id="habitat-dragon-info" className={`habitat-dragon-vital-card is-digital${rising ? ' is-rising' : ''}`} role="status" aria-label={`${name}。生命力${vitality}％。${status}`}>

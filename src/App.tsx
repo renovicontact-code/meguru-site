@@ -28,7 +28,7 @@ const BirthRitual = lazy(() => import('./components/BirthRitual'))
 import type { Book, GenreId, Memory } from './lib/data'
 import { INITIAL_BOOKS, INITIAL_MEMORIES, INITIAL_STATS, dominantGenre, todayLabel } from './lib/data'
 import type { EchoStage, EvolvedEchoStage } from './lib/echo'
-import { asEchoStage, currentEchoAvatar, echoName as getEchoName, financialEchoLearningRecovery, financialEchoVitalityDecay, financialEchoVitalityTransition, normalizeEchoName, normalizeFinancialEchoLearningTimestamp, normalizeFinancialEchoRecentGenres, normalizeFinancialEchoVitality } from './lib/echo'
+import { ECHO_PAGE_VITALITY_GAIN, asEchoStage, currentEchoAvatar, echoName as getEchoName, financialEchoLearningRecovery, financialEchoVitalityDecay, financialEchoVitalityTransition, normalizeEchoName, normalizeFinancialEchoLearningTimestamp, normalizeFinancialEchoRecentGenres, normalizeFinancialEchoVitality } from './lib/echo'
 import type { EchoRebelTypeId } from './lib/echo-art'
 import { isEchoRebelType, normalizeEchoAsset, preloadEchoArt, randomEchoRebelType } from './lib/echo-art'
 import type { FinancialEchoVitalityReaction } from './lib/echo'
@@ -348,7 +348,8 @@ export default function App() {
   // エコーに学びのページを与えて生命力が51％以上になったら、シーン5を再生するまで「次のシーンに進む」を出す。
   const scene5Ready = scene4Gift.ready && !scene4Gift.scene5Completed && dragonVitality >= 51
   // 学びのページを与えた直後にすみかへ戻ったときだけ、エコーの生命力が上がる様子を見せる（記録は一度だけ使う）。
-  const [vitalityRise, setVitalityRise] = useState<{ before: number; after: number } | null>(() => readVitalityRise(initial.dragonVitality))
+  // 孵化したあとは、いまのエコーの生命力で同じ演出をする。
+  const [vitalityRise, setVitalityRise] = useState<{ before: number; after: number } | null>(() => readVitalityRise(initial.evolutionStage > 0 ? initial.financialEchoVitality : initial.dragonVitality))
   const clearVitalityRise = useCallback(() => {
     setVitalityRise(null)
     try { localStorage.removeItem(VITALITY_RISE_KEY) } catch { /* 次に開いたときは期限切れで使わない */ }
@@ -868,23 +869,30 @@ export default function App() {
   }, [weakDragonCompanion, handleDragonBookReady, evolutionStage])
 
   // 学びの書の管理画面から、まだエコーに与えていないページをまとめて与える。1枚ごとに生命力 +25（最大100）。
+  // 孵化する前はドラゴンのエコー、孵化したあとは今のエコーの生命力が、同じだけ上がる。
   const giveArchivePagesToEcho = useCallback((giftIds: string[]) => {
     if (!scene4Gift.ready) return null
     const fresh = Array.from(new Set(giftIds)).filter((id) => id && !dragonGivenBookIds.includes(id))
     if (!fresh.length) return null
-    const before = dragonVitality
-    const after = Math.min(100, before + 25 * fresh.length)
+    const before = financialEchoActive ? financialEchoVitality : dragonVitality
+    const after = Math.min(100, before + ECHO_PAGE_VITALITY_GAIN * fresh.length)
     setDragonGivenBookIds((current) => [...current, ...fresh.filter((id) => !current.includes(id))])
-    setDragonVitality(after)
-    setDragonAct2Stage('complete')
-    setDragonPendingBookId(null)
+    if (financialEchoActive) {
+      setFinancialEchoVitality(after)
+      setFinancialEchoLastLearningAt(new Date().toISOString())
+      setFinancialEchoAppliedDecayDays(0)
+    } else {
+      setDragonVitality(after)
+      setDragonAct2Stage('complete')
+      setDragonPendingBookId(null)
+    }
     if (after > before) {
       setVitalityRise({ before, after })
       try { localStorage.setItem(VITALITY_RISE_KEY, JSON.stringify({ before, after, at: new Date().toISOString(), source: 'archive' })) } catch { /* すみかへ戻ると、画面の記録から演出する */ }
     }
     return { before, after, count: fresh.length }
-  }, [scene4Gift.ready, dragonGivenBookIds, dragonVitality])
-  const archiveEchoGifts = { givenIds: dragonGivenBookIds, vitality: dragonVitality, ready: scene4Gift.ready, scene4BookId: scene4Gift.bookId }
+  }, [scene4Gift.ready, dragonGivenBookIds, dragonVitality, financialEchoActive, financialEchoVitality])
+  const archiveEchoGifts = { givenIds: dragonGivenBookIds, vitality: financialEchoActive ? financialEchoVitality : dragonVitality, ready: scene4Gift.ready, scene4BookId: scene4Gift.bookId }
 
   const giveDragonBook = useCallback((book: Book) => {
     if (dragonGivenBookIds.includes(book.id)) return dragonVitality

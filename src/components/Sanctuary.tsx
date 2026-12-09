@@ -2,13 +2,13 @@ import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { ArrowRight, BookMarked, CircleHelp, CirclePlay, Egg, Film, HeartPulse, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings2, Sparkles, Sprout, X } from 'lucide-react'
+import { ArrowRight, BookMarked, CircleHelp, CirclePlay, Egg, Film, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings2, Sparkles, Sprout, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
 import DragonVitalCard from './DragonVitalCard'
 import DragonWhisper from './DragonWhisper'
 import type { GenreId, Memory } from '../lib/data'
-import type { EchoStage, FinancialEchoVitalityReaction } from '../lib/echo'
+import type { EchoStage, FinancialEchoVitalityReaction, FinancialEchoVitalityStateId } from '../lib/echo'
 import { echoAppearance, echoName as getEchoName, financialEchoVitalityState } from '../lib/echo'
 import type { EchoRebelTypeId } from '../lib/echo-art'
 import { useEchoText } from '../lib/echo-name'
@@ -158,7 +158,8 @@ type SanctuaryProps = {
   onSalonLearning: () => void
   onVideoLearning: () => void
   onQuadrant2: () => void
-  onMemory: () => void
+  // 以前は生命力の帯から記憶の回廊へ移れた（いまは生命力をドラゴンと同じカードで見せるため、すみかからは使わない）
+  onMemory?: () => void
   onEvolution: () => void
   onLearningStory: () => void
   onArchive: () => void
@@ -168,6 +169,14 @@ type SanctuaryProps = {
 }
 
 const RAINBOW_COLORS = ['#d88f83', '#e8b77e', '#eddccf', '#a8c9b2', '#afd2eb', '#d5dcff']
+
+// 孵化したあとのエコーの生命力カードの STATUS（カードの見た目と動きは、最初のエコー＝ドラゴンと同じ）
+const ECHO_VITAL_STATUS: Record<FinancialEchoVitalityStateId, string> = {
+  normal: '元気に過ごしています',
+  low: '少し元気がありません',
+  tired: 'ぐったりしています',
+  curled: 'うずくまって休んでいます',
+}
 
 const ECHO_REACTIONS = [
   '「……すう。あたたかいね」',
@@ -545,7 +554,7 @@ const STORY_SCENE_LINKS = Array.from({ length: 10 }, (_, index) => {
   }
 })
 
-export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, form, rebelType, adolescentAsset, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onMemory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
+export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, form, rebelType, adolescentAsset, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
   const weakDragonCompanion = dragonCompanion && !eggReceived && !evolved
@@ -571,13 +580,6 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     '--habitat-eerie-opacity': backgroundRecovered ? '0' : (Math.pow(1 - ambientRatio, 1.4) * 0.42).toFixed(3),
   } as CSSProperties
   const vitalityState = financialEchoVitalityState(financialVitality)
-  const memoryVitalityLabel = vitalityState.id === 'normal'
-    ? '記憶は守られています'
-    : vitalityState.id === 'low'
-      ? '頁に汚れが出ています'
-      : vitalityState.id === 'tired'
-        ? '記憶の一部が欠損しています'
-        : '記憶がかすれています'
   const [reactionIndex, setReactionIndex] = useState(-1)
   const [eggReactionIndex, setEggReactionIndex] = useState(-1)
   const [latchedVitalityText, setLatchedVitalityText] = useState<string | null>(null)
@@ -585,7 +587,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const [dragonInfoVisible, setDragonInfoVisible] = useState(false)
   // 学びのページを与えて戻ってきたとき：'before' は与える前の生命力を見せている間、'rising' は数値が上がっていく間、
   // 'transforming' は上がりきったあと、エコーの姿が新しい絵に変わる間。
-  const [risePhase, setRisePhase] = useState<'idle' | 'before' | 'rising' | 'transforming'>(() => vitalityRise && weakDragonCompanion ? 'before' : 'idle')
+  // 孵化したあとのエコーも、ドラゴンと同じ生命力カードと演出で見せる。
+  const [risePhase, setRisePhase] = useState<'idle' | 'before' | 'rising' | 'transforming'>(() => vitalityRise && (weakDragonCompanion || evolved) ? 'before' : 'idle')
   const [riseWhisper, setRiseWhisper] = useState<string | null>(null)
   // 効果音を鳴らせないまま戻ってきたとき（iPhone など）、ふれてもらうのを待っている間
   const [riseWaiting, setRiseWaiting] = useState(false)
@@ -772,6 +775,11 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const echoLines = financialEcho ? [vitalityState.quote, ...ECHO_REACTIONS] : ECHO_REACTIONS
 
   const touchEcho = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    // 生命力が上がる演出の間（ふれるのを待っている間も）は、ふれたときの反応を重ねない（ドラゴンと同じ）
+    if (financialEcho && risePhase !== 'idle') return
+    setRiseWhisper(null)
+    // ドラゴンと同じく、ふれると名前と生命力のカードを出す（25未満では出さず、小さな身じろぎだけ）。
+    if (financialEcho) setDragonInfoVisible(financialVitality >= 25)
     // 生命力0の金融エコーは、弱ったドラゴンと同じ小さな身じろぎで応える。
     playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: financialEcho && financialVitality === 0 ? 'sleepy' : 'echo', reduced })
     playCompanionTouchSound(soundOn, financialEcho && financialVitality === 0 ? 'sleepy' : 'echo')
@@ -817,12 +825,16 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
 
   const defaultEchoName = getEchoName(stage, form, rebelType)
   const echoName = customName ?? defaultEchoName
-  // 段階（幼児期・反抗期・思春期）× 形態・タイプ・資産 × 生命力4段階の絵を見せる。
-  const currentEchoAppearance = echoAppearance(stage, form, { rebelType, asset: adolescentAsset, vitality: financialVitality })
+  // 生命力を見せる相手：孵化する前は弱ったドラゴン、孵化したあとはいまのエコー（カードと演出は同じ）。
+  const companionVitality = weakDragonCompanion ? dragonVitality : financialVitality
   // 生命力が上がる演出の前は、与える前の値で見せる（演出が始まると、いまの値へ動く）。
-  const shownVitality = risePhase === 'before' && vitalityRise ? vitalityRise.before : dragonVitality
+  const shownVitality = risePhase === 'before' && vitalityRise ? vitalityRise.before : companionVitality
   // 姿（絵）は、生命力が上がりきってから変える。上がっている間は、与える前の姿のまま。
-  const artVitality = (risePhase === 'before' || risePhase === 'rising') && vitalityRise ? vitalityRise.before : dragonVitality
+  const artVitality = (risePhase === 'before' || risePhase === 'rising') && vitalityRise ? vitalityRise.before : companionVitality
+  // 段階（幼児期・反抗期・思春期）× 形態・タイプ・資産 × 生命力4段階の絵を見せる。
+  const currentEchoAppearance = echoAppearance(stage, form, { rebelType, asset: adolescentAsset, vitality: financialEcho ? artVitality : financialVitality })
+  // STATUS は、ドラゴンのカードと同じく、姿が変わるときに新しい状態へ切り替える
+  const echoVitalStatus = ECHO_VITAL_STATUS[financialEchoVitalityState(artVitality).id]
   const dragonAppearance = dragonVitalityAppearance(artVitality)
   const nextDragonAppearance = dragonVitalityAppearance(risePhase === 'before' || risePhase === 'rising' ? dragonVitality : Math.min(100, dragonVitality + 20))
   const dragonImageClass = dragonAppearance.band === '0-25' ? 'is-crouched' : 'is-vitality-recovering'
@@ -831,7 +843,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   // 与える前の値から、いまの値まで生命力が上がっていく様子を見せる。
   useEffect(() => {
     if (!vitalityRise) return
-    if (!weakDragonCompanion) {
+    if (!weakDragonCompanion && !evolved) {
       onVitalityRiseSeen()
       return
     }
@@ -853,16 +865,18 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         later(90, () => {
           playCompanionTouch({
             event: { detail: 0, clientX: 0, clientY: 0 },
-            image: dragonButtonRef.current?.querySelector<HTMLImageElement>(':scope > img') ?? null,
-            layer: dragonFxRef.current,
-            tone: 'dragon',
+            image: weakDragonCompanion
+              ? dragonButtonRef.current?.querySelector<HTMLImageElement>(':scope > img') ?? null
+              : eggImgRef.current,
+            layer: weakDragonCompanion ? dragonFxRef.current : echoFxRef.current,
+            tone: weakDragonCompanion ? 'dragon' : 'echo',
             reduced,
           })
         })
-        const band = dragonVitalityAppearance(vitalityRise.after).band
+        setLatchedVitalityText(null)
         setRiseWhisper(vitalityRise.after >= 100
           ? '体じゅうに力が戻ってきた……！学びのページ、ありがとう。'
-          : band === '0-25'
+          : vitalityRise.after <= 25
             ? '……少しだけ、温かい。学びのページ、ありがとう。'
             : '体が、少し軽くなった。学びのページ、ありがとう。')
         later(reduced ? 400 : 2700, () => {
@@ -1027,7 +1041,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         ? EGG_REACTIONS[eggReactionIndex]
         : null
     : financialEcho
-      ? latchedVitalityText ?? (reactionIndex >= 0 ? echoLines[reactionIndex] : null)
+      ? riseWhisper ?? latchedVitalityText ?? (reactionIndex >= 0 ? echoLines[reactionIndex] : null)
       : reactionIndex >= 0
         ? echoLines[reactionIndex]
         : null
@@ -1050,13 +1064,6 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
               <i />{echoName}
             </span>
           )}
-          {financialEcho && (
-            <button type="button" className={`habitat-memory-vitality is-${vitalityState.id}`} onClick={onMemory} aria-label={`生命力${financialVitality}。${memoryVitalityLabel}。記憶を確認する`}>
-              <HeartPulse size={13} aria-hidden="true" />
-              <span>生命力 {financialVitality}</span><i aria-hidden="true" />
-              <small>{memoryVitalityLabel}</small><ArrowRight size={12} aria-hidden="true" />
-            </button>
-          )}
           <div className="habitat-echo-stage">
             <div className="habitat-ground-light" aria-hidden="true" />
             {showStoryBook && (
@@ -1072,11 +1079,14 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
             {eggReceived ? (
               <button
                 type="button"
-                className="habitat-echo-button"
+                className={`habitat-echo-button${financialEcho && (risePhase === 'rising' || risePhase === 'transforming') ? ' is-vitality-rising' : ''}${financialEcho && risePhase === 'rising' ? ' is-vitality-charging' : ''}${financialEcho && risePhase === 'transforming' ? ' is-vitality-transforming' : ''}${financialEcho && riseWaiting ? ' is-rise-waiting' : ''}`}
                 onClick={evolved ? touchEcho : touchEgg}
-                aria-label={evolved ? echoText('エコーにふれる') : '卵にふれる'}
+                aria-expanded={financialEcho ? dragonInfoVisible : undefined}
+                aria-controls={financialEcho && dragonInfoVisible ? 'habitat-dragon-info' : undefined}
+                aria-label={evolved ? echoText(`エコーにふれる。生命力${shownVitality}％`) : '卵にふれる'}
               >
                 <img
+                  key={financialEcho ? currentEchoAppearance.src : 'egg'}
                   ref={eggImgRef}
                   className={`habitat-echo-image ${evolved ? '' : 'is-egg'}`}
                   src={currentEchoAppearance.src}
@@ -1136,6 +1146,20 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
           </div>
         </div>
       </div>
+      {/* 孵化したエコーの生命力カード（ドラゴンと同じカード）。エコーの絵は位置合わせで動かしているため、
+          その中ではなく、すみか全体の上に置き、カード自身がエコーのすぐ上・横へ位置を決める */}
+      {financialEcho && dragonInfoVisible && rootRef.current && createPortal(
+        <DragonVitalCard
+          name={echoName}
+          vitality={shownVitality}
+          band={dragonVitalityAppearance(artVitality).band}
+          statusText={echoVitalStatus}
+          reduced={reduced}
+          startValue={vitalityRise ? vitalityRise.before : undefined}
+          rising={risePhase === 'rising' || risePhase === 'transforming'}
+        />,
+        rootRef.current
+      )}
       {/* 弱ったドラゴン・卵・孵化したエコーのセリフは、同じ仕組みで「次の一歩」「＋」とメニューを避けて置く */}
       {(weakDragonCompanion || eggReceived) && whisper && createPortal(
         <DragonWhisper key={whisper} text={whisper} layoutKey={`${placeMenuOpen || sceneMenuOpen}-${dragonInfoVisible}`} />,

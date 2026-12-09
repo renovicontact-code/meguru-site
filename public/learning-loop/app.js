@@ -107,12 +107,47 @@
     return given.includes(eventId) || window.MeguruLearningPages.isPageGiven(given, ACTIVE_BOOK_ID, stage, scene4BookId)
   }
 
+  // 卵から孵化したあとか。孵化したあとは、ページを与える相手が今のエコーになる。
+  function isHatched(main = mainState()) {
+    return Number(main.evolutionStage) > 0
+  }
+
+  // 生命力は、孵化する前はドラゴンのエコー（dragonVitality）、孵化したあとは今のエコー（financialEchoVitality）。
+  // どちらも、学びのページ1枚で +25（最大100）。ドラゴンと同じ上がり方にそろえる。
+  function savedVitality(main) {
+    if (isHatched(main)) {
+      const value = main.financialEchoVitality
+      return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 100
+    }
+    return main.dragonVitality
+  }
+
   function currentVitality() {
-    const value = PREVIEW_MODE ? previewVitality : mainState().dragonVitality
+    const value = PREVIEW_MODE ? previewVitality : savedVitality(mainState())
     return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 0
   }
 
+  // 与えたページの分の生命力を記録する（与えたページの一覧は、どちらのエコーでも同じ記録を使う）。
+  function writeVitality(main, after, now) {
+    if (isHatched(main)) {
+      main.financialEchoVitality = after
+      // 学んだ日として記録し、生命力が減り始めるまでの日数を数え直す
+      main.financialEchoLastLearningAt = now
+      main.financialEchoAppliedDecayDays = 0
+      return
+    }
+    main.dragonVitality = after
+    main.dragonCompanion = true
+    main.dragonAct2Stage = 'complete'
+    main.dragonPendingBookId = null
+  }
+
   function echoAppearance(vitality) {
+    const main = mainState()
+    if (!PREVIEW_MODE && isHatched(main) && window.MeguruEchoArt) {
+      const art = window.MeguruEchoArt.art({ stage: main.evolutionStage, form: main.evolutionForm, type: main.echoRebelType, asset: main.echoAdolescentAsset, vitality })
+      return { src: art.src, alt: art.alt }
+    }
     if (vitality <= 25) return { src: ((window.__SITE_ROOT__||'/')+'meguru/assets/illustrations/dragon-vitality-0-25.webp'), alt: '翼を畳み、うずくまって浅く眠る幼いドラゴン' }
     if (vitality <= 50) return { src: ((window.__SITE_ROOT__||'/')+'meguru/assets/illustrations/dragon-vitality-26-50.webp'), alt: '翼を広げ、座って回復を待つ幼いドラゴン' }
     if (vitality <= 75) return { src: ((window.__SITE_ROOT__||'/')+'meguru/assets/illustrations/dragon-vitality-51-75.webp'), alt: '翼を開き、瞳に光が戻った幼いドラゴン' }
@@ -328,11 +363,8 @@
       const given = Array.isArray(main.dragonGivenBookIds) ? [...main.dragonGivenBookIds] : []
       const alreadyGiven = pageAlreadyGiven(given, eventId, 1)
       const after = alreadyGiven ? before : Math.min(100, before + 25)
-      main.dragonVitality = after
+      writeVitality(main, after, now)
       main.dragonGivenBookIds = given.includes(eventId) ? given : [...given, eventId]
-      main.dragonCompanion = true
-      main.dragonAct2Stage = 'complete'
-      main.dragonPendingBookId = null
       localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(main))
 
       const next = { ...progress, stage: 'reward', currentPageId: ACTIVE_BOOK_ID, learningEventId: eventId, acquiredAt: now, resultBefore: before, resultAfter: after, givenAt: now, updatedAt: now }
@@ -341,7 +373,7 @@
       const savedArchive = archiveState()
       const savedLoop = readJson(LOOP_STORAGE_KEY)
       const savedBook = savedArchive.books?.find((book) => book.id === ACTIVE_BOOK_ID)
-      if (savedMain.dragonVitality !== after || !savedMain.dragonGivenBookIds?.includes(eventId) || !savedBook || savedBook.acquiredStage < 1 || savedBook.taughtStage < 1 || api.questionsThrough(savedBook, 1).length !== 3 || savedLoop.stage !== 'reward' || savedLoop.learningEventId !== eventId) throw new Error('verify')
+      if (savedVitality(savedMain) !== after || !savedMain.dragonGivenBookIds?.includes(eventId) || !savedBook || savedBook.acquiredStage < 1 || savedBook.taughtStage < 1 || api.questionsThrough(savedBook, 1).length !== 3 || savedLoop.stage !== 'reward' || savedLoop.learningEventId !== eventId) throw new Error('verify')
       progress = next
     } catch {
       restoreKey(MAIN_STORAGE_KEY, mainRaw)
@@ -452,16 +484,13 @@
       const given = Array.isArray(main.dragonGivenBookIds) ? [...main.dragonGivenBookIds] : []
       const alreadyGiven = pageAlreadyGiven(given, eventId, target)
       const after = alreadyGiven ? before : Math.min(100, before + 25)
-      main.dragonVitality = after
+      writeVitality(main, after, now)
       main.dragonGivenBookIds = given.includes(eventId) ? given : [...given, eventId]
-      main.dragonCompanion = true
-      main.dragonAct2Stage = 'complete'
-      main.dragonPendingBookId = null
       localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(main))
 
       const next = { ...progress, stage: 'reward', currentPageId: ACTIVE_BOOK_ID, learningEventId: eventId, acquiredAt: now, resultBefore: before, resultAfter: after, givenAt: now, earnedStage: target, updatedAt: now }
       localStorage.setItem(LOOP_STORAGE_KEY, JSON.stringify(next))
-      if (mainState().dragonVitality !== after || !mainState().dragonGivenBookIds?.includes(eventId) || readJson(LOOP_STORAGE_KEY).stage !== 'reward') throw new Error('生命力の保存確認に失敗')
+      if (savedVitality(mainState()) !== after || !mainState().dragonGivenBookIds?.includes(eventId) || readJson(LOOP_STORAGE_KEY).stage !== 'reward') throw new Error('生命力の保存確認に失敗')
       progress = next
     } catch {
       restoreKey(ARCHIVE_STORAGE_KEY, archiveRaw)
@@ -501,17 +530,14 @@
       const given = Array.isArray(main.dragonGivenBookIds) ? [...main.dragonGivenBookIds] : []
       const alreadyGiven = pageAlreadyGiven(given, eventId, 1)
       const after = alreadyGiven ? before : Math.min(100, before + 25)
-      main.dragonVitality = after
+      writeVitality(main, after, now)
       main.dragonGivenBookIds = given.includes(eventId) ? given : [...given, eventId]
-      main.dragonCompanion = true
-      main.dragonAct2Stage = 'complete'
-      main.dragonPendingBookId = null
       localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(main))
       const next = { ...progress, stage: 'binding', videoEnded: true, currentPageId: ACTIVE_BOOK_ID, learningEventId: eventId, acquiredAt: now, resultBefore: before, resultAfter: after, givenAt: now, fromVideoSite: true, updatedAt: now }
       localStorage.setItem(LOOP_STORAGE_KEY, JSON.stringify(next))
       const savedMain = mainState()
       const savedLoop = readJson(LOOP_STORAGE_KEY)
-      if (savedMain.dragonVitality !== after || !savedMain.dragonGivenBookIds?.includes(eventId) || savedLoop.stage !== 'binding' || savedLoop.learningEventId !== eventId) throw new Error('verify')
+      if (savedVitality(savedMain) !== after || !savedMain.dragonGivenBookIds?.includes(eventId) || savedLoop.stage !== 'binding' || savedLoop.learningEventId !== eventId) throw new Error('verify')
       progress = next
     } catch {
       restoreKey(MAIN_STORAGE_KEY, mainRaw)

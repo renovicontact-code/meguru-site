@@ -20838,6 +20838,19 @@ html.motion-reduced .habitat-weak-dragon.is-vitality-transforming > img,
 html.motion-reduced .sanctuary-habitat .habitat-echo-stage:has(.is-vitality-rising) .habitat-ground-light,
 html.motion-reduced .habitat-dragon-vital-card.is-rising .habitat-dragon-vital-value strong { animation: none; }
 html.motion-reduced .habitat-dragon-vital-card.is-rising .habitat-dragon-vital-meter > i { transition: none; }
+/* 孵化したあとのエコーも、ページを与えて戻ったときは、ドラゴンと同じように光をためてから新しい姿に変わる */
+.habitat-echo-button.is-vitality-charging > img {
+  animation: habitatDragonCharging 1550ms ease-in both;
+}
+.habitat-echo-button.is-vitality-transforming > img {
+  animation: habitatDragonRiseIn 900ms cubic-bezier(.2, .7, .2, 1) both;
+}
+.habitat-echo-button.is-rise-waiting > img {
+  animation: habitatDragonRiseWaiting 1.8s ease-in-out infinite;
+}
+html.motion-reduced .habitat-echo-button.is-rise-waiting > img { animation: none; filter: drop-shadow(0 0 12px rgba(242, 210, 138, .6)); }
+html.motion-reduced .habitat-echo-button.is-vitality-charging > img,
+html.motion-reduced .habitat-echo-button.is-vitality-transforming > img { animation: none; }
 
 /* プレイヤーのアバター選択（すみかの設定・全体管理・チャットルームで共通） */
 .salon-avatar-picker {
