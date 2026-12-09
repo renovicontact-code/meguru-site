@@ -427,16 +427,19 @@
         // 光の繭：傾きの違う輪を描いて核のまわりをめぐる。静まるときは、核へぎゅっと引き寄せられる
         const goal = mode === 'tease' ? d.ring : d.ring * .1
         d.orbitR += (goal - d.orbitR) * (1 - Math.exp(-(mode === 'tease' ? 1.4 : 6) * dt))
-        d.orbitA += d.spin * d.orbitSpeed * (mode === 'hush' ? 2.2 : 1) * dt
-        const ex = Math.cos(d.orbitA) * d.orbitR
-        const ey = Math.sin(d.orbitA) * d.orbitR * d.flat
-        d.px = d.x
-        d.py = d.y
-        d.x = c.x + ex * Math.cos(d.tilt) - ey * Math.sin(d.tilt)
-        d.y = c.y + ex * Math.sin(d.tilt) + ey * Math.cos(d.tilt)
+        const speed = d.orbitSpeed * (mode === 'hush' ? 2.2 : 1)
+        d.orbitA += d.spin * speed * dt
+        const orbit = (a) => {
+          const ex = Math.cos(a) * d.orbitR
+          const ey = Math.sin(a) * d.orbitR * d.flat
+          return [c.x + ex * Math.cos(d.tilt) - ey * Math.sin(d.tilt), c.y + ex * Math.sin(d.tilt) + ey * Math.cos(d.tilt)]
+        }
+        // 光の尾は、少し前にいた位置から引く（端末の描画の速さによらず、同じ長さになる）
+        ;[d.px, d.py] = orbit(d.orbitA - d.spin * speed * .045)
+        ;[d.x, d.y] = orbit(d.orbitA)
         d.mix = 1
         // 奥を回る粒は淡く、手前を回る粒は明るく
-        d.alpha = (mode === 'tease' ? .45 : .8) + .3 * Math.max(0, Math.sin(d.orbitA))
+        d.alpha = (mode === 'tease' ? .28 : .6) + .3 * Math.max(0, Math.sin(d.orbitA))
       } else if (mode === 'form') {
         const k = clamp01((t - d.delay) / d.travel)
         const u = easeOutQuart(k)
@@ -716,7 +719,7 @@
       { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
       { opacity: .7, transform: 'translate(-50%, -50%) scale(.8)' },
     ], { duration: 900, easing: 'ease-in-out' })
-    const GLIMPSE = [{ peak: .28, duration: 520 }, { peak: .5, duration: 600 }, { peak: .75, duration: 460 }]
+    const GLIMPSE = [{ peak: .32, duration: 760 }, { peak: .55, duration: 640 }, { peak: .8, duration: 600 }]
     for (const [index, at] of T.glimpses.entries()) {
       await waitUntil(at)
       sound.effect('glimpse')
