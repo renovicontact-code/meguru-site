@@ -110,7 +110,7 @@
     // 自動再生が許可されていれば最初のセリフから鳴らし、制限中は音をためない。
     const context = ensureAudio()
     if (!context || context.state !== 'running') return
-    tone(980 + Math.random() * 180, 0.024, 0.108, 'sine')
+    tone(980 + Math.random() * 180, 0.024, 0.324, 'sine')
   }
 
   function playDigitalTick() {
