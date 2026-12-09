@@ -2,7 +2,7 @@ import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { Archive, ArrowRight, BookMarked, BookOpen, CircleHelp, CirclePlay, Egg, Film, HeartPulse, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings2, Sparkles, Sprout, X } from 'lucide-react'
+import { ArrowRight, BookMarked, CircleHelp, CirclePlay, Egg, Film, HeartPulse, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings2, Sparkles, Sprout, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
 import DragonVitalCard from './DragonVitalCard'
@@ -972,12 +972,10 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     { key: 'settings', lines: ['設定', ''], tone: 'slate', icon: <Settings2 size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onSettings, ariaLabel: '音声・演出などの設定をひらく' },
   ]
   // 物語の進み具合で現れる行き先（外側の輪）。
+  // シーン6・7・10は「次のシーンに進む」と右上の「シーン」から開くので、ここには置かない。
   const storyPills: PlacePill[] = []
-  if (scene6Available) storyPills.push({ key: 'scene6', lines: ['回復後の', '記憶'], tone: 'violet', icon: <BookOpen size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene6/index.html'), ariaLabel: 'ドラゴンと回復後の記憶をひらく', cue: nextTask.kind === 'scene6' })
   if (eggReceived && !evolved) storyPills.push({ key: 'birth', lines: ['進化先を', '選ぶ'], tone: 'rose', icon: <Sparkles size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onBirth, ariaLabel: 'エコーの進化先を選ぶ', cue: nextTask.kind === 'birth' })
-  if (scene7Available) storyPills.push({ key: 'scene7', lines: ['物語の', '続き'], tone: 'violet', icon: <BookOpen size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene7/index.html'), ariaLabel: 'シーン7の続きを再生する', cue: nextTask.kind === 'scene7' })
   if (scene9Available) storyPills.push({ key: 'scene9', lines: ['Mr.Sから', 'の招待'], tone: 'violet', icon: <Mail size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene9/index.html'), ariaLabel: 'Mr.Sからの招待を開く', cue: nextTask.kind === 'scene9' })
-  if (scene10Available) storyPills.push({ key: 'scene10', lines: ['成長を', '見届ける'], tone: 'violet', icon: <Sparkles size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene10/index.html'), ariaLabel: '成長を見届ける', cue: nextTask.kind === 'scene10' })
   if (scene7HomeReady && !scene8HomeReady) {
     storyPills.push({
       key: 'self-analysis',
@@ -992,7 +990,6 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       cue: nextTask.kind === 'self-analysis',
     })
   }
-  if (scene8HomeReady) storyPills.push({ key: 'memory', lines: ['エコーの', '記録'], tone: 'azure', icon: <Archive size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onMemory, ariaLabel: 'エコーの記録を見る' })
   const placePills: PlacePill[] = [...corePills, ...storyPills]
   const placeOrbit = placeOrbitLayout(corePills.length, storyPills.length)
   const placeNextTaskInMenu = placePills.some((pill) => pill.cue && !pill.disabled)
