@@ -364,142 +364,247 @@ def hatch_sfx():
 
 
 # ================================================================ 進化（ホ短調 → ホ長調）
+# 待つあいだ・演出・そのあとを、ひとつの曲として作る。
+#   - テンポは最初から最後まで 75（1拍 0.8 秒、1小節 3.2 秒）。ハープの8分音符の刻みが、曲の最初から最後まで途切れない。
+#   - 同じ主題（ミ・ソ・シ／シ・ラ・ソ／ラ・ソ・ミ／ファ#・レ#）を、待つあいだはホ短調で、進化したあとはホ長調で歌う。
+#   - 演出の曲は、姿があらわれたあと長調の主題を4小節歌い、「そのあと」のループの頭へ、そのまま受け渡す
+#     （そのあとのループは、演出の曲の続きの小節から始まる。音量も3曲で同じ倍率にそろえてある）。
 
 E_MINOR = ['E', 'F#', 'G', 'A', 'B', 'C', 'D']
-
-
-def evo_idle():
-    """進化を待つあいだの、神秘的な BGM（Em → Cmaj7 → Am9 → B7sus）。"""
-    strings, choir_bus, bells, low = Bus(24), Bus(24), Bus(24), Bus(24)
-    chords = [
-        (['B2', 'E3', 'F#3', 'G3', 'B3'], ['E4', 'B4'], 'E2'),
-        (['G2', 'C3', 'E3', 'B3', 'F#4'], ['E4', 'B4'], 'C2'),
-        (['A2', 'E3', 'G3', 'B3', 'C4'], ['E4', 'C5'], 'A1'),
-        (['F#2', 'A2', 'B2', 'E3', 'F#3'], ['D#4', 'A4'], 'B1'),
-    ]
-    for k, (notes, choir, bass) in enumerate(chords):
-        chord_pads(strings, notes, k * 4, 4.3, gain=0.14, attack=1.8, release=3.0, seed=700 + 10 * k, tilt=1.35)
-        for i, name in enumerate(choir):
-            choir_bus.add(pad(hz(name), 4.3, 2.0, 3.2, harmonics=26, tilt=0.95, voices=4, detune=9, formants=VOWEL_O,
-                              vibrato=0.004, seed=750 + 10 * k + i), k * 4, 0.09, -0.3 + 0.6 * i)
-        low.add(sub(hz(bass), 4.2, attack=1.6, release=2.4), k * 4, 0.3)
-        low.add(impact(1.4, 58, 34, seed=k), k * 4, 0.1)
-    melody(bells, [
-        (0.0, 'E5'), (1.0, 'B5'), (2.5, 'G5'),
-        (4.0, 'C6'), (5.0, 'B5'), (6.5, 'E5'),
-        (8.0, 'A5'), (9.0, 'G5'), (10.5, 'E5'),
-        (12.0, 'F#5'), (13.5, 'A5'), (14.5, 'D#5'),
-    ], gain=0.16, dur=3.4, seed=800)
-    sparkles(bells, [f'{p}6' for p in E_MINOR], 0, 16, 7, gain=0.045, seed=900)
-    finish_loop([(strings, 0.4, IR_HALL), (choir_bus, 0.6, IR_HALL), (bells, 0.6, IR_HALL), (low, 0.12, IR_ROOM)],
-                'evolution-idle.mp3', target=0.14)
-
+EVO_BEAT = 0.8
+EVO_BAR = 4 * EVO_BEAT
+EVO_LOOP = 8 * EVO_BAR      # 待つあいだ・そのあとのループの長さ（25.6 秒）
+EVO_XFADE = 0.6             # 演出の曲から「そのあと」のループへ受け渡す長さ（ceremony-audio.js の OVERLAP と同じ）
+EVO_TAIL = 6.0              # 余韻のぶん
 
 # 進化の演出の時刻（秒、「進化する」を押した瞬間から）。public/evolution/evolution.js の T と同じにする。
-# どんな姿になるのか、期待をふくらませてから見せるため、じっくり進める。
+# 曲の拍に合わせてある（光の輪は1拍ごと、はじけるのは5小節目の頭、姿があらわれるのはその2拍あと）。
 EVO = {
-    'pulse': 3.2, 'beats': (3.5, 4.35, 5.05), 'dissolve': 5.8, 'condense': 7.8,
-    'tease': 9.4, 'glimpses': (9.8, 10.6, 11.25), 'hush': 11.85, 'burst': 12.6, 'reveal': 14.4,
+    'pulse': 3.2, 'beats': (3.6, 4.4, 5.2), 'dissolve': 5.6, 'condense': 8.0,
+    'tease': 9.6, 'glimpses': (10.0, 10.8, 11.4), 'hush': 12.0, 'burst': 12.8, 'reveal': 14.4,
+}
+# 姿があらわれてから長調の主題を4小節歌ったところで、「そのあと」のループ（主題の後半から始まる）へ受け渡す
+EVO_HANDOFF = EVO['reveal'] + 4 * EVO_BAR   # 27.2 秒（evolution.js の loopAt と同じ）
+
+# 1小節の中身：和音 [(拍, 音, 拍数)]・低音 [(拍, 音, 拍数)]・ハープの刻み（8分音符8つ）・主題 [(拍, 音, 拍数)]・合唱
+B7SUS = (['B2', 'E3', 'F#3', 'A3'], ['B2', 'D#3', 'F#3', 'A3'])
+MINOR_BARS = [
+    dict(chords=[(0, ['B2', 'E3', 'G3', 'B3'], 4)], bass=[(0, 'E2', 4)], ost=['E3', 'B3', 'E4', 'G4', 'B4', 'G4', 'E4', 'B3'],
+         theme=[(0, 'E5', 2), (2, 'G5', 1), (3, 'B5', 1)], choir=['E4', 'B4']),
+    dict(chords=[(0, ['C3', 'G3', 'B3', 'E4'], 4)], bass=[(0, 'C2', 4)], ost=['C3', 'G3', 'B3', 'E4', 'G4', 'E4', 'B3', 'G3'],
+         theme=[(0, 'B5', 2), (2, 'A5', 1), (3, 'G5', 1)], choir=['E4', 'B4']),
+    dict(chords=[(0, ['A2', 'E3', 'G3', 'C4'], 4)], bass=[(0, 'A1', 4)], ost=['A2', 'E3', 'G3', 'B3', 'C4', 'B3', 'G3', 'E3'],
+         theme=[(0, 'A5', 2), (2, 'G5', 1), (3, 'E5', 1)], choir=['E4', 'B4']),
+    dict(chords=[(0, B7SUS[0], 2), (2, B7SUS[1], 2)], bass=[(0, 'B1', 4)], ost=['B2', 'F#3', 'A3', 'E4', 'D#4', 'A3', 'F#3', 'D#3'],
+         theme=[(0, 'F#5', 3), (3, 'D#5', 1)], choir=['F#4', 'A4']),
+    dict(chords=[(0, ['G2', 'E3', 'G3', 'B3'], 4)], bass=[(0, 'G1', 4)], ost=['E3', 'B3', 'E4', 'G4', 'B4', 'G4', 'E4', 'B3'],
+         theme=[(0, 'E5', 2), (2, 'G5', 1), (3, 'B5', 1)], choir=['G4', 'B4']),
+    dict(chords=[(0, ['C3', 'G3', 'B3', 'E4'], 4)], bass=[(0, 'C2', 4)], ost=['C3', 'G3', 'B3', 'E4', 'G4', 'E4', 'B3', 'G3'],
+         theme=[(0, 'E6', 2), (2, 'D6', 1), (3, 'B5', 1)], choir=['E4', 'B4']),
+    dict(chords=[(0, ['A2', 'E3', 'G3', 'C4'], 4)], bass=[(0, 'A1', 4)], ost=['A2', 'E3', 'G3', 'B3', 'C4', 'B3', 'G3', 'E3'],
+         theme=[(0, 'C6', 2), (2, 'B5', 1), (3, 'A5', 1)], choir=['E4', 'C5']),
+    dict(chords=[(0, B7SUS[0], 2), (2, B7SUS[1], 2)], bass=[(0, 'B1', 4)], ost=['B2', 'F#3', 'A3', 'E4', 'D#4', 'A3', 'F#3', 'D#3'],
+         theme=[(0, 'B5', 1), (1, 'A5', 1), (2, 'F#5', 2)], choir=['F#4', 'A4']),
+]
+MAJOR_BARS = [
+    dict(chords=[(0, ['E3', 'B3', 'E4', 'G#4'], 4)], bass=[(0, 'E2', 4)], ost=['E3', 'B3', 'E4', 'G#4', 'B4', 'G#4', 'E4', 'B3'],
+         theme=[(0, 'E5', 2), (2, 'G#5', 1), (3, 'B5', 1)], choir=['G#4', 'B4']),
+    dict(chords=[(0, ['A2', 'E3', 'G#3', 'C#4'], 4)], bass=[(0, 'A1', 4)], ost=['A2', 'E3', 'G#3', 'B3', 'C#4', 'B3', 'G#3', 'E3'],
+         theme=[(0, 'B5', 2), (2, 'A5', 1), (3, 'G#5', 1)], choir=['E4', 'B4']),
+    dict(chords=[(0, ['F#2', 'C#3', 'E3', 'A3'], 4)], bass=[(0, 'F#1', 4)], ost=['F#2', 'C#3', 'E3', 'G#3', 'A3', 'G#3', 'E3', 'C#3'],
+         theme=[(0, 'A5', 2), (2, 'G#5', 1), (3, 'E5', 1)], choir=['C#4', 'A4']),
+    dict(chords=[(0, B7SUS[0], 2), (2, B7SUS[1], 2)], bass=[(0, 'B1', 4)], ost=['B2', 'F#3', 'A3', 'E4', 'D#4', 'A3', 'F#3', 'D#3'],
+         theme=[(0, 'F#5', 3), (3, 'D#5', 1)], choir=['F#4', 'A4']),
+    dict(chords=[(0, ['G#2', 'E3', 'B3', 'E4'], 4)], bass=[(0, 'G#1', 4)], ost=['E3', 'B3', 'E4', 'G#4', 'B4', 'G#4', 'E4', 'B3'],
+         theme=[(0, 'E5', 2), (2, 'G#5', 1), (3, 'B5', 1)], choir=['G#4', 'B4']),
+    dict(chords=[(0, ['C#3', 'G#3', 'B3', 'E4'], 4)], bass=[(0, 'C#2', 4)], ost=['C#3', 'G#3', 'B3', 'E4', 'G#4', 'E4', 'B3', 'G#3'],
+         theme=[(0, 'E6', 2), (2, 'D#6', 1), (3, 'B5', 1)], choir=['E4', 'B4']),
+    dict(chords=[(0, ['A2', 'E3', 'G#3', 'C#4'], 4)], bass=[(0, 'A1', 4)], ost=['A2', 'E3', 'A3', 'C#4', 'E4', 'C#4', 'A3', 'E3'],
+         theme=[(0, 'C#6', 2), (2, 'B5', 1), (3, 'A5', 1)], choir=['E4', 'C#5']),
+    dict(chords=[(0, B7SUS[0], 2), (2, B7SUS[1], 2)], bass=[(0, 'B1', 4)], ost=['B2', 'F#3', 'A3', 'E4', 'D#4', 'A3', 'F#3', 'D#3'],
+         theme=[(0, 'B5', 1), (1, 'A5', 1), (2, 'F#5', 2)], choir=['F#4', 'A4']),
+]
+
+
+class EvoStems:
+    """曲全体で同じ楽器・同じ残響を使う（どの部分も同じ鳴り方にするため）。"""
+    FX = [('strings', 0.38, IR_HALL), ('choir', 0.55, IR_HALL), ('harp', 0.4, IR_HALL), ('bells', 0.55, IR_HALL),
+          ('low', 0.12, IR_ROOM), ('air', 0.4, IR_HALL), ('swell', 0.2, IR_ROOM)]
+
+    def __init__(self, dur):
+        self.dur = dur
+        for name, _, _ in self.FX:
+            setattr(self, name, Bus(dur))
+
+    def mixdown(self, duck=None, unducked=('swell',)):
+        total = None
+        for name, wet, ir in self.FX:
+            mixed = reverb(getattr(self, name).data, ir, wet=wet)
+            if duck is not None and name not in unducked:
+                mixed = mixed * duck
+            total = mixed if total is None else total + mixed
+        return total
+
+
+# 曲の部分ごとの強さ（待つあいだは静かに、長調は晴れやかに）
+EVO_DYN = {
+    'minor': dict(strings=0.11, choir=0.075, harp=0.1, theme=0.13, low=0.22, vowel=VOWEL_O, glow=0.0),
+    'major': dict(strings=0.12, choir=0.085, harp=0.12, theme=0.16, low=0.24, vowel=VOWEL_A, glow=0.03),
 }
 
 
-def evo_cue():
-    """「進化する」を押してから、新しい姿になるまでの音楽。じっくり高めて、ひと呼吸おいてから姿を見せる。"""
+def evo_bar(s, at, bar, seed, dyn, ost_from=0):
+    """1小節ぶんを書きこむ。同じ小節・同じ seed なら、どこに置いてもまったく同じ音になる。"""
+    for k, (beat, notes, beats) in enumerate(bar['chords']):
+        chord_pads(s.strings, notes, at + beat * EVO_BEAT, beats * EVO_BEAT + 0.1, gain=dyn['strings'], attack=0.9,
+                   release=2.2, seed=seed + 10 * k, tilt=1.3)
+    for k, name in enumerate(bar['choir']):
+        s.choir.add(pad(hz(name), EVO_BAR + 0.1, 1.1, 2.4, harmonics=26, tilt=0.95, voices=4, detune=9, formants=dyn['vowel'],
+                        vibrato=0.004, seed=seed + 30 + k), at, dyn['choir'], -0.3 + 0.6 * k)
+    for beat, name, beats in bar['bass']:
+        s.low.add(sub(hz(name), beats * EVO_BEAT, attack=0.5, release=1.6), at + beat * EVO_BEAT, dyn['low'])
+    for i, name in enumerate(bar['ost'][ost_from:], start=ost_from):
+        accent = 1.0 if i % 4 == 0 else (0.86 if i % 2 == 0 else 0.74)
+        s.harp.add(harp(hz(name), 1.9, seed=seed + 40 + i), at + i * EVO_BEAT / 2, dyn['harp'] * accent, -0.35 if i % 2 else 0.35)
+    for k, (beat, name, beats) in enumerate(bar['theme']):
+        length = max(2.2, beats * EVO_BEAT + 1.6)
+        s.bells.add(bell(hz(name), length, seed=seed + 60 + k), at + beat * EVO_BEAT, dyn['theme'], np.sin(seed + k) * 0.25)
+        if dyn['glow']:
+            s.bells.add(glass(hz(name) * 2, 1.4, seed=seed + 70 + k), at + beat * EVO_BEAT + 0.01, dyn['glow'], -np.sin(seed + k) * 0.4)
+
+
+def evo_major(s, start, indices):
+    """長調の主題の小節（1〜8小節目のうち indices）を start から並べる。seed は小節の番号で決める。"""
+    for j, index in enumerate(indices):
+        evo_bar(s, start + j * EVO_BAR, MAJOR_BARS[index], 2000 + 100 * index, EVO_DYN['major'])
+
+
+def evo_loop_data(s):
+    total = s.mixdown()
+    return fold_loop(total, EVO_LOOP)
+
+
+def evo_born_data():
+    """進化したあとの晴れやかなループ。演出の曲が歌った主題の前半（1〜4小節目）の続き、5小節目から始まる。"""
+    s = EvoStems(EVO_LOOP + EVO_TAIL)
+    evo_major(s, 0.0, [4, 5, 6, 7, 0, 1, 2, 3])
+    sparkles(s.bells, ['E7', 'G#6', 'B6', 'F#7'], 0, EVO_LOOP, 7, gain=0.03, seed=1400)
+    return evo_loop_data(s)
+
+
+def evo_idle_data():
+    """進化を待つあいだの、神秘的なループ（同じ主題をホ短調で）。"""
+    s = EvoStems(EVO_LOOP + EVO_TAIL)
+    for j, bar in enumerate(MINOR_BARS):
+        evo_bar(s, j * EVO_BAR, bar, 700 + 100 * j, EVO_DYN['minor'])
+    sparkles(s.bells, [f'{p}6' for p in E_MINOR], 0, EVO_LOOP, 9, gain=0.035, seed=900)
+    return evo_loop_data(s)
+
+
+def evo_cue_data():
+    """「進化する」を押してから、新しい姿になり、そのあとのループへ受け渡すまで。"""
     T = EVO
     R = T['reveal']
-    dur = R + 6.5
-    strings, choir_bus, bells, low, air, swell = Bus(dur), Bus(dur), Bus(dur), Bus(dur), Bus(dur), Bus(dur)
-    # 0〜3.2 秒：光の輪がのぼる（ホ短調の和音が、ゆっくり高まる）
-    chord_pads(strings, ['E3', 'B3', 'E4', 'G4'], 0.0, 3.3, gain=0.15, attack=2.4, release=1.0, seed=1, tilt=1.3)
-    chord_pads(choir_bus, [], 0.0, 3.3, choir=['B4', 'E5'], gain=0.14, attack=2.6, release=1.0, seed=2)
-    arpeggio(bells, ['E4', 'G4', 'B4', 'E5', 'F#5', 'G5', 'B5', 'E6'], 0.05, 2.9, gain=0.16, accelerate=0.9, dur=2.2, seed=3)
-    low.add(sub(hz('E2'), 3.3, attack=2.0, release=1.0), 0.0, 0.24)
-    # 3.2〜5.8 秒：体の奥で鼓動が始まる（Cmaj7(#11) の和音が張りつめていく。鼓動そのものは効果音）
-    chord_pads(strings, ['C3', 'G3', 'B3', 'E4', 'F#4'], T['pulse'], 2.7, gain=0.13, attack=1.4, release=0.8, seed=10, tilt=1.2)
-    chord_pads(choir_bus, [], T['pulse'], 2.7, choir=['F#4', 'B4'], gain=0.1, attack=1.8, release=0.8, seed=11)
-    low.add(sub(hz('C2'), 2.7, attack=1.2, release=0.8), T['pulse'], 0.2)
-    # 5.8〜7.8 秒：姿がゆっくり光にほどける（浮かぶ和音と、上っていくきらめき）
-    chord_pads(strings, ['A2', 'E3', 'G3', 'B3', 'D4'], T['dissolve'], 2.0, gain=0.13, attack=0.9, release=0.8, seed=12)
-    for i in range(30):
-        at = T['dissolve'] + i * 0.062
-        name = ['E6', 'F#6', 'G6', 'B6', 'C7', 'D7', 'E7'][i % 7]
-        bells.add(glass(hz(name), 1.0, seed=i), at, 0.055 + 0.0025 * i, np.sin(i) * 0.7)
-    # 7.8〜9.4 秒：光が一点に集まる（張りつめた和音と、高まる上昇音）
-    for i, name in enumerate(['B2', 'E3', 'F#3', 'A3', 'D#4']):
-        strings.add(tremolo(pad(hz(name), 1.6, 0.4, 0.4, tilt=1.1, seed=20 + i), rate=9), T['condense'], 0.12, -0.5 + 0.25 * i)
+    dur = EVO_HANDOFF + 2 * EVO_BAR + EVO_TAIL
+    s = EvoStems(dur)
+    minor = EVO_DYN['minor']
+    rise = dict(minor, strings=0.12, choir=0.085, harp=0.11, theme=0.15)
+
+    # 1小節目（0〜3.2 秒、Em）：光の輪が1拍ごとにのぼる。主題の頭（ミ・ソ・シ）は、輪の効果音が鳴らす
+    first = dict(MINOR_BARS[0], theme=[])
+    evo_bar(s, 0.0, first, 3000, dict(minor, strings=0.12))
+    # 2小節目（3.2〜6.4 秒、Cmaj7）：鼓動。主題の2小節目（シ・ラ・ソ）
+    evo_bar(s, T['pulse'], MINOR_BARS[1], 3100, rise)
+    # 3小節目の前半（6.4〜8.0 秒、Am9）：姿が光の粒にほどける。主題の3小節目を、半分の長さで
+    am = dict(chords=[(0, ['A2', 'E3', 'G3', 'C4'], 2)], bass=[(0, 'A1', 2)], ost=['A2', 'E3', 'G3', 'B3'],
+              theme=[(0, 'A5', 1), (1, 'G5', 0.5), (1.5, 'E5', 0.5)], choir=['E4', 'B4'])
+    evo_bar(s, 2 * EVO_BAR, am, 3200, rise)
+    # 3小節目の後半（8.0〜9.6 秒、B7sus4）：光が一点に集まる。刻みが16分音符になって駆けのぼり、上昇音が高まる
+    at = T['condense']
+    for i, name in enumerate(['B2', 'F#3', 'A3', 'E4', 'F#4', 'A4', 'B4', 'E5']):
+        s.harp.add(harp(hz(name), 1.6, seed=3300 + i), at + i * EVO_BEAT / 4, 0.1 + 0.008 * i, -0.5 + 0.14 * i)
+    for i, name in enumerate(['B2', 'E3', 'F#3', 'A3', 'E4']):
+        s.strings.add(tremolo(pad(hz(name), 1.7, 0.5, 0.6, tilt=1.1, seed=3320 + i), rate=7.5), at, 0.11, -0.5 + 0.25 * i)
+    s.choir.add(pad(hz('F#4'), 1.7, 0.8, 0.6, harmonics=26, tilt=0.95, voices=4, detune=9, formants=VOWEL_O, vibrato=0.004,
+                    seed=3330), at, 0.08, -0.2)
+    s.low.add(sub(hz('B1'), 1.6, attack=0.5, release=0.6), at, 0.24)
     riser = sweep_noise(2.0, 500, 6000, width_oct=0.8, seed=4, curve=1.5) * np.linspace(0, 1, seconds(2.0)) ** 2.5
-    air.add(riser, T['condense'] - 0.4, 0.1)
-    low.add(sub(hz('B1'), 1.6, attack=0.6, release=0.4), T['condense'], 0.26)
-    # 9.4〜11.85 秒：光の中に、新しい姿の影が見え隠れする（解決しない宙づりの和音と、高い揺らめき）
-    chord_pads(strings, ['B2', 'F#3', 'C#4', 'E4'], T['tease'], 2.4, gain=0.11, attack=0.7, release=0.35, seed=24, tilt=1.15)
-    chord_pads(choir_bus, [], T['tease'], 2.4, choir=['F#4', 'C#5', 'E5'], gain=0.12, attack=0.9, release=0.35, seed=25)
+    s.air.add(riser, T['tease'] - 2.0, 0.08)
+    # 4小節目（9.6〜12.0 秒、Bsus）：光の中に新しい姿の影。解決しない宙づりの和音の上で、刻みが高いところで揺らめく
+    at = T['tease']
+    chord_pads(s.strings, ['B2', 'F#3', 'C#4', 'E4'], at, 2.4, gain=0.11, attack=0.6, release=0.4, seed=3400, tilt=1.15)
+    chord_pads(s.choir, [], at, 2.4, choir=['F#4', 'C#5', 'E5'], gain=0.12, attack=0.8, release=0.4, seed=3410)
+    s.low.add(sub(hz('B1'), 2.4, attack=0.4, release=0.4), at, 0.2)
+    shimmer = ['B4', 'C#5', 'E5', 'F#5', 'B5', 'F#5', 'E5', 'C#5']
+    for i in range(12):
+        s.harp.add(harp(hz(shimmer[i % 8]), 1.4, seed=3420 + i), at + i * EVO_BEAT / 4, 0.065 + 0.003 * i, 0.45 if i % 2 else -0.45)
     for i, name in enumerate(['B5', 'C#6', 'F#6']):
-        bells.add(tremolo(pad(hz(name), 2.3, 0.8, 0.3, harmonics=4, tilt=1.6, seed=26 + i), rate=6.5, depth=0.5), T['tease'], 0.035, -0.5 + 0.5 * i)
-    low.add(sub(hz('B1'), 2.4, attack=0.6, release=0.3), T['tease'], 0.18)
-    # 11.85〜12.6 秒：一瞬、静まる（吸いこまれる逆再生の音だけが高まり、はじける瞬間へ）
-    reverse_swell(swell, ['B5', 'E6', 'G#6', 'B6'], end_at=T['burst'], length=0.85, gain=0.55, seed=30)
-    breath = sweep_noise(0.75, 900, 9000, width_oct=0.6, seed=31, curve=1.2) * np.linspace(0, 1, seconds(0.75)) ** 3
-    swell.add(breath, T['hush'], 0.09)
-    # 12.6〜14.4 秒：新しい姿がかたちづくられる（ハープが上り、合唱がホ長調で高まる）
-    arpeggio(bells, ['E4', 'F#4', 'G#4', 'A4', 'B4', 'C#5', 'D#5', 'E5', 'F#5', 'G#5', 'B5', 'E6'], T['burst'] + 0.05, R - 0.2, gain=0.17, dur=2.0, seed=40)
-    chord_pads(choir_bus, [], T['burst'] + 0.1, R - T['burst'] - 0.1, choir=['G#4', 'B4', 'E5'], gain=0.18, attack=1.4, release=0.6, seed=50)
-    chord_pads(strings, ['E3', 'B3', 'G#4'], T['burst'] + 0.1, R - T['burst'] - 0.1, gain=0.14, attack=1.4, release=0.6, seed=55)
-    # 14.4 秒〜：姿があらわれる（ホ長調の大きな和音とベル）
-    chord_pads(strings, ['E3', 'B3', 'G#4', 'E5'], R, 3.8, gain=0.17, attack=0.4, release=3.4, seed=60)
-    chord_pads(choir_bus, [], R, 3.8, choir=['E4', 'G#4', 'B4', 'E5'], gain=0.2, attack=0.5, release=3.6, seed=70)
-    low.add(sub(hz('E2'), 3.6, attack=0.2, release=3.0), R, 0.32)
-    low.add(impact(2.4, 64, 30, seed=8), R, 0.3)
-    melody(bells, [(R + i * 0.085, n) for i, n in enumerate(['E7', 'B6', 'G#6', 'F#6', 'E6', 'B5', 'G#5', 'E5'])], gain=0.2, dur=3.2, seed=80)
-    melody(bells, [(R + 1.3, 'G#6'), (R + 1.8, 'B6'), (R + 2.3, 'F#6'), (R + 3.1, 'E6')], gain=0.14, dur=3.2, seed=90)
+        s.bells.add(tremolo(pad(hz(name), 2.3, 0.8, 0.3, harmonics=4, tilt=1.6, seed=3440 + i), rate=7.5, depth=0.5), at, 0.03, -0.5 + 0.5 * i)
+    # 12.0〜12.8 秒：一瞬、静まる（吸いこまれる逆再生の音だけが高まり、はじける瞬間へ）
+    reverse_swell(s.swell, ['B5', 'D#6', 'F#6', 'B6'], end_at=T['burst'], length=0.8, gain=0.55, seed=30)
+    breath = sweep_noise(0.8, 900, 9000, width_oct=0.6, seed=31, curve=1.2) * np.linspace(0, 1, seconds(0.8)) ** 3
+    s.swell.add(breath, T['hush'], 0.09)
+    # 5小節目（2拍、12.8〜14.4 秒、B）：はじけて、ハープが一気に駆けのぼる（ホ長調の音階で、姿があらわれる瞬間へ）
+    at = T['burst']
+    chord_pads(s.strings, ['B2', 'F#3', 'B3', 'D#4'], at, R - at, gain=0.13, attack=0.9, release=0.5, seed=3500)
+    chord_pads(s.choir, [], at, R - at, choir=['D#4', 'F#4', 'B4'], gain=0.17, attack=1.0, release=0.5, seed=3510)
+    s.low.add(sub(hz('B1'), R - at, attack=0.4, release=0.4), at, 0.24)
+    run = ['B3', 'C#4', 'D#4', 'E4', 'F#4', 'G#4', 'A4', 'B4', 'C#5', 'D#5', 'E5', 'F#5', 'G#5', 'A5', 'B5', 'D#6']
+    for i, name in enumerate(run):
+        s.harp.add(harp(hz(name), 1.6, seed=3520 + i), at + 0.05 + i * 0.095, 0.1 + 0.004 * i, -0.6 + 1.2 * i / (len(run) - 1))
+    # 14.4 秒〜：姿があらわれる。長調の主題（1〜4小節目）と、大きな和音。続く5・6小節目は「そのあと」のループの頭と同じ
+    evo_major(s, R, [0, 1, 2, 3, 4, 5])
+    chord_pads(s.strings, ['E3', 'B3', 'G#4', 'E5'], R, 2.4, gain=0.1, attack=0.3, release=3.0, seed=3600)
+    chord_pads(s.choir, [], R, 2.4, choir=['E4', 'G#4', 'B4', 'E5'], gain=0.14, attack=0.4, release=3.0, seed=3610)
+    s.low.add(impact(2.4, 64, 30, seed=8), R, 0.3)
+    s.bells.add(bell(hz('E6'), 3.0, seed=3620), R, 0.1, 0.3)
+
     # 静まる間は、それまでの和音の残響ごと音を落とす（はじける瞬間に向けて、ひと呼吸おく）
     t = np.arange(seconds(dur)) / SR
     duck = np.ones_like(t)
     down = (t >= T['hush']) & (t < T['burst'])
     duck[down] = 1 - 0.82 * np.sin(0.5 * np.pi * np.clip((t[down] - T['hush']) / 0.35, 0, 1)) ** 2
-    total = None
-    for bus, wet, ir, ducked in [(strings, 0.38, IR_HALL, True), (choir_bus, 0.55, IR_HALL, True), (bells, 0.6, IR_HALL, True),
-                                 (low, 0.12, IR_ROOM, True), (air, 0.4, IR_HALL, True), (swell, 0.2, IR_ROOM, False)]:
-        mixed = reverb(bus.data, ir, wet=wet)
-        if ducked:
-            mixed = mixed * duck
-        total = mixed if total is None else total + mixed
-    total = master(total, 0.22)
-    total = fade(total, 0.0, 3.0)
-    write_mp3('evolution-cue.mp3', total)
+    total = s.mixdown(duck)
+    # 押した瞬間から、刻みと和音がふくらんでいく。はじけてから姿があらわれるまで一段と高まり、
+    # 長調の主題の3小節目までに、「そのあと」のループと同じ大きさへ戻す（受け渡しの区間では、ぴったり同じ音になる）
+    shape = np.ones_like(t)
+    first_bar = t < EVO_BAR
+    shape[first_bar] = 0.75 + 0.25 * np.sin(0.5 * np.pi * t[first_bar] / EVO_BAR)
+    lift = 0.32
+    up = (t >= T['burst']) & (t < R)
+    shape[up] = 1 + lift * np.sin(0.5 * np.pi * (t[up] - T['burst']) / (R - T['burst'])) ** 2
+    hold = (t >= R) & (t < R + EVO_BEAT)
+    shape[hold] = 1 + lift
+    back_end = R + 2 * EVO_BAR
+    down = (t >= R + EVO_BEAT) & (t < back_end)
+    shape[down] = 1 + lift * np.cos(0.5 * np.pi * (t[down] - R - EVO_BEAT) / (back_end - R - EVO_BEAT)) ** 2
+    total = total * shape
+    # 受け渡しの区間で、まっすぐ（直線で）消していく。ループ側はこの区間で直線で立ち上がるので、足すと一定になる
+    end = seconds(EVO_HANDOFF + EVO_XFADE) + seconds(0.05)
+    total = total[:, :end]
+    a, b = seconds(EVO_HANDOFF), seconds(EVO_HANDOFF + EVO_XFADE)
+    total[:, a:b] *= np.linspace(1, 0, b - a)
+    total[:, b:] = 0
+    return total
 
 
-def evo_born():
-    """進化したあとの、晴れやかな BGM（E → B/D# → C#m → A）。"""
-    strings, bells, harps, low, horn = Bus(24), Bus(24), Bus(24), Bus(24), Bus(24)
-    chords = [
-        (['B3', 'E4', 'G#4'], 'E2', ['E3', 'B3', 'E4', 'G#4'], 'E4'),
-        (['B3', 'D#4', 'F#4'], 'D#2', ['D#3', 'B3', 'D#4', 'F#4'], 'D#4'),
-        (['G#3', 'C#4', 'E4'], 'C#2', ['C#3', 'G#3', 'C#4', 'E4'], 'E4'),
-        (['A3', 'C#4', 'E4', 'B4'], 'A1', ['A2', 'E3', 'A3', 'C#4'], 'C#4'),
-    ]
-    for k, (notes, bass, arp, horn_note) in enumerate(chords):
-        chord_pads(strings, notes, k * 4, 4.2, gain=0.12, attack=1.1, release=2.6, seed=1000 + 10 * k)
-        low.add(sub(hz(bass), 4.0, attack=0.8, release=2.0), k * 4, 0.24)
-        horn.add(pad(hz(horn_note), 3.6, 0.6, 2.2, harmonics=16, tilt=0.95, voices=2, detune=4, seed=1100 + k), k * 4 + 0.1, 0.07, 0.15)
-        for beat in range(4):
-            harps.add(harp(hz(arp[beat]), 2.2, seed=1200 + k * 10 + beat), k * 4 + beat, 0.15, -0.3 + 0.2 * beat)
-    melody(bells, [
-        (0.0, 'G#5'), (0.5, 'B5'), (1.0, 'E6'), (1.5, 'D#6'), (2.0, 'B5'), (2.5, 'G#5'), (3.0, 'F#5'),
-        (4.0, 'F#5'), (4.5, 'B5'), (5.0, 'D#6'), (5.5, 'C#6'), (6.0, 'B5'), (6.5, 'F#5'), (7.0, 'D#5'),
-        (8.0, 'E5'), (8.5, 'G#5'), (9.0, 'C#6'), (9.5, 'B5'), (10.0, 'G#5'), (10.5, 'E5'), (11.0, 'D#5'),
-        (12.0, 'C#5'), (12.5, 'E5'), (13.0, 'A5'), (13.5, 'G#5'), (14.0, 'F#5'), (14.5, 'E5'), (15.0, 'F#5'), (15.5, 'B5'),
-    ], gain=0.15, dur=2.4, seed=1300, pan_spread=0.3)
-    sparkles(bells, ['E7', 'G#6', 'B6', 'F#7'], 0, 16, 5, gain=0.035, seed=1400)
-    finish_loop([(strings, 0.35, IR_HALL), (bells, 0.5, IR_HALL), (harps, 0.4, IR_HALL), (low, 0.1, IR_ROOM), (horn, 0.45, IR_HALL)],
-                'evolution-born.mp3', target=0.14)
+def evo_music():
+    """3曲を同じ倍率でそろえて書き出す（「そのあと」のループの大きさに合わせる）。"""
+    idle, cue, born = evo_idle_data(), evo_cue_data(), evo_born_data()
+    gain = 0.14 / loudness(born)
+    for name, data in [('idle', idle), ('cue', cue), ('born', born)]:
+        print(f'  {name}: loudness {loudness(data) * gain:.3f}, peak {np.max(np.abs(data)) * gain:.3f}')
+    for name, loop in [('evolution-idle.mp3', knee_limit(idle * gain)), ('evolution-born.mp3', knee_limit(born * gain))]:
+        write_mp3(name, np.concatenate([loop, loop[:, : seconds(OVERLAP)]], axis=1))
+    write_mp3('evolution-cue.mp3', knee_limit(cue * gain))
 
 
 def evo_sfx():
-    # 光の輪がのぼる（3つの澄んだ音。輪がのぼる間隔 0.9 秒に合わせる）
+    # 光の輪がのぼる（主題の頭「ミ・ソ・シ」を1拍ずつ。輪がのぼる間隔 0.8 秒＝曲の1拍に合わせる）
     rings = Bus(5.0)
-    for i, name in enumerate(['E5', 'B5', 'E6']):
-        rings.add(bell(hz(name), 2.6, seed=i), i * 0.9, 0.4, -0.4 + 0.4 * i)
-        rings.add(glass(hz(name) * 2, 1.3, seed=10 + i), i * 0.9 + 0.01, 0.18, 0.4 - 0.4 * i)
+    for i, name in enumerate(['E5', 'G5', 'B5']):
+        rings.add(bell(hz(name), 2.6, seed=i), i * EVO_BEAT, 0.4, -0.4 + 0.4 * i)
+        rings.add(glass(hz(name) * 2, 1.3, seed=10 + i), i * EVO_BEAT + 0.01, 0.18, 0.4 - 0.4 * i)
     finish_once([(rings, 0.55, IR_HALL)], 'evolution-rings.mp3', target=0.19, fade_out=1.0, bitrate='128k')
     # 体の奥の鼓動（低い「ドクン」を2つと、光がにじむ澄んだ音）。3回鳴らす
     pulse = Bus(2.2)
@@ -537,12 +642,12 @@ def evo_sfx():
     for i, name in enumerate(['F#6', 'B6', 'C#7']):
         glimpse.add(glass(hz(name), 1.4, seed=71 + i), 0.36 + i * 0.03, 0.22, -0.5 + 0.5 * i)
     finish_once([(glimpse, 0.6, IR_HALL)], 'evolution-glimpse.mp3', target=0.16, fade_out=0.9, bitrate='128k')
-    # 光がはじける（衝撃と、明るい余韻）
+    # 光がはじける（衝撃と、明るい余韻。曲のロ長調の和音に合わせる）
     burst = Bus(3.2)
     burst.add(impact(2.2, 96, 30, seed=15), 0.0, 0.9)
     air = filtered_noise(1.2, low=3000, seed=16) * np.exp(-np.arange(seconds(1.2)) / SR * 4)
     burst.add(air, 0.0, 0.3)
-    for i, name in enumerate(['E6', 'B6', 'E7']):
+    for i, name in enumerate(['B5', 'F#6', 'B6']):
         burst.add(glass(hz(name), 1.6, seed=20 + i), 0.02, 0.25, -0.5 + 0.5 * i)
     finish_once([(burst, 0.5, IR_HALL)], 'evolution-burst.mp3', target=0.19, fade_out=1.0, bitrate='128k')
     # 新しい姿があらわれる（降りそそぐきらめきと和音）
@@ -564,7 +669,5 @@ if __name__ == '__main__':
         hatch_born()
         hatch_sfx()
     if which in ('all', 'evolution'):
-        evo_idle()
-        evo_cue()
-        evo_born()
+        evo_music()
         evo_sfx()

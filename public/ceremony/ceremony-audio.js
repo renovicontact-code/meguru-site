@@ -1,7 +1,9 @@
 /* 孵化の間・進化の間で使う音（BGM と効果音）。
    - BGM は「待つあいだ → 演出（ボタンを押した瞬間から） → そのあと」の 3 つを切り替える。
    - 音量はすみかの設定（BGM の音量・音のオン／オフ）に合わせる。iPhone では <audio> の音量が効かないので、すべて WebAudio の GainNode で調整する。
-   - ループの曲は「16 秒 ＋ 頭 0.6 秒の複製」で書き出してあり、16 秒ごとに次を重ねて 0.6 秒で受け渡すので、つなぎ目が出ない。
+   - ループの曲は「16 秒（loopLength で変えられる）＋ 頭 0.6 秒の複製」で書き出してあり、その長さごとに次を重ねて 0.6 秒で受け渡すので、つなぎ目が出ない。
+   - 演出の曲から「そのあと」のループへは、押した瞬間から loopAt 秒ちょうどの時刻（音の時計）に受け渡す。
+     演出の曲とループが同じ曲の続きとして作ってあれば（進化の間）、拍もずれずにそのままつながる。
    - 最初に画面にふれたときに鳴り始める（ブラウザが自動再生を止めるため）。 */
 (() => {
   'use strict'
@@ -19,7 +21,7 @@
     try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {} } catch { return {} }
   }
 
-  const create = ({ base, loops, cue, effects = {}, toggle }) => {
+  const create = ({ base, loops, cue, effects = {}, toggle, loopLength = LOOP_LEN }) => {
     const settings = readSettings()
     const volume = typeof settings.bgmVolume === 'number' && Number.isFinite(settings.bgmVolume)
       ? Math.min(100, Math.max(0, settings.bgmVolume))
@@ -35,6 +37,8 @@
     let cueVoice = null
     let bornTimer = 0
     let cuePressedAt = -Infinity
+    // 演出の曲の頭（押した瞬間）が、音の時計でいつにあたるか。受け渡しの時刻をここから決める
+    let cueStartedAt = null
 
     const files = [loops.idle, loops.born, cue.file, ...Object.values(effects)].filter(Boolean)
     const raw = new Map()
@@ -93,7 +97,7 @@
     /* ---------- ループの BGM ---------- */
     const pump = (voice) => {
       const buffer = voice.buffer
-      const length = Math.min(LOOP_LEN, buffer.duration - OVERLAP)
+      const length = Math.min(loopLength, buffer.duration - OVERLAP)
       while (voice.nextAt < ctx.currentTime + 1.5) {
         const at = voice.nextAt
         const source = ctx.createBufferSource()
@@ -116,14 +120,15 @@
         voice.nextAt = at + length
       }
     }
-    const startLoop = (file, fadeIn) => {
+    const startLoop = (file, fadeIn, startAt) => {
       const voice = { file, gain: ctx.createGain(), sources: new Set(), first: true, nextAt: 0, timer: 0, stopped: false }
       voice.gain.connect(bgmBus)
       voice.gain.gain.setValueAtTime(0, ctx.currentTime)
       load(file).then((buffer) => {
         if (voice.stopped) return
         voice.buffer = buffer
-        voice.nextAt = ctx.currentTime + 0.03
+        // 時刻の指定があれば、その時刻ちょうどから（過ぎていたら、すぐに）
+        voice.nextAt = Math.max(ctx.currentTime + 0.03, startAt || 0)
         voice.gain.gain.setValueAtTime(0, voice.nextAt)
         voice.gain.gain.linearRampToValueAtTime(1, voice.nextAt + fadeIn)
         pump(voice)
@@ -143,7 +148,7 @@
         voice.gain.disconnect()
       }
     }
-    const playLoopFor = (name, fadeIn) => {
+    const playLoopFor = (name, fadeIn, startAt) => {
       const file = loops[name]
       // そのあとの曲がない（物語の中で、演出の曲が鳴りやんだら終わる）ときは、何もつながない
       if (!file) {
@@ -153,7 +158,7 @@
       }
       if (loopVoice && !loopVoice.stopped && loopVoice.file === file) return
       stopVoice(loopVoice, 1.2)
-      loopVoice = running() ? startLoop(file, fadeIn) : null
+      loopVoice = running() ? startLoop(file, fadeIn, startAt) : null
     }
 
     /* ---------- 演出の曲 ---------- */
@@ -173,7 +178,9 @@
         const source = ctx.createBufferSource()
         source.buffer = buffer
         source.connect(voice.gain)
-        source.start(ctx.currentTime, Math.max(0, offset))
+        const at = ctx.currentTime
+        source.start(at, Math.max(0, offset))
+        cueStartedAt = at - Math.max(0, offset)
         voice.sources.add(source)
       }
       const ready = decoded.get(cue.file)
@@ -282,16 +289,19 @@
         window.clearTimeout(bornTimer)
         scene = 'cue'
         cuePressedAt = performance.now()
+        cueStartedAt = null
         stopCue(0)
         applyScene()
         // loopAt がないときは、演出の曲が最後まで鳴って、そのまま静かに終わる
         if (typeof cue.loopAt !== 'number') return
+        // 受け渡しの少し前に準備して、音の時計で loopAt 秒ちょうどに鳴らし始める（タイマーの遅れで拍がずれないように）
+        const lead = 0.8
         bornTimer = window.setTimeout(() => {
           if (scene !== 'cue') return
           // 演出の曲の余韻は、そのまま自然に消える
           scene = 'born'
-          playLoopFor('born', cue.fadeIn || 3)
-        }, cue.loopAt * 1000)
+          playLoopFor('born', cue.fadeIn || 3, cueStartedAt === null ? undefined : cueStartedAt + cue.loopAt)
+        }, Math.max(0, cue.loopAt - lead) * 1000)
       },
       /** 'idle'（待つあいだ）・'born'（そのあと）・'silent'（BGM を止める）に切り替える。 */
       scene: setScene,

@@ -15,6 +15,7 @@ import { useEchoText } from '../lib/echo-name'
 import type { SanctuaryTheme } from '../lib/sanctuary'
 import { dragonVitalityAppearance } from '../lib/sanctuary'
 import { playCompanionTouchSound, playPlaceMenuSound, playVitalityRiseSound, soundUnlocked } from '../lib/sound'
+import { createLinePicker, ECHO_TAP_LINES, EGG_TAP_LINES, eggWarmth } from '../lib/companion-lines'
 import './CompanionTouch.css'
 
 const PORTRAIT_SIZE = { width: 941, height: 1672 }
@@ -180,17 +181,7 @@ const ECHO_VITAL_STATUS: Record<FinancialEchoVitalityStateId, string> = {
   curled: 'うずくまって休んでいます',
 }
 
-const ECHO_REACTIONS = [
-  '「……すう。あたたかいね」',
-  '「あなたの手のひら、おひさまみたい」',
-  '「もっと、あなたの話を聞かせて」',
-]
-
-const EGG_REACTIONS = [
-  '卵が、かすかに揺れた。',
-  '殻の内側で、小さな命が動いた気がする。',
-  '卵の表面が、ほんのりとあたたかい。',
-]
+const ECHO_STAGE_GROWTH: Record<number, number> = { 1: 1, 2: 1.1, 3: 1.2 }
 
 // チュートリアルで次のシーンを再生するまでは、「次の一歩」に、そのシーンへ進むボタンを出す。
 const NEXT_SCENE_HREFS: Partial<Record<string, string>> = {
@@ -613,7 +604,10 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const ambientVitality = weakDragonCompanion ? dragonVitality : financialVitality
   const ambientRatio = Math.max(0, Math.min(100, ambientVitality)) / 100
   const backgroundRecovered = ambientVitality > 25
+  // 進化するたびに、エコーが少しずつ大きくなる（幼児期 1 → 反抗期 1.1 → 思春期 1.2。足もとを動かさずに大きくする）
+  const echoGrowth = evolved ? ECHO_STAGE_GROWTH[stage] ?? 1 : 1
   const habitatVitalityStyle = {
+    '--echo-growth': String(echoGrowth),
     // 弱った0〜25％だけを暗めにし、26％以上では庭の通常表示へ戻す。
     '--habitat-lakeside-brightness': backgroundRecovered ? '1' : (0.7 + ambientRatio * 0.3).toFixed(3),
     '--habitat-lakeside-saturation': backgroundRecovered ? '1' : (0.55 + ambientRatio * 0.45).toFixed(3),
@@ -621,8 +615,16 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     '--habitat-eerie-opacity': backgroundRecovered ? '0' : (Math.pow(1 - ambientRatio, 1.4) * 0.42).toFixed(3),
   } as CSSProperties
   const vitalityState = financialEchoVitalityState(financialVitality)
-  const [reactionIndex, setReactionIndex] = useState(-1)
-  const [eggReactionIndex, setEggReactionIndex] = useState(-1)
+  // ふれたときの一言（エコーは生命力の段階ごと、卵はふれた回数ごとに、src/lib/companion-lines.ts から選ぶ）
+  const [echoLine, setEchoLine] = useState<string | null>(null)
+  const [eggLine, setEggLine] = useState<string | null>(null)
+  const [pickLine] = useState(() => createLinePicker())
+  const eggTouches = useRef(0)
+  // 大きくなったぶん、名前をエコーの頭の上へ持ち上げる（エコーの枠の高さは画面幅で変わるので、実際の高さから決める）
+  const echoButtonRef = useRef<HTMLButtonElement | null>(null)
+  const [echoNameLift, setEchoNameLift] = useState(0)
+  // 生命力の段階が変わってから最初にふれたときは、その段階の「今の調子」の一言を見せる
+  const quoteShownFor = useRef<string | null>(null)
   const [latchedVitalityText, setLatchedVitalityText] = useState<string | null>(null)
   const [responding, setResponding] = useState(false)
   const [dragonInfoVisible, setDragonInfoVisible] = useState(false)
@@ -806,14 +808,26 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     }
   }, [reduced])
 
+  useLayoutEffect(() => {
+    const button = echoButtonRef.current
+    if (!button || echoGrowth === 1) {
+      setEchoNameLift(0)
+      return
+    }
+    const measure = () => setEchoNameLift(Math.round((echoGrowth - 1) * button.offsetHeight))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(button)
+    return () => observer.disconnect()
+  }, [echoGrowth, eggReceived])
+
   const touchEgg = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    setEggReactionIndex((current) => (current + 1) % EGG_REACTIONS.length)
+    eggTouches.current += 1
+    const warmth = eggWarmth(eggTouches.current)
+    setEggLine(pickLine(`egg-${warmth}`, EGG_TAP_LINES[warmth]))
     playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: 'egg', reduced })
     playCompanionTouchSound(soundOn, 'egg')
   }
-
-  // タップのたびに順番に表示する一言。金融エコーは今の調子の一言から始まる。
-  const echoLines = financialEcho ? [vitalityState.quote, ...ECHO_REACTIONS] : ECHO_REACTIONS
 
   const touchEcho = (event: ReactMouseEvent<HTMLButtonElement>) => {
     // 生命力が上がる演出の間（ふれるのを待っている間も）は、ふれたときの反応を重ねない（ドラゴンと同じ）
@@ -827,14 +841,20 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     if (financialEcho && financialVitality === 0) {
       // 生命力0では、触れた動きだけを返し、セリフは表示しない。
       setLatchedVitalityText(null)
-      setReactionIndex(-1)
+      setEchoLine(null)
     } else if (financialEcho && financialVitalityReaction) {
       // 生命力の変化メッセージが届いているときは、最初のタップでそれを見せる
       setLatchedVitalityText(financialVitalityReaction.text)
+      quoteShownFor.current = vitalityState.id
       onFinancialVitalityReactionSeen()
     } else {
       setLatchedVitalityText(null)
-      setReactionIndex((current) => (current + 1) % echoLines.length)
+      if (quoteShownFor.current !== vitalityState.id) {
+        quoteShownFor.current = vitalityState.id
+        setEchoLine(vitalityState.quote)
+      } else {
+        setEchoLine(pickLine(`echo-${vitalityState.id}`, ECHO_TAP_LINES[vitalityState.id]))
+      }
     }
     setResponding(true)
     if (responseTimer.current) window.clearTimeout(responseTimer.current)
@@ -1091,14 +1111,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         ? '…'
         : DRAGON_TOUCH_LINES[dragonAppearance.band][dragonTouchCount % DRAGON_TOUCH_LINES[dragonAppearance.band].length])
     : !evolved
-      ? eggReactionIndex >= 0
-        ? EGG_REACTIONS[eggReactionIndex]
-        : null
-    : financialEcho
-      ? riseWhisper ?? latchedVitalityText ?? (reactionIndex >= 0 ? echoLines[reactionIndex] : null)
-      : reactionIndex >= 0
-        ? echoLines[reactionIndex]
-        : null
+      ? eggLine
+      : riseWhisper ?? latchedVitalityText ?? echoLine
 
   return (
     <main ref={rootRef} style={habitatVitalityStyle} className={`sanctuary sanctuary-habitat theme-${theme} ${eggReceived ? 'has-egg' : 'is-awaiting-egg'} ${weakDragonCompanion ? 'has-weak-dragon' : ''} ${showStoryBook ? 'has-story-book' : ''} ${weakDragonCompanion && dragonVitality >= 100 ? 'is-dragon-recovered' : ''} ${evolved ? 'has-evolved' : ''} ${stage >= 2 ? 'is-fully-evolved' : ''} ${responding ? 'is-responding' : ''}`}>
@@ -1114,7 +1128,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       <div className="habitat-desk-layer" ref={deskLayerRef}>
         <div className="habitat-companion" style={weakDragonLayout}>
           {eggReceived && (
-            <span className="habitat-echo-name">
+            <span className="habitat-echo-name" style={echoNameLift ? { translate: `0 ${-echoNameLift}px` } : undefined}>
               <i />{echoName}
             </span>
           )}
@@ -1133,6 +1147,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
             {eggReceived ? (
               <button
                 type="button"
+                ref={echoButtonRef}
                 className={`habitat-echo-button${financialEcho && (risePhase === 'rising' || risePhase === 'transforming') ? ' is-vitality-rising' : ''}${financialEcho && risePhase === 'rising' ? ' is-vitality-charging' : ''}${financialEcho && risePhase === 'transforming' ? ' is-vitality-transforming' : ''}${financialEcho && riseWaiting ? ' is-rise-waiting' : ''}`}
                 onClick={evolved ? touchEcho : touchEgg}
                 aria-expanded={financialEcho ? dragonInfoVisible : undefined}

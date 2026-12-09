@@ -492,8 +492,8 @@
       size: rand(1, 2.2),
       source: [Math.min(255, p.r + 40), Math.min(255, p.g + 40), Math.min(255, p.b + 40)],
       target: WARM,
-      // 下からほどけていく覆い（1.8 秒）と同じ順で、粒が離れていく（覆いの枠は姿の上下に 20% ずつ広い）
-      delay: Math.max(0, 1.8 * (1.25 - (.2 + p.ny) / 1.4) / 1.5 + rand(-.1, .1)),
+      // 下からほどけていく覆い（DISSOLVE_SEC 秒）と同じ順で、粒が離れていく（覆いの枠は姿の上下に 20% ずつ広い）
+      delay: Math.max(0, DISSOLVE_SEC * (1.25 - (.2 + p.ny) / 1.4) / 1.5 + rand(-.1, .1)),
       free: false,
       mix: 0,
       alpha: 0,
@@ -528,8 +528,9 @@
       const bend = rand(-.45, .45)
       d.cx = d.sx + dx * rand(1.5, 1.9) - dy * bend
       d.cy = d.sy + dy * rand(1.5, 1.9) + dx * bend
-      d.delay = rand(0, .2)
-      d.travel = rand(1.3, 1.5)
+      // はじけてから姿があらわれるまで（1.6 秒）に、組み上がるように
+      d.delay = rand(0, .18)
+      d.travel = rand(1.2, 1.38)
       d.target = [Math.min(255, target.r + 30), Math.min(255, target.g + 30), Math.min(255, target.b + 30)]
       d.size = rand(1, 2)
     })
@@ -539,16 +540,20 @@
   const sound = window.MeguruCeremonyAudio
     ? window.MeguruCeremonyAudio.create({
       base: '../ceremony/audio/',
-      loops: { idle: 'evolution-idle.mp3', born: 'evolution-born.mp3' },
+      // 待つあいだ・演出・そのあとは、ひとつの曲（同じテンポ・同じ主題）として作ってある。
+      // ループは8小節（25.6 秒）。演出の曲は、姿があらわれてから長調の主題を4小節歌った 27.2 秒で、
+      // 「そのあと」のループ（主題の続きの小節から始まる）へ 0.6 秒で受け渡す（音源側で同じ長さだけ消してある）
+      loops: { idle: 'evolution-idle.mp3?v=20261209-one-piece', born: 'evolution-born.mp3?v=20261209-one-piece' },
+      loopLength: 25.6,
       // 作り直した音源は、古いものが残っていても読み直されるよう版をつける
-      cue: { file: 'evolution-cue.mp3?v=20261209-slow', loopAt: 16.9, fadeIn: 3 },
+      cue: { file: 'evolution-cue.mp3?v=20261209-one-piece', loopAt: 27.2, fadeIn: 0.6 },
       effects: {
-        rings: 'evolution-rings.mp3?v=20261209-slow',
+        rings: 'evolution-rings.mp3?v=20261209-one-piece',
         pulse: 'evolution-pulse.mp3',
         dissolve: 'evolution-dissolve.mp3?v=20261209-slow',
         condense: 'evolution-condense.mp3?v=20261209-slow',
         glimpse: 'evolution-glimpse.mp3',
-        burst: 'evolution-burst.mp3',
+        burst: 'evolution-burst.mp3?v=20261209-one-piece',
         reveal: 'evolution-reveal.mp3',
       },
       toggle: $('.ceremony-sound'),
@@ -565,10 +570,13 @@
   const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms))
   // 押した瞬間からの時刻で次の場面へ進む（待ち時間の誤差を積み重ねず、音とずれないようにする）
   // 各場面の始まる時刻（ミリ秒）。音源の EVO（tools/ceremony-audio/render.py）とそろえる。
+  // 曲（テンポ 75、1拍 0.8 秒）の拍に合わせてある。光の輪は1拍ごと、はじけるのは5小節目の頭。
   const T = {
-    pulse: 3200, beats: [3500, 4350, 5050], dissolve: 5800, condense: 7800,
-    tease: 9400, glimpses: [9800, 10600, 11250], hush: 11850, burst: 12600, reveal: 14400, done: 16800,
+    pulse: 3200, beats: [3600, 4400, 5200], dissolve: 5600, condense: 8000,
+    tease: 9600, glimpses: [10000, 10800, 11400], hush: 12000, burst: 12800, reveal: 14400, done: 16800,
   }
+  // 姿が下から光にほどけていく長さ（秒）。ほどけ終わってから、光が集まり始める
+  const DISSOLVE_SEC = 2.2
   let pressedAt = 0
   const waitUntil = (ms) => wait(Math.max(0, pressedAt + ms - performance.now()))
   const setPhase = (phase) => { body.dataset.phase = phase }
@@ -648,7 +656,7 @@
         { opacity: 1, transform: `translateY(${ringRise * .12}px) scale(1)`, offset: .14 },
         { opacity: .85, transform: `translateY(${ringRise * .7}px) scale(.86)`, offset: .7 },
         { opacity: 0, transform: `translateY(${ringRise}px) scale(.7)` },
-      ], { duration: 2000, delay: index * 900, easing: 'cubic-bezier(.3, .5, .3, 1)' })
+      ], { duration: 2000, delay: index * 800, easing: 'cubic-bezier(.3, .5, .3, 1)' })
     })
     play(before, [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-5%) scale(1.03)' }], { duration: 3000, easing: 'cubic-bezier(.4, 0, .3, 1)' })
     play(beforeLight, [{ opacity: 0 }, { opacity: .12, offset: .4 }, { opacity: .45 }], { duration: 3000, easing: 'ease-in' })
@@ -658,7 +666,7 @@
     ], { duration: 3000, easing: 'ease-in' })
     await waitUntil(T.pulse)
 
-    // 2. 体の奥で、鼓動が3回。打つたびに光が強くなる（3.2〜5.8 秒）
+    // 2. 体の奥で、鼓動が3回。打つたびに光が強くなる（3.2〜5.6 秒）
     setPhase('pulse')
     setCopy(COPY.pulse)
     setMode('pulse')
@@ -684,7 +692,7 @@
     }
     await waitUntil(T.dissolve)
 
-    // 3. 姿が下から、ゆっくり光の粒にほどけ、のぼっていく（5.8〜7.8 秒）
+    // 3. 姿が下から、ゆっくり光の粒にほどけ、のぼっていく（5.6〜8.0 秒）
     setPhase('dissolve')
     setCopy(COPY.dissolve)
     sound.effect('dissolve')
@@ -693,10 +701,10 @@
     play(beforeFloat, [
       { webkitMaskPosition: '0 0%', maskPosition: '0 0%' },
       { webkitMaskPosition: '0 100%', maskPosition: '0 100%' },
-    ], { duration: 1800, easing: 'linear' })
+    ], { duration: DISSOLVE_SEC * 1000, easing: 'linear' })
     await waitUntil(T.condense)
 
-    // 4. 光がひとつに集まる（7.8〜9.4 秒）
+    // 4. 光がひとつに集まる（8.0〜9.6 秒）
     setPhase('condense')
     setCopy(COPY.condense)
     sound.effect('condense')
@@ -709,7 +717,7 @@
     ], { duration: 1500, easing: 'ease-in' })
     await waitUntil(T.tease)
 
-    // 5. 光の繭の中に、新しい姿の影が見え隠れする（9.4〜11.85 秒）。少しずつ、はっきり見えてくる
+    // 5. 光の繭の中に、新しい姿の影が見え隠れする（9.6〜12.0 秒）。少しずつ、はっきり見えてくる
     setPhase('tease')
     setCopy(COPY.tease)
     orbitDots()
@@ -737,7 +745,7 @@
     }
     await waitUntil(T.hush)
 
-    // 6. 一瞬、すべてが静まる（11.85〜12.6 秒）。言葉も消え、光が核へ吸いこまれる
+    // 6. 一瞬、すべてが静まる（12.0〜12.8 秒）。言葉も消え、光が核へ吸いこまれる
     setPhase('hush')
     copy.classList.add('is-hushed')
     after.classList.remove('is-glimpse')
@@ -748,7 +756,7 @@
     ], { duration: 700, easing: 'cubic-bezier(.5, 0, .7, .4)' })
     await waitUntil(T.burst)
 
-    // 7. はじけて、粒が新しい姿を組み上げる（12.6〜14.4 秒）
+    // 7. はじけて、粒が新しい姿を組み上げる（12.8〜14.4 秒）
     setPhase('burst')
     sound.effect('burst')
     placeFlash()
@@ -830,6 +838,7 @@
   window.__startEvolution = evolve
   imagesReady().then(() => {
     fitArt()
+    body.classList.remove('is-art-pending')
     if (!embed) return
     window.__SCENE_READY__ = true
     tellParent('meguru-evolution-ready')

@@ -21884,3 +21884,11 @@ html.motion-reduced .habitat-echo-button.is-vitality-charging > img,
 html.motion-reduced .habitat-weak-dragon.is-vitality-charging > img,
 html.motion-reduced .habitat-echo-button.is-vitality-transforming > img,
 html.motion-reduced .habitat-weak-dragon.is-vitality-transforming > img { animation: none; }
+
+/* 進化するたびに、エコーが少しずつ大きくなる（--echo-growth：幼児期 1 → 反抗期 1.1 → 思春期 1.2。Sanctuary.tsx で設定）。
+   足もとの光ごと、足もと（エコーの枠の下端）を中心に大きくするので、芝生に立つ位置は変わらない。
+   名前は、大きくなったぶんだけ Sanctuary.tsx で持ち上げる。 */
+html .sanctuary-habitat.has-evolved .habitat-echo-stage {
+  scale: var(--echo-growth, 1);
+  transform-origin: 50% calc(100% - 40px);
+}

@@ -790,11 +790,94 @@ function companionMood(vitality?: number) {
   return 0
 }
 
+// エコーにふれたときの音。いちばん上の段階（生命力76以上）は、やわらかい「ぽわん」と、きらめく二つの鈴。
+// 生命力が下がるにつれて、半音ずつ低く（0近くでは1オクターブあまり下まで）、こもって、響きが長く残るようになり、
+// 鈴の重なりも明るい響き → さびしい短調 → 落ち着かない増4度へと変わる。さらに弱ると、揺らぐ鈴と、
+// ゆっくり沈んでいく震える音が混ざって、不気味になっていく（生命力0は、寝息のような音：'sleepy'）。
+function playEchoTouchSound(ctx: AudioContext, now: number, step: number, vitality?: number) {
+  const value = vitality === undefined || !Number.isFinite(vitality) ? 100 : Math.min(100, Math.max(0, vitality))
+  // 弱り具合：0（76以上）〜 1（生命力1）
+  const weak = value >= 76 ? 0 : Math.min(1, (76 - value) / 75)
+  const drop = 2 ** (-Math.round(14 * weak ** 1.1) / 12)
+  const master = ctx.createGain()
+  master.gain.value = 1.35 - 0.2 * weak
+  const tone = ctx.createBiquadFilter()
+  tone.type = 'lowpass'
+  tone.frequency.value = 12000 * 2 ** (-3.2 * weak)
+  tone.Q.value = 0.4 + 1.6 * weak * weak
+  const echo = ctx.createDelay(0.6)
+  echo.delayTime.value = 0.13 + 0.15 * weak
+  const echoGain = ctx.createGain()
+  echoGain.gain.value = 0.16 + 0.14 * weak
+  // 弱っているほど、響きがうつろに何度も返ってくる
+  const feedback = ctx.createGain()
+  feedback.gain.value = 0.32 * weak
+  master.connect(tone)
+  tone.connect(ctx.destination)
+  tone.connect(echo)
+  echo.connect(echoGain)
+  echoGain.connect(ctx.destination)
+  echo.connect(feedback)
+  feedback.connect(echo)
+
+  // 元気なうちは長調のペンタトニック、弱ってくると短調のペンタトニックから、ふれるたびに少しずつ違う高さを選ぶ
+  const major = [523.25, 587.33, 659.25, 783.99, 880]
+  const minor = [440, 523.25, 587.33, 659.25, 783.99]
+  const root = (weak < 0.33 ? major : minor)[step % 5] * drop
+  const second = weak < 0.3 ? root * 3 : weak < 0.6 ? root * 2 * 1.1892 : root * 2 * 1.4142 * 1.004
+
+  softAir(ctx, master, now, 0.36 + 0.3 * weak, 900 * 2 ** (-1.2 * weak), 900 * 2 ** (-1.2 * weak) * (2.9 - 2.3 * weak), 0.045 + 0.01 * weak)
+  softPop(ctx, master, now, 420 * drop, 620 * drop * (1 - 0.45 * weak), 0.14 + 0.1 * weak, 0.09 - 0.02 * weak)
+  bell(ctx, master, root * 2, now + 0.04 + 0.03 * weak, 0.6 + 0.7 * weak, 0.045 - 0.008 * weak)
+  bell(ctx, master, second, now + 0.12 + 0.08 * weak, 0.5 + 0.6 * weak, 0.026 - 0.004 * weak)
+  if (weak > 0.33) {
+    // 少しずれた高さの鈴を重ねて、響きを揺らがせる
+    bell(ctx, master, root * 2 * 1.013, now + 0.05 + 0.03 * weak, 0.9 + 0.5 * weak, 0.012 + 0.012 * (weak - 0.33) / 0.67)
+  }
+  if (weak > 0.55) {
+    // ゆっくり沈んでいく、震える低い音
+    const amount = (weak - 0.55) / 0.45
+    const at = now + 0.1
+    const length = 1.2 + 0.4 * amount
+    const ghost = ctx.createOscillator()
+    const ghostGain = ctx.createGain()
+    const wobble = ctx.createOscillator()
+    const wobbleDepth = ctx.createGain()
+    ghost.type = 'sine'
+    ghost.frequency.setValueAtTime(root, at)
+    ghost.frequency.exponentialRampToValueAtTime(root * 0.89, at + length)
+    wobble.type = 'sine'
+    wobble.frequency.value = 5.2
+    wobbleDepth.gain.value = root * (0.006 + 0.014 * amount)
+    wobble.connect(wobbleDepth)
+    wobbleDepth.connect(ghost.frequency)
+    ghostGain.gain.setValueAtTime(0.0001, at)
+    ghostGain.gain.exponentialRampToValueAtTime(0.008 + 0.018 * amount, at + 0.28)
+    ghostGain.gain.exponentialRampToValueAtTime(0.0001, at + length)
+    ghost.connect(ghostGain)
+    ghostGain.connect(master)
+    ghost.start(at)
+    wobble.start(at)
+    ghost.stop(at + length + 0.05)
+    wobble.stop(at + length + 0.05)
+  }
+  window.setTimeout(() => {
+    master.disconnect()
+    tone.disconnect()
+    feedback.disconnect()
+    echoGain.disconnect()
+  }, 3600)
+}
+
 export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSound, vitality?: number) {
   if (!enabled) return
   let ctx: AudioContext
   try { ctx = context() } catch { return }
   const now = ctx.currentTime + 0.01
+  if (kind === 'echo') {
+    playEchoTouchSound(ctx, now, companionTouchStep++, vitality)
+    return
+  }
   const mood = kind === 'egg' ? 2 : companionMood(vitality)
   const master = ctx.createGain()
   // 何度もふれる音なので、「＋」メニューの音のおよそ半分の大きさにする（弱っているときは少し小さく）
@@ -856,32 +939,6 @@ export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSo
       bell(ctx, master, root / 2, now + 0.06, 1, 0.048)
       bell(ctx, master, root / 2 * MINOR_THIRD, now + 0.2, 0.9, 0.026)
     }
-  } else if (mood === 3) {
-    // エコー・元気いっぱい：はずむ「ぽわん」と、駆けあがる長調の鈴ときらめき
-    softAir(ctx, master, now, 0.36, 1100, 3600, 0.05)
-    softPop(ctx, master, now, 460, 780, 0.13, 0.095)
-    bell(ctx, master, root * 2, now + 0.04, 0.6, 0.046)
-    bell(ctx, master, root * 2 * MAJOR_THIRD, now + 0.1, 0.55, 0.032)
-    bell(ctx, master, root * 3, now + 0.16, 0.5, 0.026)
-    bell(ctx, master, root * 4, now + 0.24, 0.42, 0.012)
-  } else if (mood === 2) {
-    // エコー・元気：やわらかい「ぽわん」と、きらめく二つの鈴
-    softAir(ctx, master, now, 0.36, 900, 2600, 0.045)
-    softPop(ctx, master, now, 420, 620, 0.14, 0.09)
-    bell(ctx, master, root * 2, now + 0.04, 0.6, 0.045)
-    bell(ctx, master, root * 3, now + 0.12, 0.5, 0.026)
-  } else if (mood === 1) {
-    // エコー・少し元気がない：はずみの少ない「ぽん」と、短調の二つの鈴
-    softAir(ctx, master, now, 0.42, 600, 1500, 0.04)
-    softPop(ctx, master, now, 400, 360, 0.15, 0.08)
-    bell(ctx, master, root, now + 0.05, 0.75, 0.042)
-    bell(ctx, master, root * MINOR_THIRD, now + 0.16, 0.7, 0.024)
-  } else {
-    // エコー・元気がない：沈むような低い「ぽ…」と、かすかな短調の鈴
-    softAir(ctx, master, now, 0.55, 320, 700, 0.045)
-    softPop(ctx, master, now, 330, 230, 0.2, 0.07)
-    bell(ctx, master, root / 2, now + 0.07, 1.1, 0.04)
-    bell(ctx, master, root / 2 * MINOR_THIRD, now + 0.24, 1, 0.018)
   }
   window.setTimeout(() => {
     master.disconnect()

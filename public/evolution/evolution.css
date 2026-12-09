@@ -246,6 +246,9 @@ body.ev {
   filter: brightness(0) invert(1) drop-shadow(0 0 16px rgba(255, 246, 222, .95)) drop-shadow(0 0 40px rgba(255, 190, 140, .75));
 }
 .evo-before.is-gone { visibility: hidden; }
+/* 開いた直後は、そのエコーの絵が読みこまれて大きさが決まるまで姿を出さない（別の姿が一瞬見えないように） */
+.evo-before { transition: opacity .45s ease; }
+.is-art-pending .evo-before { opacity: 0; visibility: hidden; transition: none; }
 
 /* 光の核と、はじける波 */
 .evo-core {
