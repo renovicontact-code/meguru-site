@@ -153,3 +153,39 @@ html.motion-reduced .scene[data-stage="s7"] #dragon-glow {
   animation: none !important;
   opacity: .86;
 }
+
+
+/* ドラゴンが光になって、本の姿へ変わる演出（s7 → s8）。app.js の transformDragonToBook が動かす。 */
+.morph-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.morph-layer[hidden] { display: none; }
+.morph-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* 姿の形のまま、白い光にした絵 */
+.morph-light {
+  position: absolute;
+  display: block;
+  object-fit: fill;
+  opacity: 0;
+  transform-origin: 50% 55%;
+  filter: brightness(0) invert(1) drop-shadow(0 0 12px rgba(255, 246, 222, .95)) drop-shadow(0 0 30px rgba(255, 206, 140, .8));
+  user-select: none;
+}
+.morph-flash {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, #fff 0%, rgba(255, 248, 226, .95) 22%, rgba(255, 226, 160, .6) 46%, rgba(255, 200, 140, 0) 72%);
+  filter: blur(2px);
+}
+.morph-ring {
+  position: absolute;
+  border: 2px solid rgba(255, 240, 206, .95);
+  border-radius: 50%;
+  opacity: 0;
+  box-shadow: 0 0 18px rgba(255, 214, 150, .85), inset 0 0 14px rgba(255, 214, 150, .6);
+}
+html.motion-reduced .morph-layer { display: none; }

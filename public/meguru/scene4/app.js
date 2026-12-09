@@ -520,6 +520,12 @@
       narrationText.textContent = currentLines()[lineIndex]
       renderInsightEditor()
       updateControls()
+    } else if (morphing) {
+      // ドラゴンが本へ変わる演出のあいだは文を出さず、本が現れてから打ち始める
+      typeController?.cancel()
+      typeController = null
+      typing = false
+      narrationText.textContent = ''
     } else if (current.id === 's9' && lineIndex < 0) {
       // 回復後の姿を先に見せるだけに留め、最初の一文は「次へ」を押すまで表示しない。
       typeController?.cancel()
@@ -857,6 +863,265 @@
     window.location.assign(((window.__SITE_ROOT__||'/')+'echo-archive/index.html?story-learning=1&story-task=next'))
   }
 
+  /* ---------- ドラゴンが光になって、本の姿へ変わる（s7 → s8） ---------- */
+  // 0〜0.9秒：ドラゴンが光を帯びて白く輝き、光の粒がのぼる
+  // 0.9〜1.5秒：光になった姿が、本の置かれる場所へぎゅっと縮んで吸いこまれる
+  // 1.5秒：光がはじけ、白い光の形から本が現れる（2.5秒で落ち着き、文が始まる）
+  const MORPH = Object.freeze({ collapse: 900, emerge: 1500, settle: 2500 })
+  let morphing = false
+  const morph = (() => {
+    const layer = document.createElement('div')
+    layer.className = 'morph-layer'
+    layer.setAttribute('aria-hidden', 'true')
+    layer.hidden = true
+    const dragonLight = document.createElement('img')
+    const bookLight = document.createElement('img')
+    dragonLight.className = 'morph-light'
+    bookLight.className = 'morph-light'
+    for (const img of [dragonLight, bookLight]) { img.alt = ''; img.draggable = false }
+    const flash = document.createElement('div')
+    flash.className = 'morph-flash'
+    const ring = document.createElement('div')
+    ring.className = 'morph-ring'
+    const canvas = document.createElement('canvas')
+    canvas.className = 'morph-canvas'
+    layer.append(canvas, flash, ring, dragonLight, bookLight)
+    visualStage.appendChild(layer)
+    return { layer, dragonLight, bookLight, flash, ring, canvas, ctx: canvas.getContext('2d') }
+  })()
+  const morphAnimations = []
+  const morphPlay = (element, keyframes, options) => {
+    const animation = element.animate(keyframes, { fill: 'forwards', ...options })
+    morphAnimations.push(animation)
+    return animation
+  }
+  const stageRectOf = (element) => {
+    const stage = visualStage.getBoundingClientRect()
+    const rect = element.getBoundingClientRect()
+    return { left: rect.left - stage.left, top: rect.top - stage.top, width: rect.width, height: rect.height }
+  }
+  const placeAt = (element, rect) => Object.assign(element.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` })
+
+  // 光の粒（キャンバス）
+  const morphParticles = []
+  let morphFrame = 0
+  let morphLast = 0
+  const rand = (min, max) => min + Math.random() * (max - min)
+  function sizeMorphCanvas() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const { width, height } = visualStage.getBoundingClientRect()
+    morph.canvas.width = Math.round(width * dpr)
+    morph.canvas.height = Math.round(height * dpr)
+    morph.ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  }
+  function drawSparkle(ctx, x, y, r, rotation) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(rotation)
+    ctx.beginPath()
+    for (let i = 0; i < 8; i += 1) {
+      const radius = i % 2 === 0 ? r : r * 0.24
+      const angle = (i / 8) * Math.PI * 2
+      ctx.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius)
+    }
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+  }
+  function morphTick(now) {
+    const dt = Math.min(0.05, (now - morphLast) / 1000)
+    morphLast = now
+    const ctx = morph.ctx
+    const { width, height } = visualStage.getBoundingClientRect()
+    ctx.clearRect(0, 0, width, height)
+    ctx.globalCompositeOperation = 'lighter'
+    for (let i = morphParticles.length - 1; i >= 0; i -= 1) {
+      const p = morphParticles[i]
+      p.life += dt
+      if (p.life < 0) continue
+      const k = p.life / p.max
+      if (k >= 1) { morphParticles.splice(i, 1); continue }
+      if (p.kind === 'rise') {
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        const alpha = Math.sin(k * Math.PI) * 0.85
+        ctx.fillStyle = `rgba(255, 236, 180, ${alpha})`
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = `rgba(255, 214, 140, ${alpha * 0.18})`
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 4, 0, Math.PI * 2); ctx.fill()
+      } else if (p.kind === 'swirl') {
+        // 本の置かれる場所のまわりを回りながら、吸いこまれていく
+        const px = p.cx + Math.cos(p.a) * p.r
+        const py = p.cy + Math.sin(p.a) * p.r * 0.55
+        p.a += p.spin * dt * (1.5 + 60 / Math.max(14, p.r))
+        p.r *= Math.exp(-p.pull * dt)
+        const x = p.cx + Math.cos(p.a) * p.r
+        const y = p.cy + Math.sin(p.a) * p.r * 0.55
+        if (p.r < 4) { morphParticles.splice(i, 1); continue }
+        ctx.strokeStyle = `rgba(255, 232, 170, ${Math.min(1, p.life * 4) * 0.85})`
+        ctx.lineWidth = p.size
+        ctx.lineCap = 'round'
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke()
+      } else if (p.kind === 'burst') {
+        const drag = Math.pow(0.14, dt)
+        p.vx *= drag
+        p.vy = p.vy * drag + 30 * dt
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        const alpha = (1 - k) * 0.95
+        ctx.fillStyle = `rgba(255, 240, 200, ${alpha})`
+        if (p.star) drawSparkle(ctx, p.x, p.y, p.size * 2.4, p.rot + k * 2)
+        else { ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill() }
+      } else if (p.kind === 'twinkle') {
+        const alpha = Math.sin(k * Math.PI)
+        ctx.fillStyle = `rgba(255, 248, 226, ${alpha * 0.95})`
+        drawSparkle(ctx, p.x, p.y, p.size * Math.sin(k * Math.PI), p.rot + k)
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over'
+    if (morphParticles.length || morphing) morphFrame = window.requestAnimationFrame(morphTick)
+    else morphFrame = 0
+  }
+  function startMorphParticles() {
+    if (morphFrame) return
+    morphLast = performance.now()
+    morphFrame = window.requestAnimationFrame(morphTick)
+  }
+
+  function transformDragonToBook() {
+    if (!canAct() || currentStage().id !== 's7') return
+    if (window.MeguruMotion.reduced()) {
+      goToStage(stageIndexById('s8'))
+      return
+    }
+    effectRunning = true
+    morphing = true
+    // 共通の「姿の入れ替わり」（ふわっと重ねて替える演出、scene-light.js）は、この変身の演出と重ねない
+    visualStage.dataset.entityDissolveSkip = 'true'
+    typeController?.cancel()
+    typeController = null
+    typing = false
+    narrationText.textContent = ''
+    updateControls()
+    window.MeguruStory.playMorph?.()
+
+    const dragonRect = stageRectOf(dragonLayer)
+    const bookTarget = window.MeguruSceneLayout.placeGroundBook({ style: {} }, visualStage, document.querySelector('.story-panel'))
+    const bookCenter = { x: bookTarget.left + bookTarget.width / 2, y: bookTarget.top + bookTarget.height / 2 }
+    const dragonCenter = { x: dragonRect.left + dragonRect.width / 2, y: dragonRect.top + dragonRect.height * 0.55 }
+    sizeMorphCanvas()
+    morph.layer.hidden = false
+    morph.dragonLight.src = dragonLayer.currentSrc || dragonLayer.src
+    placeAt(morph.dragonLight, dragonRect)
+    morph.bookLight.style.opacity = '0'
+    const orb = Math.max(80, bookTarget.width * 0.55)
+    placeAt(morph.flash, { left: bookCenter.x - orb / 2, top: bookCenter.y - orb / 2, width: orb, height: orb })
+    placeAt(morph.ring, { left: bookCenter.x - orb / 2, top: bookCenter.y - orb / 2, width: orb, height: orb })
+
+    // 1. ドラゴンが光を帯び、白く輝いていく。光の粒がのぼり、まわりから光が集まりはじめる
+    morphPlay(dragonLayer, [
+      { transform: 'translateY(0) scale(1)', filter: 'brightness(1.1) drop-shadow(0 0 14px rgba(255, 226, 145, .55))' },
+      { transform: 'translateY(-3%) scale(.985)', filter: 'brightness(1.7) drop-shadow(0 0 34px rgba(255, 230, 160, .95))' },
+    ], { duration: MORPH.collapse, easing: 'ease-in' })
+    morphPlay(morph.dragonLight, [
+      { opacity: 0, transform: 'translateY(0) scale(1)' },
+      { opacity: 0.15, offset: 0.35 },
+      { opacity: 0.92, transform: 'translateY(-3%) scale(.985)' },
+    ], { duration: MORPH.collapse, easing: 'ease-in' })
+    if (!dragonGlow.hidden) morphPlay(dragonGlow, [{ opacity: 0.8, transform: 'scale(1)' }, { opacity: 1, transform: 'scale(1.12)' }], { duration: MORPH.collapse, easing: 'ease-in' })
+    for (let i = 0; i < 46; i += 1) {
+      morphParticles.push({
+        kind: 'rise', life: -rand(0, 0.8), max: rand(0.9, 1.5),
+        x: dragonRect.left + dragonRect.width * rand(0.15, 0.85), y: dragonRect.top + dragonRect.height * rand(0.35, 0.95),
+        vx: rand(-14, 14), vy: rand(-70, -25), size: rand(0.8, 2),
+      })
+    }
+    for (let i = 0; i < 70; i += 1) {
+      morphParticles.push({
+        kind: 'swirl', life: -rand(0.2, 1.3), max: 3,
+        cx: bookCenter.x, cy: bookCenter.y, a: rand(0, Math.PI * 2), r: Math.max(dragonRect.width, 160) * rand(0.45, 0.75),
+        spin: Math.random() < 0.8 ? 1 : -1, pull: rand(1.6, 2.6), size: rand(0.8, 1.8),
+      })
+    }
+    startMorphParticles()
+
+    // 2. 光になった姿が、本の置かれる場所へ縮みながら吸いこまれていく
+    window.setTimeout(() => {
+      const dx = bookCenter.x - dragonCenter.x
+      const dy = bookCenter.y - dragonCenter.y
+      morphPlay(dragonLayer, [{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out' })
+      morphPlay(morph.dragonLight, [
+        { opacity: 0.92, transform: 'translate(0, -3%) scale(.985, .985)' },
+        { opacity: 1, transform: `translate(${dx * 0.55}px, ${dy * 0.55}px) scale(.55, .42)`, offset: 0.55 },
+        { opacity: 0.9, transform: `translate(${dx}px, ${dy}px) scale(.08, .06)` },
+      ], { duration: MORPH.emerge - MORPH.collapse, easing: 'cubic-bezier(.5, 0, .75, .2)' })
+      morphPlay(morph.flash, [
+        { opacity: 0, transform: 'scale(.15)' },
+        { opacity: 0.85, transform: 'scale(.55)' },
+      ], { duration: MORPH.emerge - MORPH.collapse, easing: 'ease-in' })
+    }, MORPH.collapse)
+
+    // 3. 光がはじけ、白い光の形から本が現れる
+    window.setTimeout(() => {
+      stageIndex = stageIndexById('s8')
+      lineIndex = 0
+      writeProgress({ stage: 's8', lineIndex: 0 })
+      renderStage()
+      layoutImageControls()
+      const bookRect = stageRectOf(bookLayer)
+      morph.bookLight.src = bookLayer.currentSrc || bookLayer.src
+      placeAt(morph.bookLight, bookRect)
+      // 吸いこまれた光の姿は、はじける光の中で消える
+      morphAnimations.filter((animation) => animation.effect?.target === morph.dragonLight).forEach((animation) => animation.cancel())
+      const grow = [
+        { transform: 'scale(.62)' },
+        { transform: 'scale(1.05)', offset: 0.55 },
+        { transform: 'scale(1)' },
+      ]
+      morphPlay(bookLayer, [{ opacity: 0 }, { opacity: 0, offset: 0.2 }, { opacity: 1 }], { duration: 900, easing: 'ease-out', fill: 'none' })
+      morphPlay(bookLayer, grow, { duration: 900, easing: 'cubic-bezier(.2, .8, .3, 1)', fill: 'none' })
+      morphPlay(morph.bookLight, [{ opacity: 1 }, { opacity: 0.95, offset: 0.3 }, { opacity: 0 }], { duration: 1000, easing: 'ease-in-out' })
+      morphPlay(morph.bookLight, grow, { duration: 900, easing: 'cubic-bezier(.2, .8, .3, 1)' })
+      morphPlay(morph.flash, [
+        { opacity: 0.85, transform: 'scale(.55)' },
+        { opacity: 1, transform: 'scale(1.5)', offset: 0.18 },
+        { opacity: 0, transform: 'scale(2.6)' },
+      ], { duration: 900, easing: 'ease-out' })
+      morphPlay(morph.ring, [
+        { opacity: 0, transform: 'scale(.3)' },
+        { opacity: 1, transform: 'scale(.8)', offset: 0.15 },
+        { opacity: 0, transform: 'scale(3.4)' },
+      ], { duration: 1100, easing: 'cubic-bezier(.2, .7, .3, 1)' })
+      // 浮かんでいるページや光も、本と一緒にふわりと現れる
+      for (const element of [pageLayer, pageAura, bindingGlow]) {
+        if (!element.hidden) morphPlay(element, [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], { duration: 900, easing: 'ease-out', fill: 'none' })
+      }
+      for (let i = 0; i < 64; i += 1) {
+        const angle = rand(0, Math.PI * 2)
+        const speed = rand(110, 420)
+        morphParticles.push({ kind: 'burst', life: 0, max: rand(0.8, 1.5), x: bookCenter.x, y: bookCenter.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed * 0.7, size: rand(0.9, 2.2), star: i % 6 === 0, rot: rand(0, Math.PI) })
+      }
+      for (let i = 0; i < 14; i += 1) {
+        morphParticles.push({ kind: 'twinkle', life: -rand(0.2, 0.9), max: rand(0.7, 1.2), x: bookRect.left + bookRect.width * rand(0.15, 0.85), y: bookRect.top + bookRect.height * rand(0.15, 0.8), size: rand(4, 9), rot: rand(0, Math.PI) })
+      }
+    }, MORPH.emerge)
+
+    // 4. 落ち着いたら、文を打ち始める（光の粒の余韻は、そのあと少しだけ残す）
+    window.setTimeout(() => {
+      morphing = false
+      effectRunning = false
+      delete visualStage.dataset.entityDissolveSkip
+      if (currentStage().id === 's8') startTypewriter(currentLines()[lineIndex])
+      else updateControls()
+    }, MORPH.settle)
+    window.setTimeout(() => {
+      if (morphing) return
+      morphAnimations.splice(0).forEach((animation) => animation.cancel())
+      morph.layer.hidden = true
+      morph.bookLight.style.opacity = '0'
+    }, MORPH.settle + 700)
+  }
+
   function performAction() {
     if (!canAct()) return
     const id = currentStage().id
@@ -864,7 +1129,7 @@
     else if (id === 's3') goToStage(stageIndexById('s4'))
     else if (id === 's4') openLearning()
     else if (id === 's5') receivePage()
-    else if (id === 's7') goToStage(stageIndexById('s8'))
+    else if (id === 's7') transformDragonToBook()
     else if (id === 's8') startBinding()
   }
 

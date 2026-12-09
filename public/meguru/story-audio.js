@@ -586,6 +586,67 @@
     haltSandstorm()
   }
 
+  // ドラゴンが光になって本へ変わる音（シーン4）。
+  // 光が集まる風の音とのぼっていく鈴（〜1.4秒）、本が現れる瞬間（1.5秒）の低い響きと明るい和音、余韻のきらめき。
+  function playMorph() {
+    const context = ensureAudio()
+    if (!context || !masterGain) return false
+    const now = context.currentTime
+    const length = Math.floor(context.sampleRate * 1.7)
+    const buffer = context.createBuffer(1, length, context.sampleRate)
+    const data = buffer.getChannelData(0)
+    let previous = 0
+    for (let index = 0; index < length; index += 1) {
+      previous = previous * 0.55 + (Math.random() * 2 - 1) * 0.45
+      data[index] = previous
+    }
+    const air = context.createBufferSource()
+    const band = context.createBiquadFilter()
+    const airGain = context.createGain()
+    air.buffer = buffer
+    band.type = 'bandpass'
+    band.Q.value = 1.1
+    band.frequency.setValueAtTime(320, now)
+    band.frequency.exponentialRampToValueAtTime(3400, now + 1.45)
+    airGain.gain.setValueAtTime(0.0001, now)
+    airGain.gain.exponentialRampToValueAtTime(0.06, now + 1.3)
+    airGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.62)
+    air.connect(band)
+    band.connect(airGain)
+    airGain.connect(masterGain)
+    air.onended = () => { air.disconnect(); band.disconnect(); airGain.disconnect() }
+    air.start(now)
+    air.stop(now + 1.7)
+    // 集まっていく鈴（E5 から上へ）
+    ;[659.25, 783.99, 987.77, 1174.66, 1318.51, 1567.98, 1975.53].forEach((frequency, index) => {
+      tone(frequency, 0.7, 0.042 - index * 0.003, 'triangle', 0.12 + index * 0.17)
+    })
+    // 本が現れる瞬間：やわらかい低い響き
+    const low = context.createOscillator()
+    const lowGain = context.createGain()
+    low.type = 'sine'
+    low.frequency.setValueAtTime(130, now + 1.5)
+    low.frequency.exponentialRampToValueAtTime(70, now + 2.3)
+    lowGain.gain.setValueAtTime(0.0001, now + 1.5)
+    lowGain.gain.exponentialRampToValueAtTime(0.1, now + 1.52)
+    lowGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4)
+    low.connect(lowGain)
+    lowGain.connect(masterGain)
+    low.onended = () => { low.disconnect(); lowGain.disconnect() }
+    low.start(now + 1.5)
+    low.stop(now + 2.45)
+    // 明るい和音（E5・G#5・B5・E6）と、上に重なる澄んだ倍音
+    ;[659.25, 830.61, 987.77, 1318.51].forEach((frequency, index) => {
+      tone(frequency, 1.7, 0.048, 'sine', 1.5 + index * 0.025)
+      tone(frequency * 2, 0.9, 0.012, 'triangle', 1.5 + index * 0.025)
+    })
+    // 余韻のきらめき
+    ;[2637.02, 2349.32, 1975.53, 1567.98].forEach((frequency, index) => {
+      tone(frequency, 0.5, 0.018, 'sine', 1.68 + index * 0.09)
+    })
+    return true
+  }
+
   // iPhone の Safari では audio 要素の volume を変えられない（常に最大のまま）。
   // そのため iPhone では、BGM を Web Audio のゲインに通し、フェードイン・フェードアウトをゲインで行う。
   // つなぎ替えは鳴らし始める前に済ませておく（鳴っている途中でつなぎ替えると、うまく小さくならないことがある）。
@@ -1003,6 +1064,7 @@
     playPaper,
     playBookOpen,
     playBookRise,
+    playMorph,
     playGlowReveal,
     playOrbitRotate,
     playOrbitTick,
