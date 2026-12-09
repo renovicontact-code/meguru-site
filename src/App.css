@@ -21690,3 +21690,160 @@ html.motion-reduced .salon-avatar-option:hover .salon-avatar-face {
 .discord-message-menu-action > svg {
   color: #f2d28a !important;
 }
+
+/* 生命力が上がっていく間（1.55秒）：体が「ぷわん」とふくらんでは戻り、そのたびに光が強くなる。
+   ふくらむのに合わせて光の輪が広がり、足もとから光の粒が立ちのぼる。上がりきると、たまった光がはじけて新しい姿になる。
+   （生命力の数値の動きが終わってから姿が変わる順番は、これまでと同じ） */
+.habitat-echo-button.is-vitality-charging > img,
+.habitat-weak-dragon.is-vitality-charging > img {
+  position: relative;
+  z-index: 1;
+  transform-origin: 50% 86%;
+  animation: vitalitySurgeBody 1550ms ease-in-out both;
+}
+@keyframes vitalitySurgeBody {
+  0% { scale: 1; filter: drop-shadow(0 0 0 rgba(242, 210, 138, 0)) brightness(1); }
+  12% { scale: 1.05 1.085; filter: drop-shadow(0 0 12px rgba(255, 226, 150, .62)) brightness(1.1); }
+  24% { scale: .985 .975; filter: drop-shadow(0 0 7px rgba(242, 210, 138, .42)) brightness(1.04); }
+  38% { scale: 1.06 1.095; filter: drop-shadow(0 0 16px rgba(255, 228, 155, .72)) brightness(1.14); }
+  50% { scale: .99 .98; filter: drop-shadow(0 0 10px rgba(242, 210, 138, .5)) brightness(1.08); }
+  64% { scale: 1.07 1.105; filter: drop-shadow(0 0 20px rgba(255, 230, 160, .8)) brightness(1.18); }
+  76% { scale: .995 .985; filter: drop-shadow(0 0 13px rgba(242, 210, 138, .6)) brightness(1.12); }
+  88% { scale: 1.09 1.13; filter: drop-shadow(0 0 28px rgba(255, 234, 168, .92)) brightness(1.3); }
+  100% { scale: 1.045 1.065; filter: drop-shadow(0 0 24px rgba(255, 234, 168, .88)) brightness(1.26); }
+}
+.habitat-echo-button.is-vitality-transforming > img,
+.habitat-weak-dragon.is-vitality-transforming > img {
+  transform-origin: 50% 86%;
+  animation: vitalitySurgeReveal 900ms cubic-bezier(.2, .7, .2, 1) both;
+}
+@keyframes vitalitySurgeReveal {
+  0% { opacity: .25; scale: 1.1 1.12; filter: brightness(1.9) drop-shadow(0 0 30px rgba(255, 238, 180, .95)); }
+  38% { opacity: 1; scale: .965 .955; filter: brightness(1.3) drop-shadow(0 0 20px rgba(255, 232, 165, .7)); }
+  66% { scale: 1.02 1.03; }
+  100% { opacity: 1; scale: 1; }
+}
+
+.vitality-surge {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.vitality-surge.is-aura { z-index: 0; }
+.vitality-surge.is-sparks,
+.vitality-surge.is-burst { z-index: 2; }
+/* 体の奥からにじむ光（ふくらむたびに強くなる） */
+.vitality-surge.is-aura::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 92%;
+  height: 92%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 244, 200, .62), rgba(242, 210, 138, .26) 38%, rgba(160, 230, 200, .08) 58%, transparent 70%);
+  filter: blur(4px);
+  transform: translate(-50%, -50%) scale(.4);
+  opacity: 0;
+  animation: vitalitySurgeGlow 1550ms ease-in-out both;
+}
+@keyframes vitalitySurgeGlow {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); }
+  12% { opacity: .55; transform: translate(-50%, -50%) scale(.82); }
+  24% { opacity: .3; transform: translate(-50%, -50%) scale(.72); }
+  38% { opacity: .7; transform: translate(-50%, -50%) scale(.94); }
+  50% { opacity: .42; transform: translate(-50%, -50%) scale(.84); }
+  64% { opacity: .82; transform: translate(-50%, -50%) scale(1.04); }
+  76% { opacity: .55; transform: translate(-50%, -50%) scale(.94); }
+  88% { opacity: .96; transform: translate(-50%, -50%) scale(1.16); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1.22); }
+}
+/* ふくらむたびに広がる光の輪 */
+.vitality-surge.is-aura > i {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 66%;
+  height: 66%;
+  border: 2.5px solid rgba(255, 240, 186, .95);
+  border-radius: 50%;
+  box-shadow: 0 0 16px rgba(255, 226, 150, .8), inset 0 0 14px rgba(190, 240, 214, .5);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.4);
+  animation: vitalitySurgeRing 760ms cubic-bezier(.16, .7, .3, 1) var(--surge-delay, 0ms) both;
+}
+.habitat-weak-dragon .vitality-surge.is-aura > i { width: 56%; height: 74%; }
+@keyframes vitalitySurgeRing {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); }
+  18% { opacity: .95; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.55); }
+}
+/* 足もとから立ちのぼる光の粒 */
+.vitality-surge.is-sparks > i {
+  position: absolute;
+  left: var(--spark-x, 50%);
+  bottom: 14%;
+  width: var(--spark-size, 5px);
+  height: var(--spark-size, 5px);
+  border-radius: 50%;
+  background: #fff6cf;
+  box-shadow: 0 0 8px #ffe39a, 0 0 16px rgba(186, 240, 212, .75);
+  opacity: 0;
+  animation: vitalitySurgeSpark 900ms ease-out var(--spark-delay, 0ms) both;
+}
+.vitality-surge.is-sparks > i:nth-child(3n) {
+  border-radius: 0;
+  background: #fff4c4;
+  -webkit-clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  width: calc(var(--spark-size, 5px) * 2.2);
+  height: calc(var(--spark-size, 5px) * 2.2);
+}
+@keyframes vitalitySurgeSpark {
+  0% { opacity: 0; transform: translate(0, 0) scale(.4); }
+  20% { opacity: 1; transform: translate(calc(var(--spark-drift, 0px) * .3), calc(var(--spark-rise, 80px) * -.2)) scale(1.1); }
+  100% { opacity: 0; transform: translate(var(--spark-drift, 0px), calc(var(--spark-rise, 80px) * -1)) scale(.6) rotate(90deg); }
+}
+/* 上がりきったとき：たまった光がはじける */
+.vitality-surge.is-burst > b {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 110%;
+  height: 110%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 240, .95), rgba(255, 238, 180, .55) 26%, rgba(190, 240, 214, .18) 48%, transparent 68%);
+  mix-blend-mode: screen;
+  transform: translate(-50%, -50%) scale(.5);
+  opacity: 0;
+  animation: vitalitySurgeFlash 760ms ease-out both;
+}
+.vitality-surge.is-burst > i {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 70%;
+  height: 70%;
+  border: 3px solid rgba(255, 244, 200, .95);
+  border-radius: 50%;
+  box-shadow: 0 0 22px rgba(255, 230, 160, .9);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.5);
+  animation: vitalitySurgeBurstRing 900ms cubic-bezier(.12, .7, .2, 1) both;
+}
+.vitality-surge.is-burst > i + i { animation-delay: 140ms; border-width: 2px; }
+@keyframes vitalitySurgeFlash {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.5); }
+  22% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.35); }
+}
+@keyframes vitalitySurgeBurstRing {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.5); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.1); }
+}
+html.motion-reduced .vitality-surge { display: none; }
+html.motion-reduced .habitat-echo-button.is-vitality-charging > img,
+html.motion-reduced .habitat-weak-dragon.is-vitality-charging > img,
+html.motion-reduced .habitat-echo-button.is-vitality-transforming > img,
+html.motion-reduced .habitat-weak-dragon.is-vitality-transforming > img { animation: none; }

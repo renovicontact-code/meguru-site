@@ -556,6 +556,45 @@ const STORY_SCENE_LINKS = Array.from({ length: 10 }, (_, index) => {
   }
 })
 
+// 学びのページを与えて生命力が上がっていく間、エコー（ドラゴン）の体に光がたまっていく演出。
+// 数値が上がる 1.55 秒に合わせて、体が「ぷわん」とふくらむたびに光の輪が広がり、足もとから光の粒が立ちのぼる。
+// 上がりきったら（姿が変わるとき）、たまった光がはじける。
+const SURGE_RING_DELAYS = [110, 510, 910, 1290]
+const SURGE_SPARKS = Array.from({ length: 16 }, (_, index) => ({
+  x: 18 + ((index * 37) % 64),
+  delay: (index * 83) % 1250,
+  size: 4 + (index % 3) * 2,
+  drift: ((index % 5) - 2) * 9,
+  rise: 70 + (index % 4) * 18,
+}))
+
+function VitalitySurge({ part }: { part: 'aura' | 'sparks' | 'burst' }) {
+  if (part === 'aura') {
+    return (
+      <span className="vitality-surge is-aura" aria-hidden="true">
+        {SURGE_RING_DELAYS.map((delay) => <i key={delay} style={{ '--surge-delay': `${delay}ms` } as CSSProperties} />)}
+      </span>
+    )
+  }
+  if (part === 'burst') {
+    return (
+      <span className="vitality-surge is-burst" aria-hidden="true">
+        <i /><i /><b />
+      </span>
+    )
+  }
+  return (
+    <span className="vitality-surge is-sparks" aria-hidden="true">
+      {SURGE_SPARKS.map((spark, index) => (
+        <i
+          key={index}
+          style={{ '--spark-x': `${spark.x}%`, '--spark-delay': `${spark.delay}ms`, '--spark-size': `${spark.size}px`, '--spark-drift': `${spark.drift}px`, '--spark-rise': `${spark.rise}px` } as CSSProperties}
+        />
+      ))}
+    </span>
+  )
+}
+
 export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, form, rebelType, adolescentAsset, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onEvolveEcho, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
@@ -784,7 +823,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     if (financialEcho) setDragonInfoVisible(financialVitality >= 25)
     // 生命力0の金融エコーは、弱ったドラゴンと同じ小さな身じろぎで応える。
     playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: financialEcho && financialVitality === 0 ? 'sleepy' : 'echo', reduced })
-    playCompanionTouchSound(soundOn, financialEcho && financialVitality === 0 ? 'sleepy' : 'echo')
+    playCompanionTouchSound(soundOn, financialEcho && financialVitality === 0 ? 'sleepy' : 'echo', financialEcho ? financialVitality : undefined)
     if (financialEcho && financialVitality === 0) {
       // 生命力0では、触れた動きだけを返し、セリフは表示しない。
       setLatchedVitalityText(null)
@@ -822,7 +861,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       tone: dragonVitality < 25 ? 'sleepy' : 'dragon',
       reduced,
     })
-    playCompanionTouchSound(soundOn, dragonVitality < 25 ? 'sleepy' : 'dragon')
+    playCompanionTouchSound(soundOn, dragonVitality < 25 ? 'sleepy' : 'dragon', dragonVitality)
   }
 
   const defaultEchoName = getEchoName(stage, form, rebelType)
@@ -1101,6 +1140,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                 aria-controls={financialEcho && dragonInfoVisible ? 'habitat-dragon-info' : undefined}
                 aria-label={evolved ? echoText(`エコーにふれる。生命力${shownVitality}％`) : '卵にふれる'}
               >
+                {financialEcho && !reduced && risePhase === 'rising' && <VitalitySurge part="aura" />}
                 <img
                   key={financialEcho ? currentEchoAppearance.src : 'egg'}
                   ref={eggImgRef}
@@ -1118,6 +1158,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                   } : undefined}
                 />
                 <span className="companion-touch-fx" ref={echoFxRef} aria-hidden="true" />
+                {financialEcho && !reduced && risePhase === 'rising' && <VitalitySurge part="sparks" />}
+                {financialEcho && !reduced && risePhase === 'transforming' && <VitalitySurge part="burst" />}
               </button>
             ) : weakDragonCompanion ? (
               <button
@@ -1130,6 +1172,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                 aria-controls={dragonInfoVisible ? 'habitat-dragon-info' : undefined}
                 aria-label={`銀灰のドラゴン、生命力${shownVitality}％。触れて反応を見る`}
               >
+                {!reduced && risePhase === 'rising' && <VitalitySurge part="aura" />}
                 <img
                   key={dragonAppearance.src}
                   className={`${dragonImageClass}${artVitality >= 100 ? ' is-recovered' : ''}`}
@@ -1147,6 +1190,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                   }}
                 />
                 <span className="companion-touch-fx" ref={dragonFxRef} aria-hidden="true" />
+                {!reduced && risePhase === 'rising' && <VitalitySurge part="sparks" />}
+                {!reduced && risePhase === 'transforming' && <VitalitySurge part="burst" />}
                 {dragonInfoVisible && (
                   <DragonVitalCard
                     name="銀灰のドラゴン"

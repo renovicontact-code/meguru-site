@@ -1,5 +1,5 @@
 import { siteUrl } from '@/lib/site-root'
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   Archive, ArrowLeft, ArrowRight, BookOpen, Check, Feather,
@@ -20,7 +20,7 @@ import {
 } from './learning'
 import { learningPages, type LearningClozeSegment } from '../lib/learning-pages'
 import { persistArchiveState, readArchiveState, usePersistentState } from './hooks/usePersistentState'
-import { playSound, setSoundVolume } from './lib/sound'
+import { isArchiveSoundKind, playSound, setSoundVolume } from './lib/sound'
 import { vimeoEmbedUrl } from '../lib/video-learning'
 import { localVideoUrl } from '../lib/local-video'
 import type { Book as TeachingBookData } from '../lib/data'
@@ -101,7 +101,7 @@ function Header({ screen, soundOn, onSound, onLibrary, onManage, onSettings, onE
       <div className="header-tools">
         <button className="icon-button mobile-library-nav" onClick={onLibrary} aria-label="学びのページをひらく" title="学びのページ"><Archive size={19} /></button>
         <button className="icon-button mobile-library-nav" onClick={onManage} aria-label="学びのページ管理をひらく" title="学びのページ管理"><NotebookPen size={19} /></button>
-        <button className="icon-button" onClick={onSound} aria-label={soundOn ? '音の演出をオフにする' : '音の演出をオンにする'} title={soundOn ? '音を消す' : '音をつける'}>{soundOn ? <Volume2 size={19} /> : <VolumeX size={19} />}</button>
+        <button className="icon-button" data-sfx="none" onClick={onSound} aria-label={soundOn ? '音の演出をオフにする' : '音の演出をオンにする'} title={soundOn ? '音を消す' : '音をつける'}>{soundOn ? <Volume2 size={19} /> : <VolumeX size={19} />}</button>
         <button className="icon-button" onClick={onSettings} aria-label="体験設定をひらく" title="体験設定"><Settings size={19} /></button>
       </div>
     </header>
@@ -118,7 +118,7 @@ function VolumeSetting({ value, soundOn, onChange, onPreview }: { value: number;
     <section className="volume-setting" aria-labelledby="volume-setting-label">
       <div className="volume-setting-heading"><label id="volume-setting-label" htmlFor="effect-volume"><b>効果音の音量</b><small>紙の音と操作の短い音に適用します</small></label><output htmlFor="effect-volume">{percent}<small>%</small></output></div>
       <div className="volume-slider"><VolumeX size={17} aria-hidden="true" /><input id="effect-volume" type="range" min="0" max="100" step="5" value={percent} aria-valuetext={`${percent}%`} onChange={(event) => onChange(Number(event.target.value) / 100)} /><Volume2 size={18} aria-hidden="true" /></div>
-      <button type="button" className="volume-preview" onClick={onPreview} disabled={!soundOn || percent === 0}><Volume2 size={15} />音を確認</button>
+      <button type="button" className="volume-preview" data-sfx="none" onClick={onPreview} disabled={!soundOn || percent === 0}><Volume2 size={15} />音を確認</button>
     </section>
   )
 }
@@ -298,15 +298,19 @@ function Reading({ book, onClose, onNote, onReview, storyMode = false, onStoryCo
           <div className="paper-topline"><GenreTag genre={book.genre} /><span>{VOLUME_LABELS[stage]}の学びのページ</span></div>
           <div className="reading-volume-tabs" role="group" aria-label="読む段階を選択">{([1, 2, 3] as VolumeStage[]).map((item) => <button key={item} disabled={item > availableStage} className={stage === item ? 'active' : ''} aria-pressed={stage === item} onClick={() => setStage(item)} title={item > availableStage ? STAGE_HINTS[item] : `${VOLUME_LABELS[item]}を読む`}><span>{VOLUME_LABELS[item]}</span><small>{item > availableStage ? '未獲得' : '獲得済み'}</small></button>)}</div>
           {!storyMode && availableStage < 3 && <p className="reading-next-condition"><b>{VOLUME_LABELS[(availableStage + 1) as VolumeStage]}の獲得条件</b>{STAGE_CONDITIONS[(availableStage + 1) as VolumeStage]}と獲得できます。</p>}
+          <div className="reading-stage-flip" key={`head-${stage}`}>
           <span className="reading-stage-label">学びのページ・{VOLUME_LABELS[stage]}</span>
           <h1 tabIndex={-1} data-screen-heading><span className="learning-stage-badge">{VOLUME_LABELS[stage]}</span><span>{volumeTitle(book, stage)}</span></h1>
           {hasCloze && <p className="learning-cloze-guide">重要な言葉は黒く伏せられています。隠れた部分をクリック・タップすると表示されます。</p>}
+          </div>
           {hasVideo && <LearningVideo url={book.videoUrl ?? ''} title={book.videoTitle || book.title} onEnded={handleVideoEnded} onAction={onStoryComplete} actionLabel={videoEnded ? '学習を完了して、初級ページを保存' : '動画を見なくても、学習を完了する'} actionDisabled={false} note={videoEnded ? '動画の再生完了を確認しました。' : '動画を最後まで再生しなくても、学習を完了できます。'} />}
+          <div className="reading-stage-flip is-body" key={`body-${stage}`}>
           <p className="book-lead">{volume.keyPoint}</p>
           <div className="paper-divider"><Sigil genre={book.genre} size={24} /></div>
-          <div className="book-body">{clozeParagraphs.map((segments, paragraphIndex) => <p key={paragraphIndex}>{segments.map((segment, segmentIndex) => <ClozeTextSegment key={`${stage}-${paragraphIndex}-${segmentIndex}`} segment={segment} />)}</p>)}</div>
+          <div className="book-body">{clozeParagraphs.map((segments, paragraphIndex) => <p key={paragraphIndex} style={{ '--n': Math.min(paragraphIndex, 10) } as CSSProperties}>{segments.map((segment, segmentIndex) => <ClozeTextSegment key={`${stage}-${paragraphIndex}-${segmentIndex}`} segment={segment} />)}</p>)}</div>
           {volume.example && <section className="reading-extra"><h2>具体例</h2><p>{volume.example}</p></section>}
           {volume.supplement && <section className="reading-extra"><h2>補足</h2><p>{volume.supplement}</p></section>}
+          </div>
           <div className="note-field"><label htmlFor="reading-note"><PenLine size={17} />自分の気づきを一言残す <span>任意</span></label><textarea id="reading-note" value={book.note ?? ''} onChange={(event) => onNote(event.target.value)} placeholder="読んで感じたことや、あとで思い出したいことを書けます" rows={3} maxLength={500} /><small>気づきの記入は、ページ獲得の条件ではありません。</small></div>
           <div className="reader-actions">{!storyMode && <button className="primary-button ink" onClick={onReview}><RotateCcw size={17} />元動画を復習する</button>}<button className="text-button light-ink" onClick={onClose}>{backLabel}</button></div>
         </article>
@@ -333,11 +337,43 @@ const STAGE_CONDITIONS: Record<VolumeStage, string> = {
 }
 
 // 学びのページ コレクション：学びの書に挟んである紙（学びのページ）の一覧と、選んだ一枚に書き込まれた段階（初級・中級・上級）。
-function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpenStage, onOpenDetail, onStartLearning, onDaily }: {
+// まだ獲得していない段階を押したとき：カードを小さく震わせ、鍵を揺らす（音は「ことっ」）
+function shakeLocked(event: ReactMouseEvent<HTMLElement>) {
+  const card = event.currentTarget
+  card.classList.remove('is-shaking')
+  void card.offsetWidth
+  card.classList.add('is-shaking')
+  card.addEventListener('animationend', () => card.classList.remove('is-shaking'), { once: true })
+}
+
+// 数字を 0 から数え上げて見せる（2けたの 0 埋め）。読み上げは、最後の数だけ。
+function CountUp({ value, reduced, pad = 2, delay = 0 }: { value: number; reduced: boolean; pad?: number; delay?: number }) {
+  const [shown, setShown] = useState(0)
+  useEffect(() => {
+    if (reduced) return
+    let frame = 0
+    let startedAt = 0
+    const duration = 700 + Math.min(value, 20) * 25
+    const timer = window.setTimeout(() => {
+      const step = (now: number) => {
+        if (!startedAt) startedAt = now
+        const progress = Math.min(1, (now - startedAt) / duration)
+        setShown(Math.round(value * (1 - (1 - progress) ** 3)))
+        if (progress < 1) frame = window.requestAnimationFrame(step)
+      }
+      frame = window.requestAnimationFrame(step)
+    }, delay)
+    return () => { window.clearTimeout(timer); window.cancelAnimationFrame(frame) }
+  }, [value, reduced, delay])
+  return <><span aria-hidden="true">{String(reduced ? value : shown).padStart(pad, '0')}</span><span className="sr-only">{value}</span></>
+}
+
+function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSelect, onOpenStage, onOpenDetail, onStartLearning, onDaily }: {
   books: Book[]
   catalogBooks: Book[]
   selectedId?: string
   hold: boolean
+  reduced: boolean
   onSelect: (id?: string) => void
   onOpenStage: (id: string, stage: VolumeStage) => void
   onOpenDetail: (id: string) => void
@@ -346,6 +382,26 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
 }) {
   const [filter, setFilter] = useState<CollectionFilter>('all')
   const bookHeading = useRef<HTMLHeadingElement>(null)
+  const filtersRef = useRef<HTMLDivElement>(null)
+  // 絞り込みの金色の札が、押したボタンへすべるように動く
+  useLayoutEffect(() => {
+    const group = filtersRef.current
+    if (!group) return
+    const update = () => {
+      const active = group.querySelector<HTMLElement>('button.is-active')
+      if (!active) return
+      group.style.setProperty('--pill-x', `${active.offsetLeft}px`)
+      group.style.setProperty('--pill-w', `${active.offsetWidth}px`)
+      if (!group.classList.contains('has-pill')) {
+        group.classList.add('has-pill')
+        window.requestAnimationFrame(() => group.classList.add('is-pill-ready'))
+      }
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(group)
+    return () => observer.disconnect()
+  }, [filter])
   const ownedIds = new Set(books.map((book) => book.id))
   // 獲得済みの学びに、公開中でまだ学んでいない教材を続けて並べ、全体の進み具合が一覧で分かるようにする。
   const entries: CollectionEntry[] = [
@@ -391,9 +447,9 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
           <p>動画で学ぶたびに、学びのページが一枚ずつこの本に挟まれていきます。最初の学習で初級を、元の動画を再復習して問いに答えるたびに中級・上級を獲得し、ページに書き足されます。一覧から選ぶと、本からページを取り出して読めます。</p>
         </div>
         <div className="collection-summary" aria-label="コレクションの概要">
-          <span><b>{String(ownedCount).padStart(2, '0')}<small>/{entries.length}</small></b><small>挟んだページ</small></span>
-          <span><b>{String(pageCount).padStart(2, '0')}<small>/{entries.length * 3}</small></b><small>獲得した段階</small></span>
-          <span><b>{String(completeCount).padStart(2, '0')}</b><small>コンプリート</small></span>
+          <span><b><CountUp value={ownedCount} reduced={reduced || hold} delay={260} /><small>/{entries.length}</small></b><small>挟んだページ</small></span>
+          <span><b><CountUp value={pageCount} reduced={reduced || hold} delay={380} /><small>/{entries.length * 3}</small></b><small>獲得した段階</small></span>
+          <span><b><CountUp value={completeCount} reduced={reduced || hold} delay={500} /></b><small>コンプリート</small></span>
         </div>
         <button type="button" className="collection-daily-link" onClick={onDaily}><MessageCircleQuestion size={18} /><span><b>日々の問いかけ</b><small>集めたページから、一日二回の問い</small></span><ArrowRight size={16} /></button>
       </section>
@@ -402,14 +458,15 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
         <section className="collection-list-panel" aria-labelledby="collection-list-title">
           <div className="collection-list-head">
             <h2 id="collection-list-title">ページの一覧</h2>
-            <div className="collection-filters" role="group" aria-label="獲得状況で絞り込む">
+            <div className="collection-filters" role="group" aria-label="獲得状況で絞り込む" ref={filtersRef}>
+              <span className="collection-filter-pill" aria-hidden="true" />
               {([['all', 'すべて'], ['incomplete', '未完成'], ['complete', 'コンプリート']] as const).map(([id, label]) => (
                 <button key={id} type="button" className={filter === id ? 'is-active' : ''} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
               ))}
             </div>
           </div>
           {visible.length ? (
-            <ol className="collection-list">
+            <ol className="collection-list" key={filter}>
               {visible.map((entry, index) => {
                 const title = entry.book.videoTitle || entry.book.title
                 const isCurrent = entry.book.id === book.id
@@ -426,7 +483,7 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
                       <span className="collection-list-cover" aria-hidden="true"><PageSheet genre={entry.book.genre} title={entry.book.title} stage={entry.owned} /></span>
                       <span className="collection-list-copy"><small>{GENRES[entry.book.genre].label}</small><b>{title}</b></span>
                       <span className="collection-list-state">
-                        <span className="collection-pips" aria-hidden="true">{([1, 2, 3] as VolumeStage[]).map((stage) => <i key={stage} className={entry.owned >= stage ? 'is-on' : ''} />)}</span>
+                        <span className="collection-pips" aria-hidden="true">{([1, 2, 3] as VolumeStage[]).map((stage) => <i key={stage} className={entry.owned >= stage ? 'is-on' : ''} style={{ '--p': stage - 1 } as CSSProperties} />)}</span>
                         <small>{entry.owned === 3 ? 'コンプリート' : entry.owned === 0 ? '白紙' : `${VOLUME_LABELS[entry.owned as VolumeStage]}まで`}</small>
                       </span>
                       <ArrowRight className="collection-list-arrow" size={16} aria-hidden="true" />
@@ -453,7 +510,7 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
               {videoTitle !== book.title && <p className="collection-book-subtitle">{book.title}</p>}
               {book.summary && <p className="collection-book-summary">{book.summary}</p>}
               <div className="collection-book-progress" aria-label={`3段階中${current.owned}段階まで獲得済み`}>
-                <b>{current.owned}<small>/ 3</small></b>
+                <b><CountUp value={current.owned} reduced={reduced || hold} pad={1} delay={240} /><small>/ 3</small></b>
                 <span className="collection-progress-track" aria-hidden="true"><i style={{ width: `${current.owned / 3 * 100}%` }} /></span>
                 <small>{current.owned === 3 ? '上級まで獲得しました' : current.owned === 0 ? 'まだ白紙のページです' : `あと${3 - current.owned}段階`}</small>
               </div>
@@ -467,8 +524,8 @@ function PageCollection({ books, catalogBooks, selectedId, hold, onSelect, onOpe
                   <button
                     type="button"
                     className={`collection-card ${unlocked ? 'is-owned' : 'is-locked'}`}
-                    disabled={!unlocked}
-                    onClick={() => onOpenStage(book.id, stage)}
+                    aria-disabled={unlocked ? undefined : true}
+                    onClick={(event) => { if (unlocked) onOpenStage(book.id, stage); else shakeLocked(event) }}
                     aria-label={unlocked ? `${VOLUME_LABELS[stage]}「${volumeTitle(book, stage)}」を読む` : `${VOLUME_LABELS[stage]}は未獲得です。${STAGE_HINTS[stage]}`}
                   >
                     <span className="collection-card-top"><span className="collection-card-badge">{VOLUME_LABELS[stage]}</span><small>STAGE 0{stage}</small></span>
@@ -658,19 +715,70 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     setReadingStage(stage)
     setReadingReturnScreen('collection')
     navigate('reading')
-    sound('paper')
   }
   // 動画で学ぶ（＋メニューの行き先の一つ）だけは、アーカイブから直接ひらける。
   const startLearning = () => window.location.assign(siteUrl('video-learning/index.html'))
   const exitToTop = () => window.location.assign(siteUrl(''))
   const sound = (kind: Parameters<typeof playSound>[0]) => { if (state.soundOn) playSound(kind, state.soundVolume) }
   const toggleSound = () => { const next = !state.soundOn; setState((prev) => ({ ...prev, soundOn: next })); if (next) playSound('tap', state.soundVolume) }
+  const soundRef = useRef(sound)
+  const reducedRef = useRef(reduced)
+  useEffect(() => { soundRef.current = sound; reducedRef.current = reduced })
+  // 学びのページを操作したときの効果音と、押した場所に広がる光の輪。
+  // 音はボタンの data-sfx で決める（なければボタンの種類から決める）。'none' は鳴らさない（自分で鳴らす場所）。
+  useEffect(() => {
+    if (!shellElement) return
+    const controlOf = (target: EventTarget | null) => {
+      const element = target instanceof Element ? target.closest<HTMLElement>('button, a[href], [role="button"], [role="switch"], summary') : null
+      return element && shellElement.contains(element) ? element : null
+    }
+    const soundFor = (control: HTMLElement) => {
+      const holder = control.closest<HTMLElement>('[data-sfx]')
+      if (holder?.dataset.sfx) return holder.dataset.sfx
+      if (control.getAttribute('aria-disabled') === 'true') return 'locked'
+      if (control.matches('.back-button, .collection-back')) return 'back'
+      if (control.matches('.collection-list-item')) return 'select'
+      if (control.matches('.collection-filters button')) return 'filter'
+      if (control.matches('.collection-card')) return 'card'
+      if (control.matches('.reading-volume-tabs button')) return 'flip'
+      if (control.matches('.learning-cloze')) return control.getAttribute('aria-expanded') === 'true' ? 'hide' : 'reveal'
+      if (control.matches('[role="switch"], .self-rating button')) return 'toggle'
+      return 'tap'
+    }
+    const onClick = (event: MouseEvent) => {
+      const control = controlOf(event.target)
+      if (!control || (control as HTMLButtonElement).disabled) return
+      const kind = soundFor(control)
+      if (kind !== 'none' && isArchiveSoundKind(kind)) soundRef.current(kind)
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (reducedRef.current || event.button > 0) return
+      const control = controlOf(event.target)
+      if (!control || (control as HTMLButtonElement).disabled) return
+      const ring = document.createElement('span')
+      ring.className = `archive-touch-ring${control.getAttribute('aria-disabled') === 'true' ? ' is-locked' : ''}`
+      ring.setAttribute('aria-hidden', 'true')
+      ring.style.left = `${event.clientX}px`
+      ring.style.top = `${event.clientY}px`
+      shellElement.appendChild(ring)
+      const remove = () => ring.remove()
+      ring.addEventListener('animationend', remove, { once: true })
+      window.setTimeout(remove, 1000)
+    }
+    shellElement.addEventListener('click', onClick)
+    shellElement.addEventListener('pointerdown', onPointerDown, { passive: true })
+    return () => {
+      shellElement.removeEventListener('click', onClick)
+      shellElement.removeEventListener('pointerdown', onPointerDown)
+    }
+  }, [shellElement])
 
   const updateBook = (id: string, patch: Partial<Book>) => setState((prev) => ({ ...prev, books: prev.books.map((book) => book.id === id ? { ...book, ...patch } : book) }))
   const appendReflection = (text: string) => {
     if (!activeBook) return
     setState((prev) => ({ ...prev, books: prev.books.map((book) => book.id === activeBook.id ? { ...book, reflections: [...book.reflections, { id: `reflection-${Date.now()}`, text, createdAt: new Date().toISOString() }] } : book) }))
     setToast('この学びに気づきを追記しました')
+    sound('success')
   }
 
   const startReview = (bookId: string, originQuestionId?: string) => {
@@ -732,7 +840,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     setState(result.state)
     setActiveAnswerId(result.record.id)
     setToast(result.earnedStage ? `回答を保存し、${VOLUME_LABELS[result.earnedStage]}ページがエコーの本に加わりました` : result.changed ? '回答を保存しました' : 'この回答はすでに保存されています')
-    if (result.changed) sound('paper')
+    if (result.changed) sound('success')
     return result.record.id
   }
 
@@ -773,7 +881,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     setState(next)
     setLibraryGenre(book.genre)
     setToast(publish ? `『${book.title}』を公開し、会員側へ反映しました` : `『${book.title || '無題の学び'}』の下書きを保存しました`)
-    sound('paper')
+    sound('success')
     return true
   }
 
@@ -834,7 +942,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const renderScreen = () => {
     if (screen === 'reading' && activeBook) return <Reading key={`${activeBook.id}-${storyLearning ? 1 : readingStage}`} book={activeBook} onClose={storyLearning ? onExit : () => navigate(readingReturnScreen)} onNote={storyLearning ? updateStoryNote : (note) => updateBook(activeBook.id, { note })} onReview={() => startReview(activeBook.id)} storyMode={storyLearning} onStoryComplete={completeStoryLearning} initialStage={storyLearning ? 1 : readingStage} closeLabel={storyLearning ? undefined : readingReturnScreen === 'collection' ? 'ページの一覧にもどる' : '学びの詳細にもどる'} />
     if (screen === 'manage') return <BookManager catalogBooks={state.catalogBooks} ownedBooks={state.books} genre={libraryGenre} onGenreChange={setLibraryGenre} onSave={saveManagedBook} reduced={reduced} echoGifts={echoGifts} onGiveEchoPages={onGiveEchoPages} onGoHome={onExit} />
-    if (screen === 'detail' && activeBook) return <Detail book={activeBook} answers={state.answers} onBack={openLibrary} onRead={() => { setReadingStage(1); setReadingReturnScreen('detail'); navigate('reading'); sound('paper') }} onAppend={appendReflection} onReview={(originQuestionId) => startReview(activeBook.id, originQuestionId)} onDaily={() => navigate('daily')} onOpenAnswer={openAnswerRecord} />
+    if (screen === 'detail' && activeBook) return <Detail book={activeBook} answers={state.answers} onBack={openLibrary} onRead={() => { setReadingStage(1); setReadingReturnScreen('detail'); navigate('reading') }} onAppend={appendReflection} onReview={(originQuestionId) => startReview(activeBook.id, originQuestionId)} onDaily={() => navigate('daily')} onOpenAnswer={openAnswerRecord} />
     if (screen === 'daily') return <DailyQuestions state={state} onAnswer={openDailyAssignment} onBack={openLibrary} onLibrary={openLibrary} />
     if (screen === 'review-learning' && activeBook && activeReviewSession) {
       const reviewBook = activeReviewSession.fromStage === acquiredStage(activeBook) ? activeBook : { ...activeBook, acquiredStage: activeReviewSession.fromStage }
@@ -842,7 +950,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
       return <ReviewLearning book={activeBook} session={activeReviewSession} question={question} onComplete={completeRelearning} onBack={() => navigate('detail')} />
     }
     if (screen === 'question' && activeQuestion && activeQuestionBook && activeLearningQuestion) return <QuestionScreen key={`${activeQuestion.questionId}-${activeQuestion.purpose}-${activeQuestion.assignmentId ?? activeQuestion.reviewSessionId ?? activeAnswerId ?? 'new'}`} book={activeQuestionBook} question={activeLearningQuestion} purpose={activeQuestion.purpose} assignmentId={activeQuestion.assignmentId} savedAnswer={activeAnswer} onSubmit={submitActiveAnswer} onUpdate={updateActiveAnswer} onBack={() => navigate(activeQuestion.returnTo ?? (activeQuestion.purpose === 'review' ? 'detail' : 'daily'))} onReview={() => startReview(activeQuestion.bookId, activeQuestion.questionId)} backLabel={activeQuestion.returnTo === 'detail' ? '学びの詳細にもどる' : undefined} />
-    return <PageCollection books={state.books} catalogBooks={state.catalogBooks} selectedId={collectionBookId} hold={showBookIntro && bookIntro === 'closed'} onSelect={setCollectionBookId} onOpenStage={openStage} onOpenDetail={(id) => { setCollectionBookId(id); openBook(id) }} onStartLearning={startLearning} onDaily={() => navigate('daily')} />
+    return <PageCollection books={state.books} catalogBooks={state.catalogBooks} selectedId={collectionBookId} hold={showBookIntro && bookIntro === 'closed'} reduced={reduced} onSelect={setCollectionBookId} onOpenStage={openStage} onOpenDetail={(id) => { setCollectionBookId(id); openBook(id) }} onStartLearning={startLearning} onDaily={() => navigate('daily')} />
   }
 
   const showBookIntro = screen === 'collection' && !storyLearning && bookIntro !== 'done'

@@ -42,6 +42,48 @@ function tone(context: AudioContext, frequency: number, start: number, duration:
   oscillator.stop(start + duration + 0.05)
 }
 
+// 学びのページを操作するときの効果音に使う、高さが動く短い音
+function glide(context: AudioContext, from: number, to: number, start: number, duration: number, volume = 0.04, wave: OscillatorType = 'sine') {
+  const oscillator = context.createOscillator()
+  const gain = context.createGain()
+  oscillator.type = wave
+  oscillator.frequency.setValueAtTime(from, start)
+  oscillator.frequency.exponentialRampToValueAtTime(to, start + duration * 0.7)
+  gain.gain.setValueAtTime(0.0001, start)
+  gain.gain.exponentialRampToValueAtTime(volume, start + 0.006)
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
+  oscillator.connect(gain)
+  gain.connect(getMaster(context))
+  oscillator.start(start)
+  oscillator.stop(start + duration + 0.03)
+}
+
+// 紙がこすれる・めくれる音（帯域を動かした雑音）
+let noiseBuffer: AudioBuffer | null = null
+function hiss(context: AudioContext, start: number, duration: number, from: number, to: number, volume = 0.03, q = 0.9, filterType: BiquadFilterType = 'bandpass') {
+  if (!noiseBuffer || noiseBuffer.sampleRate !== context.sampleRate) {
+    noiseBuffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.8), context.sampleRate)
+    const data = noiseBuffer.getChannelData(0)
+    for (let index = 0; index < data.length; index += 1) data[index] = Math.random() * 2 - 1
+  }
+  const source = context.createBufferSource()
+  const filter = context.createBiquadFilter()
+  const gain = context.createGain()
+  source.buffer = noiseBuffer
+  filter.type = filterType
+  filter.Q.value = q
+  filter.frequency.setValueAtTime(from, start)
+  filter.frequency.exponentialRampToValueAtTime(to, start + duration * 0.85)
+  gain.gain.setValueAtTime(0.0001, start)
+  gain.gain.exponentialRampToValueAtTime(volume, start + Math.min(0.03, duration * 0.3))
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
+  source.connect(filter)
+  filter.connect(gain)
+  gain.connect(getMaster(context))
+  source.start(start)
+  source.stop(start + Math.min(0.79, duration + 0.02))
+}
+
 function bell(context: AudioContext, frequency: number, start: number, duration: number, volume = 0.025) {
   tone(context, frequency, start, duration, volume, 'sine', 0.008)
   tone(context, frequency * 2, start, duration * 0.58, volume * 0.2, 'sine', 0.006)
@@ -109,7 +151,60 @@ function playOpeningScore(context: AudioContext, now: number) {
   ;[1174.66, 1479.98, 1760].forEach((note, index) => bell(context, note, now + 5.12 + index * 0.36, 1.15, 0.012))
 }
 
-export function playSound(kind: 'open' | 'paper' | 'share' | 'tap' | 'type', volume = soundVolume) {
+// 学びのページを操作するときの効果音の種類
+//  tap：ふつうのボタン（木を軽くたたく「とっ」）  select：一覧からページを取り出す（紙がすべる音と小さな鈴）
+//  filter：絞り込みの切り替え（小さな「かちっ」）  card：段階のページをひらく（紙がめくれて、鈴が上がる）
+//  flip：読む段階を切り替える（ページをめくる）  reveal / hide：伏せた言葉を見せる（きらめき）・もう一度伏せる
+//  locked：まだ獲得していない段階（こもった「ことっ」）  back：一覧や前の画面へもどる（下がる音）
+//  success：回答や気づきを保存した（明るい和音）  toggle：設定の切り替え
+export type ArchiveSoundKind = 'open' | 'paper' | 'share' | 'tap' | 'type' | 'select' | 'filter' | 'card' | 'flip' | 'reveal' | 'hide' | 'locked' | 'back' | 'success' | 'toggle'
+const ARCHIVE_SOUND_KINDS = new Set<string>(['open', 'paper', 'share', 'tap', 'type', 'select', 'filter', 'card', 'flip', 'reveal', 'hide', 'locked', 'back', 'success', 'toggle'])
+export const isArchiveSoundKind = (value: string): value is ArchiveSoundKind => ARCHIVE_SOUND_KINDS.has(value)
+
+function playUiSound(context: AudioContext, kind: ArchiveSoundKind, now: number) {
+  if (kind === 'tap') {
+    glide(context, 1180, 760, now, 0.07, 0.05)
+    hiss(context, now, 0.035, 2600, 2200, 0.022, 2.4)
+  } else if (kind === 'select') {
+    hiss(context, now, 0.24, 900, 2800, 0.05, 0.8)
+    glide(context, 520, 700, now + 0.02, 0.12, 0.035)
+    bell(context, 659.25, now + 0.08, 0.55, 0.026)
+    bell(context, 987.77, now + 0.15, 0.5, 0.018)
+  } else if (kind === 'filter') {
+    tone(context, 1320, now, 0.05, 0.034, 'triangle', 0.004)
+    hiss(context, now, 0.03, 3800, 3400, 0.018, 3, 'highpass')
+    tone(context, 1760, now + 0.035, 0.06, 0.016, 'sine', 0.004)
+  } else if (kind === 'card') {
+    hiss(context, now, 0.26, 2200, 700, 0.055, 0.7)
+    ;[783.99, 1046.5, 1318.51].forEach((note, index) => bell(context, note, now + 0.06 + index * 0.06, 0.6, 0.024 - index * 0.003))
+  } else if (kind === 'flip') {
+    hiss(context, now, 0.15, 3200, 900, 0.05, 0.8)
+    hiss(context, now + 0.09, 0.12, 1500, 600, 0.03, 0.8)
+    tone(context, 523.25, now + 0.06, 0.22, 0.016, 'sine', 0.006)
+  } else if (kind === 'reveal') {
+    hiss(context, now, 0.18, 5200, 7600, 0.014, 0.7, 'highpass')
+    ;[1567.98, 2093, 2637.02].forEach((note, index) => bell(context, note, now + index * 0.035, 0.36, 0.022 - index * 0.004))
+  } else if (kind === 'hide') {
+    glide(context, 660, 440, now, 0.14, 0.032)
+    hiss(context, now, 0.12, 1200, 700, 0.016, 0.9, 'lowpass')
+  } else if (kind === 'locked') {
+    glide(context, 190, 118, now, 0.16, 0.085)
+    hiss(context, now, 0.035, 1500, 1300, 0.03, 2)
+    hiss(context, now + 0.075, 0.03, 1350, 1200, 0.022, 2)
+  } else if (kind === 'back') {
+    hiss(context, now, 0.2, 2400, 700, 0.038, 0.8)
+    glide(context, 784, 587, now + 0.02, 0.16, 0.032)
+  } else if (kind === 'success') {
+    ;[1046.5, 1318.51, 1567.98, 2093].forEach((note, index) => bell(context, note, now + index * 0.055, 0.9, 0.026 - index * 0.003))
+    tone(context, 523.25, now, 1, 0.012, 'triangle', 0.03)
+    hiss(context, now + 0.2, 0.4, 3000, 7000, 0.012, 0.7, 'highpass')
+  } else if (kind === 'toggle') {
+    tone(context, 980, now, 0.04, 0.03, 'triangle', 0.004)
+    tone(context, 1470, now + 0.035, 0.05, 0.022, 'triangle', 0.004)
+  }
+}
+
+export function playSound(kind: ArchiveSoundKind, volume = soundVolume) {
   try {
     setSoundVolume(volume)
     const context = getContext()
@@ -129,7 +224,8 @@ export function playSound(kind: 'open' | 'paper' | 'share' | 'tap' | 'type', vol
     } else if (kind === 'share') {
       ;[261.63, 329.63, 392, 523.25].forEach((note, index) => tone(context, note, now + index * 0.34, 1.25, 0.026))
     } else {
-      tone(context, 440, now, 0.12, 0.018)
+      // 操作の音は、押したときに鳴らす（押した瞬間に音の再開が許されるので、そのまま鳴らせる）
+      playUiSound(context, kind, now)
     }
   } catch {
     // Audio is optional; all visual states remain complete without it.

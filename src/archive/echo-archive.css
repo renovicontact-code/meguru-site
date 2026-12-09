@@ -2761,3 +2761,249 @@ html.motion-reduced .echo-archive-app .echo-gift-meter i { transition: none; }
 /* 物語で受け取る最初のページは初級。見出しと紙の下に、初級の色の印を添える。 */
 .story-acquisition .page-tier-chip { display: inline-block; margin: 0 .3em 0 .1em; padding: .16em .5em; border-radius: 4px; color: #2b1f05; background: #f2d28a; font-size: .62em; font-weight: 700; letter-spacing: .08em; vertical-align: .22em; }
 .story-acquisition .page-tier-seal { position: absolute; z-index: 3; left: 50%; top: 76%; display: grid; place-items: center; width: 30%; aspect-ratio: 1; border: 1px solid rgba(255, 240, 214, .6); border-radius: 50%; color: #fff8ea; background: radial-gradient(circle at 38% 32%, #d0ab62, #9a763a 68%); box-shadow: inset 0 0 0 3px rgba(90, 62, 20, .3), 0 2px 6px rgba(40, 24, 4, .3); font-family: 'Noto Serif JP', 'Yu Mincho', serif; font-size: 13px; font-weight: 700; letter-spacing: .04em; transform: translateX(-50%) rotate(-8deg); }
+
+/* ===== 学びのページ：操作している手ごたえが伝わる動き（2026-12） =====
+   押した場所に光の輪が広がり、ボタンは押すと沈み、離すと戻る。
+   動きを減らす設定（reduced-motion）では、上の共通ルールで動きがすぐ終わる。 */
+
+/* 押した場所に広がる光の輪（すべてのボタン・リンク） */
+.echo-archive-app .archive-touch-ring {
+  position: fixed;
+  z-index: 90;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border: 2px solid rgba(255, 232, 170, .9);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 240, 196, .34), rgba(242, 210, 138, .1) 55%, transparent 70%);
+  box-shadow: 0 0 16px rgba(242, 210, 138, .55);
+  pointer-events: none;
+  animation: archiveTouchRing 560ms cubic-bezier(.16, .7, .3, 1) both;
+}
+.echo-archive-app .archive-touch-ring.is-locked {
+  border-color: rgba(196, 206, 220, .55);
+  background: radial-gradient(circle, rgba(200, 210, 225, .16), transparent 65%);
+  box-shadow: none;
+  animation-duration: 420ms;
+}
+@keyframes archiveTouchRing {
+  0% { opacity: .95; transform: scale(.18); }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+
+/* 押すと沈む・離すと戻る（transform と重ならないよう scale を使う） */
+.echo-archive-app :is(.collection-list-item, .collection-card.is-owned, .collection-filters button, .primary-button, .secondary-button, .collection-daily-link, .reading-volume-tabs button, .self-rating button, .text-button, .archive-tutorial-next, .archive-tutorial-primary, .archive-tutorial-secondary) {
+  transition-property: color, background-color, border-color, box-shadow, transform, scale, filter;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(.3, 1.4, .5, 1);
+}
+.echo-archive-app :is(.collection-list-item, .collection-daily-link):active:not([aria-disabled="true"]) { scale: .975; }
+.echo-archive-app :is(.collection-card.is-owned, .primary-button, .secondary-button, .reading-volume-tabs button:not(:disabled), .archive-tutorial-next, .archive-tutorial-primary, .archive-tutorial-secondary):active { scale: .95; }
+.echo-archive-app :is(.collection-filters button, .self-rating button, .text-button):active { scale: .92; }
+.echo-archive-app .back-button svg { transition: transform 200ms cubic-bezier(.3, 1.4, .5, 1); }
+.echo-archive-app .back-button:hover svg { transform: translateX(-3px); }
+.echo-archive-app .back-button:active svg { transform: translateX(-6px); }
+.echo-archive-app :is(.primary-button, .secondary-button):hover:not(:disabled) { filter: brightness(1.06); }
+
+/* 絞り込み：金色の札が、押したボタンへすべる */
+.echo-archive-app .collection-filters { position: relative; isolation: isolate; }
+.echo-archive-app .collection-filter-pill {
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: var(--pill-w, 0);
+  border-radius: 5px;
+  background: var(--garden-gold);
+  box-shadow: 0 0 14px rgba(242, 210, 138, .45);
+  opacity: 0;
+  transform: translateX(var(--pill-x, 0));
+}
+.echo-archive-app .collection-filters.has-pill .collection-filter-pill { opacity: 1; }
+.echo-archive-app .collection-filters.is-pill-ready .collection-filter-pill { transition: transform 420ms cubic-bezier(.3, 1.35, .5, 1), width 420ms cubic-bezier(.3, 1.35, .5, 1); }
+.echo-archive-app .collection-filters.has-pill button.is-active { background: transparent; }
+.echo-archive-app .collection-filters button { position: relative; }
+
+/* 一覧：選んだページに光が走り、小さな紙がぴょんと持ち上がる。段階の印（◆）は順に灯る */
+.echo-archive-app .collection-list-item.is-current::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 236, 180, .3) 45%, transparent 70%);
+  background-size: 260% 100%;
+  pointer-events: none;
+  animation: collectionSelectSweep 900ms ease-out both;
+}
+@keyframes collectionSelectSweep {
+  from { background-position: 120% 0; opacity: 1; }
+  to { background-position: -40% 0; opacity: 0; }
+}
+.echo-archive-app .collection-list-item.is-current .collection-list-cover .page-sheet { animation: collectionCoverHop 620ms cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes collectionCoverHop {
+  0% { transform: rotate(-3deg); }
+  40% { transform: translateY(-9px) rotate(6deg) scale(1.08); }
+  100% { transform: translateY(-3px) rotate(2deg); }
+}
+.echo-archive-app .collection-screen:not(.is-holding) .collection-pips i.is-on {
+  animation: collectionPipOn 460ms cubic-bezier(.3, 1.8, .5, 1) calc(360ms + min(var(--i, 0), 8) * 55ms + var(--p, 0) * 110ms) both;
+}
+@keyframes collectionPipOn {
+  0% { opacity: .2; transform: rotate(45deg) scale(.3); box-shadow: none; }
+  60% { opacity: 1; transform: rotate(45deg) scale(1.45); box-shadow: 0 0 12px rgba(255, 226, 150, .95); }
+  100% { opacity: 1; transform: rotate(45deg) scale(1); }
+}
+.echo-archive-app .collection-list-item:hover .collection-list-arrow { transform: translateX(4px); }
+
+/* 概要の数字は数え上がり、進み具合のバーは左から満ちる */
+.echo-archive-app .collection-screen:not(.is-holding) .collection-progress-track > i { animation: collectionTrackFill 1000ms cubic-bezier(.2, .8, .2, 1) 260ms both; }
+@keyframes collectionTrackFill { from { width: 0; } }
+.echo-archive-app .collection-summary b { font-variant-numeric: tabular-nums; }
+
+/* スマホで一覧からページを選んだら、右からすっと差し出す */
+@media (max-width: 899px) {
+  .echo-archive-app .collection-screen.has-selection:not(.is-holding) .collection-book { animation-name: collectionSlideIn; animation-duration: 420ms; }
+}
+@keyframes collectionSlideIn {
+  from { opacity: 0; transform: translateX(34px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 集めた段階のカードには、ときどき光が走る。まだのカードを押すと震えて、鍵が揺れる */
+.echo-archive-app .collection-card.is-owned::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, .62) 46%, rgba(255, 244, 210, .2) 52%, transparent 62%);
+  background-size: 260% 100%;
+  background-position: 130% 0;
+  pointer-events: none;
+  animation: collectionCardShine 6s ease-in-out calc(1.5s + var(--i, 0) * .4s) infinite;
+}
+@keyframes collectionCardShine {
+  0%, 74% { background-position: 130% 0; }
+  92%, 100% { background-position: -40% 0; }
+}
+.echo-archive-app .collection-card.is-owned .collection-card-mark { transition: transform 320ms cubic-bezier(.3, 1.6, .5, 1); }
+.echo-archive-app .collection-card.is-owned:hover .collection-card-mark { transform: rotate(-8deg) scale(1.08); }
+.echo-archive-app .collection-card.is-locked { cursor: not-allowed; }
+.echo-archive-app .collection-card.is-shaking { animation: collectionLockedShake 440ms cubic-bezier(.36, .07, .19, .97) both; }
+.echo-archive-app .collection-card.is-shaking .collection-card-mark svg { animation: collectionLockWiggle 440ms ease-in-out both; }
+@keyframes collectionLockedShake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-6px) rotate(-1deg); }
+  35% { transform: translateX(5px) rotate(.8deg); }
+  55% { transform: translateX(-4px); }
+  75% { transform: translateX(2px); }
+}
+@keyframes collectionLockWiggle {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-18deg); }
+  45% { transform: rotate(14deg); }
+  70% { transform: rotate(-8deg); }
+}
+/* 次に獲得する段階の印を、ゆっくり脈打たせる */
+.echo-archive-app .collection-conditions li.is-next .collection-condition-badge { animation: collectionNextPulse 2.4s ease-in-out infinite; }
+@keyframes collectionNextPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(242, 210, 138, 0); }
+  50% { box-shadow: 0 0 0 5px rgba(242, 210, 138, .16), 0 0 14px rgba(242, 210, 138, .45); }
+}
+.echo-archive-app .collection-daily-link svg:last-child { transition: transform 200ms cubic-bezier(.3, 1.4, .5, 1); }
+.echo-archive-app .collection-daily-link:hover svg:last-child { transform: translateX(4px); }
+
+/* 読む画面：紙が手前へ開いてきて、本文が一段落ずつ浮かぶ。段階を切り替えると、ページがめくれる */
+.echo-archive-app .reading-screen .paper-reader { transform-origin: 50% 0; animation: readingUnfold 680ms cubic-bezier(.2, .75, .2, 1) both; }
+@keyframes readingUnfold {
+  from { opacity: 0; transform: perspective(1400px) rotateX(9deg) translateY(30px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+.echo-archive-app .reading-stage-flip { transform-origin: 0 50%; animation: readingPageFlip 560ms cubic-bezier(.2, .75, .2, 1) both; }
+.echo-archive-app .reading-stage-flip.is-body { animation-delay: 70ms; }
+@keyframes readingPageFlip {
+  from { opacity: 0; transform: perspective(1600px) rotateY(-16deg) translateX(-14px); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.echo-archive-app .book-body p { animation: readingLineIn 520ms ease-out calc(260ms + var(--n, 0) * 80ms) both; }
+@keyframes readingLineIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.echo-archive-app .reading-volume-tabs button.active { box-shadow: 0 6px 16px rgba(12, 31, 56, .25), 0 0 0 1px rgba(242, 210, 138, .5); }
+
+/* 伏せた言葉を開くと、光がはじけて文字が浮かび上がる */
+.echo-archive-app .learning-cloze.is-revealed { animation: clozeReveal 520ms cubic-bezier(.2, .8, .2, 1) both; }
+.echo-archive-app .learning-cloze.is-revealed::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2.6em;
+  height: 2.6em;
+  margin: -1.3em 0 0 -1.3em;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 244, 200, .9), rgba(242, 210, 138, .35) 45%, transparent 70%);
+  pointer-events: none;
+  animation: clozeBurst 620ms ease-out both;
+}
+@keyframes clozeReveal {
+  0% { filter: blur(5px); }
+  60% { filter: blur(0); }
+  100% { filter: none; }
+}
+@keyframes clozeBurst {
+  0% { opacity: .95; transform: scale(.2); }
+  100% { opacity: 0; transform: scale(1.8); }
+}
+
+/* 学びの詳細・日々の問いかけ・問いの画面：中身が順に浮かぶ */
+.echo-archive-app :is(.detail-screen, .daily-screen, .question-screen) > .back-button { animation: archiveSlideFromLeft 420ms cubic-bezier(.2, .75, .2, 1) both; }
+.echo-archive-app .detail-cover { animation: archiveCoverIn 760ms cubic-bezier(.2, .8, .2, 1) 80ms both; }
+.echo-archive-app .memory-sheet > * { animation: archiveRise 520ms cubic-bezier(.2, .75, .2, 1) both; }
+.echo-archive-app .memory-sheet > :nth-child(2) { animation-delay: 60ms; }
+.echo-archive-app .memory-sheet > :nth-child(3) { animation-delay: 120ms; }
+.echo-archive-app .memory-sheet > :nth-child(4) { animation-delay: 180ms; }
+.echo-archive-app .memory-sheet > :nth-child(5) { animation-delay: 240ms; }
+.echo-archive-app .memory-sheet > :nth-child(6) { animation-delay: 300ms; }
+.echo-archive-app .memory-sheet > :nth-child(n + 7) { animation-delay: 360ms; }
+.echo-archive-app .book-stage-progress li.is-acquired > span { animation: archiveStampIn 520ms cubic-bezier(.3, 1.7, .5, 1) both; }
+.echo-archive-app .book-stage-progress li.is-acquired:nth-child(1) > span { animation-delay: 320ms; }
+.echo-archive-app .book-stage-progress li.is-acquired:nth-child(2) > span { animation-delay: 440ms; }
+.echo-archive-app .book-stage-progress li.is-acquired:nth-child(3) > span { animation-delay: 560ms; }
+.echo-archive-app .reflection-list > div { animation: archiveRise 460ms cubic-bezier(.2, .75, .2, 1) both; }
+.echo-archive-app .daily-heading,
+.echo-archive-app .daily-slot,
+.echo-archive-app .question-sheet,
+.echo-archive-app .question-aside { animation: archiveRise 560ms cubic-bezier(.2, .75, .2, 1) both; }
+.echo-archive-app .daily-slot { animation-delay: 120ms; }
+.echo-archive-app .question-aside { animation-delay: 160ms; }
+.echo-archive-app .answer-result > * { animation: archiveRise 520ms cubic-bezier(.2, .75, .2, 1) both; }
+.echo-archive-app .answer-result > :nth-child(2) { animation-delay: 90ms; }
+.echo-archive-app .answer-result > :nth-child(3) { animation-delay: 180ms; }
+.echo-archive-app .answer-result > :nth-child(n + 4) { animation-delay: 260ms; }
+.echo-archive-app .answer-result .stage-earned { animation: archiveEarned 900ms cubic-bezier(.3, 1.4, .5, 1) both; }
+.echo-archive-app .self-rating button.active { animation: archiveStampIn 420ms cubic-bezier(.3, 1.7, .5, 1) both; }
+@keyframes archiveRise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes archiveSlideFromLeft {
+  from { opacity: 0; transform: translateX(-14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes archiveCoverIn {
+  from { opacity: 0; transform: translateY(26px) rotate(-6deg) scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes archiveStampIn {
+  0% { transform: scale(.4); }
+  60% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+@keyframes archiveEarned {
+  0% { opacity: 0; transform: scale(.86) translateY(10px); }
+  55% { opacity: 1; transform: scale(1.03); }
+  100% { transform: none; }
+}

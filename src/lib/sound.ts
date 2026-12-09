@@ -780,27 +780,49 @@ function softPop(ctx: AudioContext, destination: AudioNode, at: number, from: nu
   tone.stop(at + length + 0.03)
 }
 
-export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSound) {
+// 生命力に応じた音の明るさ。元気なほど高く明るい長調の響き、弱るほど低くこもった短調の響きにする。
+// 3：76〜100（元気いっぱい） 2：51〜75（元気） 1：26〜50（少し元気がない） 0：0〜25（元気がない）
+function companionMood(vitality?: number) {
+  if (vitality === undefined || !Number.isFinite(vitality)) return 2
+  if (vitality >= 76) return 3
+  if (vitality >= 51) return 2
+  if (vitality >= 26) return 1
+  return 0
+}
+
+export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSound, vitality?: number) {
   if (!enabled) return
   let ctx: AudioContext
   try { ctx = context() } catch { return }
   const now = ctx.currentTime + 0.01
+  const mood = kind === 'egg' ? 2 : companionMood(vitality)
   const master = ctx.createGain()
-  // 何度もふれる音なので、「＋」メニューの音のおよそ半分の大きさにする
-  master.gain.value = 1.35
-  // 少し広がりのある響きにする（短い遅延を薄く重ねる）
-  const echo = ctx.createDelay(0.4)
-  echo.delayTime.value = 0.13
+  // 何度もふれる音なので、「＋」メニューの音のおよそ半分の大きさにする（弱っているときは少し小さく）
+  master.gain.value = [1.15, 1.25, 1.35, 1.45][mood]
+  // 弱っているほど高い音を削って、こもった響きにする
+  const tone = ctx.createBiquadFilter()
+  tone.type = 'lowpass'
+  tone.frequency.value = [1500, 3000, 12000, 16000][mood]
+  tone.Q.value = 0.4
+  // 少し広がりのある響きにする（短い遅延を薄く重ねる）。元気なほど明るく広がる
+  const echo = ctx.createDelay(0.5)
+  echo.delayTime.value = mood === 0 ? 0.2 : 0.13
   const echoGain = ctx.createGain()
-  echoGain.gain.value = 0.16
-  master.connect(ctx.destination)
-  master.connect(echo)
+  echoGain.gain.value = [0.22, 0.17, 0.16, 0.2][mood]
+  master.connect(tone)
+  tone.connect(ctx.destination)
+  tone.connect(echo)
   echo.connect(echoGain)
   echoGain.connect(ctx.destination)
   const step = companionTouchStep++
-  // ペンタトニック（ど・れ・み・そ・ら）から、ふれるたびに少しずつ違う高さを選ぶ
-  const pentatonic = [523.25, 587.33, 659.25, 783.99, 880]
-  const root = pentatonic[step % pentatonic.length]
+  // 元気なときは長調のペンタトニック（ど・れ・み・そ・ら）、弱っているときは短調のペンタトニック（ら・ど・れ・み・そ）から、
+  // ふれるたびに少しずつ違う高さを選ぶ
+  const major = [523.25, 587.33, 659.25, 783.99, 880]
+  const minor = [440, 523.25, 587.33, 659.25, 783.99]
+  const scale = mood >= 2 ? major : minor
+  const root = scale[step % scale.length]
+  const MAJOR_THIRD = 1.2599
+  const MINOR_THIRD = 1.1892
 
   if (kind === 'egg') {
     // 卵の殻を指でたたく「コン」と、内側からの小さなきらめき
@@ -808,26 +830,64 @@ export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSo
     softPop(ctx, master, now + 0.004, 2400, 1900, 0.04, 0.035)
     bell(ctx, master, root * 2, now + 0.09, 0.55, 0.028)
   } else if (kind === 'sleepy') {
-    // 眠っているあいだは、寝息のような空気の音と、低く小さな鈴だけ
-    softAir(ctx, master, now, 0.7, 380, 900, 0.05)
-    bell(ctx, master, root / 2, now + 0.12, 0.9, 0.035)
+    // 眠っているあいだは、寝息のような空気の音と、低く小さな鈴（短調）だけ
+    softAir(ctx, master, now, 0.7, 340, 820, 0.05)
+    bell(ctx, master, root / 2, now + 0.12, 1, 0.035)
+    bell(ctx, master, root / 2 * MINOR_THIRD, now + 0.3, 0.9, 0.014)
   } else if (kind === 'dragon') {
-    // ふわっと持ち上がる空気の音に、あたたかい和音の鈴
-    softAir(ctx, master, now, 0.42, 300, 1500, 0.07)
-    softPop(ctx, master, now, 300, 430, 0.16, 0.09)
-    bell(ctx, master, root, now + 0.05, 0.8, 0.05)
-    bell(ctx, master, root * 1.5, now + 0.13, 0.75, 0.035)
-  } else {
-    // エコー：やわらかい「ぽわん」と、きらめく二つの鈴
+    if (mood === 3) {
+      // 元気いっぱい：大きく持ち上がる空気の音に、明るい長三和音の鈴と高いきらめき
+      softAir(ctx, master, now, 0.46, 380, 2400, 0.075)
+      softPop(ctx, master, now, 320, 560, 0.16, 0.1)
+      bell(ctx, master, root, now + 0.05, 0.85, 0.05)
+      bell(ctx, master, root * MAJOR_THIRD, now + 0.11, 0.8, 0.036)
+      bell(ctx, master, root * 1.5, now + 0.17, 0.8, 0.034)
+      bell(ctx, master, root * 2, now + 0.26, 0.6, 0.018)
+    } else if (mood === 2) {
+      // 元気：ふわっと持ち上がる空気の音に、あたたかい和音の鈴
+      softAir(ctx, master, now, 0.42, 300, 1500, 0.07)
+      softPop(ctx, master, now, 300, 430, 0.16, 0.09)
+      bell(ctx, master, root, now + 0.05, 0.8, 0.05)
+      bell(ctx, master, root * 1.5, now + 0.13, 0.75, 0.035)
+    } else {
+      // 少し元気がない：持ち上がりきらない空気の音と、低めの短調の鈴
+      softAir(ctx, master, now, 0.5, 260, 900, 0.06)
+      softPop(ctx, master, now, 280, 250, 0.18, 0.08)
+      bell(ctx, master, root / 2, now + 0.06, 1, 0.048)
+      bell(ctx, master, root / 2 * MINOR_THIRD, now + 0.2, 0.9, 0.026)
+    }
+  } else if (mood === 3) {
+    // エコー・元気いっぱい：はずむ「ぽわん」と、駆けあがる長調の鈴ときらめき
+    softAir(ctx, master, now, 0.36, 1100, 3600, 0.05)
+    softPop(ctx, master, now, 460, 780, 0.13, 0.095)
+    bell(ctx, master, root * 2, now + 0.04, 0.6, 0.046)
+    bell(ctx, master, root * 2 * MAJOR_THIRD, now + 0.1, 0.55, 0.032)
+    bell(ctx, master, root * 3, now + 0.16, 0.5, 0.026)
+    bell(ctx, master, root * 4, now + 0.24, 0.42, 0.012)
+  } else if (mood === 2) {
+    // エコー・元気：やわらかい「ぽわん」と、きらめく二つの鈴
     softAir(ctx, master, now, 0.36, 900, 2600, 0.045)
     softPop(ctx, master, now, 420, 620, 0.14, 0.09)
     bell(ctx, master, root * 2, now + 0.04, 0.6, 0.045)
     bell(ctx, master, root * 3, now + 0.12, 0.5, 0.026)
+  } else if (mood === 1) {
+    // エコー・少し元気がない：はずみの少ない「ぽん」と、短調の二つの鈴
+    softAir(ctx, master, now, 0.42, 600, 1500, 0.04)
+    softPop(ctx, master, now, 400, 360, 0.15, 0.08)
+    bell(ctx, master, root, now + 0.05, 0.75, 0.042)
+    bell(ctx, master, root * MINOR_THIRD, now + 0.16, 0.7, 0.024)
+  } else {
+    // エコー・元気がない：沈むような低い「ぽ…」と、かすかな短調の鈴
+    softAir(ctx, master, now, 0.55, 320, 700, 0.045)
+    softPop(ctx, master, now, 330, 230, 0.2, 0.07)
+    bell(ctx, master, root / 2, now + 0.07, 1.1, 0.04)
+    bell(ctx, master, root / 2 * MINOR_THIRD, now + 0.24, 1, 0.018)
   }
   window.setTimeout(() => {
     master.disconnect()
+    tone.disconnect()
     echoGain.disconnect()
-  }, 2200)
+  }, 2400)
 }
 
 // 効果音をいま鳴らせるか。ページを開いてからまだ一度もふれていないと、iPhone などでは鳴らせない（タップのあとなら鳴らせる）
@@ -885,6 +945,15 @@ export function playVitalityRiseSound(enabled: boolean, countMs = 1500) {
     climb.forEach((frequency, index) => {
       const progress = Math.pow(index / climb.length, 0.8)
       bell(ctx, master, frequency, now + 0.04 + progress * count * 0.92, 0.42, 0.018 + index * 0.0022)
+    })
+  }
+
+  // ①' エコーの体が「ぷわん」とふくらむのに合わせて、だんだん高く・強くなるふくらみの音（演出の4回のふくらみと同じ間合い）
+  if (count >= 0.3) {
+    ;[[0.12, 196, 294], [0.38, 220, 330], [0.64, 247, 370], [0.88, 262, 415]].forEach(([at, from, to], index) => {
+      const start = now + count * at - 0.07
+      softPop(ctx, master, start, from, to, 0.34, 0.05 + index * 0.012)
+      softAir(ctx, master, start, 0.3, 500 + index * 180, 1800 + index * 420, 0.022 + index * 0.004)
     })
   }
 

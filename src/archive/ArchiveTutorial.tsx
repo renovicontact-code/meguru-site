@@ -178,7 +178,6 @@ export default function ArchiveTutorial({ reduced, selectedId, onSelect, onSound
   // ページを選んだら、少し間をおいて次の案内へ
   useEffect(() => {
     if (step.action !== 'select-page' || !selectedId || selectedId === selectedAtStart.current) return
-    onSound('paper')
     const timer = window.setTimeout(() => setIndex((value) => Math.min(value + 1, steps.length - 1)), reduced ? 120 : 520)
     return () => window.clearTimeout(timer)
   }, [selectedId, step, steps.length, reduced, onSound])
@@ -215,7 +214,7 @@ export default function ArchiveTutorial({ reduced, selectedId, onSelect, onSound
   const lastLine = lineIndex === lines.length - 1
 
   return (
-    <div className={`archive-tutorial ${reduced ? 'is-reduced' : ''} ${spot ? 'has-spot' : 'is-dimmed'}`} role="dialog" aria-modal="true" aria-label="学びの書の案内">
+    <div className={`archive-tutorial ${reduced ? 'is-reduced' : ''} ${spot ? 'has-spot' : 'is-dimmed'}`} data-sfx="none" role="dialog" aria-modal="true" aria-label="学びの書の案内">
       <div
         className="archive-tutorial-blocker"
         style={hole ? { clipPath: hole } : undefined}
