@@ -1,0 +1,66 @@
+/* 孵化のあと（シーン8〜10）のセリフ枠は、話し手ごとに色を分ける。
+   ドラゴンは虹色の翼に合わせた淡い藤色、卵から生まれたエコーは姿（＝本の色）に合わせた色。
+   それ以外の場面のセリフ枠（温かいアイボリー）は変えない。 */
+.scene[data-echo-dialogue="true"][data-speaker-role] .story-panel {
+  --speaker-panel: rgba(250, 239, 211, .97);
+  --speaker-border: rgba(208, 164, 92, .86);
+  --speaker-text: #5a3c1f;
+  --speaker-label: #8a6434;
+  --speaker-shadow: rgba(67, 46, 16, .10);
+}
+
+/* ドラゴン：淡い藤色 */
+.scene[data-echo-dialogue="true"][data-speaker-role="dragon"] .story-panel {
+  --speaker-panel: rgba(243, 233, 250, .97);
+  --speaker-border: rgba(176, 142, 214, .88);
+  --speaker-text: #47305c;
+  --speaker-label: #7b569f;
+  --speaker-shadow: rgba(58, 32, 82, .12);
+}
+
+/* 生まれたエコー：森系は若葉、獣系はアプリコット、ドラゴン系は淡い朱、精霊系は水色がかった若竹 */
+.scene[data-echo-dialogue="true"][data-speaker-role="echo"] .story-panel,
+.scene[data-echo-dialogue="true"][data-speaker-role="echo"][data-echo-form="financial"] .story-panel {
+  --speaker-panel: rgba(233, 245, 221, .97);
+  --speaker-border: rgba(124, 178, 88, .88);
+  --speaker-text: #2c4820;
+  --speaker-label: #56873a;
+  --speaker-shadow: rgba(30, 62, 18, .12);
+}
+.scene[data-echo-dialogue="true"][data-speaker-role="echo"][data-echo-form="human"] .story-panel {
+  --speaker-panel: rgba(253, 230, 211, .97);
+  --speaker-border: rgba(224, 148, 92, .88);
+  --speaker-text: #5a3216;
+  --speaker-label: #ad6632;
+  --speaker-shadow: rgba(92, 46, 14, .12);
+}
+.scene[data-echo-dialogue="true"][data-speaker-role="echo"][data-echo-form="relationship"] .story-panel {
+  --speaker-panel: rgba(252, 230, 227, .97);
+  --speaker-border: rgba(212, 112, 104, .88);
+  --speaker-text: #5a2320;
+  --speaker-label: #ad4a43;
+  --speaker-shadow: rgba(92, 24, 20, .12);
+}
+.scene[data-echo-dialogue="true"][data-speaker-role="echo"][data-echo-form="experience"] .story-panel {
+  --speaker-panel: rgba(225, 244, 239, .97);
+  --speaker-border: rgba(102, 186, 170, .88);
+  --speaker-text: #1c4842;
+  --speaker-label: #378779;
+  --speaker-shadow: rgba(14, 62, 56, .12);
+}
+
+.scene[data-echo-dialogue="true"][data-speaker-role] .story-panel {
+  border-top: 1px solid var(--speaker-border);
+  background: var(--speaker-panel);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 -8px 26px var(--speaker-shadow);
+}
+.scene[data-echo-dialogue="true"][data-speaker-role] .story-panel .narration-text {
+  color: var(--speaker-text);
+  text-shadow: none;
+}
+.scene[data-echo-dialogue="true"][data-speaker-role] .story-panel .speaker,
+.scene[data-echo-dialogue="true"][data-speaker-role] .story-panel .next-label {
+  color: var(--speaker-label);
+  opacity: .95;
+}
+.scene[data-echo-dialogue="true"][data-speaker-role] .story-panel .narration:focus-visible { outline-color: var(--speaker-label); }

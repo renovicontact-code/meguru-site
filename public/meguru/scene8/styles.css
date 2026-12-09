@@ -623,3 +623,22 @@ html.motion-reduced .hatch-loading-mark::after { animation: none !important; }
 .binding-video-overlay.is-lit::before { opacity: 1; }
 .binding-video-overlay video { opacity: 1; }
 html.motion-reduced .binding-video-overlay::before { transition: none; }
+
+/* シーン8は、孵化の前後を通して庭の芝生を映す（ほかの庭の場面と同じ位置）。 */
+#scene .scene-image { object-position: 50% 90%; }
+
+/* エコー・本の姿・卵は、枠の下端（足もと）を芝生の上にそろえる。 */
+.echo-layer,
+.echo-book-placeholder { object-position: 50% 100%; }
+.egg-layer { object-fit: contain; object-position: 50% 100%; }
+
+/* 芝生に落ちる、足もとの小さな影 */
+.echo-ground-shadow {
+  position: absolute;
+  z-index: 2;
+  display: block;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(14, 38, 18, .36) 0%, rgba(14, 38, 18, .2) 42%, rgba(14, 38, 18, 0) 72%);
+  filter: blur(1.5px);
+  pointer-events: none;
+}

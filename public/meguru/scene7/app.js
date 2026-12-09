@@ -506,6 +506,11 @@
   // 白くなり始めると同時に豪華な獲得音が鳴り、絵が現れ始める瞬間に和音が大きく広がる。
   const EGG_REVEAL = { whiteIn: 800, emerge: 1050, buttonReady: 3700, autoClose: 9200, close: 820 }
 
+  // 卵を受け取ったあとのドラゴンは、もう卵を抱えていない
+  function showDragonWithoutEgg() {
+    if (!dragonLayer.src.endsWith(ASSETS.afterEgg.replace('./', '/'))) dragonLayer.src = ASSETS.afterEgg
+  }
+
   function showEggCelebration() {
     if (eggCelebrationOpen) return
     eggCelebrationOpen = true
@@ -520,6 +525,7 @@
     }
     if (window.MeguruMotion.reduced()) {
       window.MeguruStory.playEggReceive?.(0.3)
+      showDragonWithoutEgg()
       eggCelebration.classList.add('is-reward-ready', 'is-button-ready')
       eggCelebrationNext.disabled = false
       eggCelebrationNext.focus({ preventScroll: true })
@@ -530,6 +536,8 @@
     if (!window.MeguruStory.playEggReceive?.(EGG_REVEAL.emerge / 1000)) window.MeguruStory.playGlowReveal()
     eggCelebration.classList.add('is-whiteout')
     schedule(EGG_REVEAL.emerge, () => {
+      // 画面が真っ白に覆われている間に、後ろのドラゴンを卵を持っていない絵へ替えておく
+      showDragonWithoutEgg()
       eggCelebration.classList.remove('is-whiteout')
       eggCelebration.classList.add('is-emerging')
     })

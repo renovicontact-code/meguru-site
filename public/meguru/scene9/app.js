@@ -140,6 +140,9 @@
     speaker.hidden = !(mrSpeaking || echoSpeaking)
     speaker.textContent = mrSpeaking ? 'Mr.S' : echoDisplayName()
     scene.dataset.echoDialogue = String(!speaker.hidden)
+    // 生まれたエコーのセリフ枠は、姿に合わせた色にする（../speaker-colors.css）
+    scene.dataset.speakerRole = echoSpeaking ? 'echo' : mrSpeaking ? 'mr-s' : ''
+    scene.dataset.echoForm = main.evolutionForm || 'financial'
     actionButton.hidden = true
     choiceGroup.hidden = !choicesReady
     scene.dataset.stage = current.id

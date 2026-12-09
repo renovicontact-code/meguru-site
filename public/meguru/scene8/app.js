@@ -44,16 +44,18 @@
       { id: 'experience-3', name: '真珠白', src: './assets/books/experience-3.webp' },
     ],
   })
-  const EGG = { x: 450, y: 700, width: 300, height: 388 }
-  const EGG_CLOSE = { x: 390, y: 540, width: 420, height: 543 }
-  const ECHO = { x: 300, y: 570, width: 600, height: 600 }
-  // すみかで生命力 99% のときと同じ、虹色の翼を広げたドラゴンの絵（1351×1164）
-  const MENTOR = { x: 60, y: 708, width: 250, height: 215 }
-  const BOOK = { x: 390, y: 680, width: 420, height: 330 }
-  const BUNDLE = { x: 700, y: 820, width: 230, height: 307 }
-  // ドラゴンが取り出すページ束の幅（背景画像の座標系）。位置はドラゴンの見えている位置から決める。
-  const GIFT_BUNDLE_WIDTH = 150
-  const GLOW = { x: 260, y: 480, width: 680, height: 720 }
+  // 庭の芝生に立たせる大きさ（画面の高さに対する割合）と、絵の縦横比。
+  // 卵の絵は 768×990、エコーと本の姿は正方形の枠に、足もと（下端）をそろえて入れる。
+  const EGG_ASPECT = 768 / 990
+  const EGG_HEIGHT = 0.27
+  const EGG_CLOSE_HEIGHT = 0.38
+  const ECHO_HEIGHT = 0.5
+  // すみかで生命力 99% のときと同じ、虹色の翼を広げたドラゴンの絵（1351×1164）。エコーの左上を飛ぶ。
+  const MENTOR_ASPECT = 1351 / 1164
+  const MENTOR_SCALE = 0.45
+  // ドラゴンが取り出すページ束（230×307）は、ドラゴンの幅の6割ほどの大きさで手もとに浮かべる。
+  const BUNDLE_ASPECT = 307 / 230
+  const BUNDLE_SCALE = 0.6
   // ドラゴンが取り出したページを、本の姿のエコーへ綴じるまで手もとに浮かべておく場面
   const PAGE_HOLD_STAGES = Object.freeze(['s4-gift', 's4-page', 's5', 's5r', 's6'])
   // 以前の流れで保存された場面は、近い場面に読み替える
@@ -112,6 +114,7 @@
   const bookTransformLayer = document.getElementById('book-transform-layer')
   const echoBookPlaceholder = document.getElementById('echo-book-placeholder')
   const pageBundle = document.getElementById('page-bundle')
+  const groundShadow = document.getElementById('echo-ground-shadow')
   const bindingOverlay = document.getElementById('scene8-binding-overlay')
   const bindingVideo = document.getElementById('scene8-binding-video')
   const bindingError = document.getElementById('scene8-binding-error')
@@ -434,6 +437,8 @@
     speaker.hidden = !current.speaker || desireWorkOpen || selectionReady || namingReady || bookSelectionReady || bookTransformAnimating
     speaker.textContent = current.dragonSpeaker ? 'ドラゴン' : progress.echoName || mainState().echoCustomName || 'エコー'
     scene.dataset.echoDialogue = String(!speaker.hidden)
+    // セリフ枠の色は話し手で変える（ドラゴンは淡い藤色、生まれたエコーは姿に合わせた色）
+    scene.dataset.speakerRole = speaker.hidden ? '' : current.dragonSpeaker ? 'dragon' : 'echo'
     actionButton.textContent = current.id === 's1' && progress.workCompleted ? '卵の様子を見る' : current.action || ''
     actionButton.hidden = !current.action || !last || typing || desireWorkOpen || bookSelectionReady || bookTransformAnimating
     actionButton.disabled = !actionReady
@@ -475,57 +480,77 @@
     scene.dataset.completed = String(progress.completed === true)
   }
 
-  function sceneTransform(rects) {
+  // 卵・エコー・本の姿は、庭の芝生の上に立たせる。
+  // 足もとは字幕の少し上の、画面の大きさだけで決まる位置にそろえる（選択肢が開いても動かない）。
+  function groundBox(aspect, heightRatio) {
     const width = visualStage.clientWidth
     const height = visualStage.clientHeight
-    return window.MeguruSceneLayout.fit({
-      width,
-      height,
-      imageWidth: 1200,
-      imageHeight: 1600,
-      positionY: 0.4,
-      rects,
-      enabled: width >= 900 || width / height >= 1.2,
-    })
+    const reserve = Math.max(150, Math.min(240, height * 0.2))
+    const ground = height - reserve - height * 0.02
+    const maxHeight = Math.max(96, ground - Math.max(56, height * 0.1))
+    let boxHeight = Math.min(height * heightRatio, maxHeight)
+    let boxWidth = boxHeight * aspect
+    const maxWidth = width * (width < 700 ? 0.66 : 0.42)
+    if (boxWidth > maxWidth) {
+      boxWidth = maxWidth
+      boxHeight = boxWidth / aspect
+    }
+    return { left: (width - boxWidth) / 2, top: ground - boxHeight, width: boxWidth, height: boxHeight }
   }
-  function placeRect(element, rect, transform) {
-    element.style.left = `${transform.left + rect.x * transform.scale}px`
-    element.style.top = `${transform.top + rect.y * transform.scale}px`
-    element.style.width = `${rect.width * transform.scale}px`
-    element.style.height = `${rect.height * transform.scale}px`
+  function placeBox(element, box) {
+    element.style.left = `${box.left}px`
+    element.style.top = `${box.top}px`
+    element.style.width = `${box.width}px`
+    element.style.height = `${box.height}px`
   }
   function layoutImageControls() {
-    const rects = []
-    if (!eggLayer.hidden) rects.push(currentStage().hatch ? EGG_CLOSE : EGG)
-    if (!eggCrack.hidden) rects.push(EGG_CLOSE)
-    if (!echoLayer.hidden) rects.push(ECHO)
-    if (!echoBookPlaceholder.hidden) rects.push(BOOK)
-    const transform = sceneTransform(rects)
-    placeRect(hatchGlow, GLOW, transform)
-    if (!eggLayer.hidden) placeRect(eggLayer, currentStage().hatch ? EGG_CLOSE : EGG, transform)
-    if (!eggCrack.hidden) placeRect(eggCrack, EGG_CLOSE, transform)
-    if (!echoLayer.hidden) placeRect(echoLayer, ECHO, transform)
-    if (!mentorLayer.hidden) {
-      placeRect(mentorLayer, MENTOR, transform)
-      // スマホの縦長画面では、ドラゴンが左端で切れないよう画面内へ寄せる。
-      if (parseFloat(mentorLayer.style.left) < 6) mentorLayer.style.left = '6px'
+    const hatchClose = Boolean(currentStage().hatch)
+    const eggBox = groundBox(EGG_ASPECT, hatchClose ? EGG_CLOSE_HEIGHT : EGG_HEIGHT)
+    const echoBox = groundBox(1, ECHO_HEIGHT)
+    // 光は、いま芝生の上にいるもの（卵か、エコー・本の姿）を包む
+    const glowTarget = !eggLayer.hidden && echoLayer.hidden ? eggBox : echoBox
+    placeBox(hatchGlow, {
+      left: glowTarget.left - glowTarget.width * 0.07,
+      top: glowTarget.top - glowTarget.height * 0.15,
+      width: glowTarget.width * 1.14,
+      height: glowTarget.height * 1.2,
+    })
+    if (!eggLayer.hidden) placeBox(eggLayer, eggBox)
+    if (!eggCrack.hidden) placeBox(eggCrack, eggBox)
+    if (!echoLayer.hidden) placeBox(echoLayer, echoBox)
+    if (!bookTransformLayer.hidden) placeBox(bookTransformLayer, echoBox)
+    if (!echoBookPlaceholder.hidden) placeBox(echoBookPlaceholder, echoBox)
+    // 芝生に落ちる影：足もとに小さく敷いて、浮いて見えないようにする
+    const shadowTarget = !echoLayer.hidden || !echoBookPlaceholder.hidden ? echoBox : !eggLayer.hidden ? eggBox : null
+    groundShadow.hidden = !shadowTarget
+    if (shadowTarget) {
+      const shadowWidth = shadowTarget.width * 0.66
+      const shadowHeight = Math.max(10, shadowTarget.width * 0.1)
+      placeBox(groundShadow, {
+        left: shadowTarget.left + (shadowTarget.width - shadowWidth) / 2,
+        top: shadowTarget.top + shadowTarget.height - shadowHeight * 0.62,
+        width: shadowWidth,
+        height: shadowHeight,
+      })
     }
-    if (!bookTransformLayer.hidden) placeRect(bookTransformLayer, ECHO, transform)
-    if (!echoBookPlaceholder.hidden) placeRect(echoBookPlaceholder, BOOK, transform)
-    if (!pageBundle.hidden) placeGiftBundle(transform)
+    // ドラゴンは、エコーの左上の空を飛ぶ（スマホでは画面の左端で切れないよう寄せる）
+    const mentorHeight = echoBox.height * MENTOR_SCALE
+    const mentorWidth = mentorHeight * MENTOR_ASPECT
+    const mentorBox = {
+      left: Math.max(6, echoBox.left - mentorWidth * 1.02),
+      top: Math.max(56, echoBox.top - mentorHeight * 0.1),
+      width: mentorWidth,
+      height: mentorHeight,
+    }
+    if (!mentorLayer.hidden) placeBox(mentorLayer, mentorBox)
+    if (!pageBundle.hidden) placeGiftBundle(mentorBox, echoBox)
   }
 
   // ドラゴンの胸元から取り出したページ束を、ドラゴンの右上に浮かべる。
   // 挟む動きの行き先（エコーの胸元）も、ここで画面上の位置として渡す。
-  function placeGiftBundle(transform) {
-    const mentor = {
-      left: parseFloat(mentorLayer.style.left) || transform.left + MENTOR.x * transform.scale,
-      top: parseFloat(mentorLayer.style.top) || transform.top + MENTOR.y * transform.scale,
-      width: parseFloat(mentorLayer.style.width) || MENTOR.width * transform.scale,
-      height: parseFloat(mentorLayer.style.height) || MENTOR.height * transform.scale,
-    }
-    const width = GIFT_BUNDLE_WIDTH * transform.scale
-    const height = width * BUNDLE.height / BUNDLE.width
+  function placeGiftBundle(mentor, echoBox) {
+    const width = mentor.width * BUNDLE_SCALE
+    const height = width * BUNDLE_ASPECT
     const centerX = mentor.left + mentor.width * 0.98
     const centerY = mentor.top + mentor.height * 0.18
     Object.assign(pageBundle.style, {
@@ -535,8 +560,8 @@
     pageBundle.style.setProperty('--page-gift-from-x', `${mentor.left + mentor.width * 0.5 - centerX}px`)
     pageBundle.style.setProperty('--page-gift-from-y', `${mentor.top + mentor.height * 0.55 - centerY}px`)
     // 綴じる先：本の姿のエコーの中ほど
-    const echoCenterX = transform.left + (ECHO.x + ECHO.width * 0.5) * transform.scale
-    const echoChestY = transform.top + (ECHO.y + ECHO.height * (progress.bookFormSelected ? 0.52 : 0.7)) * transform.scale
+    const echoCenterX = echoBox.left + echoBox.width * 0.5
+    const echoChestY = echoBox.top + echoBox.height * (progress.bookFormSelected ? 0.52 : 0.7)
     pageBundle.style.setProperty('--page-tuck-x', `${echoCenterX - centerX}px`)
     pageBundle.style.setProperty('--page-tuck-y', `${echoChestY - centerY}px`)
   }
@@ -834,9 +859,17 @@
     startBookTransform(book)
   }
 
-  function finishBookTransform() {
+  async function finishBookTransform() {
     window.clearTimeout(bookTransformTimer)
     bookTransformTimer = 0
+    // 消えていったエコーの絵を、先に本の絵へ差し替えて描ける状態にしてから重ねを外す。
+    // （先に外すと、元のエコーが一瞬だけ映ってから本に変わってしまう）
+    const book = selectedBook(currentEchoForm())
+    if (book) {
+      const target = new URL(book.src, document.baseURI).href
+      if (echoLayer.src !== target) echoLayer.src = target
+      try { if (typeof echoLayer.decode === 'function') await echoLayer.decode() } catch { /* 読み込み済みの絵で続ける */ }
+    }
     bookTransformLayer.hidden = true
     bookTransformLayer.classList.remove('is-emerging-book')
     echoLayer.classList.remove('is-becoming-book')
@@ -850,7 +883,7 @@
     effectRunning = true
     updateControls()
     if (window.MeguruMotion.reduced()) {
-      finishBookTransform()
+      void finishBookTransform()
       return
     }
     bookTransformLayer.src = book.src
@@ -861,7 +894,7 @@
     bookTransformLayer.classList.add('is-emerging-book')
     echoLayer.classList.add('is-becoming-book')
     layoutImageControls()
-    bookTransformTimer = window.setTimeout(finishBookTransform, 1500)
+    bookTransformTimer = window.setTimeout(() => { void finishBookTransform() }, 1500)
   }
 
   // ドラゴンに教えた学びのページ（シェア済みのもの）を、新しいエコーへ渡す記録として写す。

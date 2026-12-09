@@ -156,6 +156,9 @@
     speaker.hidden = !echoDialogue
     speaker.textContent = echoDisplayName()
     scene.dataset.echoDialogue = String(echoDialogue)
+    // 生まれたエコーのセリフ枠は、姿に合わせた色にする（../speaker-colors.css）
+    scene.dataset.speakerRole = echoDialogue ? 'echo' : ''
+    scene.dataset.echoForm = currentForm()
     actionButton.textContent = current.action || ''
     actionButton.hidden = !current.action || !last || typing
     actionButton.disabled = !canAct()
