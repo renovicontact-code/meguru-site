@@ -67,6 +67,12 @@ export function randomEchoRebelType(form: GenreId, random = Math.random): EchoRe
   return types[Math.min(types.length - 1, Math.floor(random() * types.length))]
 }
 
+// 思春期の資産の姿は、いまは4つの中からランダムに決める（決め方は未確定。docs/echo-evolution.md）。
+export function randomEchoAsset(random = Math.random): GenreId {
+  const assets = Object.keys(ECHO_ASSET_NAMES) as GenreId[]
+  return assets[Math.min(assets.length - 1, Math.floor(random() * assets.length))]
+}
+
 export function normalizeEchoAsset(value: unknown): GenreId | null {
   return value === 'financial' || value === 'human' || value === 'relationship' || value === 'experience' ? value : null
 }

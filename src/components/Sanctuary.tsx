@@ -161,6 +161,8 @@ type SanctuaryProps = {
   // 以前は生命力の帯から記憶の回廊へ移れた（いまは生命力をドラゴンと同じカードで見せるため、すみかからは使わない）
   onMemory?: () => void
   onEvolution: () => void
+  // 「＋」の「進化」（進化の演出へ移り、ランダムに選んだ次の姿へ進化する）
+  onEvolveEcho: () => void
   onLearningStory: () => void
   onArchive: () => void
   onOverallManagement: () => void
@@ -554,7 +556,7 @@ const STORY_SCENE_LINKS = Array.from({ length: 10 }, (_, index) => {
   }
 })
 
-export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, form, rebelType, adolescentAsset, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
+export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, form, rebelType, adolescentAsset, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onEvolveEcho, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
   const weakDragonCompanion = dragonCompanion && !eggReceived && !evolved
@@ -988,6 +990,20 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   // 物語の進み具合で現れる行き先（外側の輪）。
   // シーン6・7・10は「次のシーンに進む」と右上の「シーン」から開くので、ここには置かない。
   const storyPills: PlacePill[] = []
+  // 進化：いまは条件なしで、いつでも「＋」に出しておく（進化の条件はあとで決め、満たしたときだけ出す予定）。
+  // 孵化する前と、いまの最後の姿（思春期）では押せない。
+  const evolveNote = !evolved ? '孵化すると進化できます' : stage >= 3 ? 'いまの最後の姿です' : undefined
+  storyPills.push({
+    key: 'evolve',
+    lines: ['進化', ''],
+    note: evolveNote,
+    tone: 'rose',
+    icon: <Sparkles size={21} strokeWidth={1.7} aria-hidden="true" />,
+    disabled: Boolean(evolveNote),
+    onSelect: evolveNote ? undefined : onEvolveEcho,
+    ariaLabel: evolveNote ? `進化（${evolveNote}）` : 'エコーを進化させる（進化先はランダムに決まります）',
+    title: evolveNote ?? 'エコーを進化させる',
+  })
   if (eggReceived && !evolved) storyPills.push({ key: 'birth', lines: ['進化先を', '選ぶ'], tone: 'rose', icon: <Sparkles size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onBirth, ariaLabel: 'エコーの進化先を選ぶ', cue: nextTask.kind === 'birth' })
   if (scene9Available) storyPills.push({ key: 'scene9', lines: ['Mr.Sから', 'の招待'], tone: 'violet', icon: <Mail size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene9/index.html'), ariaLabel: 'Mr.Sからの招待を開く', cue: nextTask.kind === 'scene9' })
   if (scene7HomeReady && !scene8HomeReady) {

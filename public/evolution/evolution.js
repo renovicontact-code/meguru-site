@@ -36,6 +36,27 @@
   }
   if (embed) body.classList.add('is-embed')
 
+  // すみかの「＋」の「進化」から来たとき（?from=home&form=…&type=…&stage=…&asset=…）。
+  // 進化先（反抗期のタイプ・思春期の資産）は、すみかでランダムに1つ選んである。
+  // 「進化する」を押したときに、進化したあとの姿をすみかの保存に書き込み、演出が終わったら「すみかへ戻る」を出す。
+  const fromHome = !embed && params.get('from') === 'home'
+  const STORAGE_KEY = 'meguru-echo-prototype-v1'
+  const saveEvolution = () => {
+    if (!fromHome) return
+    try {
+      const main = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}
+      const current = Number(main.evolutionStage) || 0
+      // 孵化していないエコーや、すでに進化を終えた段階は書き換えない（同じ進化をもう一度見たときは、そのまま）
+      if (current < 1 || current < toStage - 1 || current > toStage) return
+      main.evolutionStage = toStage
+      main.evolved = true
+      main.evolutionForm = artForm
+      main.echoRebelType = artType
+      if (toStage >= 3) main.echoAdolescentAsset = artAsset
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(main))
+    } catch { /* 保存できなくても演出は続ける */ }
+  }
+
   const stage = $('.evo-stage')
   const before = $('.evo-before')
   const beforeFloat = $('.evo-before-float')
@@ -54,6 +75,7 @@
   const sub = $('.ev-sub')
   const evolveButton = $('#ev-evolve')
   const replayButton = $('#ev-replay')
+  const homeButton = $('#ev-home')
 
   const COPY = {
     idle: [`${name}の中で、光が満ちていく`, `「進化する」を押すと、${name}が新しい姿になります。`],
@@ -528,6 +550,7 @@
     busy = true
     evolveButton.disabled = true
     tellParent('meguru-evolution-started')
+    saveEvolution()
 
     if (reduced) {
       // 静止モード：光で包んで、新しい姿に切り替えるだけ
@@ -662,6 +685,15 @@
       window.setTimeout(() => tellParent('meguru-evolution-complete'), reduced ? 1800 : 2800)
       return
     }
+    if (fromHome && homeButton) {
+      // すみかから来たときは、もう一度見る代わりに、新しい姿のエコーが待つすみかへ戻る
+      homeButton.hidden = false
+      homeButton.classList.remove('is-appearing')
+      void homeButton.offsetWidth
+      homeButton.classList.add('is-appearing')
+      homeButton.focus({ preventScroll: true })
+      return
+    }
     replayButton.hidden = false
     replayButton.classList.remove('is-appearing')
     void replayButton.offsetWidth
@@ -677,6 +709,10 @@
     if (!embed) return
     window.__SCENE_READY__ = true
     tellParent('meguru-evolution-ready')
+  })
+  // 進化を終えたら、この画面を履歴に残さずにすみかへ戻る（戻るで進化の演出に戻らない）
+  homeButton?.addEventListener('click', () => {
+    window.location.replace(new URL('../', window.location.href).href)
   })
   replayButton.addEventListener('click', () => {
     reset()

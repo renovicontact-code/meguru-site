@@ -30,7 +30,7 @@ import { INITIAL_BOOKS, INITIAL_MEMORIES, INITIAL_STATS, dominantGenre, todayLab
 import type { EchoStage, EvolvedEchoStage } from './lib/echo'
 import { ECHO_PAGE_VITALITY_GAIN, asEchoStage, currentEchoAvatar, echoName as getEchoName, financialEchoLearningRecovery, financialEchoVitalityDecay, financialEchoVitalityTransition, normalizeEchoName, normalizeFinancialEchoLearningTimestamp, normalizeFinancialEchoRecentGenres, normalizeFinancialEchoVitality } from './lib/echo'
 import type { EchoRebelTypeId } from './lib/echo-art'
-import { isEchoRebelType, normalizeEchoAsset, preloadEchoArt, randomEchoRebelType } from './lib/echo-art'
+import { isEchoRebelType, normalizeEchoAsset, preloadEchoArt, randomEchoAsset, randomEchoRebelType } from './lib/echo-art'
 import type { FinancialEchoVitalityReaction } from './lib/echo'
 import { EchoNameContext } from './lib/echo-name'
 import { DEFAULT_BGM_VOLUME, migrateBgmVolume, normalizeBgmVolume, playSceneJourneySound, resumeBackgroundAudio, syncLearningBookBgm, syncSanctuaryBgm, updateBgmVolume } from './lib/sound'
@@ -1086,6 +1086,20 @@ export default function App() {
       setFinancialVitalityReaction({ ...transition, id: vitalityReactionId.current })
     }
   }, [financialEchoVitality])
+  // 「＋」の「進化」：次の段階の姿をランダムに1つ選び、進化の演出（/evolution/）で進化させる。
+  // 進化の条件はあとで決める。いまは、孵化したあと（幼児期・反抗期）なら、いつでも進化できる。
+  //   幼児期 → 反抗期：形態ごとの3タイプからランダム
+  //   反抗期 → 思春期：4つの資産の姿からランダム（タイプはいまのまま）
+  // 進化したあとの姿は、演出の中で「進化する」を押したときに保存され、終わるとすみかへ戻る。
+  const evolveFromHome = useCallback(() => {
+    if (evolutionStage < 1 || evolutionStage >= 3) return
+    const form = evolutionForm ?? dominantGenre(stats)
+    const toStage = evolutionStage + 1
+    const type = toStage === 2 || !isEchoRebelType(echoRebelType, form) ? randomEchoRebelType(form) : echoRebelType
+    const query = new URLSearchParams({ from: 'home', form, type, stage: String(toStage) })
+    if (toStage === 3) query.set('asset', randomEchoAsset())
+    window.location.assign(siteUrl(`evolution/?${query.toString()}`))
+  }, [evolutionStage, evolutionForm, stats, echoRebelType])
   const startEvolution = useCallback(() => {
     setShowLearningPrelude(false)
     setShowEvolution(false)
@@ -1208,6 +1222,7 @@ export default function App() {
           onQuadrant2={startQuadrant2Journey}
           onMemory={goMemories}
           onEvolution={startEvolution}
+          onEvolveEcho={evolveFromHome}
           onLearningStory={startLearningStory}
           onArchive={openArchive}
           onOverallManagement={() => setShowOverallManagement(true)}
