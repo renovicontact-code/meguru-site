@@ -561,7 +561,7 @@
     bookTransformLayer.hidden = true
     bookTransformLayer.classList.remove('is-emerging-book')
     echoLayer.classList.remove('is-becoming-book')
-    echoBookPlaceholder.src = showBook ? book.src : '../scene2/assets/learning-book.png'
+    echoBookPlaceholder.src = showBook ? book.src : '../scene2/assets/learning-book-clean.webp'
     echoBookPlaceholder.hidden = !current.book
     // 学びのページは、孵化のあとにドラゴンが取り出し、本の姿のエコーへ綴じるまで手もとに浮かべておく。
     const holdingPages = PAGE_HOLD_STAGES.includes(current.id) && !progress.pagesBound
@@ -929,8 +929,9 @@
     if (bindingFinished || bindingOverlay.hidden) return
     bindingError.hidden = true
     bindingVideo.muted = mainState().soundOn === false
+    // 映像はエコーの生命力で選ぶ（51以上はきれいな本の映像）。真っ黒な画面から始める（../book-close-video.js）
+    window.MeguruBookClose?.apply(bindingVideo, { container: bindingOverlay })
     try { bindingVideo.currentTime = 0 } catch { /* 最初から再生する。 */ }
-    window.MeguruStory.playBookOpen()
     const fail = () => {
       bindingErrorText.textContent = '自動で再生できませんでした。「動画を再生する」を押すか、このまま進んでください。'
       bindingError.hidden = false

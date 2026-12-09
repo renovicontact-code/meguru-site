@@ -13,9 +13,10 @@
 
   const ASSETS = Object.freeze({
     desk: `${SITE_ROOT}meguru/assets/morning-garden.webp`,
-    recoveredDragon: '../scene4/assets/dragon-recovered.webp',
+    // シーン5は生命力51％以上で開くので、生命力51〜75％のエコーの絵（翼を開き、瞳に光が戻った姿）にする
+    recoveredDragon: `${SITE_ROOT}meguru/assets/illustrations/dragon-vitality-51-75.webp`,
   })
-  const RECOVERED_DRAGON = { width: 620, height: 503 }
+  const RECOVERED_DRAGON = { width: 1351, height: 1164 }
   const BOOK = { x: 452, y: 650, width: 295, height: 400 }
   const GLOW = { x: 260, y: 480, width: 680, height: 760 }
 

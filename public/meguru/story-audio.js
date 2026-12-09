@@ -467,6 +467,61 @@
     return true
   }
 
+  // 本がふわりと浮かび上がる音：やわらかな風のうねり、低い和音のふくらみ、上へのぼっていく鈴の音。
+  function playBookRise() {
+    const context = ensureAudio()
+    if (!context || !masterGain) return false
+    const now = context.currentTime
+    const length = Math.floor(context.sampleRate * 1.8)
+    const buffer = context.createBuffer(1, length, context.sampleRate)
+    const data = buffer.getChannelData(0)
+    let previous = 0
+    for (let index = 0; index < length; index += 1) {
+      previous = previous * 0.6 + (Math.random() * 2 - 1) * 0.4
+      data[index] = previous
+    }
+    const air = context.createBufferSource()
+    const band = context.createBiquadFilter()
+    const airGain = context.createGain()
+    air.buffer = buffer
+    band.type = 'bandpass'
+    band.Q.value = 0.9
+    band.frequency.setValueAtTime(380, now)
+    band.frequency.exponentialRampToValueAtTime(2600, now + 1.3)
+    airGain.gain.setValueAtTime(0.0001, now)
+    airGain.gain.exponentialRampToValueAtTime(0.07, now + 0.55)
+    airGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.75)
+    air.connect(band)
+    band.connect(airGain)
+    airGain.connect(masterGain)
+    air.onended = () => { air.disconnect(); band.disconnect(); airGain.disconnect() }
+    air.start(now)
+    air.stop(now + 1.8)
+    // ゆっくりふくらむ和音（G3・D4・G4）
+    for (const [frequency, volume] of [[196, 0.05], [293.66, 0.04], [392, 0.03]]) {
+      const oscillator = context.createOscillator()
+      const gain = context.createGain()
+      oscillator.type = 'sine'
+      oscillator.frequency.setValueAtTime(frequency, now)
+      oscillator.frequency.linearRampToValueAtTime(frequency * 1.012, now + 2)
+      gain.gain.setValueAtTime(0.0001, now)
+      gain.gain.exponentialRampToValueAtTime(volume, now + 0.7)
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.2)
+      oscillator.connect(gain)
+      gain.connect(masterGain)
+      oscillator.start(now)
+      oscillator.stop(now + 2.25)
+    }
+    // 上へのぼる鈴（G4 → C5 → E5 → G5 → C6 → E6）と、浮かびきったところのきらめき
+    ;[392, 523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((frequency, index) => {
+      tone(frequency, 0.9, 0.05 - index * 0.004, 'triangle', 0.18 + index * 0.12)
+      tone(frequency * 2, 0.5, 0.012, 'sine', 0.2 + index * 0.12)
+    })
+    tone(2093, 1.1, 0.026, 'sine', 1.02)
+    tone(2637, 1.2, 0.02, 'sine', 1.1)
+    return true
+  }
+
   function haltSandstorm() {
     const current = sandstorm
     sandstorm = null
@@ -888,6 +943,7 @@
     setBgmIntensity,
     playPaper,
     playBookOpen,
+    playBookRise,
     playGlowReveal,
     playOrbitRotate,
     playOrbitTick,

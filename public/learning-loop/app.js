@@ -554,8 +554,10 @@
     bindingStarted = true
     bindingError.hidden = true
     bindingVideo.muted = mainState().soundOn === false
+    // 映像は、ページを与える前の生命力で選ぶ（51以上はきれいな本の映像）。真っ黒な画面から始める
+    const before = Number.isFinite(progress.resultBefore) ? progress.resultBefore : currentVitality()
+    window.MeguruBookClose?.apply(bindingVideo, { clean: window.MeguruBookClose.isClean(mainState(), { dragonVitality: before }), container: document.getElementById('loop-binding') })
     try { bindingVideo.currentTime = 0 } catch { /* 最初から再生する。 */ }
-    window.MeguruStory.playBookOpen()
     const fail = () => {
       bindingStarted = false
       bindingErrorText.textContent = '自動再生できませんでした。「動画を再生する」を使うか、すみかで生命力を確かめてください。'

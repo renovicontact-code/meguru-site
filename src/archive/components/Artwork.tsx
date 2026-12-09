@@ -64,7 +64,13 @@ export function Sigil({ genre, size = 32, className = '' }: { genre: GenreId; si
   )
 }
 
-const PAGE_PAPER = 'meguru/scene3/assets/learning-page.webp'
+// 段階ごとに、紙の中の模様（亀の紋章・四隅・罫線）の色が変わる。初級＝金茶、中級＝翡翠、上級＝紫。紙そのものの色は同じ。
+const PAGE_PAPERS = [
+  'meguru/scene3/assets/learning-page.webp',
+  'meguru/scene3/assets/learning-page.webp',
+  'meguru/scene3/assets/learning-page-intermediate.webp',
+  'meguru/scene3/assets/learning-page-advanced.webp',
+] as const
 const PAGE_STAMPS = [[1, '初'], [2, '中'], [3, '上']] as const
 const STAGE_NAMES = ['', '初級', '中級', '上級'] as const
 
@@ -77,12 +83,12 @@ export function PageSheet({ genre, title, stage = 0, className = '' }: { genre: 
   const titleSize = length > 30 ? 'long' : length > 16 ? 'medium' : 'short'
   return (
     <div
-      className={`page-sheet page-sheet-${genre} ${blank ? 'is-blank' : 'is-written'} ${className}`}
+      className={`page-sheet page-sheet-${genre} ${blank ? 'is-blank' : `is-written tier-${Math.min(3, stage)}`} ${className}`}
       role="img"
       aria-label={blank ? `まだ白紙の学びのページ『${title}』` : `${data.label}の学びのページ『${title}』、${STAGE_NAMES[Math.min(3, stage)]}まで獲得済み`}
       style={{ '--page-genre': data.color } as React.CSSProperties}
     >
-      <img className="page-sheet-paper" src={siteUrl(PAGE_PAPER)} alt="" draggable={false} />
+      <img className="page-sheet-paper" src={siteUrl(PAGE_PAPERS[Math.max(0, Math.min(3, stage))])} alt="" draggable={false} />
       <div className={`page-sheet-writing title-${titleSize}`} aria-hidden="true">
         <span className="page-sheet-kicker">学びのページ</span>
         <span className="page-sheet-title">{blank ? 'まだ白紙のページ' : title}</span>
@@ -99,7 +105,7 @@ export function PageTuck({ genre, title, stage = 0, className = '' }: { genre: G
   return (
     <div className={`page-tuck ${stage <= 0 ? 'is-blank' : ''} ${className}`}>
       <div className="page-tuck-sheet"><PageSheet genre={genre} title={title} stage={stage} /></div>
-      <img className="page-tuck-book" src={siteUrl('echo-archive/learning-book-cover.webp')} alt="" draggable={false} />
+      <img className="page-tuck-book" src={siteUrl('echo-archive/learning-book-cover-clean.webp')} alt="" draggable={false} />
     </div>
   )
 }

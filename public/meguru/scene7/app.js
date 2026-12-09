@@ -12,7 +12,7 @@
     desk: ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp'),
     dragon: '../scene6/assets/dragon-full.webp',
     afterEgg: './assets/dragon-after-egg.png',
-    book: '../scene2/assets/learning-book.png',
+    book: '../scene2/assets/learning-book-clean.webp',
     egg: '../scene6/assets/egg.webp',
   })
   const DRAGON = { x: 212, y: 900, width: 600, height: 518 }

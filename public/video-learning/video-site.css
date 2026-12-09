@@ -528,7 +528,7 @@ html.motion-reduced .vs-complete-toggle.is-ready::after { opacity: .7; }
 .vs-page-level i { display: inline-grid; place-items: center; min-width: 34px; height: 20px; padding: 0 5px; border: 1px solid rgba(242, 234, 210, .22); border-radius: 4px; color: rgba(242, 234, 210, .42); font-size: 11px; font-style: normal; line-height: 1; }
 .vs-page-level i.stage-1.is-on { border-color: #f2d28a; color: #2b1f05; background: #f2d28a; font-weight: 700; }
 .vs-page-level i.stage-2.is-on { border-color: #8fd6c4; color: #082a22; background: #8fd6c4; font-weight: 700; }
-.vs-page-level i.stage-3.is-on { border-color: #f0b4a6; color: #3a1209; background: #f0b4a6; font-weight: 700; }
+.vs-page-level i.stage-3.is-on { border-color: #c9a6f0; color: #1f0b3a; background: #c9a6f0; font-weight: 700; }
 
 /* トピック・カテゴリー：すべて完了したら、緑の印と枠で示す */
 .vs-topic-check { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; color: #0c2b18; background: #7fd09a; }
@@ -553,18 +553,22 @@ html.motion-reduced .vs-complete-toggle.is-ready::after { opacity: .7; }
   z-index: 300;
   inset: 0;
   overflow: hidden;
-  background: #07150f;
+  background: #000;
   opacity: 0;
-  transition: opacity 260ms ease-out;
+  transition: opacity 160ms ease-out;
 }
 .vs-gift-binding.is-open { opacity: 1; }
+/* スマホで映像の上下に出す、ぼかした絵。映像が黒から明るくなってから出し、終わりの暗転の前に消す */
 .vs-gift-binding::before {
   content: "";
   position: absolute;
   inset: -30px;
-  background: url('../meguru/scene3/assets/book-close-poster.webp') 50% / cover no-repeat;
+  background: var(--book-close-backdrop, none) 50% / cover no-repeat;
   filter: blur(26px) brightness(.6);
+  opacity: 0;
+  transition: opacity 900ms ease-in-out;
 }
+.vs-gift-binding.is-lit::before { opacity: 1; }
 .vs-gift-binding-video {
   position: relative;
   z-index: 1;
@@ -575,4 +579,16 @@ html.motion-reduced .vs-complete-toggle.is-ready::after { opacity: .7; }
   object-position: 50% 50%;
   background: transparent;
 }
-html.motion-reduced .vs-gift-binding { transition: none; }
+html.motion-reduced .vs-gift-binding,
+html.motion-reduced .vs-gift-binding::before { transition: none; }
+
+/* 学びのページの段階の色。紙の中の模様（亀の紋章・四隅・罫線）と同じ色にそろえる。
+   初級＝金茶、中級＝翡翠、上級＝紫（学びの書の紙と印も同じ。src/archive/echo-archive.css）。 */
+.vs-page-steps li.tier-2 b { border-color: rgba(143, 214, 196, .55); color: #8fd6c4; }
+.vs-page-steps li.tier-3 b { border-color: rgba(201, 166, 240, .55); color: #c9a6f0; }
+.vs-page-steps li.tier-1.is-done b { border-color: #f2d28a; color: #2b1f05; background: #f2d28a; }
+.vs-page-steps li.tier-2.is-done b { border-color: #8fd6c4; color: #082a22; background: #8fd6c4; }
+.vs-page-steps li.tier-3.is-done b { border-color: #c9a6f0; color: #1f0b3a; background: #c9a6f0; }
+.vs-page-steps li.is-done small { color: rgba(242, 234, 210, .72); }
+.vs-tier-chip { display: inline-block; margin: 0 .3em 0 .1em; padding: .14em .5em; border-radius: 4px; color: #2b1f05; background: #f2d28a; font-family: var(--sans, inherit); font-size: .6em; font-weight: 700; letter-spacing: .08em; line-height: 1.3; text-shadow: none; vertical-align: .25em; }
+.vs-tier-seal { position: absolute; z-index: 2; left: 50%; top: 76%; display: grid; place-items: center; width: 30%; aspect-ratio: 1; border: 1px solid rgba(255, 240, 214, .6); border-radius: 50%; color: #fff8ea; background: radial-gradient(circle at 38% 32%, #d0ab62, #9a763a 68%); box-shadow: inset 0 0 0 3px rgba(90, 62, 20, .3), 0 2px 6px rgba(40, 24, 4, .3); font-family: var(--serif); font-size: clamp(10px, 1.6vh, 14px); font-weight: 700; letter-spacing: .04em; transform: translateX(-50%) rotate(-8deg); }

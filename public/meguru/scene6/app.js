@@ -8,7 +8,7 @@
   const ASSETS = Object.freeze({
     desk: ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp'),
     fullDragon: './assets/dragon-scene6.png',
-    book: '../scene2/assets/learning-book.png',
+    book: '../scene2/assets/learning-book-clean.webp',
     valleyFlight: './assets/memory-valley-flight-wide.webp',
     flight: './assets/memory-flight-wide.webp',
     accident: './assets/memory-accident-wide.webp',

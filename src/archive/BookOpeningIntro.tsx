@@ -70,12 +70,12 @@ export default function BookOpeningIntro({ reduced, onReveal, onDone }: { reduce
       <div className="book-intro-scene" aria-hidden="true">
         <div className="book-intro-halo" />
         <div className="book-intro-book">
-          <img className="book-intro-open" src={siteUrl('echo-archive/learning-book-open.webp')} alt="" width="746" height="569" draggable={false} onLoad={imageLoaded} onError={imageLoaded} />
+          <img className="book-intro-open" src={siteUrl('echo-archive/learning-book-open-clean.webp')} alt="" width="746" height="569" draggable={false} onLoad={imageLoaded} onError={imageLoaded} />
           <div className="book-intro-light"><i /><i /><i /><i /><i /></div>
           {/* 本に挟んである学びのページ（紙）が、開いた本から少し浮き上がる */}
           <div className="book-intro-pages">{[-1, 0, 1].map((offset) => <img key={offset} src={siteUrl('meguru/scene3/assets/learning-page.webp')} alt="" draggable={false} style={{ '--page-offset': offset, '--page-lift': offset === 0 ? '-118%' : '-92%' } as CSSProperties} />)}</div>
           <div className="book-intro-cover-hinge">
-            <img className="book-intro-cover" src={siteUrl('echo-archive/learning-book-cover.webp')} alt="" width="472" height="571" draggable={false} onLoad={imageLoaded} onError={imageLoaded} />
+            <img className="book-intro-cover" src={siteUrl('echo-archive/learning-book-cover-clean.webp')} alt="" width="472" height="571" draggable={false} onLoad={imageLoaded} onError={imageLoaded} />
           </div>
           <div className="book-intro-sparks">{SPARKS.map((spark, index) => <i key={index} style={{ '--spark-x': spark.x, '--spark-rise': spark.rise, '--spark-delay': spark.delay, width: spark.size, height: spark.size } as CSSProperties} />)}</div>
         </div>

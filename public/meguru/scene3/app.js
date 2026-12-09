@@ -34,6 +34,8 @@
   const OPEN_BOOK_RECT = Object.freeze({ x: 390, y: 580, width: 420, height: 330 })
   const CLOSED_BOOK_REVEAL_RECT = Object.freeze({ x: 485, y: 630, width: 230, height: 230 })
   const CLOSED_BOOK_REVEAL_GLOW_RECT = Object.freeze({ x: 425, y: 570, width: 350, height: 350 })
+  // 「本がふわりと浮かび上がった」ときの、本のうしろの光（開いた本を中心に広げる）
+  const BOOK_RISE_LIGHT_RECT = Object.freeze({ x: 150, y: 330, width: 900, height: 860 })
 
   const STAGES = Object.freeze([
     {
@@ -110,6 +112,7 @@
   const pageLayer = document.getElementById('page-layer')
   const bookLayer = document.getElementById('book-layer')
   const openBookLayer = document.getElementById('open-book-layer')
+  const bookRiseLight = document.getElementById('book-rise-light')
   const pageAura = document.getElementById('page-aura')
   const pageGlow = document.getElementById('page-glow')
   const bookGlow = document.getElementById('book-glow')
@@ -287,6 +290,33 @@
 
   function isClosedBookReveal() {
     return currentStage().id === 's5'
+  }
+
+  let bookRiseTimer = 0
+  function startBookRise() {
+    window.clearTimeout(bookRiseTimer)
+    bookRiseLight.hidden = false
+    for (const element of [openBookLayer, bookRiseLight]) {
+      element.classList.remove('is-rising')
+      void element.offsetWidth
+      element.classList.add('is-rising')
+    }
+    window.MeguruStory.playBookRise?.()
+    const reduced = window.MeguruMotion.reduced()
+    // 浮かび上がりきったら、そのまま宙でゆれる動きに引き継ぐ（光は少し遅れて消える）
+    bookRiseTimer = window.setTimeout(() => {
+      openBookLayer.classList.remove('is-rising')
+      bookRiseTimer = window.setTimeout(() => {
+        bookRiseLight.classList.remove('is-rising')
+        bookRiseLight.hidden = true
+      }, reduced ? 0 : 1200)
+    }, reduced ? 900 : 2200)
+  }
+  function stopBookRise() {
+    window.clearTimeout(bookRiseTimer)
+    openBookLayer.classList.remove('is-rising')
+    bookRiseLight.classList.remove('is-rising')
+    bookRiseLight.hidden = true
   }
 
   function syncLineVisuals() {
@@ -499,6 +529,7 @@
       placeRect(bookLayer, closedBookReveal ? CLOSED_BOOK_REVEAL_RECT : CLOSED_BOOK_RECT)
     }
     if (current.openBook) placeRect(openBookLayer, OPEN_BOOK_RECT)
+    if (!bookRiseLight.hidden) placeRect(bookRiseLight, BOOK_RISE_LIGHT_RECT)
     if (current.hotspot) placeRect(objectHotspot, current.hotspot, 44)
     if (current.dragon) {
       placeRect(dragonLayer, DRAGON_RECT)
@@ -634,6 +665,10 @@
     bookLayer.dataset.pose = 'desk'
     openBookLayer.hidden = !current.openBook
     openBookLayer.dataset.smudged = 'false'
+    // 本が浮かび上がる場面（s4）では、本を宙に浮かせたままにする。最初のセリフで、下から光とともに浮かび上がる。
+    openBookLayer.classList.toggle('is-afloat', current.id === 's4')
+    if (current.id === 's4' && lineIndex === 0) startBookRise()
+    else stopBookRise()
 
     pageLayer.hidden = !current.page
     pageLayer.classList.toggle('is-floating', Boolean(current.floating))

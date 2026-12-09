@@ -609,7 +609,7 @@
   function pageSteps(stage) {
     return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件">${PAGE_STAGES.map(([label, text], index) => {
       const status = stage > index ? 'is-done' : stage === index ? 'is-next' : ''
-      return `<li class="${status}"><b>${label}</b><span>${text}</span><small>${stage > index ? '獲得済み' : stage === index ? '次はここ' : ''}</small></li>`
+      return `<li class="${status} tier-${index + 1}"><b>${label}</b><span>${text}</span><small>${stage > index ? '獲得済み' : stage === index ? '次はここ' : ''}</small></li>`
     }).join('')}</ol>`
   }
 
@@ -927,6 +927,8 @@
   // エコーにページを与えたら、本にページを挟む映像を、押したこの画面のまま音つきで再生する。
   // 別の画面へ移ってから再生すると、iPhone では音を出せない（画面の操作が必要になる）ため。
   // 映像のあとは、学びの循環の画面で生命力と記録を保存し（映像は省く）、すみかへ戻る。
+  // 映像はエコーの生命力で選ぶ（51以上はきれいな本の映像。../meguru/book-close-video.js）。
+  // 画面はまず真っ黒にして、映像の黒い始まりからそのまま明るくする（読み込み中の絵や効果音は出さない）。
   function playGiftBinding(bookId) {
     if (document.querySelector('.vs-gift-binding')) return
     const root = siteRoot()
@@ -939,12 +941,21 @@
     overlay.setAttribute('role', 'dialog')
     overlay.setAttribute('aria-modal', 'true')
     overlay.setAttribute('aria-label', '学びのページを本に綴じる映像')
-    overlay.innerHTML = `<video class="vs-gift-binding-video" poster="${root}meguru/scene3/assets/book-close-poster.webp" playsinline disablepictureinpicture disableremoteplayback preload="auto" tabindex="-1" aria-label="学びのページを本に綴じて閉じる動画" data-inline-story-video="true" data-inline-audio="${root}meguru/scene3/assets/book-close-audio.mp3">
-        <source src="${root}meguru/scene3/assets/book-close.webm" type="video/webm">
-        <source src="${root}meguru/scene3/assets/book-close.mp4" type="video/mp4">
+    const bookClose = window.MeguruBookClose
+    const chosen = bookClose ? bookClose.media(bookClose.isClean()) : {
+      webm: `${root}meguru/scene3/assets/book-close.webm`,
+      mp4: `${root}meguru/scene3/assets/book-close.mp4`,
+      audio: `${root}meguru/scene3/assets/book-close-audio.mp3`,
+      backdrop: `${root}meguru/scene3/assets/book-close-poster.webp`,
+    }
+    overlay.innerHTML = `<video class="vs-gift-binding-video" playsinline disablepictureinpicture disableremoteplayback preload="auto" tabindex="-1" aria-label="学びのページを本に綴じて閉じる動画" data-inline-story-video="true" data-inline-audio="${chosen.audio}">
+        <source src="${chosen.webm}" type="video/webm">
+        <source src="${chosen.mp4}" type="video/mp4">
       </video>`
     document.body.appendChild(overlay)
     const video = overlay.querySelector('video')
+    if (bookClose) bookClose.apply(video, { clean: chosen.clean, container: overlay })
+    else overlay.classList.add('is-lit')
     let left = false
     const leave = () => {
       if (left) return
@@ -957,7 +968,6 @@
     video.addEventListener('error', leave)
     overlay.querySelector('source:last-of-type')?.addEventListener('error', leave)
     window.MeguruVideoBgm?.videoStarted?.('gift-binding', video)
-    try { window.MeguruStory?.playBookOpen?.() } catch { /* 効果音なしでも映像は流す */ }
     // 押した操作の中で再生を始める（ここで始めると、iPhone でも音が出る）
     const attempt = video.play()
     if (attempt?.catch) {
@@ -1006,11 +1016,12 @@
         <div class="vs-celebrate-page" aria-hidden="true">
           <span class="vs-celebrate-rays"></span>
           <img src="../meguru/scene3/assets/learning-page.webp" alt="" width="600" height="800" draggable="false">
+          <b class="vs-tier-seal tier-1">初級</b>
           <span class="vs-celebrate-glint"></span>
         </div>
         <div class="vs-celebrate-text">
           <span class="vs-celebrate-kicker">タスク完了・動画学習お疲れ様でした</span>
-          <h2 id="vs-celebrate-title" tabindex="-1"><span class="learning-page-term">「学びのページ」</span><span>を獲得しました！</span></h2>
+          <h2 id="vs-celebrate-title" tabindex="-1"><span class="learning-page-term">「学びのページ」</span><span class="vs-tier-chip tier-1">初級</span><span>を獲得しました！</span></h2>
           <p class="vs-celebrate-book" data-celebrate-book></p>
           <p class="vs-celebrate-note" data-celebrate-note></p>
         </div>

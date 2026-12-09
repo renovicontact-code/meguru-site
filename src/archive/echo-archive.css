@@ -2598,7 +2598,7 @@
 .echo-archive-app .echo-gift-item-labels small { color: #a7bcad; font-size: 11px; }
 .echo-archive-app .echo-gift-stage { display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border: 1px solid rgba(218, 203, 151, .4); border-radius: 999px; color: #e7d9a8; font-size: 11px; }
 .echo-archive-app .echo-gift-stage.stage-2 { border-color: rgba(158, 214, 194, .45); color: #b5e2d2; }
-.echo-archive-app .echo-gift-stage.stage-3 { border-color: rgba(227, 176, 162, .5); color: #f0c6ba; }
+.echo-archive-app .echo-gift-stage.stage-3 { border-color: rgba(201, 166, 240, .5); color: #dcc6f6; }
 .echo-archive-app .echo-gift-status { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
 .echo-archive-app .echo-gift-status.is-given { color: #b5e2d2; background: rgba(95, 156, 134, .16); }
 .echo-archive-app .echo-gift-status.is-pending { color: #2a1d02; background: #f0d791; font-weight: 600; }
@@ -2748,3 +2748,16 @@ html.motion-reduced .echo-archive-app .echo-gift-meter i { transition: none; }
 .echo-archive-app.reduced-motion .archive-tutorial-spot.is-action,
 .echo-archive-app.reduced-motion .archive-tutorial-hint svg,
 .echo-archive-app.reduced-motion .archive-tutorial-hint.is-nudged { animation: none; }
+
+/* 学びのページの段階の色。紙の中の模様（亀の紋章・四隅・罫線）と同じ色を、印や表示にも使う。
+   初級＝金茶、中級＝翡翠、上級＝紫。動画会員サイトの段階表示（public/video-learning/video-site.css）も同じ色。 */
+.echo-archive-app .page-sheet-stamps i.is-on:nth-child(1) { background: radial-gradient(circle at 38% 32%, #d0ab62, #9a763a 68%); box-shadow: inset 0 0 0 .8cqw rgba(90, 62, 20, .3); }
+.echo-archive-app .page-sheet-stamps i.is-on:nth-child(2) { background: radial-gradient(circle at 38% 32%, #46b29f, #1d6f62 68%); box-shadow: inset 0 0 0 .8cqw rgba(10, 60, 50, .3); }
+.echo-archive-app .page-sheet-stamps i.is-on:nth-child(3) { background: radial-gradient(circle at 38% 32%, #a079d2, #643a9a 68%); box-shadow: inset 0 0 0 .8cqw rgba(50, 20, 80, .3); }
+.echo-archive-app .stage-earned { align-items: center; }
+.echo-archive-app .stage-earned-page { flex: 0 0 auto; width: 66px; }
+.echo-archive-app .stage-earned.tier-2 { color: #134e45; background: rgba(34, 132, 116, .1); border-color: #5fae9f; }
+.echo-archive-app .stage-earned.tier-3 { color: #3f2366; background: rgba(122, 70, 178, .09); border-color: #a888d2; }
+/* 物語で受け取る最初のページは初級。見出しと紙の下に、初級の色の印を添える。 */
+.story-acquisition .page-tier-chip { display: inline-block; margin: 0 .3em 0 .1em; padding: .16em .5em; border-radius: 4px; color: #2b1f05; background: #f2d28a; font-size: .62em; font-weight: 700; letter-spacing: .08em; vertical-align: .22em; }
+.story-acquisition .page-tier-seal { position: absolute; z-index: 3; left: 50%; top: 76%; display: grid; place-items: center; width: 30%; aspect-ratio: 1; border: 1px solid rgba(255, 240, 214, .6); border-radius: 50%; color: #fff8ea; background: radial-gradient(circle at 38% 32%, #d0ab62, #9a763a 68%); box-shadow: inset 0 0 0 3px rgba(90, 62, 20, .3), 0 2px 6px rgba(40, 24, 4, .3); font-family: 'Noto Serif JP', 'Yu Mincho', serif; font-size: 13px; font-weight: 700; letter-spacing: .04em; transform: translateX(-50%) rotate(-8deg); }

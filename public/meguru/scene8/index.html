@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../scene3/styles.css?v=20261202-soft-memory">
   <link rel="stylesheet" href="../scene4/styles.css?v=20261202-echo-caption">
   <link rel="stylesheet" href="../scene7/styles.css?v=20261207-intro-cover">
-  <link rel="stylesheet" href="./styles.css?v=20261208-bind-after-book">
+  <link rel="stylesheet" href="./styles.css?v=20261209-book-close">
   <link rel="stylesheet" href="../fullscreen-story.css">
   <script src="../inline-video.js?v=20261208-keep-bgm"></script>
   <script src="../site-loader.js?v=20261207-site-motion"></script>
@@ -27,7 +27,8 @@
   <script src="../desire-evolution.js?v=20261209-drive-art" defer></script>
   <script src="../sanctuary-light.js" defer></script>
   <script src="../scene-light.js?v=20261207-site-motion" defer></script>
-  <script src="./app.js?v=20261209-drive-art" defer></script>
+  <script src="../book-close-video.js?v=20261209-book-close" defer></script>
+  <script src="./app.js?v=20261209-clean-book" defer></script>
   <script src="../tap-anywhere.js" defer></script>
   <link rel="stylesheet" href="../direct-controls.css">
   <link rel="stylesheet" href="../sanctuary-light.css">
@@ -47,7 +48,7 @@
       <img id="mentor-dragon-layer" class="mentor-dragon-layer" src="../assets/illustrations/dragon-vitality-76-99.webp" alt="" width="1351" height="1164" draggable="false" hidden>
       <img id="echo-layer" class="echo-layer" src="../../echo-art/infant/forest-1.webp" alt="" draggable="false" hidden>
       <img id="book-transform-layer" class="echo-layer book-transform-layer" alt="" draggable="false" aria-hidden="true" hidden>
-      <img id="echo-book-placeholder" class="echo-book-placeholder" src="../scene2/assets/learning-book.png" alt="" width="1254" height="1254" draggable="false" hidden>
+      <img id="echo-book-placeholder" class="echo-book-placeholder" src="../scene2/assets/learning-book-clean.webp" alt="" width="1254" height="1254" draggable="false" hidden>
       <div id="page-bundle" class="page-bundle" hidden><img src="../scene3/assets/learning-page.webp" alt="" draggable="false"></div>
     </section>
     <section class="story-panel" aria-label="地の文と行動">
@@ -123,7 +124,7 @@
   </section>
 
   <section id="scene8-binding-overlay" class="farewell-video-overlay binding-video-overlay" aria-label="学びのページをエコーの本に綴じる映像" aria-hidden="true" hidden>
-    <video id="scene8-binding-video" poster="../scene3/assets/book-close-poster.webp" playsinline disablepictureinpicture disableremoteplayback preload="metadata" tabindex="0" aria-label="学びのページを本に綴じて閉じる動画" data-inline-story-video="true" data-inline-audio="../scene3/assets/book-close-audio.mp3">
+    <video id="scene8-binding-video" playsinline disablepictureinpicture disableremoteplayback preload="metadata" tabindex="0" aria-label="学びのページを本に綴じて閉じる動画" data-inline-story-video="true" data-inline-audio="../scene3/assets/book-close-audio.mp3">
       <source src="../scene3/assets/book-close.webm" type="video/webm">
       <source src="../scene3/assets/book-close.mp4" type="video/mp4">
     </video>
@@ -136,9 +137,9 @@
 
   <section id="scene8-farewell-overlay" class="farewell-video-overlay" aria-label="エコーとの別れの映像" aria-hidden="true" hidden>
     <img class="farewell-video-poster" src="../scene7/assets/farewell-poster.webp" alt="" width="1280" height="720" draggable="false">
-    <video id="scene8-farewell-video" poster="../scene7/assets/farewell-poster.webp" playsinline disablepictureinpicture disableremoteplayback preload="auto" tabindex="0" aria-label="エコーとの別れの動画" data-inline-story-video="true" data-inline-audio="../scene7/assets/farewell-audio.mp3">
-      <source src="../scene7/assets/farewell.webm" type="video/webm">
-      <source src="../scene7/assets/farewell.mp4" type="video/mp4">
+    <video id="scene8-farewell-video" poster="../scene7/assets/farewell-poster.webp" playsinline disablepictureinpicture disableremoteplayback preload="auto" tabindex="0" aria-label="エコーとの別れの動画" data-inline-story-video="true" data-inline-audio="../scene7/assets/farewell-v2-audio.mp3">
+      <source src="../scene7/assets/farewell-v2.webm" type="video/webm">
+      <source src="../scene7/assets/farewell-v2.mp4" type="video/mp4">
     </video>
     <p id="scene8-farewell-loading" class="farewell-video-loading" role="status">映像を読み込んでいます…</p>
     <div id="scene8-farewell-error" class="farewell-video-error" hidden>

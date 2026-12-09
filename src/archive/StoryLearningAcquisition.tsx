@@ -50,13 +50,14 @@ export default function StoryLearningAcquisition({ title, continueLabel, reduced
     >
       <div className="story-acquisition-heading">
         <span>動画学習お疲れ様でした。</span>
-        <h1 id="story-acquisition-title"><span className="learning-page-term">「学びのページ」</span>を獲得しました！</h1>
+        <h1 id="story-acquisition-title"><span className="learning-page-term">「学びのページ」</span><span className="page-tier-chip tier-1">初級</span>を獲得しました！</h1>
       </div>
       <div className="story-acquisition-scene" aria-hidden="true">
         <div className="story-acquisition-reveal" />
         <div ref={pageRef} className="story-acquisition-page">
           <div className="story-acquisition-page-aura" />
           <img src={siteUrl('meguru/scene3/assets/learning-page.webp')} alt="" width="600" height="800" draggable="false" />
+          <b className="page-tier-seal tier-1">初級</b>
           <i className="glint glint-one" /><i className="glint glint-two" /><i className="glint glint-three" /><i className="glint glint-four" />
         </div>
       </div>

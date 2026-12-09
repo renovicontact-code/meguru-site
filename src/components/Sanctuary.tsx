@@ -1062,7 +1062,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
             {showStoryBook && (
               <img
                 className="habitat-story-book"
-                src={siteUrl('meguru/scene2/assets/learning-book.png')}
+                src={siteUrl(dragonVitality >= 51 ? 'meguru/scene2/assets/learning-book-clean.webp' : 'meguru/scene2/assets/learning-book.png')}
                 alt="手に入れた学びの書"
                 width="1254"
                 height="1254"

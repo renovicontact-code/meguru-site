@@ -617,5 +617,9 @@ html.motion-reduced .hatch-loading-mark::after { animation: none !important; }
 }
 
 /* 学びのページを本の姿のエコーに綴じる映像（学びのページを渡すときと同じ映像を、最後まで流す） */
-.binding-video-overlay::before { background-image: url('../scene3/assets/book-close-poster.webp'); }
+.binding-video-overlay { background: #000; }
+/* 映像の上下に出す、ぼかした絵。映像が黒から明るくなってから出し、終わりの暗転の前に消す（../book-close-video.js） */
+.binding-video-overlay::before { background: var(--book-close-backdrop, none) 50% 50% / cover no-repeat; opacity: 0; transition: opacity 900ms ease-in-out; }
+.binding-video-overlay.is-lit::before { opacity: 1; }
 .binding-video-overlay video { opacity: 1; }
+html.motion-reduced .binding-video-overlay::before { transition: none; }
