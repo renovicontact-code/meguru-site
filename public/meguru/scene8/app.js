@@ -158,6 +158,7 @@
   let farewellVideoFinished = false
   let farewellFramePresented = false
   let farewellDeparting = false
+  let farewellLoadTimer = 0
 
   function writeProgress(patch) {
     progress = { ...progress, ...patch, updatedAt: new Date().toISOString() }
@@ -987,12 +988,15 @@
       if (farewellVideoFinished || !farewellVideoRequested) return
       if (!farewellVideo.videoWidth || !farewellVideo.videoHeight) throw new Error('映像フレームを確認できません')
       farewellFramePresented = true
+      window.clearTimeout(farewellLoadTimer)
       farewellOverlay.classList.add('is-frame-ready')
       farewellLoading.hidden = true
       farewellError.hidden = true
       scene.dataset.farewellVideo = 'playing'
       farewellVideo.muted = mainState().soundOn === false
     } catch {
+      // 読み込みの待ち時間切れで止めたときは、そちらの案内のまま残す
+      if (farewellVideoFinished || !farewellVideoRequested) return
       showFarewellError('自動再生できませんでした。「動画を再生する」を使うか、このまま進んでください。')
     } finally {
       farewellVideoStarting = false
@@ -1000,6 +1004,7 @@
   }
 
   function showFarewellError(message) {
+    window.clearTimeout(farewellLoadTimer)
     farewellVideoRequested = false
     farewellVideoStarting = false
     farewellVideo.pause()
@@ -1023,12 +1028,17 @@
     farewellOverlay.setAttribute('aria-hidden', 'false')
     scene.dataset.farewellVideo = 'loading'
     updateControls()
-    if (farewellVideo.readyState >= 3) {
-      void playFarewellWhenReady()
-      return
-    }
-    farewellVideo.muted = true
-    if (farewellVideo.error || farewellVideo.readyState === 0) farewellVideo.load()
+    // 映像が出ないまま待ち続けないよう、時間がかかったら「動画を再生する／このまま進む」を出す
+    window.clearTimeout(farewellLoadTimer)
+    farewellLoadTimer = window.setTimeout(() => {
+      if (farewellVideoFinished || farewellFramePresented || !farewellVideoRequested) return
+      showFarewellError('映像の読み込みに時間がかかっています。「動画を再生する」で再試行するか、このまま進んでください。')
+    }, 15000)
+    // iPhone（とくにモバイル回線）では、再生を始めるまで映像を読み込まないため、
+    // 「再生できる状態になるのを待つ」と、読み込み中の画面のまま止まってしまう。
+    // ボタンを押した操作の中で、すぐに再生を始める（再生を始めると、読み込みも始まる）。
+    if (farewellVideo.error) farewellVideo.load()
+    void playFarewellWhenReady()
   }
 
   function beginDeparture() {
@@ -1043,6 +1053,7 @@
   function finishFarewellVideo() {
     if (farewellVideoFinished) return
     farewellVideoFinished = true
+    window.clearTimeout(farewellLoadTimer)
     farewellVideoRequested = false
     farewellVideoStarting = false
     farewellVideo.pause()
