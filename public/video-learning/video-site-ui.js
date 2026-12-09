@@ -19,6 +19,8 @@
   const END_BUFFER_SECONDS = 10
   const SAVE_INTERVAL_SECONDS = 10
   const COMPLETION_RATIO = 0.98
+  // 動画を最後まで見たとみなして、タスクを自動で完了にする割合（終わりの数秒を切らないよう、ほぼ最後）
+  const AUTO_COMPLETE_RATIO = 0.995
   const ASSET_IDS = site.ASSETS.map((asset) => asset.id)
 
   const icon = {
@@ -1259,7 +1261,7 @@
     if (!state?.story) document.getElementById('vs-complete-toggle')?.focus({ preventScroll: true })
   }
 
-  // ─── 動画プレイヤー（再生位置の保存・続きから再生・98％で視聴完了） ───
+  // ─── 動画プレイヤー（再生位置の保存・続きから再生・98％で視聴完了・最後まで見たらタスク完了） ───
 
   let sdkLoading = null
   function loadVimeoSdk() {
@@ -1325,6 +1327,16 @@
     if (toggleButton && !site.isCompleted(active.taskId)) toggleButton.classList.add('is-ready')
   }
 
+  // 動画を最後まで見たら、自動でタスクを完了にして「学びのページ」を獲得する（獲得の演出も流す）。
+  // 1回の再生につき一度だけ。すでに完了済みのタスクや、演出の途中では何もしない。
+  function autoCompleteAfterWatching(active) {
+    markWatched(active)
+    if (active.autoCompleted || player !== active || celebration) return
+    if (!currentTask || String(currentTask.id) !== active.taskId || site.isCompleted(active.taskId)) return
+    active.autoCompleted = true
+    completeTask(currentTask)
+  }
+
   function destroyPlayer() {
     const active = player
     if (!active) return
@@ -1377,6 +1389,8 @@
       if (ratio === null) return
       if (!active.watched) setWatch(Math.floor(ratio * 100))
       if (ratio >= COMPLETION_RATIO) markWatched(active)
+      // 「再生終了」の通知が届かない場合も、ほぼ最後まで見たら完了にする
+      if (ratio >= AUTO_COMPLETE_RATIO) autoCompleteAfterWatching(active)
       if (!active.watched) recordPosition(active, seconds)
     }
     try {
@@ -1416,7 +1430,7 @@
       })
       listen('ended', () => {
         window.MeguruVideoBgm?.videoStopped('task-video')
-        markWatched(active)
+        autoCompleteAfterWatching(active)
       })
       listen('error', () => {
         window.MeguruVideoBgm?.videoStopped('task-video')
