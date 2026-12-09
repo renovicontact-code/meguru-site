@@ -587,7 +587,9 @@
   }
 
   // iPhone の Safari では audio 要素の volume を変えられない（常に最大のまま）。
-  // そのため音を徐々に小さくするときは、Web Audio のゲインを通して下げる。
+  // そのため iPhone では、BGM を Web Audio のゲインに通し、フェードイン・フェードアウトをゲインで行う。
+  // つなぎ替えは鳴らし始める前に済ませておく（鳴っている途中でつなぎ替えると、うまく小さくならないことがある）。
+  // iPhone での BGM の大きさそのもの（最大）は、これまでと変えない。
   const mediaVolumeLocked = (() => {
     try {
       const probe = document.createElement('audio')
@@ -598,16 +600,19 @@
     }
   })()
   const bgmGainRoutes = new WeakMap()
-  const fadingOutElements = new WeakSet()
+  // フェードアウト中の曲：要素 → { done: 消えきったら解決する Promise, finish: すぐに止める }
+  const fadingOut = new Map()
+  // 前の曲が消えきるまで、次の曲を無音のまま待たせるための Promise
+  let bgmHold = null
 
-  function bgmGainFor(element) {
+  function bgmGainFor(element, initialLevel) {
     if (bgmGainRoutes.has(element)) return bgmGainRoutes.get(element)
     const context = ensureAudio()
-    if (!context || context.state !== 'running') return null
+    if (!context || context.state === 'closed') return null
     try {
       const source = context.createMediaElementSource(element)
       const gain = context.createGain()
-      gain.gain.value = 1
+      gain.gain.value = initialLevel
       source.connect(gain)
       gain.connect(context.destination)
       bgmGainRoutes.set(element, gain)
@@ -617,37 +622,63 @@
     }
   }
 
-  // 鳴っているBGMを、指定した時間をかけて徐々に小さくしてから止める。
-  // 途中で次の曲に切り替わっても、この曲はそのまま小さくなって消える（ぶつ切りにしない）。
+  function bgmTargetVolume() {
+    const settings = soundSettings()
+    return Math.min(1, settings.volume * BGM_LEVEL * bgmIntensity)
+  }
+
+  // BGM の大きさを、目標の大きさに対する割合（0〜1）で決める。
+  // ゲインに通した曲（iPhone）はゲインで、それ以外は音量で変える。
+  function setBgmLevel(element, targetVolume, fraction) {
+    const gain = bgmGainRoutes.get(element)
+    if (gain) gain.gain.value = fraction
+    else element.volume = Math.max(0, Math.min(1, targetVolume * fraction))
+  }
+
+  // 鳴っているBGMを、指定した時間をかけて徐々に小さくしてから止める。消えきったら解決する Promise を返す。
+  // 途中で次の曲に切り替わっても、この曲はそのまま小さくなって消え、次の曲はそのあとで始まる（重ねない）。
+  // 画面の描画が止まっても最後まで小さくできるよう、時間で進める。
   function fadeOutElement(element, duration) {
-    if (fadingOutElements.has(element)) return
-    fadingOutElements.add(element)
-    const gain = mediaVolumeLocked ? bgmGainFor(element) : null
-    const initialVolume = element.volume
+    if (fadingOut.has(element)) return fadingOut.get(element).done
+    const gain = mediaVolumeLocked ? bgmGainFor(element, 1) : null
+    const startLevel = gain ? gain.gain.value : element.volume
     const startedAt = performance.now()
-    const step = (now) => {
-      const progress = Math.min(1, (now - startedAt) / duration)
+    let timer = 0
+    let resolveDone = () => {}
+    const done = new Promise((resolve) => { resolveDone = resolve })
+    const finish = () => {
+      if (!fadingOut.has(element)) return
+      window.clearTimeout(timer)
+      element.pause()
+      if (gain) gain.gain.value = 0
+      else element.volume = startLevel
+      fadingOut.delete(element)
+      resolveDone()
+    }
+    const step = () => {
+      const progress = Math.min(1, (performance.now() - startedAt) / duration)
       // 耳に自然に聞こえるよう、終わりに向かってなめらかに小さくする
-      const level = (1 - progress) * (1 - progress)
+      const level = startLevel * (1 - progress) * (1 - progress)
       if (gain) gain.gain.value = level
-      else element.volume = initialVolume * level
+      else element.volume = level
       if (progress < 1 && !element.paused) {
-        window.requestAnimationFrame(step)
+        timer = window.setTimeout(step, 30)
         return
       }
-      element.pause()
-      if (gain) gain.gain.value = 1
-      else element.volume = initialVolume
-      fadingOutElements.delete(element)
+      finish()
     }
-    window.requestAnimationFrame(step)
+    fadingOut.set(element, { done, finish })
+    step()
+    return done
   }
 
   function registerBgm(source, replace = false) {
+    let previousFade = null
     if (bgmElement) {
       if (!replace) return
-      // フェードアウト中の曲は、そのまま消えていくのに任せる
-      if (!fadingOutElements.has(bgmElement)) stopBgm(0)
+      // フェードアウト中の曲は、そのまま消えていくのに任せ、消えきってから次の曲を始める
+      if (fadingOut.has(bgmElement)) previousFade = fadingOut.get(bgmElement).done
+      else stopBgm(0)
       bgmElement = null
       bgmStarting = false
     }
@@ -655,23 +686,43 @@
     bgmFadeFrame = 0
     bgmIntensity = 1
     bgmStopped = false
-    bgmElement = new Audio(source)
-    bgmElement.loop = true
-    bgmElement.preload = 'auto'
+    const element = new Audio(source)
+    element.loop = true
+    element.preload = 'auto'
+    bgmElement = element
+    bgmHold = previousFade
+    if (previousFade) {
+      previousFade.then(() => {
+        if (bgmHold !== previousFade) return
+        bgmHold = null
+        if (element !== bgmElement || bgmStopped || !bgmWanted || document.hidden) return
+        if (element.paused) {
+          playBgm()
+          return
+        }
+        // 前の曲が消えるまで無音で鳴らして待っていたので、曲の頭に戻してから大きくする
+        try { element.currentTime = 0 } catch { /* 戻せなくても、そのまま大きくする */ }
+        fadeBgmIn(element, bgmTargetVolume())
+      })
+    }
     // 許可された環境では、ユーザー操作を待たずにBGMを開始する。
+    // 前の曲が消えていく途中でも、タップの中で再生を始めておく（iPhone で再生の許可を得るため）。音は無音のまま。
     bgmWanted = true
     playBgm()
   }
 
   function setBgmIntensity(intensity) {
     bgmIntensity = Math.max(1, Math.min(2.2, Number(intensity) || 1))
-    if (!bgmElement || bgmStopped) return
+    if (!bgmElement || bgmStopped || bgmHold) return
     const settings = soundSettings()
     if (!settings.enabled || settings.volume <= 0) return
-    bgmElement.volume = Math.min(1, settings.volume * BGM_LEVEL * bgmIntensity)
+    // ゲインに通した曲（iPhone）は、もともと最大の大きさで鳴っているので変えない
+    if (bgmGainRoutes.has(bgmElement)) return
+    bgmElement.volume = bgmTargetVolume()
   }
 
   function fadeBgmIn(element, targetVolume) {
+    window.cancelAnimationFrame(bgmFadeFrame)
     const startedAt = performance.now()
     const fade = (now) => {
       if (element !== bgmElement || bgmStopped || !bgmWanted || element.paused) {
@@ -680,12 +731,12 @@
       }
       const progress = Math.min(1, (now - startedAt) / BGM_FADE_IN_MS)
       const eased = progress * progress * (3 - 2 * progress)
-      element.volume = targetVolume * eased
+      setBgmLevel(element, targetVolume, eased)
       if (progress < 1) {
         bgmFadeFrame = window.requestAnimationFrame(fade)
       } else {
         bgmFadeFrame = 0
-        element.volume = targetVolume
+        setBgmLevel(element, targetVolume, 1)
       }
     }
     bgmFadeFrame = window.requestAnimationFrame(fade)
@@ -696,18 +747,21 @@
     const settings = soundSettings()
     if (!settings.enabled || settings.volume <= 0) return
     const element = bgmElement
-    const targetVolume = Math.min(1, settings.volume * BGM_LEVEL * bgmIntensity)
+    const targetVolume = bgmTargetVolume()
     window.cancelAnimationFrame(bgmFadeFrame)
     bgmFadeFrame = 0
+    // iPhone では、鳴らし始める前にゲインへつないでおく
+    if (mediaVolumeLocked) bgmGainFor(element, 0)
     // 動画後やタブ復帰時も、いきなり設定音量へ戻さず同じ時間でフェードインする。
-    element.volume = 0
+    setBgmLevel(element, targetVolume, 0)
     bgmStarting = true
     element.play().then(() => {
       if (element !== bgmElement || bgmStopped || !bgmWanted) return
-      fadeBgmIn(element, targetVolume)
+      // 前の曲がまだ消えていく途中なら、消えきるまで無音のまま待つ（registerBgm で大きくする）
+      if (!bgmHold) fadeBgmIn(element, targetVolume)
       window.dispatchEvent(new Event('meguru:audio-ready'))
     }).catch(() => {
-      element.volume = targetVolume
+      if (!bgmHold) setBgmLevel(element, targetVolume, 1)
       window.dispatchEvent(new Event('meguru:audio-autoplay-blocked'))
     }).finally(() => {
       bgmStarting = false
@@ -721,6 +775,7 @@
     bgmWanted = false
     if (!bgmElement) return
     if (fadeDuration <= 0 || bgmElement.paused) {
+      fadingOut.get(bgmElement)?.finish()
       bgmElement.pause()
       return
     }
@@ -735,6 +790,8 @@
     bgmFadeFrame = 0
     bgmStopped = false
     bgmWanted = true
+    // 消えていく途中なら、それを止めてから最初から鳴らし直す
+    fadingOut.get(bgmElement)?.finish()
     try { bgmElement.currentTime = 0 } catch { /* メタデータの準備後も同じ曲を最初から再生する。 */ }
     playBgm()
     return true
@@ -925,6 +982,8 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       haltSandstorm()
+      // 消えていく途中の曲は、裏で鳴り続けないよう、ここで止めきる
+      ;[...fadingOut.values()].forEach((entry) => entry.finish())
       bgmElement?.pause()
       return
     }
@@ -959,6 +1018,11 @@
       loop: bgmElement?.loop ?? false,
       currentTime: bgmElement?.currentTime ?? 0,
       volume: bgmElement?.volume ?? 0,
+      // 確かめるための値：ゲインに通しているか、そのゲイン、前の曲を待っているか、消えていく途中の曲の数
+      routed: Boolean(bgmElement && bgmGainRoutes.has(bgmElement)),
+      gain: bgmElement && bgmGainRoutes.has(bgmElement) ? bgmGainRoutes.get(bgmElement).gain.value : null,
+      holding: Boolean(bgmHold),
+      fadingOut: fadingOut.size,
     }),
   })
 })()
