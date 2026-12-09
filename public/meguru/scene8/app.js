@@ -14,13 +14,13 @@
   const ASSETS = Object.freeze({
     desk: ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp'),
     egg: '../scene6/assets/egg.webp',
-    echo: ((window.__SITE_ROOT__||'/')+'echo-base.webp'),
+    echo: ((window.__SITE_ROOT__||'/')+'echo-art/infant/forest-1.webp'),
   })
   const ECHO_FORMS = Object.freeze({
-    financial: { src: ((window.__SITE_ROOT__||'/')+'echo-base.webp'), label: '森系エコー', genre: '森系' },
-    human: { src: ((window.__SITE_ROOT__||'/')+'echo-animal.webp'), label: '獣系エコー', genre: '獣系' },
-    relationship: { src: ((window.__SITE_ROOT__||'/')+'echo-dragon.webp'), label: 'ドラゴン系エコー', genre: 'ドラゴン系' },
-    experience: { src: ((window.__SITE_ROOT__||'/')+'echo-spirit.webp'), label: '精霊系エコー', genre: '精霊系' },
+    financial: { src: ((window.__SITE_ROOT__||'/')+'echo-art/infant/forest-1.webp'), label: '森系エコー', genre: '森系' },
+    human: { src: ((window.__SITE_ROOT__||'/')+'echo-art/infant/animal-1.webp'), label: '獣系エコー', genre: '獣系' },
+    relationship: { src: ((window.__SITE_ROOT__||'/')+'echo-art/infant/dragon-1.webp'), label: 'ドラゴン系エコー', genre: 'ドラゴン系' },
+    experience: { src: ((window.__SITE_ROOT__||'/')+'echo-art/infant/spirit-1.webp'), label: '精霊系エコー', genre: '精霊系' },
   })
   const ECHO_BOOKS = Object.freeze({
     financial: [

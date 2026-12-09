@@ -10,6 +10,7 @@ import DragonWhisper from './DragonWhisper'
 import type { GenreId, Memory } from '../lib/data'
 import type { EchoStage, FinancialEchoVitalityReaction } from '../lib/echo'
 import { echoAppearance, echoName as getEchoName, financialEchoVitalityState } from '../lib/echo'
+import type { EchoRebelTypeId } from '../lib/echo-art'
 import { useEchoText } from '../lib/echo-name'
 import type { SanctuaryTheme } from '../lib/sanctuary'
 import { dragonVitalityAppearance } from '../lib/sanctuary'
@@ -143,6 +144,8 @@ type SanctuaryProps = {
   scene9Completed: boolean
   scene10Available: boolean
   form: GenreId
+  rebelType: EchoRebelTypeId | null
+  adolescentAsset: GenreId | null
   theme: SanctuaryTheme
   reduced: boolean
   soundOn: boolean
@@ -542,7 +545,7 @@ const STORY_SCENE_LINKS = Array.from({ length: 10 }, (_, index) => {
   }
 })
 
-export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, form, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onMemory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
+export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, form, rebelType, adolescentAsset, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onMemory, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
   const weakDragonCompanion = dragonCompanion && !eggReceived && !evolved
@@ -555,7 +558,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     }
   })
   const showStoryBook = storyBookCollected && !weakDragonCompanion && !eggReceived && !evolved
-  const financialEcho = evolved && form === 'financial'
+  // 孵化したあとは、どの形態のエコーも生命力をもつ（生命力ごとの絵は docs/echo-evolution.md）。
+  const financialEcho = evolved
   const ambientVitality = weakDragonCompanion ? dragonVitality : financialVitality
   const ambientRatio = Math.max(0, Math.min(100, ambientVitality)) / 100
   const backgroundRecovered = ambientVitality > 25
@@ -811,14 +815,10 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     playCompanionTouchSound(soundOn, dragonVitality < 25 ? 'sleepy' : 'dragon')
   }
 
-  const defaultEchoName = getEchoName(stage, form)
+  const defaultEchoName = getEchoName(stage, form, rebelType)
   const echoName = customName ?? defaultEchoName
-  // 生命力ごとの絵は幼児期（森系）の分だけなので、進化したあとは段階の絵を見せる。
-  const currentEchoAppearance = (scene8HomeReady && stage === 1) || stage === 2
-    ? echoAppearance(stage, form)
-    : financialEcho
-      ? { src: vitalityState.image, alt: `金融資産エコー（${vitalityState.label}）` }
-      : echoAppearance(stage, form)
+  // 段階（幼児期・反抗期・思春期）× 形態・タイプ・資産 × 生命力4段階の絵を見せる。
+  const currentEchoAppearance = echoAppearance(stage, form, { rebelType, asset: adolescentAsset, vitality: financialVitality })
   // 生命力が上がる演出の前は、与える前の値で見せる（演出が始まると、いまの値へ動く）。
   const shownVitality = risePhase === 'before' && vitalityRise ? vitalityRise.before : dragonVitality
   // 姿（絵）は、生命力が上がりきってから変える。上がっている間は、与える前の姿のまま。
@@ -1033,7 +1033,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         : null
 
   return (
-    <main ref={rootRef} style={habitatVitalityStyle} className={`sanctuary sanctuary-habitat theme-${theme} ${eggReceived ? 'has-egg' : 'is-awaiting-egg'} ${weakDragonCompanion ? 'has-weak-dragon' : ''} ${showStoryBook ? 'has-story-book' : ''} ${weakDragonCompanion && dragonVitality >= 100 ? 'is-dragon-recovered' : ''} ${evolved ? 'has-evolved' : ''} ${stage === 2 ? 'is-fully-evolved' : ''} ${responding ? 'is-responding' : ''}`}>
+    <main ref={rootRef} style={habitatVitalityStyle} className={`sanctuary sanctuary-habitat theme-${theme} ${eggReceived ? 'has-egg' : 'is-awaiting-egg'} ${weakDragonCompanion ? 'has-weak-dragon' : ''} ${showStoryBook ? 'has-story-book' : ''} ${weakDragonCompanion && dragonVitality >= 100 ? 'is-dragon-recovered' : ''} ${evolved ? 'has-evolved' : ''} ${stage >= 2 ? 'is-fully-evolved' : ''} ${responding ? 'is-responding' : ''}`}>
       <AtmosphereCanvas reduced={reduced} theme={theme} />
       <FluidSceneArtwork
         className="habitat-lakeside"
@@ -1085,8 +1085,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                   data-vitality={financialEcho ? financialVitality : undefined}
                   data-vitality-state={financialEcho ? vitalityState.id : undefined}
                   onError={financialEcho ? (event) => {
-                    // 生命力別画像が公開環境にまだ無い場合でも、進化後の姿が消えないようにする。
-                    const fallback = echoAppearance(stage, form).src
+                    // 生命力別画像が公開環境にまだ無い場合でも、いまの段階の姿（生命力100％）が消えないようにする。
+                    const fallback = echoAppearance(stage, form, { rebelType, asset: adolescentAsset }).src
                     const image = event.currentTarget
                     if (!image.src.endsWith(fallback)) image.src = fallback
                   } : undefined}

@@ -10,14 +10,10 @@
   const RESTART_MODE = new URLSearchParams(window.location.search).get('restart') === '1'
   const SITE_ROOT = window.__SITE_ROOT__ || '/'
 
-  // 幼児期 → 反抗期の絵（src/lib/echo.ts の ECHO_VARIANT_APPEARANCES と同じ組み合わせ）。
-  // 反抗期より後の分岐と絵は未確定（docs/echo-evolution.md）。
-  const FORMS = Object.freeze({
-    financial: { stage1: `${SITE_ROOT}echo-base.webp`, stage2: `${SITE_ROOT}echo-evolved.webp` },
-    human: { stage1: `${SITE_ROOT}echo-animal.webp`, stage2: `${SITE_ROOT}echo-animal.webp` },
-    relationship: { stage1: `${SITE_ROOT}echo-dragon.webp`, stage2: `${SITE_ROOT}echo-dragon.webp` },
-    experience: { stage1: `${SITE_ROOT}echo-spirit.webp`, stage2: `${SITE_ROOT}echo-spirit.webp` },
-  })
+  // 幼児期 → 反抗期の絵は echo-art/echo-art.js の対応表から選ぶ（docs/echo-evolution.md）。
+  // 反抗期のタイプは、形態ごとの3タイプからランダムに1つ（一度決めたら、そのエコーではずっと同じ）。
+  const EchoArt = window.MeguruEchoArt
+  const FORMS = EchoArt.FORMS
   const ECHO = { x: 300, y: 570, width: 600, height: 600 }
   // 縦長の絵（翼の竜）は、足もとをそろえたまま縦に広い枠に置く
   const ECHO_TALL = { x: 330, y: 420, width: 540, height: 750 }
@@ -85,6 +81,23 @@
     const form = main.evolutionForm || readJSON(SCENE8_STORAGE_KEY).echoForm
     return FORMS[form] ? form : 'financial'
   }
+  // 反抗期のタイプ。保存済みならそれを使い、まだなら3つの中からランダムに決めて保存する
+  // （プレビュー〈?preview=1〉では保存せず、開くたびに引き直す）。
+  function decideRebelType() {
+    const form = currentForm()
+    const saved = PREVIEW_MODE ? null : EchoArt.rebelTypeFor(form, mainState().echoRebelType) || EchoArt.rebelTypeFor(form, progress.rebelType)
+    if (saved) return saved
+    const type = EchoArt.randomRebelType(form)
+    if (!PREVIEW_MODE) {
+      try {
+        localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify({ ...mainState(), echoRebelType: type }))
+        main = mainState()
+      } catch { /* このシーンの中では決めたタイプで見せる */ }
+    }
+    return type
+  }
+  const rebelType = decideRebelType()
+  if (progress.rebelType !== rebelType) writeProgress({ rebelType })
   function stageIndexById(id) { return STAGES.findIndex((item) => item.id === id) }
 
   const savedStage = STAGE_ALIASES[progress.stage] || progress.stage
@@ -188,9 +201,11 @@
     if (!echoLayer.hidden) placeRect(echoLayer, rect, transform)
   }
 
+  function currentEchoArt() {
+    return EchoArt.art({ stage: currentStage().after ? 2 : 1, form: currentForm(), type: rebelType })
+  }
   function currentEchoSource() {
-    const art = FORMS[currentForm()]
-    return currentStage().after ? art.stage2 : art.stage1
+    return currentEchoArt().src
   }
 
   function renderStage() {
@@ -198,7 +213,7 @@
     sceneImage.src = `${SITE_ROOT}meguru/assets/morning-garden.webp`
     const source = currentEchoSource()
     if (echoLayer.getAttribute('src') !== source) echoLayer.src = source
-    echoLayer.alt = current.after ? '進化して新しい姿になったエコー' : '次の成長を迎えようとしているエコー'
+    echoLayer.alt = current.after ? `進化して${currentEchoArt().name}の姿になったエコー` : '次の成長を迎えようとしているエコー'
     echoLayer.hidden = false
     evolutionGlow.hidden = !(current.evolution || (current.id === 's4' && lineIndex === 0))
     renderChoices()
@@ -253,7 +268,7 @@
     const previousRaw = localStorage.getItem(MAIN_STORAGE_KEY)
     try {
       const latest = mainState()
-      localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify({ ...latest, evolved: true, evolutionStage: 2, evolutionForm: currentForm() }))
+      localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify({ ...latest, evolved: true, evolutionStage: 2, evolutionForm: currentForm(), echoRebelType: rebelType }))
       main = mainState()
       if (!writeProgress({ evolutionSaved: true, evolutionSavedAt: new Date().toISOString() })) throw new Error('save')
       return true
@@ -344,7 +359,7 @@
     evolutionLoading.hidden = false
     evolutionOverlay.hidden = false
     evolutionOverlay.setAttribute('aria-hidden', 'false')
-    evolutionFrame.src = `${SITE_ROOT}evolution/index.html?embed=1&form=${encodeURIComponent(currentForm())}`
+    evolutionFrame.src = `${SITE_ROOT}evolution/index.html?embed=1&form=${encodeURIComponent(currentForm())}&type=${encodeURIComponent(rebelType)}`
     // 読み込みの失敗だけで物語が止まらないよう、読み込めないときは結果へ進める
     window.clearTimeout(evolutionTimer)
     evolutionTimer = window.setTimeout(completeEvolutionView, 20000)

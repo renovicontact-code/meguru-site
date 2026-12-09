@@ -1,12 +1,16 @@
 import { siteUrl } from '@/lib/site-root'
 import type { GenreId } from './data'
 import { EVOLUTION_NAMES } from './data'
+import type { EchoRebelTypeId } from './echo-art'
+import { ECHO_FORM_ART, ECHO_REBEL_TYPES, echoArt, isEchoRebelType } from './echo-art'
 
-export type EchoStage = 0 | 1 | 2
+// 0＝卵、1＝幼児期、2＝反抗期、3＝思春期（思春期へ進む物語はまだ無い。絵と表示だけ用意している）
+export type EchoStage = 0 | 1 | 2 | 3
 export type EvolvedEchoStage = Exclude<EchoStage, 0>
 
 // 卵から孵化したエコーの成長段階（5段階）。幼児期は自己分析ワークの結果で4体に分かれ、
-// 反抗期より後は、与えた学びによってランダムに分岐する（分岐先は未確定）。docs/echo-evolution.md を参照。
+// 反抗期は形態ごとに3タイプ（いまはランダム）、思春期は反抗期のタイプごとに4資産へ分かれる。
+// 絵の対応表は src/lib/echo-art.ts、仕様は docs/echo-evolution.md を参照。
 export const ECHO_GROWTH_STAGES = [
   { id: 'infant', label: '幼児期' },
   { id: 'rebellious', label: '反抗期' },
@@ -22,14 +26,9 @@ export const ECHO_APPEARANCES: Record<EchoStage, EchoAppearance> = {
     src: siteUrl('meguru/assets/echo-egg-v2.webp'),
     alt: '淡い金の筋が走る、虹色の卵',
   },
-  1: {
-    src: siteUrl('echo-base.webp'),
-    alt: '葉の冠と小さな花をまとったエコー',
-  },
-  2: {
-    src: siteUrl('echo-evolved.webp'),
-    alt: '大きな翼に星座の光をまとったエコー',
-  },
+  1: echoArt({ stage: 1, form: 'financial' }),
+  2: echoArt({ stage: 2, form: 'financial' }),
+  3: echoArt({ stage: 3, form: 'financial' }),
 }
 
 export const ECHO_VARIANT_LABELS: Record<GenreId, string> = {
@@ -39,34 +38,23 @@ export const ECHO_VARIANT_LABELS: Record<GenreId, string> = {
   experience: '精霊エコー',
 }
 
-const ECHO_VARIANT_APPEARANCES: Record<GenreId, Record<EvolvedEchoStage, EchoAppearance>> = {
-  financial: {
-    1: ECHO_APPEARANCES[1],
-    2: ECHO_APPEARANCES[2],
-  },
-  human: {
-    1: { src: siteUrl('echo-animal.webp'), alt: '星の輝きをまとったアニマルエコー' },
-    2: { src: siteUrl('echo-animal.webp'), alt: '光をまとって進化したアニマルエコー' },
-  },
-  relationship: {
-    1: { src: siteUrl('echo-dragon.webp'), alt: '赤い翼と金の角をもつドラゴンエコー' },
-    2: { src: siteUrl('echo-dragon.webp'), alt: '光をまとって進化したドラゴンエコー' },
-  },
-  experience: {
-    1: { src: siteUrl('echo-spirit.webp'), alt: '星雲のような薄布をまとった精霊エコー' },
-    2: { src: siteUrl('echo-spirit.webp'), alt: '光をまとって進化した精霊エコー' },
-  },
+export type EchoAppearanceOptions = {
+  rebelType?: EchoRebelTypeId | null
+  asset?: GenreId | null
+  vitality?: number
 }
 
-export function echoAppearance(stage: EchoStage, form: GenreId): EchoAppearance {
+// 段階・形態（＋反抗期のタイプ・思春期の資産・生命力）に合う絵。生命力を省くと100％の絵になる。
+export function echoAppearance(stage: EchoStage, form: GenreId, options: EchoAppearanceOptions = {}): EchoAppearance {
   if (stage === 0) return ECHO_APPEARANCES[0]
-  const appearances = ECHO_VARIANT_APPEARANCES[form] ?? ECHO_VARIANT_APPEARANCES.financial
-  return appearances[stage]
+  const art = echoArt({ stage, form, rebelType: options.rebelType, asset: options.asset, vitality: options.vitality })
+  return { src: art.src, alt: art.alt }
 }
 
-export function echoName(stage: EchoStage, form: GenreId) {
+export function echoName(stage: EchoStage, form: GenreId, rebelType?: EchoRebelTypeId | null) {
   if (stage === 0) return '託された卵'
   if (stage === 1) return 'エコー'
+  if (isEchoRebelType(rebelType, form)) return ECHO_REBEL_TYPES[rebelType].name
   return EVOLUTION_NAMES[form]
 }
 
@@ -79,7 +67,7 @@ export function normalizeEchoName(value: unknown): string | null {
 }
 
 export function asEchoStage(value: unknown, wasEvolved: boolean): EchoStage {
-  if (value === 0 || value === 1 || value === 2) return value
+  if (value === 0 || value === 1 || value === 2 || value === 3) return value
   return wasEvolved ? 2 : 0
 }
 
@@ -94,26 +82,27 @@ export type FinancialEchoVitalityState = {
   quote: string
 }
 
-// Prototype thresholds are kept together so they can be retuned without changing screens.
+// 生命力の4段階（Drive の絵の「生命力100％／75％以下／50％以下／25％以下」と同じ区切り）。
+// image は森系の幼児期の絵（形態・段階ごとの絵は echoArt() で選ぶ）。
 export const FINANCIAL_ECHO_VITALITY_STATES: FinancialEchoVitalityState[] = [
   {
-    id: 'normal', label: '通常', min: 75, max: 100,
-    image: siteUrl('echo-vitality/financial_echo_vitality_01_normal.webp'),
+    id: 'normal', label: '通常', min: 76, max: 100,
+    image: siteUrl('echo-art/infant/forest-1.webp'),
     quote: '「今日は、どんなことを見つけた？ 君の話を聞きたいな。」',
   },
   {
-    id: 'low', label: 'しょんぼり', min: 51, max: 74,
-    image: siteUrl('echo-vitality/financial_echo_vitality_02_low.webp'),
+    id: 'low', label: 'しょんぼり', min: 51, max: 75,
+    image: siteUrl('echo-art/infant/forest-2.webp'),
     quote: '「ちょっと元気が出ないな…。君が学んだこと、聞かせてくれる？」',
   },
   {
     id: 'tired', label: 'ぐったり', min: 26, max: 50,
-    image: siteUrl('echo-vitality/financial_echo_vitality_03_tired.webp'),
+    image: siteUrl('echo-art/infant/forest-3.webp'),
     quote: '「少し、力が弱くなってきたみたい…。前に教えてくれたお話を、一緒に思い出したいな。」',
   },
   {
     id: 'curled', label: 'うずくまり', min: 0, max: 25,
-    image: siteUrl('echo-vitality/financial_echo_vitality_04_curled.webp'),
+    image: siteUrl('echo-art/infant/forest-4.webp'),
     quote: '「今は、ここで少し丸まっているね…。君の言葉は、ちゃんと届いているよ。」',
   },
 ]
@@ -152,13 +141,6 @@ export function financialEchoVitalityTransition(previousValue: number, nextValue
   return { state: next.id, kind: recovering ? 'recovery' : 'worse', text }
 }
 
-export function preloadFinancialEchoVitalityImages() {
-  if (typeof Image === 'undefined') return
-  FINANCIAL_ECHO_VITALITY_STATES.forEach((state) => {
-    const image = new Image()
-    image.src = state.image
-  })
-}
 
 
 const FINANCIAL_ECHO_DAY_MS = 24 * 60 * 60 * 1000
@@ -222,7 +204,7 @@ export type MemoryDamageLevel = 'intact' | 'stained' | 'torn' | 'fading'
 
 export function memoryDamageLevel(vitality: number): MemoryDamageLevel {
   const normalized = normalizeFinancialEchoVitality(vitality)
-  if (normalized >= 75) return 'intact'
+  if (normalized >= 76) return 'intact'
   if (normalized >= 51) return 'stained'
   if (normalized >= 26) return 'torn'
   return 'fading'
@@ -264,20 +246,21 @@ export type EchoAvatar = { src: string; label: string }
 const echoAvatarImage = (name: string) => siteUrl(`meguru/assets/avatars/${name}.webp`)
 
 // プレイヤーのアバター（既定）に使う、いまのエコーの顔。すみかで見えている姿に合わせる。
-export function currentEchoAvatar({ stage, form, eggReceived, dragonCompanion, dragonVitality }: {
+// 幼児期・反抗期・思春期の顔は public/meguru/assets/avatars/echo-art/ に、絵の名前と同じ名前で置いている。
+export function currentEchoAvatar({ stage, form, eggReceived, dragonCompanion, dragonVitality, rebelType, asset }: {
   stage: EchoStage
   form: GenreId
   eggReceived: boolean
   dragonCompanion: boolean
   dragonVitality: number
+  rebelType?: EchoRebelTypeId | null
+  asset?: GenreId | null
 }): EchoAvatar {
   if (stage > 0) {
-    if (form === 'human') return { src: echoAvatarImage('echo-animal'), label: 'アニマルエコー' }
-    if (form === 'relationship') return { src: echoAvatarImage('echo-red-dragon'), label: 'ドラゴンエコー' }
-    if (form === 'experience') return { src: echoAvatarImage('echo-spirit'), label: '精霊エコー' }
-    return stage === 2
-      ? { src: echoAvatarImage('echo-forest-evolved'), label: '進化したエコー' }
-      : { src: echoAvatarImage('echo-forest'), label: '森のエコー' }
+    const formArt = ECHO_FORM_ART[form] ?? ECHO_FORM_ART.financial
+    const art = echoArt({ stage: stage as EvolvedEchoStage, form, rebelType, asset })
+    const file = art.src.split('/').pop()?.replace(/-\d\.webp$/, '') ?? formArt.infant
+    return { src: echoAvatarImage(`echo-art/${file}`), label: art.name }
   }
   if (eggReceived) return { src: echoAvatarImage('echo-egg'), label: 'エコーの卵' }
   if (!dragonCompanion) return { src: echoAvatarImage('echo-dragon-wings'), label: 'エコー' }

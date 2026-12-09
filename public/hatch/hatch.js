@@ -18,10 +18,10 @@
   const params = new URLSearchParams(window.location.search)
   const embed = params.get('embed') === '1' && window.parent !== window
   const FORM_ART = Object.freeze({
-    financial: '../echo-base.webp',
-    human: '../echo-animal.webp',
-    relationship: '../echo-dragon.webp',
-    experience: '../echo-spirit.webp',
+    financial: '../echo-art/infant/forest-1.webp',
+    human: '../echo-art/infant/animal-1.webp',
+    relationship: '../echo-art/infant/dragon-1.webp',
+    experience: '../echo-art/infant/spirit-1.webp',
   })
   const formArt = embed ? FORM_ART[params.get('form')] || '' : ''
   const tellParent = (type) => {

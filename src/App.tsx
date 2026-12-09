@@ -28,7 +28,9 @@ const BirthRitual = lazy(() => import('./components/BirthRitual'))
 import type { Book, GenreId, Memory } from './lib/data'
 import { INITIAL_BOOKS, INITIAL_MEMORIES, INITIAL_STATS, dominantGenre, todayLabel } from './lib/data'
 import type { EchoStage, EvolvedEchoStage } from './lib/echo'
-import { asEchoStage, currentEchoAvatar, echoName as getEchoName, financialEchoLearningRecovery, financialEchoVitalityDecay, financialEchoVitalityTransition, normalizeEchoName, normalizeFinancialEchoLearningTimestamp, normalizeFinancialEchoRecentGenres, normalizeFinancialEchoVitality, preloadFinancialEchoVitalityImages } from './lib/echo'
+import { asEchoStage, currentEchoAvatar, echoName as getEchoName, financialEchoLearningRecovery, financialEchoVitalityDecay, financialEchoVitalityTransition, normalizeEchoName, normalizeFinancialEchoLearningTimestamp, normalizeFinancialEchoRecentGenres, normalizeFinancialEchoVitality } from './lib/echo'
+import type { EchoRebelTypeId } from './lib/echo-art'
+import { isEchoRebelType, normalizeEchoAsset, preloadEchoArt, randomEchoRebelType } from './lib/echo-art'
 import type { FinancialEchoVitalityReaction } from './lib/echo'
 import { EchoNameContext } from './lib/echo-name'
 import { DEFAULT_BGM_VOLUME, migrateBgmVolume, normalizeBgmVolume, playSceneJourneySound, resumeBackgroundAudio, syncLearningBookBgm, syncSanctuaryBgm, updateBgmVolume } from './lib/sound'
@@ -64,6 +66,11 @@ type SavedPrototype = {
   financialEchoLastLearningAt: string
   financialEchoRecentGenres: GenreId[]
   financialEchoAppliedDecayDays: number
+  // 反抗期のタイプ（形態ごとに3種。いまはランダムで決める）と、思春期の資産（4種）。docs/echo-evolution.md
+  echoRebelType: EchoRebelTypeId | null
+  echoAdolescentAsset: GenreId | null
+  // 生命力を森系以外にも広げた日時。これより前の非森系エコーは、生命力の減り始めをこの日時から数える。
+  echoVitalityAllFormsSince: string
 }
 
 const STORAGE_KEY = 'meguru-echo-prototype-v1'
@@ -238,12 +245,18 @@ function loadPrototype(): SavedPrototype {
           parsed.financialEchoRecentGenres,
           parsed.memories.slice(0, 4).map((memory) => memory.genre),
         )
-        const financialEchoLastLearningAt = normalizeFinancialEchoLearningTimestamp(parsed.financialEchoLastLearningAt, loadedAt)
+        // 森系以外のエコーは、生命力を数え始めたのがこの更新から。それより前の日数では減らさない。
+        const vitalityAllFormsSince = typeof parsed.echoVitalityAllFormsSince === 'string' && Number.isFinite(Date.parse(parsed.echoVitalityAllFormsSince))
+          ? parsed.echoVitalityAllFormsSince
+          : new Date(loadedAt).toISOString()
+        const financialEchoLastLearningAt = evolutionForm !== 'financial' && typeof parsed.echoVitalityAllFormsSince !== 'string'
+          ? new Date(loadedAt).toISOString()
+          : normalizeFinancialEchoLearningTimestamp(parsed.financialEchoLastLearningAt, loadedAt)
         const financialEchoAppliedDecayDays = typeof parsed.financialEchoAppliedDecayDays === 'number' && Number.isFinite(parsed.financialEchoAppliedDecayDays)
           ? Math.max(0, Math.floor(parsed.financialEchoAppliedDecayDays))
           : 0
         const savedVitality = normalizeFinancialEchoVitality(parsed.financialEchoVitality)
-        const decay = evolutionStage > 0 && evolutionForm === 'financial'
+        const decay = evolutionStage > 0
           ? financialEchoVitalityDecay(savedVitality, financialEchoRecentGenres, financialEchoLastLearningAt, financialEchoAppliedDecayDays, loadedAt)
           : null
         return {
@@ -269,13 +282,19 @@ function loadPrototype(): SavedPrototype {
           financialEchoLastLearningAt,
           financialEchoRecentGenres,
           financialEchoAppliedDecayDays: decay?.appliedDecayDays ?? financialEchoAppliedDecayDays,
+          // 反抗期以降なのにタイプが無い（この仕組みより前に進化した）エコーも、3つの中からランダムに1つ決める
+          echoRebelType: isEchoRebelType(parsed.echoRebelType, evolutionForm)
+            ? parsed.echoRebelType
+            : evolutionStage >= 2 && evolutionForm ? randomEchoRebelType(evolutionForm) : null,
+          echoAdolescentAsset: normalizeEchoAsset(parsed.echoAdolescentAsset),
+          echoVitalityAllFormsSince: vitalityAllFormsSince,
         }
       }
     }
   } catch {
     // A blocked or malformed local store should never prevent the prototype from opening.
   }
-  return { books: INITIAL_BOOKS, memories: INITIAL_MEMORIES, stats: INITIAL_STATS, evolved: false, evolutionStage: 0, evolutionForm: null, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference: 'full', soundOn: true, bgmVolume: DEFAULT_BGM_VOLUME, sanctuaryTheme: 'night', adminMode: false, echoCustomName: null, financialEchoVitality: 100, financialEchoLastLearningAt: new Date(loadedAt).toISOString(), financialEchoRecentGenres: INITIAL_MEMORIES.slice(0, 4).map((memory) => memory.genre), financialEchoAppliedDecayDays: 0 }
+  return { books: INITIAL_BOOKS, memories: INITIAL_MEMORIES, stats: INITIAL_STATS, evolved: false, evolutionStage: 0, evolutionForm: null, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference: 'full', soundOn: true, bgmVolume: DEFAULT_BGM_VOLUME, sanctuaryTheme: 'night', adminMode: false, echoCustomName: null, financialEchoVitality: 100, financialEchoLastLearningAt: new Date(loadedAt).toISOString(), financialEchoRecentGenres: INITIAL_MEMORIES.slice(0, 4).map((memory) => memory.genre), financialEchoAppliedDecayDays: 0, echoRebelType: null, echoAdolescentAsset: null, echoVitalityAllFormsSince: new Date(loadedAt).toISOString() }
 }
 
 export default function App() {
@@ -293,6 +312,9 @@ export default function App() {
   const [stats, setStats] = useState(initial.stats)
   const [evolutionStage, setEvolutionStage] = useState<EchoStage>(initial.evolutionStage)
   const [evolutionForm, setEvolutionForm] = useState<GenreId | null>(initial.evolutionForm)
+  const [echoRebelType, setEchoRebelType] = useState<EchoRebelTypeId | null>(initial.echoRebelType)
+  const [echoAdolescentAsset] = useState<GenreId | null>(initial.echoAdolescentAsset)
+  const [echoVitalityAllFormsSince] = useState(initial.echoVitalityAllFormsSince)
   const [eggReceived] = useState(initial.eggReceived)
   const [dragonCompanion] = useState(initial.dragonCompanion)
   const [dragonAct2Stage, setDragonAct2Stage] = useState<DragonAct2Stage>(initial.dragonAct2Stage)
@@ -492,15 +514,16 @@ export default function App() {
   const echoAvatarForm = evolutionForm ?? dominantGenre(stats)
   // プレイヤーのアバター（既定）は、すみかに見えているエコーの姿に合わせる。
   const echoAvatar = useMemo(
-    () => currentEchoAvatar({ stage: evolutionStage, form: echoAvatarForm, eggReceived, dragonCompanion, dragonVitality }),
-    [evolutionStage, echoAvatarForm, eggReceived, dragonCompanion, dragonVitality],
+    () => currentEchoAvatar({ stage: evolutionStage, form: echoAvatarForm, eggReceived, dragonCompanion, dragonVitality, rebelType: echoRebelType, asset: echoAdolescentAsset }),
+    [evolutionStage, echoAvatarForm, eggReceived, dragonCompanion, dragonVitality, echoRebelType, echoAdolescentAsset],
   )
-  const financialEchoActive = evolutionStage > 0 && evolutionForm === 'financial'
+  // 孵化したあとのエコーは、どの形態でも生命力をもつ（生命力ごとの絵は docs/echo-evolution.md）。
+  const financialEchoActive = evolutionStage > 0
 
   useEffect(() => {
-    if (!financialEchoActive) return
-    preloadFinancialEchoVitalityImages()
-  }, [financialEchoActive])
+    if (evolutionStage === 0) return
+    preloadEchoArt({ stage: evolutionStage, form: echoAvatarForm, rebelType: echoRebelType, asset: echoAdolescentAsset })
+  }, [evolutionStage, echoAvatarForm, echoRebelType, echoAdolescentAsset])
 
   // 初回表示が終わるまでは遷移先を読まず、トップのHTMLと背景を最優先にする。
   useEffect(() => {
@@ -636,11 +659,12 @@ export default function App() {
         motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode,
         echoCustomName, financialEchoVitality,
         financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayDays,
+        echoRebelType, echoAdolescentAsset, echoVitalityAllFormsSince,
       }))
     } catch {
       // The experience remains fully usable for this visit when storage is unavailable.
     }
-  }, [books, memories, stats, evolutionStage, evolutionForm, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode, echoCustomName, financialEchoVitality, financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayDays])
+  }, [books, memories, stats, evolutionStage, evolutionForm, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode, echoCustomName, financialEchoVitality, financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayDays, echoRebelType, echoAdolescentAsset, echoVitalityAllFormsSince])
 
   useEffect(() => {
     // 名前を確定するまでは初期プロフィールを保存せず、未登録状態を上書きしない。
@@ -916,16 +940,19 @@ export default function App() {
   const completeBirth = useCallback((form: GenreId) => {
     setEvolutionForm(form)
     setEvolutionStage((current) => Math.max(current, 1) as EchoStage)
-    if (form === 'financial') {
-      setFinancialEchoLastLearningAt(new Date().toISOString())
-      setFinancialEchoAppliedDecayDays(0)
-    }
+    setFinancialEchoLastLearningAt(new Date().toISOString())
+    setFinancialEchoAppliedDecayDays(0)
   }, [])
 
   const completeEvolution = useCallback((nextStage: EvolvedEchoStage) => {
     setEvolutionStage((current) => Math.max(current, nextStage) as EchoStage)
     if (nextStage === 2) setEvolutionForm((current) => current ?? dominantGenre(stats))
   }, [stats])
+  // 反抗期へ進む前に、タイプを3つの中からランダムに1つ決めておく（進化の演出で、その姿を見せるため）。
+  const evolutionTargetForm = evolutionForm ?? dominantGenre(stats)
+  const ensureEchoRebelType = useCallback(() => {
+    setEchoRebelType((current) => isEchoRebelType(current, evolutionTargetForm) ? current : randomEchoRebelType(evolutionTargetForm))
+  }, [evolutionTargetForm])
   const toggleSound = useCallback(() => setSoundOn((current) => !current), [])
   const changeBgmVolume = useCallback((volume: number) => {
     const normalized = normalizeBgmVolume(volume)
@@ -995,6 +1022,9 @@ export default function App() {
         financialEchoLastLearningAt: new Date().toISOString(),
         financialEchoRecentGenres: INITIAL_MEMORIES.slice(0, 4).map((memory) => memory.genre),
         financialEchoAppliedDecayDays: 0,
+        echoRebelType: null,
+        echoAdolescentAsset: null,
+        echoVitalityAllFormsSince: new Date().toISOString(),
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(freshMain))
 
@@ -1060,13 +1090,15 @@ export default function App() {
     setShowLearningPrelude(true)
   }, [])
   const completeEvolutionPrelude = useCallback(() => {
+    ensureEchoRebelType()
     setShowEvolutionPrelude(false)
     setShowEvolution(true)
-  }, [])
+  }, [ensureEchoRebelType])
   const completeLearningPrelude = useCallback(() => {
+    ensureEchoRebelType()
     setShowLearningPrelude(false)
     setShowEvolution(true)
-  }, [])
+  }, [ensureEchoRebelType])
 
   const storyLearning = archiveOpen && new URLSearchParams(location.search).get('story-learning') === '1'
   // シーン5：エコーが本の姿になったあと、学びのページの一覧をエコーが案内する（?tutorial=scene5）
@@ -1152,6 +1184,8 @@ export default function App() {
           scene9Completed={scene9Completed}
           scene10Available={scene10Available}
           form={evolutionForm ?? dominantGenre(stats)}
+          rebelType={echoRebelType}
+          adolescentAsset={echoAdolescentAsset}
           theme={sanctuaryTheme}
           reduced={reduced}
           soundOn={soundOn}
@@ -1231,6 +1265,8 @@ export default function App() {
           assetValue={stats[teachingBook.genre]}
           echoStage={evolutionStage}
           echoForm={evolutionForm ?? dominantGenre(stats)}
+          echoRebelType={echoRebelType}
+          echoAdolescentAsset={echoAdolescentAsset}
           financialVitality={financialEchoVitality}
           financialRecovery={financialEchoActive ? financialEchoLearningRecovery(financialEchoVitality, teachingBook.genre, financialEchoRecentGenres).amount : 0}
           soundOn={soundOn}
@@ -1276,10 +1312,11 @@ export default function App() {
           bgmVolume={bgmVolume}
           financialVitality={financialEchoVitality}
           customName={echoCustomName}
-          defaultName={getEchoName(evolutionStage, evolutionForm ?? dominantGenre(stats))}
+          defaultName={getEchoName(evolutionStage, evolutionForm ?? dominantGenre(stats), echoRebelType)}
           canRename={evolutionStage > 0}
           salonProfile={salonProfile}
           echoAvatar={echoAvatar}
+          echoLook={{ stage: evolutionStage, form: echoAvatarForm, rebelType: echoRebelType, asset: echoAdolescentAsset }}
           onSalonProfileChange={setSalonProfile}
           onRename={nameEcho}
           onFinancialVitalityCommit={commitFinancialEchoVitality}
@@ -1346,6 +1383,7 @@ export default function App() {
             key={reduced ? 'evolution-reduced' : 'evolution-full'}
             stage={evolutionStage}
             form={evolutionForm ?? dominantGenre(stats)}
+            rebelType={echoRebelType}
             soundOn={soundOn}
             reduced={reduced}
             bgmVolume={bgmVolume}

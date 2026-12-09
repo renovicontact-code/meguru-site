@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>エコーの絵の一覧</title>
+  <style>
+    :root { color-scheme: dark; --ink: #f2ead2; --sub: #b8c3d6; --line: rgba(242, 210, 138, .22); --gold: #f2d28a; --bg: #0d1428; --card: rgba(30, 37, 64, .72); }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100dvh; color: var(--ink); background: radial-gradient(circle at 50% 0, #1d2a50 0, var(--bg) 60%) fixed; font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; }
+    header { position: sticky; top: 0; z-index: 2; padding: max(14px, env(safe-area-inset-top)) 18px 12px; background: rgba(13, 20, 40, .92); border-bottom: 1px solid var(--line); backdrop-filter: blur(8px); }
+    h1 { margin: 0 0 4px; font: 400 20px/1.4 "Yu Mincho", "Hiragino Mincho ProN", serif; letter-spacing: .08em; }
+    header p { margin: 0 0 10px; color: var(--sub); font-size: 12px; line-height: 1.6; }
+    nav { display: flex; flex-wrap: wrap; gap: 6px; }
+    nav button { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); background: transparent; font: inherit; font-size: 13px; cursor: pointer; }
+    nav button[aria-pressed="true"] { color: #1b1606; background: var(--gold); border-color: var(--gold); }
+    main { padding: 16px 14px 48px; max-width: 1180px; margin: 0 auto; }
+    section { margin: 0 0 22px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+    h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+    h2 small { margin-left: 8px; color: var(--sub); font-size: 11px; font-weight: 400; }
+    .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    figure { margin: 0; display: grid; gap: 4px; }
+    figure img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 10px; background: rgba(255, 255, 255, .04); }
+    figcaption { color: var(--sub); font-size: 11px; text-align: center; }
+    a { color: var(--gold); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>エコーの絵の一覧</h1>
+    <p>Google Drive から取り込んだ絵です。左から 生命力100％ / 75％以下 / 50％以下 / 25％以下。反抗期のタイプは進化のときにランダムで1つ決まります。</p>
+    <nav aria-label="段階">
+      <button type="button" data-stage="1" aria-pressed="true">幼児期</button>
+      <button type="button" data-stage="2" aria-pressed="false">反抗期</button>
+      <button type="button" data-stage="3" aria-pressed="false">思春期</button>
+    </nav>
+  </header>
+  <main id="list" aria-live="polite"></main>
+  <script src="./echo-art.js?v=20261209-drive-art"></script>
+  <script>
+    (() => {
+      'use strict'
+      const Art = window.MeguruEchoArt
+      const list = document.getElementById('list')
+      const buttons = [...document.querySelectorAll('nav button')]
+      const vitalities = [100, 75, 50, 25]
+      const escape = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+      function block(title, note, look, evolutionLink) {
+        const figures = vitalities.map((vitality) => {
+          const art = Art.art({ ...look, vitality })
+          return `<figure><img src="${art.src}" alt="${escape(art.alt)}" loading="lazy" decoding="async"><figcaption>${escape(art.levelLabel)}</figcaption></figure>`
+        }).join('')
+        const link = evolutionLink ? ` <a href="${evolutionLink}">進化の演出で見る</a>` : ''
+        return `<section><h2>${escape(title)}<small>${escape(note)}${link}</small></h2><div class="row">${figures}</div></section>`
+      }
+
+      function render(stage) {
+        const html = []
+        for (const [form, info] of Object.entries(Art.FORMS)) {
+          if (stage === 1) {
+            html.push(block(info.infantName, info.family, { stage: 1, form }))
+            continue
+          }
+          for (const type of info.types) {
+            const name = Art.TYPES[type].name
+            if (stage === 2) {
+              html.push(block(name, `${info.family}・${type}`, { stage: 2, form, type }, `../evolution/?form=${form}&type=${type}`))
+              continue
+            }
+            for (const asset of Object.keys(Art.ASSETS)) {
+              html.push(block(`${Art.ASSETS[asset]}の${name}`, `${type}-${asset}`, { stage: 3, form, type, asset }, `../evolution/?form=${form}&type=${type}&stage=3&asset=${asset}`))
+            }
+          }
+        }
+        list.innerHTML = html.join('')
+        buttons.forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.stage) === stage)))
+      }
+
+      buttons.forEach((button) => button.addEventListener('click', () => {
+        const stage = Number(button.dataset.stage)
+        history.replaceState(null, '', `?stage=${stage}`)
+        render(stage)
+        window.scrollTo(0, 0)
+      }))
+      const initial = Number(new URLSearchParams(location.search).get('stage'))
+      render([1, 2, 3].includes(initial) ? initial : 1)
+    })()
+  </script>
+</body>
+</html>

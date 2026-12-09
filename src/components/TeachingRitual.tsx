@@ -7,7 +7,8 @@ import type { Book, GenreId } from '../lib/data'
 import { genreOf } from '../lib/data'
 import { playUiPhrase } from '../lib/sound'
 import type { EchoStage } from '../lib/echo'
-import { echoAppearance, financialEchoVitalityState } from '../lib/echo'
+import { echoAppearance } from '../lib/echo'
+import type { EchoRebelTypeId } from '../lib/echo-art'
 import { useEchoText } from '../lib/echo-name'
 
 type TeachingRitualProps = {
@@ -15,6 +16,8 @@ type TeachingRitualProps = {
   assetValue: number
   echoStage: EchoStage
   echoForm: GenreId
+  echoRebelType: EchoRebelTypeId | null
+  echoAdolescentAsset: GenreId | null
   financialVitality: number
   financialRecovery: number
   soundOn: boolean
@@ -34,7 +37,7 @@ const STAGE_COPY = [
 
 const DIAL_CIRCUMFERENCE = 207.35
 
-export default function TeachingRitual({ book, assetValue, echoStage, echoForm, financialVitality, financialRecovery, soundOn, reduced, onSaved, onHome, onMemory, returnTo }: TeachingRitualProps) {
+export default function TeachingRitual({ book, assetValue, echoStage, echoForm, echoRebelType, echoAdolescentAsset, financialVitality, financialRecovery, soundOn, reduced, onSaved, onHome, onMemory, returnTo }: TeachingRitualProps) {
   const echoText = useEchoText()
   const [stage, setStage] = useState(0)
   const savedRef = useRef(false)
@@ -43,11 +46,10 @@ export default function TeachingRitual({ book, assetValue, echoStage, echoForm, 
   const [startingVitalityRecovery] = useState(financialRecovery)
   const rootRef = useRef<HTMLDivElement>(null)
   const genre = genreOf(book.genre)
-  const financialEcho = echoStage > 0 && echoForm === 'financial'
-  const vitalityState = financialEchoVitalityState(financialVitality)
-  const currentEchoAppearance = financialEcho
-    ? { src: vitalityState.image, alt: `金融資産エコー（${vitalityState.label}）` }
-    : echoAppearance(echoStage, echoForm)
+  // 孵化したあとは、どの形態のエコーも生命力をもつ。いまの生命力の姿で受け取る。
+  const financialEcho = echoStage > 0
+  const echoArtOptions = { rebelType: echoRebelType, asset: echoAdolescentAsset }
+  const currentEchoAppearance = echoAppearance(echoStage, echoForm, { ...echoArtOptions, vitality: financialVitality })
   const grownValue = startingValue + 8
   const shownValue = stage >= 4 ? grownValue : startingValue
   const dialOffset = DIAL_CIRCUMFERENCE * (1 - Math.min(shownValue, 100) / 100)
@@ -119,7 +121,7 @@ export default function TeachingRitual({ book, assetValue, echoStage, echoForm, 
         recipientClassName={`gift-echo-stage-${echoStage}`}
         onRecipientError={financialEcho ? (event) => {
           // 生命力別画像が公開環境にまだ無い場合は、現在の進化段階の姿へ戻す。
-          const fallback = echoAppearance(echoStage, echoForm).src
+          const fallback = echoAppearance(echoStage, echoForm, echoArtOptions).src
           const image = event.currentTarget
           if (!image.src.endsWith(fallback)) image.src = fallback
         } : undefined}

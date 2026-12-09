@@ -191,18 +191,11 @@
     if (!echoLayer.hidden) placeRect(echoLayer, echoRect(), transform)
   }
 
+  // エコーの絵は echo-art/echo-art.js の対応表から（反抗期は保存済みのタイプ）。物語の場面では生命力100％の絵を使う
   function currentEchoSource() {
-    const form = main.evolutionForm || 'financial'
-    if (main.evolutionStage === 2) {
-      if (form === 'financial') return ((window.__SITE_ROOT__||'/')+'echo-evolved.webp')
-      if (form === 'human') return ((window.__SITE_ROOT__||'/')+'echo-animal.webp')
-      if (form === 'relationship') return ((window.__SITE_ROOT__||'/')+'echo-dragon.webp')
-      return ((window.__SITE_ROOT__||'/')+'echo-spirit.webp')
-    }
-    if (form === 'human') return ((window.__SITE_ROOT__||'/')+'echo-animal.webp')
-    if (form === 'relationship') return ((window.__SITE_ROOT__||'/')+'echo-dragon.webp')
-    if (form === 'experience') return ((window.__SITE_ROOT__||'/')+'echo-spirit.webp')
-    return ((window.__SITE_ROOT__||'/')+'echo-base.webp')
+    const art = window.MeguruEchoArt
+    const stage = Number(main.evolutionStage) >= 2 ? Number(main.evolutionStage) : 1
+    return art.art({ stage, form: main.evolutionForm || 'financial', type: main.echoRebelType, asset: main.echoAdolescentAsset }).src
   }
 
   // 録画が設定されていれば映像を、まだなければその旨を一言だけ出す（言葉は下の文章で読める）

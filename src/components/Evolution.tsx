@@ -3,6 +3,7 @@ import type { RefObject } from 'react'
 import { ArrowRight, BookOpen, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
 import type { GenreId } from '../lib/data'
 import type { EchoStage, EvolvedEchoStage } from '../lib/echo'
+import type { EchoRebelTypeId } from '../lib/echo-art'
 import { echoAppearance, echoName } from '../lib/echo'
 import { useEchoText } from '../lib/echo-name'
 import { startBirthScore, startEvolutionScore } from '../lib/sound'
@@ -10,6 +11,7 @@ import { startBirthScore, startEvolutionScore } from '../lib/sound'
 type EvolutionProps = {
   stage: EchoStage
   form: GenreId
+  rebelType?: EchoRebelTypeId | null
   soundOn: boolean
   reduced: boolean
   bgmVolume: number
@@ -350,11 +352,11 @@ function useEvolutionCanvas(
   }, [reduced, rootRef, starsRef, fxRef])
 }
 
-export default function Evolution({ stage, form, soundOn, reduced, bgmVolume, variant = 'evolution', autoStart = false, closeLabel, onToggleSound, onEvolved, onClose, onMemories }: EvolutionProps) {
+export default function Evolution({ stage, form, rebelType = null, soundOn, reduced, bgmVolume, variant = 'evolution', autoStart = false, closeLabel, onToggleSound, onEvolved, onClose, onMemories }: EvolutionProps) {
   const echoText = useEchoText()
   const birth = variant === 'birth'
   const copy = RITUAL_COPY[variant]
-  const replayOnly = !birth && stage === 2
+  const replayOnly = !birth && stage >= 2
   const [sequence] = useState<{ from: EchoStage; to: EvolvedEchoStage }>(() => ({
     from: replayOnly ? 1 : stage,
     to: stage === 0 ? 1 : 2,
@@ -375,9 +377,9 @@ export default function Evolution({ stage, form, soundOn, reduced, bgmVolume, va
   const closeRef = useRef<HTMLButtonElement>(null)
   const autoStartedRef = useRef(false)
 
-  const nextName = echoText(echoName(sequence.to, form))
-  const fromAppearance = echoAppearance(sequence.from, form)
-  const toAppearance = echoAppearance(sequence.to, form)
+  const nextName = echoText(echoName(sequence.to, form, rebelType))
+  const fromAppearance = echoAppearance(sequence.from, form, { rebelType })
+  const toAppearance = echoAppearance(sequence.to, form, { rebelType })
   const active = phase !== 'ready' && phase !== 'complete'
   const showingNext = phase === 'revealing' || phase === 'named' || phase === 'complete'
 

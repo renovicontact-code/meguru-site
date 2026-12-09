@@ -1,5 +1,5 @@
-/* 進化の間：「進化する」を押すと、子竜のエコーが新しい姿に進化する。
-   光の輪がのぼる → 姿が光の粒にほどける → 光がひとつに集まる → はじけて、粒が新しい姿を組み上げる → 大きな翼の竜が姿を現す。
+/* 進化の間：「進化する」を押すと、エコーが次の段階の姿に進化する（絵は ../echo-art/echo-art.js の対応表から）。
+   光の輪がのぼる → 姿が光の粒にほどける → 光がひとつに集まる → はじけて、粒が新しい姿を組み上げる → 新しい姿が現れる。
    演出の時刻（0 / 1.6 / 2.7 / 3.5 / 4.9 秒）は、音源（../ceremony/audio/evolution-*.mp3）の時刻とそろえてある。 */
 (() => {
   'use strict'
@@ -16,19 +16,20 @@
   if (reduced) body.classList.add('is-reduced')
   const name = typeof settings.echoCustomName === 'string' && settings.echoCustomName.trim() ? settings.echoCustomName.trim().slice(0, 16) : 'エコー'
 
-  // 物語（シーン10）の中に埋め込んで使うとき（?embed=1&form=…）。
+  // 物語（シーン10）の中に埋め込んで使うとき（?embed=1&form=…&type=…）。
   // そのエコーの今の姿から、次の段階の姿へ進化させ、親のページに知らせる。
+  // 単独で開いたときも ?form=…&type=… で見たい組み合わせを選べる（無ければドラゴン系、タイプはランダム）。
+  //   ?stage=3&asset=… で、反抗期 → 思春期（資産の種類つき）の進化も試せる。
   const params = new URLSearchParams(window.location.search)
   const embed = params.get('embed') === '1' && window.parent !== window
-  // 幼児期 → 反抗期の絵（src/lib/echo.ts の ECHO_VARIANT_APPEARANCES と同じ組み合わせ）
-  const FORM_ART = Object.freeze({
-    financial: ['../echo-base.webp', '../echo-evolved.webp'],
-    human: ['../echo-animal.webp', '../echo-animal.webp'],
-    relationship: ['../echo-dragon.webp', '../echo-dragon.webp'],
-    experience: ['../echo-spirit.webp', '../echo-spirit.webp'],
-  })
-  const formArt = embed ? FORM_ART[params.get('form')] || null : null
-  const wingedAfter = !formArt || formArt[1].includes('echo-evolved')
+  const EchoArt = window.MeguruEchoArt
+  const artForm = EchoArt.FORMS[params.get('form')] ? params.get('form') : 'relationship'
+  const artType = EchoArt.rebelTypeFor(artForm, params.get('type')) || EchoArt.randomRebelType(artForm)
+  const toStage = params.get('stage') === '3' ? 3 : 2
+  const artAsset = EchoArt.ASSETS[params.get('asset')] ? params.get('asset') : 'financial'
+  const beforeArt = EchoArt.art({ stage: toStage - 1, form: artForm, type: artType, asset: artAsset })
+  const afterArt = EchoArt.art({ stage: toStage, form: artForm, type: artType, asset: artAsset })
+  const formArt = [beforeArt.src, afterArt.src]
   const tellParent = (type) => {
     if (!embed) return
     try { window.parent.postMessage({ type }, window.location.origin) } catch { /* 親がいなくても演出は続ける */ }
@@ -59,7 +60,7 @@
     awaken: [`光の輪が、${name}を包みこむ`, ''],
     dissolve: [`${name}が、光の粒にほどけていく`, ''],
     condense: ['光が、ひとつに集まっていく', ''],
-    done: [`${name}が、進化しました`, wingedAfter ? '大きな翼に、星の光をまとった姿になりました。' : '新しい光をまとった姿になりました。'],
+    done: [`${name}が、進化しました`, `${afterArt.name}の姿になりました。`],
   }
 
   if (formArt) {
@@ -67,6 +68,7 @@
     beforeLight.src = formArt[0]
     afterImg.src = formArt[1]
     afterLight.src = formArt[1]
+    afterImg.alt = afterArt.alt
     body.classList.add('has-form-art')
   }
   // 絵の縦横比に合わせて枠を決める（粒は枠いっぱいに絵があるものとして並ぶので、引き伸ばさず枠のほうを合わせる）

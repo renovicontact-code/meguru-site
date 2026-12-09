@@ -82,7 +82,7 @@ export default function Tutorial({ stats, reduced, canCreate, onClose, onCreate 
               <div className="tutorial-teaching-scene">
                 <div className="tutorial-gift-book"><BookVisual compact book={{ title: 'あなたの学び', body: '', genre: 'human', origin: '自分で作った' }} /></div>
                 <div className="tutorial-light-path"><i /><i /><i /><i /><i /></div>
-                <img src={siteUrl('echo-base.webp')} alt="" />
+                <img src={siteUrl('echo-art/infant/forest-1.webp')} alt="" />
               </div>
             )}
             {step === 2 && <AssetInstruments stats={stats} reduced={reduced} compact />}

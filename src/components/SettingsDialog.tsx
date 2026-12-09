@@ -4,8 +4,9 @@ import { Settings2, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
 import type { SalonProfile } from '../lib/salon-profile'
 import { SALON_DISPLAY_NAME_MAX_LENGTH } from '../lib/salon-profile'
 import { useEchoText } from '../lib/echo-name'
-import { ECHO_APPEARANCES, ECHO_NAME_MAX_LENGTH, financialEchoVitalityState } from '../lib/echo'
-import type { EchoAvatar } from '../lib/echo'
+import { ECHO_APPEARANCES, ECHO_NAME_MAX_LENGTH, echoAppearance, financialEchoVitalityState } from '../lib/echo'
+import type { EchoAppearanceOptions, EchoAvatar, EchoStage } from '../lib/echo'
+import type { GenreId } from '../lib/data'
 import { salonAvatarSrc } from '../lib/salon-profile'
 import SalonAvatarPicker from './SalonAvatarPicker'
 
@@ -19,6 +20,8 @@ type SettingsDialogProps = {
   canRename: boolean
   salonProfile: SalonProfile
   echoAvatar: EchoAvatar
+  // 生命力のプレビューに使う、いまのエコーの姿（卵のときは幼児期の森系で見せる）
+  echoLook?: { stage: EchoStage; form: GenreId } & Pick<EchoAppearanceOptions, 'rebelType' | 'asset'>
   onSalonProfileChange: (profile: SalonProfile) => void
   onRename: (name: string | null) => void
   onFinancialVitalityCommit: (value: number) => void
@@ -35,13 +38,15 @@ const FINANCIAL_VITALITY_PRESETS = [
   { value: 10, label: 'うずくまり' },
 ]
 
-export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialVitality, customName, defaultName, canRename, salonProfile, echoAvatar, onSalonProfileChange, onRename, onFinancialVitalityCommit, onSoundChange, onBgmVolumeChange, onReducedChange, onClose }: SettingsDialogProps) {
+export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialVitality, customName, defaultName, canRename, salonProfile, echoAvatar, echoLook, onSalonProfileChange, onRename, onFinancialVitalityCommit, onSoundChange, onBgmVolumeChange, onReducedChange, onClose }: SettingsDialogProps) {
   const echoText = useEchoText()
   const [draftVitality, setDraftVitality] = useState(financialVitality)
   const [vitalityInput, setVitalityInput] = useState(String(financialVitality))
   const [nameInput, setNameInput] = useState(customName ?? '')
   const [playerNameInput, setPlayerNameInput] = useState(salonProfile.displayName)
   const vitalityState = financialEchoVitalityState(draftVitality)
+  const previewLook = echoLook && echoLook.stage > 0 ? echoLook : { stage: 1 as EchoStage, form: 'financial' as GenreId }
+  const vitalityPreview = echoAppearance(previewLook.stage, previewLook.form, { rebelType: previewLook.rebelType, asset: previewLook.asset, vitality: draftVitality })
 
   const commitPlayerName = () => {
     const trimmed = playerNameInput.trim()
@@ -230,13 +235,13 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialV
               <div className="settings-vitality-preview">
                 <div className="settings-vitality-image-frame">
                   <img
-                    src={vitalityState.image}
-                    alt={`金融資産エコー、状態は${vitalityState.label}`}
+                    src={vitalityPreview.src}
+                    alt={`${vitalityPreview.alt}、状態は${vitalityState.label}`}
                     draggable="false"
                     data-vitality-preview={vitalityState.id}
                     onError={(event) => {
                       // 状態別画像が公開環境にまだ無い場合は、完成形の画像へ戻す。
-                      const fallback = ECHO_APPEARANCES[2].src
+                      const fallback = ECHO_APPEARANCES[1].src
                       const image = event.currentTarget
                       if (!image.src.endsWith(fallback)) image.src = fallback
                     }}
