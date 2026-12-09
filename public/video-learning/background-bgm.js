@@ -1,7 +1,8 @@
 // 動画会員サイトの背景BGM。
 // 学びの本と同じ3曲（learning-book-01〜03）を 01 → 02 → 03 の順に流し、03 の次は 01 へ戻って繰り返す。
 // ・音のON/OFFとBGM音量は、トップページの設定（meguru-echo-prototype-v1 の soundOn / bgmVolume）に従う
-// ・動画の再生中はフェードアウトして止め、一時停止・再生終了・動画を閉じたときに続きからフェードインする
+// ・学習動画を一度再生したら、BGMはフェードアウトして止め、一時停止・再生終了のあとも止めたままにする。
+//   画面を移動したとき（#asset=… / #task=… / #lesson などへの切り替え、戻る）に、続きからフェードインする
 // ・自動再生が許可されない環境では、ページ内の最初の操作（タップ・クリック・キー入力）で始める
 // ・タブを隠すと止め、戻ると再開する。ページを再読み込みしても、同じタブでは曲と位置の続きから流す
 (() => {
@@ -33,6 +34,9 @@
   let watchTimer = 0
   // 再生中の動画（key → 動画の要素）。要素が画面から外れたら再生終了とみなす。
   const playingVideos = new Map()
+  // 学習動画（物語の動画・タスクの動画）は、一度再生したら画面を移動するまでBGMを止めたままにする。
+  const HOLD_KEYS = new Set(['lesson', 'task-video'])
+  let heldByVideo = false
 
   try {
     const saved = JSON.parse(sessionStorage.getItem(RESUME_KEY) || 'null')
@@ -69,7 +73,7 @@
 
   function wanted() {
     const { enabled, volume } = settings()
-    return enabled && volume > 0 && playingVideos.size === 0 && !document.hidden
+    return enabled && volume > 0 && playingVideos.size === 0 && !heldByVideo && !document.hidden
   }
 
   function applyLevel(value) {
@@ -212,6 +216,7 @@
 
   function videoStarted(key, element = null) {
     playingVideos.set(String(key || 'video'), element)
+    if (HOLD_KEYS.has(String(key))) heldByVideo = true
     if (!watchTimer) {
       // 動画の枠ごと閉じられて「停止」の通知が来ない場合も、BGMへ戻れるようにする。
       watchTimer = window.setInterval(() => {
@@ -223,8 +228,17 @@
     sync()
   }
 
-  function videoStopped(key) {
+  // neverPlayed: 再生を始めようとして失敗したとき。まだ動画を見ていないので、BGMを止めたままにしない。
+  function videoStopped(key, { neverPlayed = false } = {}) {
     if (!playingVideos.delete(String(key || 'video'))) return
+    if (neverPlayed && playingVideos.size === 0) heldByVideo = false
+    sync()
+  }
+
+  // 画面を移動したら、動画のために止めていたBGMを再開する。
+  function releaseVideoHold() {
+    if (!heldByVideo) return
+    heldByVideo = false
     sync()
   }
 
@@ -254,7 +268,13 @@
     sync()
   })
   window.addEventListener('pagehide', savePosition)
-  window.addEventListener('pageshow', (event) => { if (event.persisted) sync() })
+  window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return
+    heldByVideo = false
+    sync()
+  })
+  window.addEventListener('hashchange', releaseVideoHold)
+  window.addEventListener('popstate', releaseVideoHold)
   // 別のタブで音の設定を変えたときも、すぐに反映する。
   window.addEventListener('storage', (event) => {
     if (event.key === SETTINGS_KEY) sync()
@@ -263,6 +283,7 @@
   window.MeguruVideoBgm = Object.freeze({
     videoStarted,
     videoStopped,
+    releaseVideoHold,
     refresh: () => sync(),
     state: () => ({
       track: trackIndex + 1,
@@ -273,6 +294,7 @@
       level,
       target: target(),
       blocked,
+      heldByVideo,
       webAudio: Boolean(gain),
       contextState: context?.state ?? 'none',
       videosPlaying: playingVideos.size,

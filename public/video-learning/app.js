@@ -662,6 +662,8 @@
     lesson.hidden = false
     render()
     window.scrollTo({ top: 0, behavior: 'instant' })
+    // 画面を移動したので、前の動画のために止めていたBGMを再開する。
+    window.MeguruVideoBgm?.releaseVideoHold?.()
   }
 
   function backToCatalog() {
@@ -671,6 +673,8 @@
     lesson.hidden = true
     renderOverview()
     window.scrollTo({ top: 0, behavior: 'instant' })
+    // 動画の画面から一覧へ移動したので、止めていたBGMを再開する。
+    window.MeguruVideoBgm?.releaseVideoHold?.()
   }
 
   document.getElementById('video-catalog-back').addEventListener('click', (event) => {
@@ -708,7 +712,7 @@
       if (playing) await vimeoPlayer.pause()
       else await vimeoPlayer.play()
     } catch {
-      if (startingPlayback) window.MeguruVideoBgm?.videoStopped('lesson')
+      if (startingPlayback) window.MeguruVideoBgm?.videoStopped('lesson', { neverPlayed: true })
       error.textContent = '再生できませんでした。Vimeoの画面にある再生ボタンもお試しください。'
     } finally {
       playToggle.disabled = false
