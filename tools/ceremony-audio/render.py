@@ -306,41 +306,77 @@ def evo_idle():
                 'evolution-idle.mp3', target=0.14)
 
 
+# 進化の演出の時刻（秒、「進化する」を押した瞬間から）。public/evolution/evolution.js の T と同じにする。
+# どんな姿になるのか、期待をふくらませてから見せるため、じっくり進める。
+EVO = {
+    'pulse': 3.2, 'beats': (3.5, 4.35, 5.05), 'dissolve': 5.8, 'condense': 7.8,
+    'tease': 9.4, 'glimpses': (9.8, 10.6, 11.25), 'hush': 11.85, 'burst': 12.6, 'reveal': 14.4,
+}
+
+
 def evo_cue():
-    """「進化する」を押してから、新しい姿になるまでの音楽。"""
-    dur = 12.0
-    strings, choir_bus, bells, low, air = Bus(dur), Bus(dur), Bus(dur), Bus(dur), Bus(dur)
-    # 0〜1.6 秒：光の輪がのぼる（ホ短調の和音が高まる）
-    chord_pads(strings, ['E3', 'B3', 'E4', 'G4'], 0.0, 1.6, gain=0.16, attack=1.4, release=0.8, seed=1, tilt=1.3)
-    chord_pads(choir_bus, [], 0.0, 1.6, choir=['B4', 'E5'], gain=0.15, attack=1.4, release=0.8, seed=2)
-    arpeggio(bells, ['E4', 'G4', 'B4', 'E5', 'F#5', 'G5', 'B5', 'E6'], 0.05, 1.5, gain=0.17, accelerate=0.85, dur=2.0, seed=3)
-    low.add(sub(hz('E2'), 1.6, attack=1.2, release=0.6), 0.0, 0.26)
-    # 1.6〜2.7 秒：姿が光にほどける（浮かぶ和音と、上っていくきらめき）
-    chord_pads(strings, ['C3', 'G3', 'B3', 'E4', 'F#4'], 1.6, 1.1, gain=0.14, attack=0.5, release=0.8, seed=10)
-    for i in range(18):
-        at = 1.6 + i * 0.06
+    """「進化する」を押してから、新しい姿になるまでの音楽。じっくり高めて、ひと呼吸おいてから姿を見せる。"""
+    T = EVO
+    R = T['reveal']
+    dur = R + 6.5
+    strings, choir_bus, bells, low, air, swell = Bus(dur), Bus(dur), Bus(dur), Bus(dur), Bus(dur), Bus(dur)
+    # 0〜3.2 秒：光の輪がのぼる（ホ短調の和音が、ゆっくり高まる）
+    chord_pads(strings, ['E3', 'B3', 'E4', 'G4'], 0.0, 3.3, gain=0.15, attack=2.4, release=1.0, seed=1, tilt=1.3)
+    chord_pads(choir_bus, [], 0.0, 3.3, choir=['B4', 'E5'], gain=0.14, attack=2.6, release=1.0, seed=2)
+    arpeggio(bells, ['E4', 'G4', 'B4', 'E5', 'F#5', 'G5', 'B5', 'E6'], 0.05, 2.9, gain=0.16, accelerate=0.9, dur=2.2, seed=3)
+    low.add(sub(hz('E2'), 3.3, attack=2.0, release=1.0), 0.0, 0.24)
+    # 3.2〜5.8 秒：体の奥で鼓動が始まる（Cmaj7(#11) の和音が張りつめていく。鼓動そのものは効果音）
+    chord_pads(strings, ['C3', 'G3', 'B3', 'E4', 'F#4'], T['pulse'], 2.7, gain=0.13, attack=1.4, release=0.8, seed=10, tilt=1.2)
+    chord_pads(choir_bus, [], T['pulse'], 2.7, choir=['F#4', 'B4'], gain=0.1, attack=1.8, release=0.8, seed=11)
+    low.add(sub(hz('C2'), 2.7, attack=1.2, release=0.8), T['pulse'], 0.2)
+    # 5.8〜7.8 秒：姿がゆっくり光にほどける（浮かぶ和音と、上っていくきらめき）
+    chord_pads(strings, ['A2', 'E3', 'G3', 'B3', 'D4'], T['dissolve'], 2.0, gain=0.13, attack=0.9, release=0.8, seed=12)
+    for i in range(30):
+        at = T['dissolve'] + i * 0.062
         name = ['E6', 'F#6', 'G6', 'B6', 'C7', 'D7', 'E7'][i % 7]
-        bells.add(glass(hz(name), 0.9, seed=i), at, 0.07 + 0.004 * i, np.sin(i) * 0.7)
-    # 2.7〜3.5 秒：光が一点に集まる（張りつめた和音と、高まる上昇音）
+        bells.add(glass(hz(name), 1.0, seed=i), at, 0.055 + 0.0025 * i, np.sin(i) * 0.7)
+    # 7.8〜9.4 秒：光が一点に集まる（張りつめた和音と、高まる上昇音）
     for i, name in enumerate(['B2', 'E3', 'F#3', 'A3', 'D#4']):
-        strings.add(tremolo(pad(hz(name), 0.8, 0.2, 0.3, tilt=1.1, seed=20 + i), rate=11), 2.7, 0.13, -0.5 + 0.25 * i)
-    riser = sweep_noise(2.0, 500, 8000, width_oct=0.8, seed=4, curve=1.5) * np.linspace(0, 1, seconds(2.0)) ** 2.5
-    air.add(riser, 1.5, 0.12)
-    reverse_swell(bells, ['B5', 'E6', 'G#6', 'B6'], end_at=3.5, length=1.0, gain=0.45, seed=30)
-    low.add(sub(hz('B1'), 0.8, attack=0.3, release=0.2), 2.7, 0.3)
-    # 3.5〜4.9 秒：新しい姿がかたちづくられる（ハープが上り、合唱がホ長調で高まる）
-    arpeggio(bells, ['E4', 'F#4', 'G#4', 'A4', 'B4', 'C#5', 'D#5', 'E5', 'F#5', 'G#5', 'B5', 'E6'], 3.55, 4.75, gain=0.17, dur=2.0, seed=40)
-    chord_pads(choir_bus, [], 3.6, 1.3, choir=['G#4', 'B4', 'E5'], gain=0.18, attack=1.2, release=0.6, seed=50)
-    chord_pads(strings, ['E3', 'B3', 'G#4'], 3.6, 1.3, gain=0.14, attack=1.2, release=0.6, seed=55)
-    # 4.9 秒〜：姿があらわれる（ホ長調の大きな和音とベル）
-    chord_pads(strings, ['E3', 'B3', 'G#4', 'E5'], 4.9, 3.4, gain=0.17, attack=0.4, release=3.2, seed=60)
-    chord_pads(choir_bus, [], 4.9, 3.4, choir=['E4', 'G#4', 'B4', 'E5'], gain=0.2, attack=0.5, release=3.4, seed=70)
-    low.add(sub(hz('E2'), 3.4, attack=0.2, release=3.0), 4.9, 0.32)
-    low.add(impact(2.4, 64, 30, seed=8), 4.9, 0.3)
-    melody(bells, [(4.9 + i * 0.085, n) for i, n in enumerate(['E7', 'B6', 'G#6', 'F#6', 'E6', 'B5', 'G#5', 'E5'])], gain=0.2, dur=3.2, seed=80)
-    melody(bells, [(6.2, 'G#6'), (6.7, 'B6'), (7.2, 'F#6'), (8.0, 'E6')], gain=0.14, dur=3.2, seed=90)
-    finish_once([(strings, 0.38, IR_HALL), (choir_bus, 0.55, IR_HALL), (bells, 0.6, IR_HALL), (low, 0.12, IR_ROOM), (air, 0.4, IR_HALL)],
-                'evolution-cue.mp3', target=0.22, fade_out=3.0)
+        strings.add(tremolo(pad(hz(name), 1.6, 0.4, 0.4, tilt=1.1, seed=20 + i), rate=9), T['condense'], 0.12, -0.5 + 0.25 * i)
+    riser = sweep_noise(2.0, 500, 6000, width_oct=0.8, seed=4, curve=1.5) * np.linspace(0, 1, seconds(2.0)) ** 2.5
+    air.add(riser, T['condense'] - 0.4, 0.1)
+    low.add(sub(hz('B1'), 1.6, attack=0.6, release=0.4), T['condense'], 0.26)
+    # 9.4〜11.85 秒：光の中に、新しい姿の影が見え隠れする（解決しない宙づりの和音と、高い揺らめき）
+    chord_pads(strings, ['B2', 'F#3', 'C#4', 'E4'], T['tease'], 2.4, gain=0.11, attack=0.7, release=0.35, seed=24, tilt=1.15)
+    chord_pads(choir_bus, [], T['tease'], 2.4, choir=['F#4', 'C#5', 'E5'], gain=0.12, attack=0.9, release=0.35, seed=25)
+    for i, name in enumerate(['B5', 'C#6', 'F#6']):
+        bells.add(tremolo(pad(hz(name), 2.3, 0.8, 0.3, harmonics=4, tilt=1.6, seed=26 + i), rate=6.5, depth=0.5), T['tease'], 0.035, -0.5 + 0.5 * i)
+    low.add(sub(hz('B1'), 2.4, attack=0.6, release=0.3), T['tease'], 0.18)
+    # 11.85〜12.6 秒：一瞬、静まる（吸いこまれる逆再生の音だけが高まり、はじける瞬間へ）
+    reverse_swell(swell, ['B5', 'E6', 'G#6', 'B6'], end_at=T['burst'], length=0.85, gain=0.55, seed=30)
+    breath = sweep_noise(0.75, 900, 9000, width_oct=0.6, seed=31, curve=1.2) * np.linspace(0, 1, seconds(0.75)) ** 3
+    swell.add(breath, T['hush'], 0.09)
+    # 12.6〜14.4 秒：新しい姿がかたちづくられる（ハープが上り、合唱がホ長調で高まる）
+    arpeggio(bells, ['E4', 'F#4', 'G#4', 'A4', 'B4', 'C#5', 'D#5', 'E5', 'F#5', 'G#5', 'B5', 'E6'], T['burst'] + 0.05, R - 0.2, gain=0.17, dur=2.0, seed=40)
+    chord_pads(choir_bus, [], T['burst'] + 0.1, R - T['burst'] - 0.1, choir=['G#4', 'B4', 'E5'], gain=0.18, attack=1.4, release=0.6, seed=50)
+    chord_pads(strings, ['E3', 'B3', 'G#4'], T['burst'] + 0.1, R - T['burst'] - 0.1, gain=0.14, attack=1.4, release=0.6, seed=55)
+    # 14.4 秒〜：姿があらわれる（ホ長調の大きな和音とベル）
+    chord_pads(strings, ['E3', 'B3', 'G#4', 'E5'], R, 3.8, gain=0.17, attack=0.4, release=3.4, seed=60)
+    chord_pads(choir_bus, [], R, 3.8, choir=['E4', 'G#4', 'B4', 'E5'], gain=0.2, attack=0.5, release=3.6, seed=70)
+    low.add(sub(hz('E2'), 3.6, attack=0.2, release=3.0), R, 0.32)
+    low.add(impact(2.4, 64, 30, seed=8), R, 0.3)
+    melody(bells, [(R + i * 0.085, n) for i, n in enumerate(['E7', 'B6', 'G#6', 'F#6', 'E6', 'B5', 'G#5', 'E5'])], gain=0.2, dur=3.2, seed=80)
+    melody(bells, [(R + 1.3, 'G#6'), (R + 1.8, 'B6'), (R + 2.3, 'F#6'), (R + 3.1, 'E6')], gain=0.14, dur=3.2, seed=90)
+    # 静まる間は、それまでの和音の残響ごと音を落とす（はじける瞬間に向けて、ひと呼吸おく）
+    t = np.arange(seconds(dur)) / SR
+    duck = np.ones_like(t)
+    down = (t >= T['hush']) & (t < T['burst'])
+    duck[down] = 1 - 0.82 * np.sin(0.5 * np.pi * np.clip((t[down] - T['hush']) / 0.35, 0, 1)) ** 2
+    total = None
+    for bus, wet, ir, ducked in [(strings, 0.38, IR_HALL, True), (choir_bus, 0.55, IR_HALL, True), (bells, 0.6, IR_HALL, True),
+                                 (low, 0.12, IR_ROOM, True), (air, 0.4, IR_HALL, True), (swell, 0.2, IR_ROOM, False)]:
+        mixed = reverb(bus.data, ir, wet=wet)
+        if ducked:
+            mixed = mixed * duck
+        total = mixed if total is None else total + mixed
+    total = master(total, 0.22)
+    total = fade(total, 0.0, 3.0)
+    write_mp3('evolution-cue.mp3', total)
 
 
 def evo_born():
@@ -370,29 +406,48 @@ def evo_born():
 
 
 def evo_sfx():
-    # 光の輪がのぼる（3つの澄んだ音）
-    rings = Bus(4.0)
+    # 光の輪がのぼる（3つの澄んだ音。輪がのぼる間隔 0.9 秒に合わせる）
+    rings = Bus(5.0)
     for i, name in enumerate(['E5', 'B5', 'E6']):
-        rings.add(bell(hz(name), 2.4, seed=i), i * 0.45, 0.4, -0.4 + 0.4 * i)
-        rings.add(glass(hz(name) * 2, 1.2, seed=10 + i), i * 0.45 + 0.01, 0.18, 0.4 - 0.4 * i)
+        rings.add(bell(hz(name), 2.6, seed=i), i * 0.9, 0.4, -0.4 + 0.4 * i)
+        rings.add(glass(hz(name) * 2, 1.3, seed=10 + i), i * 0.9 + 0.01, 0.18, 0.4 - 0.4 * i)
     finish_once([(rings, 0.55, IR_HALL)], 'evolution-rings.mp3', target=0.19, fade_out=1.0, bitrate='128k')
-    # 姿がほどける（風のような音ときらめき）
-    dissolve = Bus(2.6)
-    w = sweep_noise(1.2, 1200, 7500, width_oct=0.7, seed=12, curve=0.9)
+    # 体の奥の鼓動（低い「ドクン」を2つと、光がにじむ澄んだ音）。3回鳴らす
+    pulse = Bus(2.2)
+    for k, at in enumerate([0.0, 0.2]):
+        n = seconds(0.5)
+        tt = np.arange(n) / SR
+        freq = 38 + 34 * np.exp(-tt * 18)
+        thump = np.sin(2 * np.pi * np.cumsum(freq) / SR) * np.exp(-tt * (9 if k == 0 else 12)) * np.minimum(1, tt / 0.006)
+        pulse.add(thump, at, 0.9 if k == 0 else 0.6)
+        pulse.add(filtered_noise(0.12, high=900, seed=60 + k) * np.exp(-np.arange(seconds(0.12)) / SR * 40), at, 0.18)
+    for i, name in enumerate(['B5', 'E6']):
+        pulse.add(glass(hz(name), 1.2, seed=62 + i), 0.04, 0.08, -0.3 + 0.6 * i)
+    finish_once([(pulse, 0.35, IR_ROOM)], 'evolution-pulse.mp3', target=0.19, fade_out=0.8, bitrate='128k')
+    # 姿がゆっくりほどける（風のような音ときらめき。1.8 秒）
+    dissolve = Bus(3.6)
+    w = sweep_noise(2.0, 1100, 7500, width_oct=0.7, seed=12, curve=0.9)
     w *= np.sin(np.pi * np.linspace(0, 1, len(w))) ** 1.2
     dissolve.add(w, 0.0, 0.5)
     local = np.random.default_rng(13)
-    for k in range(28):
-        dissolve.add(glass(local.uniform(3500, 9000), local.uniform(0.2, 0.6), seed=k), local.uniform(0, 1.0), local.uniform(0.05, 0.14), local.uniform(-0.9, 0.9))
+    for k in range(44):
+        dissolve.add(glass(local.uniform(3500, 9000), local.uniform(0.2, 0.6), seed=k), local.uniform(0, 1.9), local.uniform(0.05, 0.13), local.uniform(-0.9, 0.9))
     finish_once([(dissolve, 0.5, IR_HALL)], 'evolution-dissolve.mp3', target=0.19, fade_out=0.8, bitrate='128k')
-    # 一点に集まる（吸い込まれる音。0.8 秒でいちばん高まる）
-    condense = Bus(1.4)
-    c = sweep_noise(0.8, 7500, 700, width_oct=0.5, seed=14, curve=1.4) * np.linspace(0.05, 1, seconds(0.8)) ** 2
+    # 一点に集まる（吸い込まれる音。1.5 秒かけて高まる）
+    condense = Bus(2.2)
+    c = sweep_noise(1.5, 7500, 700, width_oct=0.5, seed=14, curve=1.4) * np.linspace(0.05, 1, seconds(1.5)) ** 2
     condense.add(c, 0.0, 0.6)
-    t = np.arange(seconds(0.8)) / SR
-    tone = np.sin(2 * np.pi * np.cumsum(220 * 2 ** (t * 3.2)) / SR) * np.linspace(0, 1, len(t)) ** 2
+    t = np.arange(seconds(1.5)) / SR
+    tone = np.sin(2 * np.pi * np.cumsum(220 * 2 ** (t * 2.1)) / SR) * np.linspace(0, 1, len(t)) ** 2
     condense.add(tone, 0.0, 0.25)
     finish_once([(condense, 0.3, IR_ROOM)], 'evolution-condense.mp3', target=0.19, fade_out=0.5, bitrate='128k')
+    # 光の中に新しい姿の影が見える（息をのむような、吸いこむ揺らめきと、高い和音）
+    glimpse = Bus(2.4)
+    g = sweep_noise(0.45, 2500, 9000, width_oct=0.5, seed=70, curve=1.0) * np.linspace(0, 1, seconds(0.45)) ** 2
+    glimpse.add(g, 0.0, 0.25)
+    for i, name in enumerate(['F#6', 'B6', 'C#7']):
+        glimpse.add(glass(hz(name), 1.4, seed=71 + i), 0.36 + i * 0.03, 0.22, -0.5 + 0.5 * i)
+    finish_once([(glimpse, 0.6, IR_HALL)], 'evolution-glimpse.mp3', target=0.16, fade_out=0.9, bitrate='128k')
     # 光がはじける（衝撃と、明るい余韻）
     burst = Bus(3.2)
     burst.add(impact(2.2, 96, 30, seed=15), 0.0, 0.9)

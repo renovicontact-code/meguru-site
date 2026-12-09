@@ -335,9 +335,9 @@
 
   function onEvolutionStarted() {
     if (!evolving) return
-    // 演出が止まってしまったときも、物語が先へ進めるようにする
+    // 演出が止まってしまったときも、物語が先へ進めるようにする（演出は約17秒＋余韻3秒なので、それより長く待つ）
     window.clearTimeout(evolutionTimer)
-    evolutionTimer = window.setTimeout(completeEvolutionView, 16000)
+    evolutionTimer = window.setTimeout(completeEvolutionView, 26000)
   }
 
   function startEvolution() {

@@ -1,6 +1,8 @@
 /* 進化の間：「進化する」を押すと、エコーが次の段階の姿に進化する（絵は ../echo-art/echo-art.js の対応表から）。
-   光の輪がのぼる → 姿が光の粒にほどける → 光がひとつに集まる → はじけて、粒が新しい姿を組み上げる → 新しい姿が現れる。
-   演出の時刻（0 / 1.6 / 2.7 / 3.5 / 4.9 秒）は、音源（../ceremony/audio/evolution-*.mp3）の時刻とそろえてある。 */
+   どんな姿になるのか、わくわくしながら待てるよう、じっくり進めてから姿を見せる。
+   光の輪がのぼる → 体の奥で鼓動が3回 → 姿が光の粒にほどける → 光がひとつに集まる
+   → 光の繭の中に、新しい姿の影が見え隠れする → 一瞬静まる → はじけて、粒が新しい姿を組み上げる → 新しい姿が現れる。
+   演出の時刻（下の T）は、音源（../ceremony/audio/evolution-*.mp3、tools/ceremony-audio/render.py の EVO）の時刻とそろえてある。 */
 (() => {
   'use strict'
 
@@ -80,8 +82,10 @@
   const COPY = {
     idle: [`${name}の中で、光が満ちていく`, `「進化する」を押すと、${name}が新しい姿になります。`],
     awaken: [`光の輪が、${name}を包みこむ`, ''],
+    pulse: [`${name}の中で、何かが目を覚まそうとしている……`, ''],
     dissolve: [`${name}が、光の粒にほどけていく`, ''],
     condense: ['光が、ひとつに集まっていく', ''],
+    tease: ['どんな姿に、なるのだろう……', ''],
     done: [`${name}が、進化しました`, `${afterArt.name}の姿になりました。`],
   }
 
@@ -287,6 +291,11 @@
       motes.push({ kind: 'spark', x: c.x, y: c.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 0, max: rand(.9, 2), size: rand(.9, 2.8), hue: rand(20, 50) })
     }
   }
+  // 鼓動のたびに、体から広がる光の波紋
+  const spawnRipple = (strength) => {
+    const rect = beforeImg.getBoundingClientRect()
+    motes.push({ kind: 'ripple', x: rect.left + rect.width / 2, y: rect.top + rect.height * .55, r0: rect.width * .3, r1: rect.width * (.95 + .2 * strength), life: 0, max: 1.3, strength })
+  }
   const spawnTwinkle = () => {
     const shape = placeShape(afterImg, 1)[0]
     if (!shape) return
@@ -304,9 +313,9 @@
       if (mode === 'idle' || mode === 'after') {
         if (motes.filter((p) => p.kind === 'mote').length < 40 && Math.random() < .5) spawnMote()
       }
-      if (mode === 'awaken') {
+      if (mode === 'awaken' || mode === 'pulse') {
         const rect = beforeImg.getBoundingClientRect()
-        gatherCarry += dt * 55
+        gatherCarry += dt * (mode === 'pulse' ? 70 : 55)
         while (gatherCarry >= 1) { spawnGather({ x: rect.left + rect.width / 2, y: rect.top + rect.height * .55 }); gatherCarry -= 1 }
       }
       if (mode === 'after' && Math.random() < dt * 6) spawnTwinkle()
@@ -360,6 +369,12 @@
         ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill()
         ctx.fillStyle = `hsla(${p.hue}, 100%, 76%, ${alpha * .15})`
         ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 5, 0, Math.PI * 2); ctx.fill()
+      } else if (p.kind === 'ripple') {
+        const u = easeOutQuart(k)
+        const alpha = Math.pow(1 - k, 2) * (.45 + .2 * p.strength)
+        ctx.strokeStyle = `rgba(255, 228, 180, ${alpha})`
+        ctx.lineWidth = 2.2 * (1 - k) + .6
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r0 + (p.r1 - p.r0) * u, (p.r0 + (p.r1 - p.r0) * u) * .92, 0, 0, Math.PI * 2); ctx.stroke()
       } else if (p.kind === 'twinkle') {
         const alpha = Math.sin(k * Math.PI)
         ctx.fillStyle = `rgba(255, 246, 222, ${alpha * .95})`
@@ -384,13 +399,14 @@
           d.vx = (d.x - c.x) * rand(.5, 1.3) + rand(-20, 20)
         }
         const age = t - d.delay
-        d.vy -= (70 + d.lift) * dt
+        // ゆっくりほどけるので、のぼる勢いは控えめにする
+        d.vy -= (70 + d.lift) * .55 * dt
         // 体のまわりを渦を巻くように揺れながら、光の柱へ吸い寄せられる
-        d.vx += (Math.sin(d.seed + age * 4) * 110 + (c.x - d.x) * (.4 + age * 1.6)) * dt
+        d.vx += (Math.sin(d.seed + age * 3) * 90 + (c.x - d.x) * (.4 + age * .8)) * dt
         d.vx *= Math.pow(.55, dt)
         d.x += d.vx * dt
         d.y += d.vy * dt
-        d.mix = clamp01(age / .9)
+        d.mix = clamp01(age / 1.4)
         d.alpha = .95
       } else if (mode === 'condense') {
         if (!d.free) { d.free = true; d.mix = 1 }
@@ -398,15 +414,29 @@
         const dy = d.y - c.y
         let r = Math.hypot(dx, dy)
         let a = Math.atan2(dy, dx)
-        const k = Math.min(1, t / .8)
-        r *= Math.exp(-(1.4 + 20 * k * k) * dt)
-        a += d.spin * (2.4 + 9 * k) * dt
+        const k = Math.min(1, t / 1.4)
+        r *= Math.exp(-(.6 + 5 * k * k) * dt)
+        a += d.spin * (2 + 7 * k) * dt
         d.px = d.x
         d.py = d.y
         d.x = c.x + Math.cos(a) * r
         d.y = c.y + Math.sin(a) * r
         d.mix = 1
         d.alpha = .9
+      } else if (mode === 'tease' || mode === 'hush') {
+        // 光の繭：傾きの違う輪を描いて核のまわりをめぐる。静まるときは、核へぎゅっと引き寄せられる
+        const goal = mode === 'tease' ? d.ring : d.ring * .1
+        d.orbitR += (goal - d.orbitR) * (1 - Math.exp(-(mode === 'tease' ? 1.4 : 6) * dt))
+        d.orbitA += d.spin * d.orbitSpeed * (mode === 'hush' ? 2.2 : 1) * dt
+        const ex = Math.cos(d.orbitA) * d.orbitR
+        const ey = Math.sin(d.orbitA) * d.orbitR * d.flat
+        d.px = d.x
+        d.py = d.y
+        d.x = c.x + ex * Math.cos(d.tilt) - ey * Math.sin(d.tilt)
+        d.y = c.y + ex * Math.sin(d.tilt) + ey * Math.cos(d.tilt)
+        d.mix = 1
+        // 奥を回る粒は淡く、手前を回る粒は明るく
+        d.alpha = (mode === 'tease' ? .45 : .8) + .3 * Math.max(0, Math.sin(d.orbitA))
       } else if (mode === 'form') {
         const k = clamp01((t - d.delay) / d.travel)
         const u = easeOutQuart(k)
@@ -422,8 +452,8 @@
         d.py = d.y
         d.x += (d.x - c.x) * .08 * dt
         d.y += ((d.y - c.y) * .08 - 14) * dt
-        d.alpha = Math.max(0, .95 * (1 - t / 1.1))
-        d.mix = Math.min(1, t / 1.1) * .6
+        d.alpha = Math.max(0, .95 * (1 - t / 1.6))
+        d.mix = Math.min(1, t / 1.6) * .6
       } else {
         continue
       }
@@ -432,7 +462,7 @@
       const r = Math.round(from[0] + (WARM[0] - from[0]) * d.mix)
       const g = Math.round(from[1] + (WARM[1] - from[1]) * d.mix)
       const b = Math.round(from[2] + (WARM[2] - from[2]) * d.mix)
-      const streak = mode === 'condense' || (mode === 'form' && t - d.delay < d.travel * .5)
+      const streak = mode === 'condense' || mode === 'tease' || mode === 'hush' || (mode === 'form' && t - d.delay < d.travel * .5)
       if (streak && d.px !== undefined) {
         ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${d.alpha * .8})`
         ctx.lineWidth = d.size
@@ -459,12 +489,25 @@
       size: rand(1, 2.2),
       source: [Math.min(255, p.r + 40), Math.min(255, p.g + 40), Math.min(255, p.b + 40)],
       target: WARM,
-      // 下からほどけていく覆いと同じ順で、粒が離れていく（覆いの枠は姿の上下に 20% ずつ広い）
-      delay: Math.max(0, .9 * (1.25 - (.2 + p.ny) / 1.4) / 1.5 + rand(-.05, .05)),
+      // 下からほどけていく覆い（1.8 秒）と同じ順で、粒が離れていく（覆いの枠は姿の上下に 20% ずつ広い）
+      delay: Math.max(0, 1.8 * (1.25 - (.2 + p.ny) / 1.4) / 1.5 + rand(-.1, .1)),
       free: false,
       mix: 0,
       alpha: 0,
     }))
+  }
+  // 集まった光を、核のまわりをめぐる光の繭にする
+  const orbitDots = () => {
+    const c = corePoint()
+    const size = stage.getBoundingClientRect().height
+    dots.forEach((d) => {
+      d.orbitA = Math.atan2(d.y - c.y, d.x - c.x)
+      d.orbitR = Math.hypot(d.x - c.x, d.y - c.y)
+      d.ring = size * rand(.12, .36)
+      d.flat = rand(.22, .6)
+      d.tilt = rand(-.7, .7)
+      d.orbitSpeed = rand(1.3, 2.4)
+    })
   }
   const aimDots = () => {
     const c = corePoint()
@@ -482,8 +525,8 @@
       const bend = rand(-.45, .45)
       d.cx = d.sx + dx * rand(1.5, 1.9) - dy * bend
       d.cy = d.sy + dy * rand(1.5, 1.9) + dx * bend
-      d.delay = rand(0, .18)
-      d.travel = rand(1.05, 1.2)
+      d.delay = rand(0, .2)
+      d.travel = rand(1.3, 1.5)
       d.target = [Math.min(255, target.r + 30), Math.min(255, target.g + 30), Math.min(255, target.b + 30)]
       d.size = rand(1, 2)
     })
@@ -494,8 +537,17 @@
     ? window.MeguruCeremonyAudio.create({
       base: '../ceremony/audio/',
       loops: { idle: 'evolution-idle.mp3', born: 'evolution-born.mp3' },
-      cue: { file: 'evolution-cue.mp3', loopAt: 7.4, fadeIn: 3 },
-      effects: { rings: 'evolution-rings.mp3', dissolve: 'evolution-dissolve.mp3', condense: 'evolution-condense.mp3', burst: 'evolution-burst.mp3', reveal: 'evolution-reveal.mp3' },
+      // 作り直した音源は、古いものが残っていても読み直されるよう版をつける
+      cue: { file: 'evolution-cue.mp3?v=20261209-slow', loopAt: 16.9, fadeIn: 3 },
+      effects: {
+        rings: 'evolution-rings.mp3?v=20261209-slow',
+        pulse: 'evolution-pulse.mp3',
+        dissolve: 'evolution-dissolve.mp3?v=20261209-slow',
+        condense: 'evolution-condense.mp3?v=20261209-slow',
+        glimpse: 'evolution-glimpse.mp3',
+        burst: 'evolution-burst.mp3',
+        reveal: 'evolution-reveal.mp3',
+      },
       toggle: $('.ceremony-sound'),
     })
     : { cue() {}, scene() {}, effect() {} }
@@ -509,6 +561,11 @@
   }
   const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms))
   // 押した瞬間からの時刻で次の場面へ進む（待ち時間の誤差を積み重ねず、音とずれないようにする）
+  // 各場面の始まる時刻（ミリ秒）。音源の EVO（tools/ceremony-audio/render.py）とそろえる。
+  const T = {
+    pulse: 3200, beats: [3500, 4350, 5050], dissolve: 5800, condense: 7800,
+    tease: 9400, glimpses: [9800, 10600, 11250], hush: 11850, burst: 12600, reveal: 14400, done: 16800,
+  }
   let pressedAt = 0
   const waitUntil = (ms) => wait(Math.max(0, pressedAt + ms - performance.now()))
   const setPhase = (phase) => { body.dataset.phase = phase }
@@ -536,7 +593,7 @@
     setCopy(COPY.idle)
     copy.classList.remove('is-hushed')
     before.classList.remove('is-gone')
-    after.classList.remove('is-shown')
+    after.classList.remove('is-shown', 'is-glimpse')
     constellationStars.forEach((star) => star.setAttribute('opacity', '0'))
     sound.scene('idle')
     evolveButton.hidden = false
@@ -577,7 +634,7 @@
     sound.effect('rings')
     await imagesReady()
 
-    // 1. 光の輪がのぼり、エコーが光に包まれて浮かぶ（0〜1.6 秒）
+    // 1. 光の輪がゆっくりのぼり、エコーが光に包まれて浮かぶ（0〜3.2 秒）
     setPhase('awaken')
     setCopy(COPY.awaken)
     setMode('awaken')
@@ -588,17 +645,43 @@
         { opacity: 1, transform: `translateY(${ringRise * .12}px) scale(1)`, offset: .14 },
         { opacity: .85, transform: `translateY(${ringRise * .7}px) scale(.86)`, offset: .7 },
         { opacity: 0, transform: `translateY(${ringRise}px) scale(.7)` },
-      ], { duration: 1300, delay: index * 450, easing: 'cubic-bezier(.3, .5, .3, 1)' })
+      ], { duration: 2000, delay: index * 900, easing: 'cubic-bezier(.3, .5, .3, 1)' })
     })
-    play(before, [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-5%) scale(1.03)' }], { duration: 1600, easing: 'cubic-bezier(.4, 0, .3, 1)' })
-    play(beforeLight, [{ opacity: 0 }, { opacity: .15, offset: .4 }, { opacity: .55 }], { duration: 1600, easing: 'ease-in' })
+    play(before, [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-5%) scale(1.03)' }], { duration: 3000, easing: 'cubic-bezier(.4, 0, .3, 1)' })
+    play(beforeLight, [{ opacity: 0 }, { opacity: .12, offset: .4 }, { opacity: .45 }], { duration: 3000, easing: 'ease-in' })
     play(beforeImg, [
       { filter: 'drop-shadow(0 18px 30px rgba(4, 12, 26, .45)) drop-shadow(0 0 18px rgba(255, 200, 150, .3)) brightness(1)' },
       { filter: 'drop-shadow(0 18px 30px rgba(4, 12, 26, .2)) drop-shadow(0 0 40px rgba(255, 214, 160, .95)) brightness(1.15)' },
-    ], { duration: 1600, easing: 'ease-in' })
-    await waitUntil(1600)
+    ], { duration: 3000, easing: 'ease-in' })
+    await waitUntil(T.pulse)
 
-    // 2. 姿が下から光の粒にほどけ、のぼっていく（1.6〜2.7 秒）
+    // 2. 体の奥で、鼓動が3回。打つたびに光が強くなる（3.2〜5.8 秒）
+    setPhase('pulse')
+    setCopy(COPY.pulse)
+    setMode('pulse')
+    for (const [index, beat] of T.beats.entries()) {
+      await waitUntil(beat)
+      sound.effect('pulse')
+      spawnRipple(index / 2)
+      const peak = 1.035 + .018 * index
+      // 「ドクン」：強く打って、少し戻り、もう一度軽く打つ
+      play(before, [
+        { scale: '1' },
+        { scale: `${peak}`, offset: .08 },
+        { scale: '1.008', offset: .2 },
+        { scale: `${1 + (peak - 1) * .6}`, offset: .3 },
+        { scale: '1' },
+      ], { duration: 760, easing: 'ease-out', fill: 'none' })
+      const rest = .45 + .06 * (index + 1)
+      play(beforeLight, [
+        { opacity: rest - .06 },
+        { opacity: Math.min(.95, .72 + .1 * index), offset: .1 },
+        { opacity: rest },
+      ], { duration: 820, easing: 'ease-out' })
+    }
+    await waitUntil(T.dissolve)
+
+    // 3. 姿が下から、ゆっくり光の粒にほどけ、のぼっていく（5.8〜7.8 秒）
     setPhase('dissolve')
     setCopy(COPY.dissolve)
     sound.effect('dissolve')
@@ -607,10 +690,10 @@
     play(beforeFloat, [
       { webkitMaskPosition: '0 0%', maskPosition: '0 0%' },
       { webkitMaskPosition: '0 100%', maskPosition: '0 100%' },
-    ], { duration: 900, easing: 'linear' })
-    await waitUntil(2700)
+    ], { duration: 1800, easing: 'linear' })
+    await waitUntil(T.condense)
 
-    // 3. 光がひとつに集まる（2.7〜3.5 秒）
+    // 4. 光がひとつに集まる（7.8〜9.4 秒）
     setPhase('condense')
     setCopy(COPY.condense)
     sound.effect('condense')
@@ -620,31 +703,69 @@
       { opacity: 0, transform: 'translate(-50%, -50%) scale(.1)' },
       { opacity: .9, transform: 'translate(-50%, -50%) scale(.55)', offset: .6 },
       { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
-    ], { duration: 800, easing: 'ease-in' })
-    await waitUntil(3500)
+    ], { duration: 1500, easing: 'ease-in' })
+    await waitUntil(T.tease)
 
-    // 4. はじけて、粒が新しい姿を組み上げる（3.5〜4.9 秒）
-    setPhase('burst')
+    // 5. 光の繭の中に、新しい姿の影が見え隠れする（9.4〜11.85 秒）。少しずつ、はっきり見えてくる
+    setPhase('tease')
+    setCopy(COPY.tease)
+    orbitDots()
+    setMode('tease')
+    after.classList.add('is-glimpse')
+    play(core, [
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+      { opacity: .7, transform: 'translate(-50%, -50%) scale(.8)' },
+    ], { duration: 900, easing: 'ease-in-out' })
+    const GLIMPSE = [{ peak: .28, duration: 520 }, { peak: .5, duration: 600 }, { peak: .75, duration: 460 }]
+    for (const [index, at] of T.glimpses.entries()) {
+      await waitUntil(at)
+      sound.effect('glimpse')
+      const { peak, duration } = GLIMPSE[index]
+      play(afterLight, [
+        { opacity: 0, transform: 'scale(.95)' },
+        { opacity: peak, transform: 'scale(.985)', offset: .62 },
+        { opacity: 0, transform: 'scale(1)' },
+      ], { duration, easing: 'ease-in-out', fill: 'none' })
+      play(core, [
+        { opacity: .7 },
+        { opacity: 1, offset: .62 },
+        { opacity: .7 },
+      ], { duration, easing: 'ease-in-out', fill: 'none' })
+    }
+    await waitUntil(T.hush)
+
+    // 6. 一瞬、すべてが静まる（11.85〜12.6 秒）。言葉も消え、光が核へ吸いこまれる
+    setPhase('hush')
     copy.classList.add('is-hushed')
+    after.classList.remove('is-glimpse')
+    setMode('hush')
+    play(core, [
+      { opacity: .7, transform: 'translate(-50%, -50%) scale(.8)' },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(.6)' },
+    ], { duration: 700, easing: 'cubic-bezier(.5, 0, .7, .4)' })
+    await waitUntil(T.burst)
+
+    // 7. はじけて、粒が新しい姿を組み上げる（12.6〜14.4 秒）
+    setPhase('burst')
     sound.effect('burst')
     placeFlash()
     spawnSparks(corePoint())
     aimDots()
     setMode('form')
     play(core, [
-      { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
-      { opacity: 1, transform: 'translate(-50%, -50%) scale(1.8)', offset: .25 },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(.6)' },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(1.9)', offset: .2 },
       { opacity: 0, transform: 'translate(-50%, -50%) scale(.4)' },
-    ], { duration: 900, easing: 'ease-out' })
-    play(flash, [{ opacity: 0 }, { opacity: .8, offset: .18 }, { opacity: 0 }], { duration: 900, easing: 'ease-out' })
+    ], { duration: 1000, easing: 'ease-out' })
+    play(flash, [{ opacity: 0 }, { opacity: .85, offset: .15 }, { opacity: 0 }], { duration: 1000, easing: 'ease-out' })
     play(waves[0], [
       { opacity: 0, transform: 'translate(-50%, -50%) scale(.3)' },
       { opacity: 1, transform: 'translate(-50%, -50%) scale(.9)', offset: .12 },
       { opacity: 0, transform: 'translate(-50%, -50%) scale(4.2)' },
-    ], { duration: 1300, easing: 'cubic-bezier(.2, .7, .3, 1)' })
-    await waitUntil(4900)
+    ], { duration: 1500, easing: 'cubic-bezier(.2, .7, .3, 1)' })
+    await waitUntil(T.reveal)
 
-    // 5. 新しい姿が光の中から現れる（4.9 秒〜）
+    // 8. 光の影に、ゆっくり色が満ちて、新しい姿が現れる（14.4 秒〜）
     setPhase('reveal')
     sound.effect('reveal')
     setMode('reveal')
@@ -653,21 +774,21 @@
       { transform: 'scale(.97)' },
       { transform: 'scale(1.015)', offset: .5 },
       { transform: 'scale(1)' },
-    ], { duration: 1500, easing: 'cubic-bezier(.2, .8, .25, 1)' })
-    play(afterImg, [{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease-out' })
-    play(afterLight, [{ opacity: 1 }, { opacity: .9, offset: .25 }, { opacity: 0 }], { duration: 1500, easing: 'ease-in-out' })
+    ], { duration: 2000, easing: 'cubic-bezier(.2, .8, .25, 1)' })
+    play(afterImg, [{ opacity: 0 }, { opacity: .35, offset: .3 }, { opacity: 1 }], { duration: 1800, easing: 'ease-in-out' })
+    play(afterLight, [{ opacity: 1 }, { opacity: .9, offset: .25 }, { opacity: 0 }], { duration: 2400, easing: 'ease-in-out' })
     play(waves[1], [
       { opacity: 0, transform: 'translate(-50%, -50%) scale(.5)' },
       { opacity: .9, transform: 'translate(-50%, -50%) scale(1.2)', offset: .15 },
       { opacity: 0, transform: 'translate(-50%, -50%) scale(5)' },
-    ], { duration: 1600, easing: 'cubic-bezier(.2, .7, .3, 1)' })
+    ], { duration: 1800, easing: 'cubic-bezier(.2, .7, .3, 1)' })
     constellationLines.forEach((path, index) => {
-      play(path, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 700, delay: 300 + index * 90, easing: 'ease-out' })
+      play(path, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 800, delay: 600 + index * 110, easing: 'ease-out' })
     })
     constellationStars.forEach((star, index) => {
-      window.setTimeout(() => { if (busy) star.setAttribute('opacity', '1') }, 250 + index * 80)
+      window.setTimeout(() => { if (busy) star.setAttribute('opacity', '1') }, 500 + index * 100)
     })
-    await waitUntil(6400)
+    await waitUntil(T.done)
 
     setPhase('done')
     setMode('after')

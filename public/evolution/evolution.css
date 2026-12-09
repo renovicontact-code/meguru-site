@@ -37,9 +37,13 @@ body.ev {
 }
 .evo-stars { position: absolute; inset: 0; width: 100%; height: 100%; }
 [data-phase="awaken"] .evo-sky,
+[data-phase="pulse"] .evo-sky,
 [data-phase="dissolve"] .evo-sky,
 [data-phase="condense"] .evo-sky,
+[data-phase="tease"] .evo-sky,
 [data-phase="burst"] .evo-sky { filter: brightness(.6); }
+/* はじける直前は、夜空ごと暗く静まる */
+[data-phase="hush"] .evo-sky { filter: brightness(.32); transition-duration: .6s; }
 
 .ev-veil {
   position: fixed;
@@ -130,8 +134,11 @@ body.ev {
   transition: opacity 1.2s ease, width 1.4s ease, height 1.4s ease, top 1.4s ease;
 }
 [data-phase="awaken"] .evo-aura { opacity: .8; }
+[data-phase="pulse"] .evo-aura { opacity: .95; }
 [data-phase="dissolve"] .evo-aura,
-[data-phase="condense"] .evo-aura { opacity: .6; width: calc(var(--before-w) * 1.1); height: calc(var(--before-w) * 1.1); top: 48%; }
+[data-phase="condense"] .evo-aura,
+[data-phase="tease"] .evo-aura { opacity: .6; width: calc(var(--before-w) * 1.1); height: calc(var(--before-w) * 1.1); top: 48%; }
+[data-phase="hush"] .evo-aura { opacity: .2; width: calc(var(--before-w) * .6); height: calc(var(--before-w) * .6); top: 48%; transition-duration: .6s; }
 [data-phase="burst"] .evo-aura { opacity: 0; }
 [data-phase="reveal"] .evo-aura,
 [data-phase="done"] .evo-aura { opacity: .5; width: calc(var(--fig-w) * 1.5); height: calc(var(--fig-h) * .9); top: 46%; }
@@ -153,13 +160,20 @@ body.ev {
 .evo-glyph-svg .is-counter { transform-origin: 200px 200px; animation: evSpinBack 34s linear infinite; }
 .evo-glyph-svg * { vector-effect: non-scaling-stroke; }
 [data-phase="awaken"] .evo-glyph,
+[data-phase="pulse"] .evo-glyph,
 [data-phase="dissolve"] .evo-glyph { opacity: .95; filter: drop-shadow(0 0 10px rgba(255, 220, 150, .95)) drop-shadow(0 0 28px rgba(255, 150, 110, .55)); }
 [data-phase="awaken"] .evo-glyph-svg,
+[data-phase="pulse"] .evo-glyph-svg,
 [data-phase="dissolve"] .evo-glyph-svg { animation-duration: 10s; }
 [data-phase="condense"] .evo-glyph,
+[data-phase="tease"] .evo-glyph,
 [data-phase="burst"] .evo-glyph { opacity: 1; filter: drop-shadow(0 0 14px rgba(255, 236, 190, 1)) drop-shadow(0 0 36px rgba(255, 170, 120, .75)); }
 [data-phase="condense"] .evo-glyph-svg,
-[data-phase="burst"] .evo-glyph-svg { animation-duration: 3.6s; }
+[data-phase="tease"] .evo-glyph-svg { animation-duration: 3.6s; }
+/* 静まる間は、紋章の光を落として、速く回す（はじける前のため） */
+[data-phase="hush"] .evo-glyph { opacity: .4; filter: drop-shadow(0 0 6px rgba(255, 220, 150, .6)); transition-duration: .5s; }
+[data-phase="hush"] .evo-glyph-svg,
+[data-phase="burst"] .evo-glyph-svg { animation-duration: 1.8s; }
 [data-phase="reveal"] .evo-glyph,
 [data-phase="done"] .evo-glyph { top: 90%; opacity: .55; }
 
@@ -180,7 +194,8 @@ body.ev {
   transform-origin: 50% 100%;
   transition: opacity .9s ease, transform 1.2s cubic-bezier(.2, .8, .2, 1);
 }
-[data-phase="awaken"] .evo-pillar { opacity: 1; transform: scaleY(1); }
+[data-phase="awaken"] .evo-pillar,
+[data-phase="pulse"] .evo-pillar { opacity: 1; transform: scaleY(1); }
 [data-phase="dissolve"] .evo-pillar { opacity: .7; transform: scaleY(1.1); }
 
 /* のぼっていく光の輪 */
@@ -266,6 +281,9 @@ body.ev {
   transform-origin: 50% 55%;
 }
 .evo-after.is-shown { opacity: 1; visibility: visible; }
+/* 光の繭の中で、新しい姿の影（白い光の形）だけが見え隠れする */
+.evo-after.is-glimpse { opacity: 1; visibility: visible; }
+.evo-after.is-glimpse:not(.is-shown) .evo-after-img { opacity: 0; }
 .evo-after-float { position: absolute; inset: 0; }
 [data-phase="done"] .evo-after-float { animation: evoAfterFloat 6s ease-in-out infinite; }
 .evo-after-img { filter: drop-shadow(0 22px 36px rgba(4, 12, 26, .45)) drop-shadow(0 0 24px rgba(255, 190, 140, .4)); }
@@ -325,7 +343,7 @@ body.ev {
 }
 .ev-copy.is-changing { animation: evCopyIn .7s ease-out both; }
 /* 光がはじけてから姿が現れるまでは、言葉を消して光だけを見せる */
-.ev-copy.is-hushed { opacity: 0; animation: none; }
+.ev-copy.is-hushed { opacity: 0; animation: none; transition: opacity .6s ease; }
 
 /* ボタン */
 .ev-actions { position: relative; z-index: 6; display: flex; justify-content: center; gap: 12px; min-height: 56px; }
