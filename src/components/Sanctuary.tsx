@@ -2,7 +2,7 @@ import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { ArrowRight, BookMarked, CircleHelp, CirclePlay, Egg, Film, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings2, Sparkles, Sprout, X } from 'lucide-react'
+import { ArrowRight, BookMarked, CircleHelp, CirclePlay, Egg, Film, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings, Sparkles, Sprout, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
 import DragonVitalCard from './DragonVitalCard'
@@ -248,7 +248,7 @@ type PlacePill = {
 
 // 「＋」は画面下の中央に置き、行き先は「＋」の上へ、中央に寄せた輪（楕円の上半分）に並べる。
 // 角度は画面の座標で、180°＝左、270°＝真上、360°＝右。半径は CSS（--place-ring-rx / ry）が画面幅に合わせて決める。
-// 内側の輪には、いつでもある行き先（学びの書・第2象限・動画・シーン・設定）を左から順に置く。
+// 内側の輪には、いつでもある行き先（学びの書・第2象限・動画・チャットルーム）を左から順に置く。設定は右上に常に出しておく。
 // 外側の輪には、物語の進み具合で現れる行き先を、真上を中心に並べる。
 function placeRingAngles(count: number, from: number, to: number): number[] {
   if (count <= 0) return []
@@ -1024,7 +1024,6 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     videoPill,
     // サロン全体のチャットルーム（掲示板へズームしてから開く）。シーンの個別再生は右上へ移した。
     { key: 'chat', lines: ['チャット', 'ルーム'], tone: 'violet', icon: <MessagesSquare size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onSalonLearning, ariaLabel: 'サロン全体のチャットルームをひらく', title: 'サロン全体のチャットルーム' },
-    { key: 'settings', lines: ['設定', ''], tone: 'slate', icon: <Settings2 size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onSettings, ariaLabel: '音声・演出などの設定をひらく' },
   ]
   // 物語の進み具合で現れる行き先（外側の輪）。
   // シーン6・7・10は「次のシーンに進む」と右上の「シーン」から開くので、ここには置かない。
@@ -1302,8 +1301,22 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
             <Film size={17} strokeWidth={1.7} aria-hidden="true" /><span>シーン</span>
             {nextTask.kind === 'scenes' && nextTaskCue}
           </button>
-          <button type="button" className="icon-text-button" onClick={onTutorial} aria-label="使い方とチュートリアルを開く">
-            <CircleHelp size={18} /><span>使い方</span>
+          <button type="button" className="icon-text-button habitat-round-button" onClick={onTutorial} aria-label="使い方とチュートリアルを開く" title="使い方">
+            <CircleHelp size={18} strokeWidth={1.8} aria-hidden="true" /><span>使い方</span>
+          </button>
+          {/* 設定は「＋」の中ではなく、右上に常に出しておく。 */}
+          <button
+            type="button"
+            className="icon-text-button habitat-round-button habitat-settings-button"
+            title="設定"
+            aria-label="音声・演出などの設定をひらく"
+            onClick={() => {
+              if (placeMenuOpen) closePlaceMenu(false, false)
+              setSceneMenuOpen(false)
+              onSettings()
+            }}
+          >
+            <Settings size={18} strokeWidth={1.8} aria-hidden="true" /><span>設定</span>
           </button>
         </div>
       </header>
