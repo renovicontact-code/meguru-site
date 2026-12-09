@@ -647,6 +647,153 @@
     return true
   }
 
+  // 虹色の卵を受け取るときの、豪華な獲得音。
+  // ① 画面が白く満ちていく間：光の粒がふくらむ空気の音と、下から駆けあがるハープのような音階
+  // ② 白の中から絵が現れる瞬間（revealAt 秒）：深い低音の響き、大きく広がる和音、合唱のような和音の持続
+  // ③ そのあと：降りそそぐ高いきらめきと、最後に上へ昇る小さな鈴
+  function playEggReceive(revealAt = 1) {
+    const context = ensureAudio()
+    if (!context || !masterGain) return false
+    const now = context.currentTime + 0.02
+    const reveal = now + Math.max(0.3, revealAt)
+    // 響きを広げるための、薄い反響（遅延のくり返し）
+    const bus = context.createGain()
+    bus.gain.value = 1
+    const delay = context.createDelay(1)
+    delay.delayTime.value = 0.23
+    const feedback = context.createGain()
+    feedback.gain.value = 0.34
+    const damp = context.createBiquadFilter()
+    damp.type = 'lowpass'
+    damp.frequency.value = 3200
+    const wet = context.createGain()
+    wet.gain.value = 0.28
+    bus.connect(masterGain)
+    bus.connect(delay)
+    delay.connect(damp)
+    damp.connect(feedback)
+    feedback.connect(delay)
+    damp.connect(wet)
+    wet.connect(masterGain)
+    const nodes = [bus, delay, feedback, damp, wet]
+
+    const voice = (frequency, at, duration, volume, type = 'sine', attack = 0.01, detune = 0) => {
+      const oscillator = context.createOscillator()
+      const gain = context.createGain()
+      oscillator.type = type
+      oscillator.frequency.setValueAtTime(frequency, at)
+      if (detune) oscillator.detune.setValueAtTime(detune, at)
+      gain.gain.setValueAtTime(0.0001, at)
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), at + attack)
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+      oscillator.connect(gain)
+      gain.connect(bus)
+      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect() }
+      oscillator.start(at)
+      oscillator.stop(at + duration + 0.05)
+    }
+    const bell = (frequency, at, duration, volume) => {
+      voice(frequency, at, duration, volume, 'sine', 0.006)
+      voice(frequency * 2.01, at, duration * 0.5, volume * 0.22, 'triangle', 0.004)
+      voice(frequency * 3.02, at, duration * 0.28, volume * 0.08, 'sine', 0.003)
+    }
+    const noise = (at, duration, from, to, volume, type = 'bandpass', q = 0.9, attackPart = 0.7) => {
+      const length = Math.floor(context.sampleRate * (duration + 0.05))
+      const buffer = context.createBuffer(1, length, context.sampleRate)
+      const data = buffer.getChannelData(0)
+      for (let index = 0; index < length; index += 1) data[index] = Math.random() * 2 - 1
+      const source = context.createBufferSource()
+      const filter = context.createBiquadFilter()
+      const gain = context.createGain()
+      source.buffer = buffer
+      filter.type = type
+      filter.Q.value = q
+      filter.frequency.setValueAtTime(from, at)
+      filter.frequency.exponentialRampToValueAtTime(to, at + duration * 0.9)
+      gain.gain.setValueAtTime(0.0001, at)
+      gain.gain.exponentialRampToValueAtTime(volume, at + duration * attackPart)
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+      source.connect(filter)
+      filter.connect(gain)
+      gain.connect(bus)
+      source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect() }
+      source.start(at)
+      source.stop(at + duration + 0.05)
+    }
+    // 合唱のような、ゆっくり立ち上がって長く残る和音（少しずらした二つの音を重ね、高い音を削る）
+    const choir = (frequency, at, duration, volume) => {
+      ;[-7, 7].forEach((cents) => {
+        const oscillator = context.createOscillator()
+        const filter = context.createBiquadFilter()
+        const gain = context.createGain()
+        oscillator.type = 'sawtooth'
+        oscillator.frequency.setValueAtTime(frequency, at)
+        oscillator.detune.setValueAtTime(cents, at)
+        filter.type = 'lowpass'
+        filter.frequency.setValueAtTime(900, at)
+        filter.frequency.linearRampToValueAtTime(2200, at + 0.6)
+        filter.Q.value = 0.6
+        gain.gain.setValueAtTime(0.0001, at)
+        gain.gain.linearRampToValueAtTime(volume, at + 0.45)
+        gain.gain.setValueAtTime(volume, at + duration * 0.45)
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+        oscillator.connect(filter)
+        filter.connect(gain)
+        gain.connect(bus)
+        oscillator.onended = () => { oscillator.disconnect(); filter.disconnect(); gain.disconnect() }
+        oscillator.start(at)
+        oscillator.stop(at + duration + 0.05)
+      })
+    }
+
+    // ① 白く満ちていく：空気がふくらみ、ハープのような音階が下から駆けあがる
+    const swell = reveal - now
+    noise(now, swell + 0.15, 380, 7200, 0.07, 'bandpass', 0.8, 0.92)
+    voice(2093, now, swell + 0.2, 0.012, 'sine', swell * 0.9)
+    voice(2101, now, swell + 0.2, 0.012, 'sine', swell * 0.9)
+    const harp = [261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760, 2093]
+    harp.forEach((frequency, index) => {
+      const at = now + Math.pow(index / harp.length, 1.15) * swell * 0.92
+      voice(frequency, at, 0.9, 0.028 + index * 0.0012, 'triangle', 0.004)
+    })
+
+    // ② 絵が現れる瞬間：深い低音、大きく広がる和音、合唱のような持続音
+    const boom = context.createOscillator()
+    const boomGain = context.createGain()
+    boom.type = 'sine'
+    boom.frequency.setValueAtTime(118, reveal)
+    boom.frequency.exponentialRampToValueAtTime(52, reveal + 1.1)
+    boomGain.gain.setValueAtTime(0.0001, reveal)
+    boomGain.gain.exponentialRampToValueAtTime(0.17, reveal + 0.02)
+    boomGain.gain.exponentialRampToValueAtTime(0.0001, reveal + 1.4)
+    boom.connect(boomGain)
+    boomGain.connect(masterGain)
+    boom.onended = () => { boom.disconnect(); boomGain.disconnect() }
+    boom.start(reveal)
+    boom.stop(reveal + 1.45)
+    noise(reveal, 0.9, 5200, 9000, 0.05, 'highpass', 0.7, 0.08)
+    noise(reveal, 0.5, 900, 300, 0.045, 'lowpass', 0.7, 0.05)
+    // ド・ソ・ド・ミ・ソ・レ・ミ・ソ・ド（明るく開いた長調の和音）
+    const chord = [130.81, 196, 261.63, 329.63, 392, 587.33, 659.25, 783.99, 1046.5]
+    chord.forEach((frequency, index) => {
+      bell(frequency, reveal + index * 0.018, 3.4 - index * 0.12, index < 2 ? 0.05 : 0.04)
+    })
+    ;[261.63, 329.63, 392, 523.25].forEach((frequency) => choir(frequency, reveal + 0.05, 4.2, 0.014))
+    choir(130.81, reveal + 0.05, 4.2, 0.012)
+
+    // ③ 降りそそぐきらめきと、最後に昇る小さな鈴
+    const sparkle = [4186.01, 3520, 3135.96, 2793.83, 3951.07, 2637.02, 3520, 2349.32, 3135.96, 2093, 2637.02, 1760, 2349.32, 2093]
+    sparkle.forEach((frequency, index) => {
+      bell(frequency, reveal + 0.22 + index * 0.15 + Math.random() * 0.05, 0.6, 0.016 - index * 0.0006)
+    })
+    ;[1046.5, 1318.51, 1567.98, 2093].forEach((frequency, index) => {
+      bell(frequency, reveal + 2.3 + index * 0.11, 1.4, 0.026 - index * 0.003)
+    })
+
+    window.setTimeout(() => nodes.forEach((node) => { try { node.disconnect() } catch { /* すでに外れている */ } }), (revealAt + 7) * 1000)
+    return true
+  }
+
   // iPhone の Safari では audio 要素の volume を変えられない（常に最大のまま）。
   // そのため iPhone では、BGM を Web Audio のゲインに通し、フェードイン・フェードアウトをゲインで行う。
   // つなぎ替えは鳴らし始める前に済ませておく（鳴っている途中でつなぎ替えると、うまく小さくならないことがある）。
@@ -1066,6 +1213,7 @@
     playBookRise,
     playMorph,
     playGlowReveal,
+    playEggReceive,
     playOrbitRotate,
     playOrbitTick,
     playOrbitDecide,

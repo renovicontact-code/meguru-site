@@ -169,20 +169,38 @@ html.motion-reduced .dragon-layer.is-departing {
   }
 }
 
-.egg-receive-celebration.is-white-in > img,
-.egg-receive-celebration.is-revealing > img {
-  animation: egg-white-image-in 900ms ease-in-out both;
+/* 白い光の幕（ホワイトアウト）。絵の上に重ねて、白くしたり、白の中から絵を見せたりする */
+.egg-receive-celebration::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  background: radial-gradient(circle at 50% 55%, #fff 0, #fff 55%, #fffdf6 100%);
+  opacity: 0;
+  pointer-events: none;
 }
 
-.egg-receive-celebration.is-white-out > img {
-  animation: egg-white-image-out 800ms ease-in-out both;
-}
+/* ① 物語の画面が、真っ白に満ちていく */
+.egg-receive-celebration.is-whiteout { background: transparent; }
+.egg-receive-celebration.is-whiteout::before { opacity: 0; }
+.egg-receive-celebration.is-whiteout::after { animation: egg-whiteout-in 800ms cubic-bezier(.55, 0, .75, .4) both; }
+
+/* ② 真っ白な中から、絵がゆっくり現れる（白い幕が引いていき、絵は光りすぎた状態から本来の色へ戻る） */
+.egg-receive-celebration.is-emerging::after { animation: egg-white-recede 2500ms cubic-bezier(.4, 0, .25, 1) both; }
+.egg-receive-celebration.is-emerging::before { animation: egg-paper-in 2500ms ease-out both; }
+.egg-receive-celebration.is-emerging > img { animation: egg-emerge 2600ms cubic-bezier(.25, .6, .25, 1) both; }
 
 .egg-receive-celebration.is-reward-ready > img {
   opacity: 1;
   animation: none;
 }
 
+/* 閉じるとき：絵が白く光り、白の中から物語の画面へ戻る */
+.egg-receive-celebration.is-closing { animation: egg-overlay-out 820ms ease-in-out both; }
+.egg-receive-celebration.is-closing::after { animation: egg-close-white 820ms ease-in-out both; }
+.egg-receive-celebration.is-closing > img { opacity: 1; }
+
+/* 「ストーリーへ進む」は、絵が現れきってから浮かび上がる */
 .egg-receive-celebration > button {
   position: absolute;
   z-index: 4;
@@ -190,7 +208,6 @@ html.motion-reduced .dragon-layer.is-departing {
   left: 50%;
   min-height: 48px;
   padding: 12px 20px;
-  transform: translateX(-50%);
   border: 1px solid rgba(242, 210, 138, 0.68);
   border-radius: 4px;
   color: #f2ead2;
@@ -199,21 +216,55 @@ html.motion-reduced .dragon-layer.is-departing {
   font-size: 13px;
   white-space: nowrap;
   cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 600ms ease-out, transform 600ms cubic-bezier(.2, .7, .2, 1);
+  transform: translate(-50%, 8px);
+}
+.egg-receive-celebration.is-button-ready > button {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+.egg-receive-celebration.is-closing > button { opacity: 0; }
+
+@keyframes egg-whiteout-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-.egg-receive-celebration > button:disabled { opacity: 0.58; }
-
-@keyframes egg-white-image-in {
-  from { opacity: 0; filter: blur(8px) brightness(1.35); }
-  to { opacity: 1; filter: blur(0) brightness(1); }
+@keyframes egg-white-recede {
+  0% { opacity: 1; }
+  12% { opacity: .96; }
+  100% { opacity: 0; }
 }
 
-@keyframes egg-white-image-out {
-  from { opacity: 1; filter: blur(0) brightness(1); }
-  to { opacity: 0; filter: blur(6px) brightness(1.35); }
+@keyframes egg-paper-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-html.motion-reduced .egg-receive-celebration > img { animation: none; }
+@keyframes egg-emerge {
+  0% { opacity: 1; filter: brightness(2.4) saturate(.25) blur(10px); transform: scale(1.06); }
+  45% { filter: brightness(1.45) saturate(.75) blur(3px); }
+  100% { opacity: 1; filter: brightness(1) saturate(1) blur(0); transform: scale(1); }
+}
+
+@keyframes egg-close-white {
+  0% { opacity: 0; }
+  45% { opacity: .92; }
+  100% { opacity: 1; }
+}
+
+@keyframes egg-overlay-out {
+  0%, 45% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+html.motion-reduced .egg-receive-celebration > img,
+html.motion-reduced .egg-receive-celebration::after,
+html.motion-reduced .egg-receive-celebration::before { animation: none; }
+html.motion-reduced .egg-receive-celebration > button { transition: none; }
 
 
 .farewell-video-overlay {

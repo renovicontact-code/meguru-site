@@ -501,12 +501,16 @@
     eggCelebrationTimers = []
   }
 
+  // 卵を受け取ったとき：画面が真っ白に満ちて（ホワイトアウト）、白の中から絵がゆっくり現れる。
+  // 白くなり始めると同時に豪華な獲得音が鳴り、絵が現れ始める瞬間に和音が大きく広がる。
+  const EGG_REVEAL = { whiteIn: 800, emerge: 1050, buttonReady: 3700, autoClose: 9200, close: 820 }
+
   function showEggCelebration() {
     if (eggCelebrationOpen) return
     eggCelebrationOpen = true
     transitioning = true
     clearEggCelebrationTimers()
-    eggCelebration.classList.remove('is-white-in', 'is-revealing', 'is-white-out', 'is-reward-ready')
+    eggCelebration.classList.remove('is-whiteout', 'is-emerging', 'is-closing', 'is-reward-ready', 'is-button-ready')
     eggCelebration.hidden = false
     eggCelebration.setAttribute('aria-hidden', 'false')
     eggCelebrationNext.disabled = true
@@ -514,29 +518,41 @@
       eggCelebrationTimers.push(window.setTimeout(callback, delay))
     }
     if (window.MeguruMotion.reduced()) {
-      eggCelebration.classList.add('is-reward-ready')
+      window.MeguruStory.playEggReceive?.(0.3)
+      eggCelebration.classList.add('is-reward-ready', 'is-button-ready')
       eggCelebrationNext.disabled = false
       eggCelebrationNext.focus({ preventScroll: true })
       updateControls()
       return
     }
-    eggCelebration.classList.add('is-white-in')
-    schedule(900, () => {
-      eggCelebration.classList.remove('is-white-in')
-      eggCelebration.classList.add('is-revealing')
-      // 白い画面から卵が現れるタイミングで、獲得音を鳴らす。
-      window.MeguruStory.playGlowReveal()
+    // 絵が現れる瞬間に和音が広がるよう、獲得音は白くなり始めるところから鳴らす
+    if (!window.MeguruStory.playEggReceive?.(EGG_REVEAL.emerge / 1000)) window.MeguruStory.playGlowReveal()
+    eggCelebration.classList.add('is-whiteout')
+    schedule(EGG_REVEAL.emerge, () => {
+      eggCelebration.classList.remove('is-whiteout')
+      eggCelebration.classList.add('is-emerging')
     })
-    schedule(2400, () => {
+    schedule(EGG_REVEAL.buttonReady, () => {
+      eggCelebration.classList.remove('is-emerging')
+      eggCelebration.classList.add('is-reward-ready', 'is-button-ready')
       eggCelebrationNext.disabled = false
       eggCelebrationNext.focus({ preventScroll: true })
     })
-    schedule(3600, () => {
-      eggCelebration.classList.remove('is-revealing')
-      eggCelebration.classList.add('is-white-out')
-    })
-    schedule(4400, finishEggCelebration)
+    schedule(EGG_REVEAL.autoClose, closeEggCelebration)
     updateControls()
+  }
+
+  // 絵を閉じるときも、白く光ってから物語の画面へ戻る
+  function closeEggCelebration() {
+    if (!eggCelebrationOpen) return
+    if (window.MeguruMotion.reduced() || eggCelebration.classList.contains('is-closing')) {
+      finishEggCelebration()
+      return
+    }
+    clearEggCelebrationTimers()
+    eggCelebrationNext.disabled = true
+    eggCelebration.classList.add('is-closing')
+    eggCelebrationTimers.push(window.setTimeout(finishEggCelebration, EGG_REVEAL.close))
   }
 
   function finishEggCelebration() {
@@ -545,7 +561,7 @@
     eggCelebrationOpen = false
     eggCelebration.hidden = true
     eggCelebration.setAttribute('aria-hidden', 'true')
-    eggCelebration.classList.remove('is-white-in', 'is-revealing', 'is-white-out', 'is-reward-ready')
+    eggCelebration.classList.remove('is-whiteout', 'is-emerging', 'is-closing', 'is-reward-ready', 'is-button-ready')
     transitioning = false
     goToStage(stageIndexById('s4'))
   }
@@ -727,7 +743,7 @@
 
   narration.addEventListener('click', advanceNarration)
   actionButton.addEventListener('click', performAction)
-  eggCelebrationNext.addEventListener('click', finishEggCelebration)
+  eggCelebrationNext.addEventListener('click', closeEggCelebration)
   farewellPlay.addEventListener('click', startFarewellVideo)
   farewellContinue.addEventListener('click', finishFarewellVideo)
   farewellVideo.addEventListener('canplay', () => {
