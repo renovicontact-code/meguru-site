@@ -307,11 +307,21 @@
     return clone
   }
 
+  async function decodeImage(src) {
+    const loader = new Image()
+    loader.src = src
+    try { if (typeof loader.decode === 'function') await loader.decode() } catch { /* 読み込み済み画像で続行 */ }
+    return loader
+  }
+
   async function runMemoryDissolve(nextIndex) {
     const nextStage = STAGES[nextIndex]
-    const loader = new Image()
-    loader.src = nextStage.image || ASSETS.desk
-    try { if (typeof loader.decode === 'function') await loader.decode() } catch { /* 読み込み済み画像で続行 */ }
+    // 次の背景と、一緒に現れるドラゴン・本も先に絵を用意しておく（溶け込む途中で抜けて見えないように）。
+    const [loader] = await Promise.all([
+      decodeImage(nextStage.image || ASSETS.desk),
+      nextStage.dragon ? decodeImage(dragonLayer.currentSrc || dragonLayer.src) : null,
+      nextStage.book ? decodeImage(bookLayer.currentSrc || bookLayer.src) : null,
+    ])
 
     const commitWithoutDissolve = () => {
       stageIndex = nextIndex
@@ -330,22 +340,34 @@
     const oldImage = makeMemoryDissolveClone(sceneImage, 'image', 'old')
     const oldBackdrop = !memoryBackdrop.hidden ? makeMemoryDissolveClone(memoryBackdrop, 'backdrop', 'old') : null
     const oldBook = !bookLayer.hidden ? makeMemoryDissolveClone(bookLayer, 'entity', 'old') : null
+    const oldDragon = !dragonLayer.hidden ? makeMemoryDissolveClone(dragonLayer, 'entity', 'old') : null
     visualStage.dataset.memoryDissolve = 'preparing'
     stageIndex = nextIndex
     lineIndex = 0
     writeProgress({ stage: currentStage().id, lineIndex: 0 })
     renderStage()
+    // 複製する前に、現れるドラゴンや本を今の画面の位置に合わせておく。
+    layoutImageControls()
 
     const newImage = makeMemoryDissolveClone(sceneImage, 'image', 'new')
     const newBackdrop = nextStage.memory ? makeMemoryDissolveClone(memoryBackdrop, 'backdrop', 'new') : null
     const newBook = nextStage.book ? makeMemoryDissolveClone(bookLayer, 'entity', 'new') : null
-    const visibility = [sceneImage, ...(newBackdrop ? [memoryBackdrop] : []), ...(newBook ? [bookLayer] : [])].map((element) => ({
+    // 回想から庭へ戻るとき、ドラゴンも庭と一緒にゆっくり現れる（先にくっきり映って、庭に隠れ、また出る…を防ぐ）。
+    const newDragon = nextStage.dragon ? makeMemoryDissolveClone(dragonLayer, 'entity', 'new') : null
+    const glowShown = !bindingGlow.hidden
+    const visibility = [
+      sceneImage,
+      ...(newBackdrop ? [memoryBackdrop] : []),
+      ...(newBook ? [bookLayer] : []),
+      ...(newDragon ? [dragonLayer] : []),
+      ...(glowShown ? [bindingGlow] : []),
+    ].map((element) => ({
       element,
       value: element.style.visibility,
       priority: element.style.getPropertyPriority('visibility'),
     }))
     for (const { element } of visibility) element.style.setProperty('visibility', 'hidden', 'important')
-    const clones = [oldBackdrop, oldImage, oldBook, newBackdrop, newImage, newBook].filter(Boolean)
+    const clones = [oldBackdrop, oldImage, oldBook, oldDragon, newBackdrop, newImage, newBook, newDragon].filter(Boolean)
     visualStage.append(...clones)
     syncMemoryAtmosphere(true)
 
@@ -357,6 +379,12 @@
           else element.style.removeProperty('visibility')
         }
         for (const clone of clones) clone.remove()
+        // 庭に戻りきってから、ドラゴンのまわりの光をふわっと灯し直す。
+        if (glowShown && !bindingGlow.hidden && !window.MeguruMotion.reduced()) {
+          bindingGlow.style.animation = 'none'
+          void bindingGlow.offsetWidth
+          bindingGlow.style.removeProperty('animation')
+        }
         delete visualStage.dataset.memoryDissolve
         transitioning = false
         syncMemoryAtmosphere(Boolean(currentStage().memory))
