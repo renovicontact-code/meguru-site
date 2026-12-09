@@ -36,7 +36,7 @@
     let bornTimer = 0
     let cuePressedAt = -Infinity
 
-    const files = [loops.idle, loops.born, cue.file, ...Object.values(effects)]
+    const files = [loops.idle, loops.born, cue.file, ...Object.values(effects)].filter(Boolean)
     const raw = new Map()
     const decoded = new Map()
     const decoding = new Map()
@@ -78,7 +78,7 @@
       effectBus.gain.value = EFFECT_GAIN
       effectBus.connect(master)
       // 押したらすぐ鳴らせるよう、先に読み込んでおく（効果音と演出の曲を優先）
-      ;[cue.file, ...Object.values(effects), loops.idle, loops.born].forEach((file) => load(file).catch(() => {}))
+      ;[cue.file, ...Object.values(effects), loops.idle, loops.born].filter(Boolean).forEach((file) => load(file).catch(() => {}))
       return ctx
     }
     const running = () => Boolean(ctx && enabled && unlocked && ctx.state === 'running' && !document.hidden)
@@ -145,6 +145,12 @@
     }
     const playLoopFor = (name, fadeIn) => {
       const file = loops[name]
+      // そのあとの曲がない（物語の中で、演出の曲が鳴りやんだら終わる）ときは、何もつながない
+      if (!file) {
+        stopVoice(loopVoice, 1.2)
+        loopVoice = null
+        return
+      }
       if (loopVoice && !loopVoice.stopped && loopVoice.file === file) return
       stopVoice(loopVoice, 1.2)
       loopVoice = running() ? startLoop(file, fadeIn) : null
@@ -181,6 +187,10 @@
       if (!running()) return
       if (scene === 'idle') playLoopFor('idle', 2.4)
       else if (scene === 'born') playLoopFor('born', 2.4)
+      else if (scene === 'silent') {
+        stopVoice(loopVoice, 1.2)
+        loopVoice = null
+      }
       else if (scene === 'cue' && !cueVoice) {
         // 押した直後に音の準備ができたときは演出の曲を、しばらくたってから音をオンにしたときは「そのあと」の曲を
         if (performance.now() - cuePressedAt < 1200) {
@@ -274,6 +284,8 @@
         cuePressedAt = performance.now()
         stopCue(0)
         applyScene()
+        // loopAt がないときは、演出の曲が最後まで鳴って、そのまま静かに終わる
+        if (typeof cue.loopAt !== 'number') return
         bornTimer = window.setTimeout(() => {
           if (scene !== 'cue') return
           // 演出の曲の余韻は、そのまま自然に消える
@@ -281,7 +293,7 @@
           playLoopFor('born', cue.fadeIn || 3)
         }, cue.loopAt * 1000)
       },
-      /** 'idle'（待つあいだ）か 'born'（そのあと）に切り替える。 */
+      /** 'idle'（待つあいだ）・'born'（そのあと）・'silent'（BGM を止める）に切り替える。 */
       scene: setScene,
       /** 効果音を鳴らす。 */
       effect(name) {

@@ -9,10 +9,10 @@
   <link rel="icon" href="../favicon.png">
   <link rel="preload" as="image" href="./egg.webp">
   <link rel="preload" as="image" href="./hatchling.webp">
-  <link rel="stylesheet" href="./hatch.css?v=20261208-embed">
+  <link rel="stylesheet" href="./hatch.css?v=20261209-slow">
   <link rel="stylesheet" href="../ceremony/ceremony.css?v=20261208-sound">
-  <script src="../ceremony/ceremony-audio.js?v=20261208-bgm-double" defer></script>
-  <script src="./hatch.js?v=20261209-drive-art" defer></script>
+  <script src="../ceremony/ceremony-audio.js?v=20261209-hatch-end" defer></script>
+  <script src="./hatch.js?v=20261209-slow" defer></script>
 </head>
 <body class="ev" data-phase="idle">
   <div class="ev-backdrop" aria-hidden="true"><img src="../meguru/assets/morning-garden.webp" alt=""></div>
@@ -87,6 +87,10 @@
       <button type="button" class="ev-button" id="ev-evolve" data-ceremony-cue>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l1.9 6.1 6.1 1.9-6.1 1.9L12 18.5l-1.9-6.1-6.1-1.9 6.1-1.9z" /><path d="M19 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" /></svg>
         <span>進化する</span>
+      </button>
+      <button type="button" class="ev-button" id="ev-next" hidden>
+        <span>次へ</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </button>
       <button type="button" class="ev-button is-ghost" id="ev-replay" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4.5h4.5" /></svg>

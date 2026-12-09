@@ -127,7 +127,6 @@
   const farewellContinue = document.getElementById('scene8-farewell-continue')
   const hatchAnimationOverlay = document.getElementById('hatch-animation-overlay')
   const hatchAnimationFrame = document.getElementById('hatch-animation-frame')
-  const hatchAnimationSkip = document.getElementById('hatch-animation-skip')
   const hatchAnimationLoading = document.getElementById('hatch-animation-loading')
 
   function readProgress() { try { return { ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') } } catch { return {} } }
@@ -717,9 +716,16 @@
 
   function onHatchStarted() {
     if (!hatchAnimating || progress.hatchViewed) return
-    // 演出が止まってしまったときも、物語が先へ進めるようにする
+    // 演出が止まってしまったときも、物語が先へ進めるようにする（演出と曲は約23秒。終われば「次へ」を待つ）
     window.clearTimeout(hatchAnimationTimer)
-    hatchAnimationTimer = window.setTimeout(completeHatchView, 16000)
+    hatchAnimationTimer = window.setTimeout(completeHatchView, 45000)
+  }
+
+  // 演出が最後まで終わり、曲も鳴りやんだ。あとは演出の中の「次へ」が押されるのを待つ
+  function onHatchFinished() {
+    if (!hatchAnimating || progress.hatchViewed) return
+    window.clearTimeout(hatchAnimationTimer)
+    hatchAnimationTimer = 0
   }
 
   function startHatch(resume = false) {
@@ -1113,7 +1119,6 @@
   farewellVideo.addEventListener('error', () => {
     showFarewellError('映像を読み込めませんでした。「動画を再生する」で再試行するか、このまま進んでください。')
   })
-  hatchAnimationSkip.addEventListener('click', completeHatchView)
   hatchAnimationFrame.addEventListener('load', () => {
     const startWhenReady = () => {
       if (!hatchAnimating || hatchReady || progress.hatchViewed) return
@@ -1130,6 +1135,7 @@
     const type = event.data?.type
     if (type === 'meguru-hatch-ready') scheduleHatchAnimation()
     else if (type === 'meguru-hatch-started') onHatchStarted()
+    else if (type === 'meguru-hatch-finished') onHatchFinished()
     else if (type === 'meguru-hatch-complete' || type === 'meguru-hatch-error') completeHatchView()
   })
   sceneImage.addEventListener('load', layoutImageControls)

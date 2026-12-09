@@ -182,38 +182,98 @@ def hatch_idle():
                 'hatch-idle.mp3', target=0.14)
 
 
+# 孵化の演出の時刻（秒、「卵をかえす」を押した瞬間から）。public/hatch/hatch.js の T と同じにする。
+# 進化と同じくらいじっくり進め、「どんな子が生まれるのだろう」という期待をふくらませてから、姿を見せる。
+HATCH = {
+    'pulse': 3.0, 'beats': (3.2, 4.1, 4.85), 'wobble': 5.7, 'rocks': (5.8, 6.9, 7.5), 'charge': 8.2,
+    'crack': 10.0, 'cracks': (10.0, 10.6, 11.1, 11.5), 'tease': 11.9, 'glimpses': (12.1, 12.75, 13.3),
+    'hush': 13.9, 'burst': 14.6, 'reveal': 15.36,
+}
+# 生まれたあと、短い結びの旋律で曲を閉じる。曲が鳴りやむ時刻（END）に「次へ」を出す
+HATCH_TAIL = 7.4
+
+
 def hatch_cue():
-    """「進化する」を押してから、生まれるまでの音楽（演出の時刻にそろえる）。"""
-    dur = 11.0
-    strings, choir_bus, bells, low, air = Bus(dur), Bus(dur), Bus(dur), Bus(dur), Bus(dur)
-    # 0〜1.9 秒：光が集まる（和音が高まり、ハープがだんだん速く上っていく）
-    chord_pads(strings, ['D3', 'A3', 'E4', 'A4'], 0.0, 1.9, gain=0.17, attack=1.7, release=0.9, seed=1)
-    chord_pads(choir_bus, [], 0.1, 1.8, choir=['A4', 'E5'], gain=0.16, attack=1.6, release=0.9, seed=2)
+    """「卵をかえす」を押してから、生まれて曲が鳴りやむまでの音楽（演出の時刻にそろえる）。"""
+    T = HATCH
+    R = T['reveal']
+    dur = R + HATCH_TAIL
+    strings, choir_bus, bells, low, air, swell = Bus(dur), Bus(dur), Bus(dur), Bus(dur), Bus(dur), Bus(dur)
+    # 0〜3.0 秒：卵が光に包まれる（ニ長調の和音が、ゆっくり立ちのぼる）
+    chord_pads(strings, ['D3', 'A3', 'D4', 'F#4'], 0.0, 3.1, gain=0.15, attack=2.4, release=1.0, seed=1, tilt=1.3)
+    chord_pads(choir_bus, [], 0.0, 3.1, choir=['A4', 'D5'], gain=0.14, attack=2.6, release=1.0, seed=2)
+    arpeggio(bells, ['D4', 'F#4', 'A4', 'D5', 'E5', 'F#5', 'A5', 'D6'], 0.05, 2.7, gain=0.15, accelerate=0.9, dur=2.2, seed=3)
+    low.add(sub(hz('D2'), 3.1, attack=2.0, release=1.0), 0.0, 0.24)
+    # 3.0〜5.7 秒：卵の中で鼓動が始まる（リディアの浮かぶ和音。鼓動そのものは効果音）
+    chord_pads(strings, ['D3', 'E3', 'G#3', 'B3', 'F#4'], T['pulse'], 2.8, gain=0.13, attack=1.4, release=0.8, seed=10, tilt=1.2)
+    chord_pads(choir_bus, [], T['pulse'], 2.8, choir=['F#4', 'C#5'], gain=0.1, attack=1.8, release=0.8, seed=11)
+    low.add(sub(hz('D2'), 2.8, attack=1.2, release=0.8), T['pulse'], 0.2)
+    # 5.7〜8.2 秒：卵がことこと揺れる（音を減らし、揺れるたびに「？」と問いかける小さな音）
+    chord_pads(strings, ['B2', 'F#3', 'A3', 'C#4'], T['wobble'], 2.6, gain=0.09, attack=0.8, release=0.6, seed=12, tilt=1.35)
+    low.add(sub(hz('B1'), 2.6, attack=0.8, release=0.6), T['wobble'], 0.16)
+    for i, at in enumerate(T['rocks']):
+        bells.add(harp(hz(['A5', 'B5', 'C#6'][i]), 1.4, seed=14 + i), at + 0.34, 0.1, -0.3 + 0.3 * i)
+        bells.add(harp(hz(['C#6', 'D6', 'E6'][i]), 1.6, seed=17 + i), at + 0.5, 0.11, 0.3 - 0.3 * i)
+    # 8.2〜10.0 秒：光が卵に集まる（和音が高まり、ハープがだんだん速く上っていく）
+    chord_pads(strings, ['D3', 'A3', 'E4', 'A4'], T['charge'], 1.9, gain=0.17, attack=1.6, release=0.8, seed=20)
+    chord_pads(choir_bus, [], T['charge'] + 0.1, 1.8, choir=['A4', 'E5'], gain=0.16, attack=1.5, release=0.8, seed=21)
     arpeggio(bells, ['D4', 'E4', 'F#4', 'A4', 'B4', 'C#5', 'D5', 'E5', 'F#5', 'A5', 'B5', 'C#6', 'D6', 'E6', 'F#6', 'A6'],
-             0.05, 1.85, gain=0.2, accelerate=0.62, dur=1.6, seed=10)
-    riser = sweep_noise(3.5, 300, 6500, width_oct=0.9, seed=3, curve=1.3) * np.linspace(0, 1, seconds(3.5)) ** 2.2
-    air.add(riser, 0.0, 0.11)
-    low.add(sub(hz('D2'), 1.9, attack=1.5, release=0.6), 0.0, 0.26)
-    # 1.9〜3.5 秒：殻にひび（張りつめた和音のトレモロ、ひびのたびに低い鼓動）
+             T['charge'] + 0.05, T['crack'] - 0.1, gain=0.19, accelerate=0.62, dur=1.6, seed=22)
+    riser = sweep_noise(2.4, 300, 6500, width_oct=0.9, seed=23, curve=1.3) * np.linspace(0, 1, seconds(2.4)) ** 2.2
+    air.add(riser, T['charge'] - 0.4, 0.1)
+    low.add(sub(hz('D2'), 1.9, attack=1.4, release=0.5), T['charge'], 0.26)
+    # 10.0〜11.9 秒：殻に光のひび（張りつめた和音のトレモロ、ひびのたびに低い鼓動）
     for i, name in enumerate(['G3', 'B3', 'D4', 'A4', 'C#5']):
-        strings.add(tremolo(pad(hz(name), 1.6, 0.25, 0.5, tilt=1.1, seed=20 + i), rate=9), 1.9, 0.13, -0.5 + 0.25 * i)
-    low.add(sub(hz('A1'), 1.6, attack=0.3, release=0.4), 1.9, 0.3)
-    for at in (1.9, 2.32, 2.66, 2.92):
-        low.add(impact(0.7, 70, 40, seed=int(at * 10)), at, 0.32)
-    reverse_swell(bells, ['D6', 'F#6', 'A6', 'C#7'], end_at=3.5, length=1.4, gain=0.45, seed=30)
-    # 3.5〜4.26 秒：殻が砕け、光が満ちる
-    chord_pads(choir_bus, [], 3.55, 0.75, choir=['D5', 'F#5', 'A5'], gain=0.18, attack=0.6, release=0.6, seed=40)
-    # 4.26 秒〜：誕生（ニ長調の大きな和音、ベルが降りそそぎ、ハープが上る）
-    chord_pads(strings, ['D3', 'A3', 'F#4', 'D5'], 4.26, 3.4, gain=0.17, attack=0.5, release=3.2, seed=50)
-    chord_pads(choir_bus, [], 4.26, 3.4, choir=['D4', 'F#4', 'A4', 'D5'], gain=0.2, attack=0.6, release=3.4, seed=60)
-    low.add(sub(hz('D2'), 3.4, attack=0.25, release=3.0), 4.26, 0.32)
-    low.add(impact(2.2, 60, 32, seed=7), 4.26, 0.28)
-    melody(bells, [(4.26 + i * 0.085, n) for i, n in enumerate(['D7', 'A6', 'F#6', 'E6', 'D6', 'A5', 'F#5', 'D5'])],
-           gain=0.2, dur=3.2, seed=70)
-    arpeggio(bells, ['D4', 'F#4', 'A4', 'D5', 'E5', 'F#5', 'A5', 'D6'], 4.4, 5.1, gain=0.17, dur=2.6, seed=80)
-    melody(bells, [(5.6, 'F#6'), (6.1, 'A6'), (6.6, 'E6'), (7.4, 'D6')], gain=0.14, dur=3.2, seed=90)
-    finish_once([(strings, 0.35, IR_HALL), (choir_bus, 0.55, IR_HALL), (bells, 0.6, IR_HALL), (low, 0.12, IR_ROOM), (air, 0.4, IR_HALL)],
-                'hatch-cue.mp3', target=0.22, fade_out=3.0)
+        strings.add(tremolo(pad(hz(name), 1.9, 0.25, 0.5, tilt=1.1, seed=30 + i), rate=9), T['crack'], 0.12, -0.5 + 0.25 * i)
+    low.add(sub(hz('G1'), 1.9, attack=0.3, release=0.4), T['crack'], 0.28)
+    for at in T['cracks']:
+        low.add(impact(0.7, 70, 40, seed=int(at * 10)), at, 0.3)
+    # 11.9〜13.9 秒：どんな子が生まれるのだろう（解決しない宙づりの和音と、高い揺らめき）
+    chord_pads(strings, ['A2', 'E3', 'B3', 'D4'], T['tease'], 2.0, gain=0.11, attack=0.6, release=0.35, seed=40, tilt=1.15)
+    chord_pads(choir_bus, [], T['tease'], 2.0, choir=['E4', 'B4', 'D5'], gain=0.12, attack=0.8, release=0.35, seed=41)
+    for i, name in enumerate(['A5', 'B5', 'E6']):
+        bells.add(tremolo(pad(hz(name), 1.9, 0.7, 0.3, harmonics=4, tilt=1.6, seed=42 + i), rate=6.5, depth=0.5), T['tease'], 0.035, -0.5 + 0.5 * i)
+    low.add(sub(hz('A1'), 2.0, attack=0.6, release=0.3), T['tease'], 0.2)
+    # 13.9〜14.6 秒：一瞬、静まる（吸いこまれる逆再生の音だけが高まり、殻が砕ける瞬間へ）
+    reverse_swell(swell, ['D6', 'F#6', 'A6', 'C#7'], end_at=T['burst'], length=0.8, gain=0.55, seed=50)
+    breath = sweep_noise(0.7, 900, 9000, width_oct=0.6, seed=51, curve=1.2) * np.linspace(0, 1, seconds(0.7)) ** 3
+    swell.add(breath, T['hush'], 0.09)
+    # 14.6〜15.36 秒：殻が砕け、光が満ちる
+    chord_pads(choir_bus, [], T['burst'] + 0.05, R - T['burst'], choir=['D5', 'F#5', 'A5'], gain=0.18, attack=0.55, release=0.6, seed=60)
+    # 15.36 秒〜：誕生（ニ長調の大きな和音、ベルが降りそそぎ、ハープが上る）
+    chord_pads(strings, ['D3', 'A3', 'F#4', 'D5'], R, 2.5, gain=0.17, attack=0.5, release=1.6, seed=70)
+    chord_pads(choir_bus, [], R, 2.5, choir=['D4', 'F#4', 'A4', 'D5'], gain=0.2, attack=0.6, release=1.6, seed=71)
+    low.add(sub(hz('D2'), 2.5, attack=0.25, release=1.6), R, 0.32)
+    low.add(impact(2.2, 60, 32, seed=72), R, 0.28)
+    melody(bells, [(R + i * 0.085, n) for i, n in enumerate(['D7', 'A6', 'F#6', 'E6', 'D6', 'A5', 'F#5', 'D5'])],
+           gain=0.2, dur=3.2, seed=73)
+    arpeggio(bells, ['D4', 'F#4', 'A4', 'D5', 'E5', 'F#5', 'A5', 'D6'], R + 0.14, R + 0.84, gain=0.17, dur=2.6, seed=80)
+    melody(bells, [(R + 1.2, 'F#6'), (R + 1.6, 'A6'), (R + 2.0, 'E6')], gain=0.13, dur=2.6, seed=90)
+    # 結び：G → A → D と静かに着地して、曲を閉じる
+    for k, (notes, bass, at) in enumerate([(['G3', 'B3', 'D4'], 'G1', R + 2.6), (['A3', 'C#4', 'E4'], 'A1', R + 3.6)]):
+        chord_pads(strings, notes, at, 1.1, gain=0.12, attack=0.35, release=0.7, seed=100 + 10 * k)
+        low.add(sub(hz(bass), 1.1, attack=0.3, release=0.6), at, 0.22)
+    end = R + 4.6
+    chord_pads(strings, ['D3', 'A3', 'D4', 'F#4'], end, 1.0, gain=0.13, attack=0.4, release=2.2, seed=120)
+    chord_pads(choir_bus, [], end, 1.0, choir=['D4', 'F#4', 'A4'], gain=0.15, attack=0.5, release=2.2, seed=121)
+    low.add(sub(hz('D2'), 1.0, attack=0.3, release=2.0), end, 0.24)
+    melody(bells, [(R + 2.6, 'B5'), (R + 3.0, 'D6'), (R + 3.6, 'C#6'), (R + 4.0, 'E6'), (end, 'D6')], gain=0.13, dur=2.6, seed=130)
+    sparkles(bells, ['D7', 'F#7', 'A6'], end + 0.3, end + 1.6, 4, gain=0.03, seed=140)
+    # 静まる間は、それまでの和音の残響ごと音を落とす
+    t = np.arange(seconds(dur)) / SR
+    duck = np.ones_like(t)
+    down = (t >= T['hush']) & (t < T['burst'])
+    duck[down] = 1 - 0.82 * np.sin(0.5 * np.pi * np.clip((t[down] - T['hush']) / 0.35, 0, 1)) ** 2
+    total = None
+    for bus, wet, ir, ducked in [(strings, 0.36, IR_HALL, True), (choir_bus, 0.55, IR_HALL, True), (bells, 0.6, IR_HALL, True),
+                                 (low, 0.12, IR_ROOM, True), (air, 0.4, IR_HALL, True), (swell, 0.2, IR_ROOM, False)]:
+        mixed = reverb(bus.data, ir, wet=wet)
+        if ducked:
+            mixed = mixed * duck
+        total = mixed if total is None else total + mixed
+    total = master(total, 0.22)
+    total = fade(total, 0.0, 2.2)
+    write_mp3('hatch-cue.mp3', total)
 
 
 def hatch_born():
@@ -265,6 +325,35 @@ def hatch_sfx():
     burst = filtered_noise(0.6, low=2500, seed=9) * np.exp(-np.arange(seconds(0.6)) / SR * 9)
     shatter.add(burst, 0.0, 0.35)
     finish_once([(shatter, 0.45, IR_HALL)], 'hatch-shatter.mp3', target=0.19, fade_out=1.0, bitrate='128k')
+    # 卵の中の鼓動（小さな命の「トクン」を2つと、光がにじむ澄んだ音）
+    beat = Bus(2.0)
+    for k, at in enumerate([0.0, 0.19]):
+        n = seconds(0.42)
+        tt = np.arange(n) / SR
+        freq = 52 + 46 * np.exp(-tt * 20)
+        thump = np.sin(2 * np.pi * np.cumsum(freq) / SR) * np.exp(-tt * (11 if k == 0 else 14)) * np.minimum(1, tt / 0.005)
+        beat.add(thump, at, 0.85 if k == 0 else 0.55)
+        beat.add(filtered_noise(0.1, high=1100, seed=80 + k) * np.exp(-np.arange(seconds(0.1)) / SR * 45), at, 0.14)
+    for i, name in enumerate(['A5', 'D6']):
+        beat.add(glass(hz(name), 1.1, seed=82 + i), 0.03, 0.07, -0.3 + 0.6 * i)
+    finish_once([(beat, 0.35, IR_ROOM)], 'hatch-beat.mp3', target=0.19, fade_out=0.7, bitrate='128k')
+    # 卵がことこと揺れる（殻が地面にふれる、軽い「コトッ」を2つ）
+    knock = Bus(1.4)
+    for k, at in enumerate([0.0, 0.17]):
+        n = seconds(0.16)
+        tt = np.arange(n) / SR
+        body_tone = np.sin(2 * np.pi * np.cumsum(260 - 70 * tt / 0.16) / SR) * np.exp(-tt * 38)
+        tap = filtered_noise(0.16, low=500, high=2600, seed=90 + k) * np.exp(-tt * 70)
+        knock.add(body_tone, at, 0.55 if k == 0 else 0.38)
+        knock.add(tap, at, 0.45 if k == 0 else 0.3, -0.15 + 0.3 * k)
+    finish_once([(knock, 0.18, IR_ROOM)], 'hatch-knock.mp3', target=0.15, fade_out=0.4, bitrate='128k')
+    # ひびから光が漏れる（息をのむような揺らめきと、高い和音）
+    peek = Bus(2.4)
+    g = sweep_noise(0.45, 2500, 9000, width_oct=0.5, seed=95, curve=1.0) * np.linspace(0, 1, seconds(0.45)) ** 2
+    peek.add(g, 0.0, 0.25)
+    for i, name in enumerate(['A6', 'C#7', 'E7']):
+        peek.add(glass(hz(name), 1.4, seed=96 + i), 0.36 + i * 0.03, 0.22, -0.5 + 0.5 * i)
+    finish_once([(peek, 0.6, IR_HALL)], 'hatch-glimpse.mp3', target=0.16, fade_out=0.9, bitrate='128k')
     # 誕生のきらめき（降りそそぐ澄んだ音）
     birth = Bus(4.0)
     for i, name in enumerate(['D7', 'B6', 'A6', 'F#6', 'E6', 'D6', 'B5', 'A5', 'F#5']):
@@ -466,11 +555,16 @@ def evo_sfx():
 
 
 if __name__ == '__main__':
-    hatch_idle()
-    hatch_cue()
-    hatch_born()
-    hatch_sfx()
-    evo_idle()
-    evo_cue()
-    evo_born()
-    evo_sfx()
+    import sys
+    # 「python3 render.py hatch」で孵化の音だけ、「evolution」で進化の音だけを書き出す
+    which = sys.argv[1] if len(sys.argv) > 1 else 'all'
+    if which in ('all', 'hatch'):
+        hatch_idle()
+        hatch_cue()
+        hatch_born()
+        hatch_sfx()
+    if which in ('all', 'evolution'):
+        evo_idle()
+        evo_cue()
+        evo_born()
+        evo_sfx()

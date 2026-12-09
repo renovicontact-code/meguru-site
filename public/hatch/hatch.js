@@ -47,13 +47,18 @@
   const sub = $('.ev-sub')
   const evolveButton = $('#ev-evolve')
   const replayButton = $('#ev-replay')
+  const nextButton = $('#ev-next')
 
   const COPY = {
     idle: embed
       ? ['虹色の卵が、静かに脈打っている', '「卵をかえす」を押すと、卵がかえります。']
       : ['虹色の卵が、静かに脈打っている', '「進化する」を押すと、卵がかえります。'],
+    awaken: ['卵が、やわらかな光に包まれていく', ''],
+    pulse: ['トクン……卵の中で、何かが動いた', ''],
+    wobble: ['卵が、ことことと揺れはじめた', ''],
     charge: ['光が、卵に集まっていく', ''],
     crack: ['殻に、光のひびが走る', ''],
+    tease: ['どんな子が、生まれるのだろう……', ''],
     born: embed
       ? ['新しい命が、生まれました', '小さなエコーが、目を覚ましました。']
       : ['新しい命が、生まれました', '虹色の翼をもつ小さな竜が、目を覚ましました。'],
@@ -188,13 +193,17 @@
     ctx.clearRect(0, 0, width, height)
     if (!reduced) {
       const c = center()
-      if (mode === 'idle' || mode === 'after') {
+      if (mode === 'idle' || mode === 'after' || mode === 'awaken' || mode === 'pulse') {
         const motes = particles.filter((p) => p.kind === 'mote').length
         if (motes < 38 && Math.random() < .5) spawn.mote()
       }
-      if (mode === 'converge') {
-        spawnCarry += dt * 260
+      if (mode === 'awaken' || mode === 'converge') {
+        spawnCarry += dt * (mode === 'awaken' ? 34 : 260)
         while (spawnCarry >= 1) { spawn.converge(c); spawnCarry -= 1 }
+      }
+      if (mode === 'tease') {
+        // ひびから漏れた光が、卵のまわりでまたたく
+        if (Math.random() < dt * 7) spawn.twinkle(c, { w: size().w * .55, h: size().h * .6 })
       }
       if (mode === 'after') {
         const s = size()
@@ -283,9 +292,19 @@
   const sound = window.MeguruCeremonyAudio
     ? window.MeguruCeremonyAudio.create({
       base: '../ceremony/audio/',
-      loops: { idle: 'hatch-idle.mp3', born: 'hatch-born.mp3' },
-      cue: { file: 'hatch-cue.mp3', loopAt: 6.6, fadeIn: 3 },
-      effects: { gather: 'hatch-gather.mp3', crack: 'hatch-crack.mp3', shatter: 'hatch-shatter.mp3', birth: 'hatch-birth.mp3' },
+      // 物語の中では、曲が鳴りやんだら「次へ」を出すので、生まれたあとのループ曲はつながない
+      loops: embed ? { idle: 'hatch-idle.mp3' } : { idle: 'hatch-idle.mp3', born: 'hatch-born.mp3' },
+      // 作り直した音源は、古いものが残っていても読み直されるよう版をつける
+      cue: { file: 'hatch-cue.mp3?v=20261209-slow', loopAt: embed ? null : 21.4, fadeIn: 3 },
+      effects: {
+        beat: 'hatch-beat.mp3',
+        knock: 'hatch-knock.mp3',
+        gather: 'hatch-gather.mp3',
+        crack: 'hatch-crack.mp3',
+        glimpse: 'hatch-glimpse.mp3',
+        shatter: 'hatch-shatter.mp3',
+        birth: 'hatch-birth.mp3',
+      },
       toggle: $('.ceremony-sound'),
     })
     : { cue() {}, scene() {}, effect() {} }
@@ -298,6 +317,20 @@
     return animation
   }
   const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms))
+  // 押した瞬間からの時刻で次の場面へ進む（待ち時間の誤差を積み重ねず、音とずれないようにする）
+  // 各場面の始まる時刻（ミリ秒）。音源の HATCH（tools/ceremony-audio/render.py）とそろえる。
+  // end は曲が鳴りやむ時刻。物語の中では、ここで「次へ」を出す。
+  const T = {
+    pulse: 3000, beats: [3200, 4100, 4850], wobble: 5700, rocks: [5800, 6900, 7500], charge: 8200,
+    crack: 10000, cracks: [0, 600, 1100, 1500], tease: 11900, glimpses: [12100, 12750, 13300],
+    hush: 13900, burst: 14600, reveal: 15360, done: 17300, end: 22800,
+  }
+  let pressedAt = 0
+  const waitUntil = (ms) => wait(Math.max(0, pressedAt + ms - performance.now()))
+  const later = []
+  const at = (ms, callback) => {
+    later.push(window.setTimeout(() => { if (busy) callback() }, Math.max(0, pressedAt + ms - performance.now())))
+  }
   const setPhase = (phase) => { body.dataset.phase = phase }
   const setCopy = ([title, text]) => {
     line.textContent = title
@@ -312,8 +345,20 @@
     flash.style.setProperty('--cx', `${c.x}px`)
     flash.style.setProperty('--cy', `${c.y}px`)
   }
+  // 卵のまわりに広がる、光の波紋
+  let rippleIndex = 0
+  const ripple = (strength = .5) => {
+    const ring = rings[rippleIndex % rings.length]
+    rippleIndex += 1
+    play(ring, [
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(.55)' },
+      { opacity: .35 + strength * .5, transform: 'translate(-50%, -50%) scale(.85)', offset: .18 },
+      { opacity: 0, transform: `translate(-50%, -50%) scale(${1.7 + strength})` },
+    ], { duration: 1500, easing: 'cubic-bezier(.2, .7, .3, 1)' })
+  }
 
   const reset = () => {
+    later.splice(0).forEach((timer) => window.clearTimeout(timer))
     running.splice(0).forEach((animation) => animation.cancel())
     particles.length = 0
     mode = 'idle'
@@ -327,6 +372,7 @@
     evolveButton.hidden = false
     evolveButton.disabled = false
     replayButton.hidden = true
+    if (nextButton) nextButton.hidden = true
   }
 
   let busy = false
@@ -347,18 +393,80 @@
       hatch.classList.add('is-shown')
       setPhase('done')
       play(flash, [{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' })
-      sound.scene('born')
+      sound.scene(embed ? 'silent' : 'born')
       sound.effect('birth')
       setCopy(COPY.born)
-      finish()
+      // 誕生の音が鳴りやんでから、次へ進めるようにする
+      finish(embed ? 3800 : 0)
       return
     }
 
-    // 1. 光が卵に集まる（鼓動がだんだん速くなる）
+    pressedAt = performance.now()
+    sound.cue()
+
+    // 1. 卵が、やわらかな光に包まれて浮かぶ（0〜3.0 秒）
+    setPhase('awaken')
+    setCopy(COPY.awaken)
+    mode = 'awaken'
+    play(egg, [{ translate: '0 0' }, { translate: '0 -4%' }], { duration: 3000, easing: 'cubic-bezier(.4, 0, .3, 1)' })
+    play(eggImg, [
+      { filter: 'drop-shadow(0 18px 30px rgba(4, 12, 26, .45)) drop-shadow(0 0 22px rgba(255, 226, 246, .35)) brightness(1) saturate(1)' },
+      { filter: 'drop-shadow(0 18px 30px rgba(4, 12, 26, .32)) drop-shadow(0 0 40px rgba(255, 226, 246, .8)) brightness(1.06) saturate(1.12)' },
+    ], { duration: 3000, easing: 'ease-in' })
+    play(eggLight, [{ opacity: 0 }, { opacity: .08 }], { duration: 3000, easing: 'ease-in' })
+    ripple(.2)
+    at(1500, () => ripple(.3))
+    await waitUntil(T.pulse)
+
+    // 2. 卵の中で、鼓動が3回。打つたびに内側の光が強くなる（3.0〜5.7 秒）
+    setPhase('pulse')
+    setCopy(COPY.pulse)
+    mode = 'pulse'
+    for (const [index, beat] of T.beats.entries()) {
+      await waitUntil(beat)
+      sound.effect('beat')
+      ripple(.35 + index * .2)
+      const peak = 1.03 + .015 * index
+      // 「トクン」：強く打って、少し戻り、もう一度軽く打つ
+      play(egg, [
+        { scale: '1' },
+        { scale: `${peak}`, offset: .08 },
+        { scale: '1.006', offset: .2 },
+        { scale: `${1 + (peak - 1) * .6}`, offset: .3 },
+        { scale: '1' },
+      ], { duration: 720, easing: 'ease-out', fill: 'none' })
+      const rest = .08 + .05 * (index + 1)
+      play(eggLight, [
+        { opacity: rest - .04 },
+        { opacity: .3 + .1 * index, offset: .1 },
+        { opacity: rest },
+      ], { duration: 800, easing: 'ease-out' })
+    }
+    await waitUntil(T.wobble)
+
+    // 3. 卵が、ことことと揺れる。揺れたあとは、しんと静まる（5.7〜8.2 秒）
+    setPhase('wobble')
+    setCopy(COPY.wobble)
+    mode = 'none'
+    for (const [index, rock] of T.rocks.entries()) {
+      await waitUntil(rock)
+      sound.effect('knock')
+      const strength = 5 + index * 2.2
+      play(egg, [
+        { rotate: '0deg' },
+        { rotate: `${-strength}deg`, offset: .18 },
+        { rotate: `${strength * .8}deg`, offset: .42 },
+        { rotate: `${-strength * .42}deg`, offset: .66 },
+        { rotate: `${strength * .16}deg`, offset: .84 },
+        { rotate: '0deg' },
+      ], { duration: 640 + index * 60, easing: 'ease-out', fill: 'none' })
+    }
+    await waitUntil(T.charge)
+
+    // 4. 光が卵に集まる（鼓動がだんだん速くなる）（8.2〜10.0 秒）
     setPhase('charge')
     setCopy(COPY.charge)
     mode = 'converge'
-    sound.cue()
     sound.effect('gather')
     play(egg, [
       { transform: 'scale(1)' }, { transform: 'scale(1.03)', offset: .14 }, { transform: 'scale(1)', offset: .26 },
@@ -366,22 +474,20 @@
       { transform: 'scale(1.04)', offset: .64 }, { transform: 'scale(1)', offset: .72 },
       { transform: 'scale(1.045)', offset: .81 }, { transform: 'scale(1)', offset: .87 },
       { transform: 'scale(1.05)', offset: .93 }, { transform: 'scale(1.02)' },
-    ], { duration: 1900, easing: 'ease-in-out' })
+    ], { duration: 1800, easing: 'ease-in-out' })
     play(eggImg, [
-      { filter: 'drop-shadow(0 18px 30px rgba(4, 12, 26, .45)) drop-shadow(0 0 22px rgba(255, 226, 246, .35)) brightness(1) saturate(1)' },
+      { filter: 'drop-shadow(0 18px 30px rgba(4, 12, 26, .32)) drop-shadow(0 0 40px rgba(255, 226, 246, .8)) brightness(1.06) saturate(1.12)' },
       { filter: 'drop-shadow(0 18px 30px rgba(4, 12, 26, .3)) drop-shadow(0 0 46px rgba(255, 226, 246, .9)) brightness(1.08) saturate(1.2)' },
-    ], { duration: 1900, easing: 'ease-in' })
-    await wait(1900)
+    ], { duration: 1800, easing: 'ease-in' })
+    await waitUntil(T.crack)
 
-    // 2. 殻に光のひびが走る（ひびのたびに卵が小さく揺れる）
+    // 5. 殻に光のひびが走る（ひびのたびに卵が小さく揺れる）（10.0〜11.9 秒）
     setPhase('crack')
     setCopy(COPY.crack)
     mode = 'none'
-    play(eggLight, [{ opacity: 0 }, { opacity: .1, offset: .7 }, { opacity: .24 }], { duration: 1600, easing: 'ease-in' })
-    const crackTimes = [0, 420, 760, 1020]
-    crackTimes.forEach((at, step) => {
-      window.setTimeout(() => {
-        if (!busy) return
+    play(eggLight, [{ opacity: .23 }, { opacity: .2, offset: .3 }, { opacity: .3 }], { duration: 1900, easing: 'ease-in' })
+    T.cracks.forEach((offset, step) => {
+      at(T.crack + offset, () => {
         sound.effect('crack')
         const strength = 2 + step * 1.4
         play(egg, [
@@ -391,16 +497,47 @@
           { transform: `scale(1.025) rotate(${-strength * .5}deg) translateX(${-strength * .6}px)`, offset: .7 },
           { transform: 'scale(1.03) rotate(0deg) translateX(0)' },
         ], { duration: 320, easing: 'ease-out' })
-      }, at)
+      })
       cracks.filter((path) => Number(path.dataset.at) === step).forEach((path) => {
-        play(path, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: step === 0 ? 380 : 260, delay: at, easing: 'cubic-bezier(.3, .6, .2, 1)' })
+        play(path, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: step === 0 ? 420 : 300, delay: offset, easing: 'cubic-bezier(.3, .6, .2, 1)' })
       })
     })
-    await wait(1600)
+    await waitUntil(T.tease)
 
-    // 3. 殻が砕け、光があふれる
-    setPhase('burst')
+    // 6. ひびから光が漏れ、中の子の気配がする（11.9〜13.9 秒）。漏れる光は、だんだん強くなる
+    setPhase('tease')
+    setCopy(COPY.tease)
+    mode = 'tease'
+    const GLIMPSE = [{ peak: .5, duration: 760 }, { peak: .68, duration: 640 }, { peak: .86, duration: 600 }]
+    for (const [index, glimpse] of T.glimpses.entries()) {
+      await waitUntil(glimpse)
+      sound.effect('glimpse')
+      const { peak, duration } = GLIMPSE[index]
+      play(eggLight, [
+        { opacity: .3 + index * .05 },
+        { opacity: peak, offset: .55 },
+        { opacity: .34 + index * .05 },
+      ], { duration, easing: 'ease-in-out' })
+      play(egg, [
+        { transform: 'scale(1.03) translateX(0)' },
+        { transform: 'scale(1.035) translateX(-1.5px)', offset: .3 },
+        { transform: 'scale(1.035) translateX(1.5px)', offset: .6 },
+        { transform: 'scale(1.03) translateX(0)' },
+      ], { duration: 360, easing: 'ease-in-out' })
+      ripple(.25 + index * .15)
+    }
+    await waitUntil(T.hush)
+
+    // 7. 一瞬、すべてが静まる（13.9〜14.6 秒）。言葉も消え、卵の内側が白く満ちていく
+    setPhase('hush')
     copy.classList.add('is-hushed')
+    mode = 'none'
+    play(eggLight, [{ opacity: .44 }, { opacity: .95 }], { duration: 700, easing: 'cubic-bezier(.5, 0, .7, .4)' })
+    play(egg, [{ transform: 'scale(1.03)' }, { transform: 'scale(1.055)' }], { duration: 700, easing: 'cubic-bezier(.5, 0, .7, .4)' })
+    await waitUntil(T.burst)
+
+    // 8. 殻が砕け、光があふれる（14.6〜15.36 秒）
+    setPhase('burst')
     placeFlash()
     spawn.burst(center())
     sound.effect('shatter')
@@ -421,9 +558,9 @@
     ], { duration: 700, easing: 'ease-in' })
     // 殻のかけらが飛ぶのを少し見せてから、画面が光で満ちる
     play(flash, [{ opacity: 0 }, { opacity: .3, offset: .55 }, { opacity: 1 }], { duration: 760, easing: 'ease-in' })
-    await wait(760)
+    await waitUntil(T.reveal)
 
-    // 4. 光の中から、竜が姿を現す
+    // 9. 光の中から、新しい命が姿を現す（15.36 秒〜）
     play(orb, [{ opacity: 1 }, { opacity: 0 }], { duration: 300 })
     hatch.classList.add('is-shown')
     setPhase('born')
@@ -444,29 +581,42 @@
         { opacity: 0, transform: 'translate(-50%, -50%) scale(3.4)' },
       ], { duration: 1500, delay: 200 + index * 260, easing: 'cubic-bezier(.2, .7, .3, 1)' })
     })
-    await wait(1900)
+    await waitUntil(T.done)
     setPhase('done')
     copy.classList.remove('is-hushed')
     setCopy(COPY.born)
-    finish()
+    // 物語の中では、生まれたあとの曲が最後まで鳴りやんでから「次へ」を出す
+    finish(embed ? Math.max(0, pressedAt + T.end - performance.now()) : 0)
   }
 
-  const finish = () => {
+  const showButton = (button) => {
+    button.hidden = false
+    button.classList.remove('is-appearing')
+    void button.offsetWidth
+    button.classList.add('is-appearing')
+    button.focus({ preventScroll: true })
+  }
+
+  const finish = (delay = 0) => {
     busy = false
     evolveButton.hidden = true
     if (embed) {
-      // 生まれた姿と言葉を少し見せてから、物語へ戻る
-      window.setTimeout(() => tellParent('meguru-hatch-complete'), reduced ? 1800 : 2800)
+      // 演出と曲が最後まで終わってから、「次へ」で物語へ戻れるようにする
+      window.setTimeout(() => {
+        if (nextButton) showButton(nextButton)
+        tellParent('meguru-hatch-finished')
+        if (!nextButton) tellParent('meguru-hatch-complete')
+      }, delay)
       return
     }
-    replayButton.hidden = false
-    replayButton.classList.remove('is-appearing')
-    void replayButton.offsetWidth
-    replayButton.classList.add('is-appearing')
-    replayButton.focus({ preventScroll: true })
+    showButton(replayButton)
   }
 
   evolveButton.addEventListener('click', evolve)
+  nextButton?.addEventListener('click', () => {
+    nextButton.disabled = true
+    tellParent('meguru-hatch-complete')
+  })
   // 親のページから始めることもできるようにしておく
   window.__startEvolution = evolve
   if (embed) {

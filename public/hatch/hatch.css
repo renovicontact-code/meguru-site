@@ -51,9 +51,15 @@ body.ev {
   opacity: 0;
   transition: opacity 1.6s ease;
 }
+/* 卵が光に包まれてから、だんだん夜が深くなり、卵だけが光って見えるようにする */
+[data-phase="awaken"] .ev-backdrop img { filter: blur(6px) brightness(.42) saturate(1.02); transition-duration: 3s; }
+[data-phase="pulse"] .ev-backdrop img,
+[data-phase="wobble"] .ev-backdrop img { filter: blur(6px) brightness(.38) saturate(1); }
 [data-phase="charge"] .ev-backdrop img,
 [data-phase="crack"] .ev-backdrop img,
+[data-phase="tease"] .ev-backdrop img,
 [data-phase="burst"] .ev-backdrop img { filter: blur(7px) brightness(.32) saturate(1); }
+[data-phase="hush"] .ev-backdrop img { filter: blur(8px) brightness(.2) saturate(.9); transition-duration: .7s; }
 [data-phase="born"] .ev-backdrop img,
 [data-phase="done"] .ev-backdrop img { filter: blur(4px) brightness(.62) saturate(1.12); }
 [data-phase="born"] .ev-veil::after,
@@ -129,11 +135,21 @@ body.ev {
 .ev-glyph-svg { width: 100%; height: 100%; overflow: visible; animation: evSpin 48s linear infinite; }
 .ev-glyph-svg .is-counter { transform-origin: 200px 200px; animation: evSpinBack 30s linear infinite; }
 .ev-glyph-svg * { vector-effect: non-scaling-stroke; }
+[data-phase="awaken"] .ev-glyph,
+[data-phase="pulse"] .ev-glyph,
+[data-phase="wobble"] .ev-glyph { opacity: .72; filter: drop-shadow(0 0 8px rgba(255, 226, 160, .75)) drop-shadow(0 0 18px rgba(255, 190, 230, .35)); }
+[data-phase="awaken"] .ev-glyph-svg,
+[data-phase="pulse"] .ev-glyph-svg,
+[data-phase="wobble"] .ev-glyph-svg { animation-duration: 20s; }
 [data-phase="charge"] .ev-glyph { opacity: .9; filter: drop-shadow(0 0 10px rgba(255, 226, 160, .9)) drop-shadow(0 0 26px rgba(255, 190, 230, .5)); }
 [data-phase="charge"] .ev-glyph-svg { animation-duration: 9s; }
 [data-phase="crack"] .ev-glyph,
+[data-phase="tease"] .ev-glyph,
+[data-phase="hush"] .ev-glyph,
 [data-phase="burst"] .ev-glyph { opacity: 1; filter: drop-shadow(0 0 12px rgba(255, 236, 190, 1)) drop-shadow(0 0 34px rgba(255, 200, 236, .7)); }
 [data-phase="crack"] .ev-glyph-svg,
+[data-phase="tease"] .ev-glyph-svg,
+[data-phase="hush"] .ev-glyph-svg,
 [data-phase="burst"] .ev-glyph-svg { animation-duration: 4s; }
 [data-phase="born"] .ev-glyph,
 [data-phase="done"] .ev-glyph { top: calc(var(--hatch-h) * .5); opacity: .62; transition: top 1.6s cubic-bezier(.2, .8, .2, 1), opacity 1.2s ease; }
@@ -156,8 +172,12 @@ body.ev {
   animation: evSpin 60s linear infinite;
   transition: opacity 1.2s ease, scale 1.2s ease;
 }
+[data-phase="pulse"] .ev-rays,
+[data-phase="wobble"] .ev-rays { opacity: .16; }
 [data-phase="charge"] .ev-rays { opacity: .34; }
 [data-phase="crack"] .ev-rays,
+[data-phase="tease"] .ev-rays,
+[data-phase="hush"] .ev-rays,
 [data-phase="burst"] .ev-rays { opacity: .9; scale: 1.12; animation-duration: 14s; }
 [data-phase="born"] .ev-rays,
 [data-phase="done"] .ev-rays { opacity: .4; scale: 1.25; animation-duration: 80s; }
@@ -177,8 +197,13 @@ body.ev {
   animation: evSpin 14s linear infinite;
   transition: opacity 1.2s ease, width 1.2s ease, height 1.2s ease;
 }
+[data-phase="awaken"] .ev-aura,
+[data-phase="pulse"] .ev-aura,
+[data-phase="wobble"] .ev-aura { opacity: .5; transition-duration: 2.4s; }
 [data-phase="charge"] .ev-aura { opacity: .7; }
 [data-phase="crack"] .ev-aura,
+[data-phase="tease"] .ev-aura,
+[data-phase="hush"] .ev-aura,
 [data-phase="burst"] .ev-aura { opacity: .95; width: calc(var(--egg-w) * 1.9); height: calc(var(--egg-h) * 1.45); }
 [data-phase="born"] .ev-aura,
 [data-phase="done"] .ev-aura { opacity: .42; width: calc(var(--hatch-w) * 1.05); height: calc(var(--hatch-h) * 1.05); }
