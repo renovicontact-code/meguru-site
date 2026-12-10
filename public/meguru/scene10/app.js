@@ -19,11 +19,24 @@
   const ECHO_TALL = { x: 330, y: 420, width: 540, height: 750 }
   const GLOW = { x: 250, y: 480, width: 700, height: 780 }
 
+  // 進化の前は、エコーの体の様子がどこかおかしく、神秘的な光の兆しが少しずつ強まっていく
+  // （stir：その行での兆しの強さ 1〜3。styles.css の .echo-layer.is-stirring と .echo-aura）。
   const STAGES = Object.freeze([
-    { id: 's1', choices: true, lines: ['エコーが、次の成長を迎えようとしている。'] },
-    { id: 's2', echoLines: [0], lines: ['君から受け取った学び、ここに残っているよ。', '教えてきた学びが、エコーの中に重なっている。'] },
+    { id: 's1', choices: true, stir: [1], lines: ['エコーの様子が、どこかおかしい。体の奥で、見たことのない光が静かに脈打っている。'] },
+    {
+      id: 's2',
+      echoLines: [0, 2, 3],
+      stir: [2, 2, 3, 3],
+      lines: [
+        '……あれ？ 体の奥が、じんわり熱いんだ。こんなの、はじめて。',
+        // この行では、学びの書の回想（../memory-echo.js）が重なる
+        'これまで受け取った学びのページが、エコーの体の奥で、光になって満ちていく。',
+        '君が学びのページを与えてくれたおかげで、僕の体にも、大きな変化が起きそうなんだ。',
+        '……こわくないよ。そばで、見ていてね。',
+      ],
+    },
     { id: 's3', evolution: true, lines: ['光の中で、姿が変わる。'] },
-    { id: 's4', after: true, echoLines: [0, 1], lines: ['……姿が、変わったみたい。', '君と重ねた学びが、今の僕の姿になったんだね。'] },
+    { id: 's4', after: true, echoLines: [0, 1], lines: ['……姿が、変わったみたい。', '君がくれた学びのページが、新しい僕の姿になったんだね。'] },
     { id: 's7', after: true, final: true, echoLines: [0], action: '一緒に学びを続ける', lines: ['これからも、学んだことを教えてね。'] },
   ])
   // 以前の流れで保存された場面（成長の理由・本の記録の画面）は、最後の場面に読み替える
@@ -41,6 +54,8 @@
   const actionError = document.getElementById('action-error')
   const evolutionGlow = document.getElementById('evolution-glow')
   const echoLayer = document.getElementById('echo-layer')
+  const echoAura = document.getElementById('echo-aura')
+  const echoAuraMotes = echoAura.querySelector('.echo-aura-motes')
   const evolutionOverlay = document.getElementById('evolution-animation-overlay')
   const evolutionFrame = document.getElementById('evolution-animation-frame')
   const evolutionSkip = document.getElementById('evolution-animation-skip')
@@ -59,6 +74,7 @@
   let evolutionTimer = 0
   let evolutionRevealTimer = 0
   let evolutionLoadingStartedAt = 0
+  let shownStir = 0
 
   function writeProgress(patch) {
     progress = { ...progress, ...patch, updatedAt: new Date().toISOString() }
@@ -201,7 +217,50 @@
     const rect = echoRect()
     const transform = sceneTransform(echoLayer.hidden ? [] : [rect])
     placeRect(evolutionGlow, GLOW, transform)
-    if (!echoLayer.hidden) placeRect(echoLayer, rect, transform)
+    if (!echoLayer.hidden) {
+      placeRect(echoLayer, rect, transform)
+      placeRect(echoAura, rect, transform)
+      // 光の粒は、エコーの体のあたりから絵の高さの半分ほど立ちのぼる
+      echoAura.style.setProperty('--rise', `${Math.round(rect.height * transform.scale * 0.55)}px`)
+    }
+  }
+
+  /* ---------- 進化の前の、体の様子がおかしい神秘的な兆し ---------- */
+  // 光の粒は、体の中ほど〜足もと寄りから、ゆっくり、ばらばらの間合いで立ちのぼる
+  const MOTES = [
+    [46, 34, 8, 0, 5.6, -10], [58, 26, 7, 1.4, 6.2, 12], [38, 20, 6, 2.6, 5.2, -16], [64, 42, 10, 0.8, 6.8, 8],
+    [51, 14, 7, 3.4, 5.8, 4], [30, 36, 6, 4.2, 6.4, -6], [70, 22, 7, 2.0, 5.4, 18], [44, 48, 6, 5.0, 6.0, -12],
+    [56, 50, 8, 3.0, 6.6, 10], [34, 28, 7, 1.0, 5.9, -20], [62, 16, 6, 4.6, 5.3, 14], [48, 40, 7, 2.2, 6.1, -4],
+    [40, 12, 8, 5.6, 6.9, -14], [68, 34, 6, 0.4, 5.7, 20], [52, 30, 10, 3.8, 6.3, 6], [36, 44, 7, 6.2, 5.5, -8],
+  ]
+  for (const [x, y, size, delay, duration, drift] of MOTES) {
+    const mote = document.createElement('i')
+    mote.style.cssText = `--x:${x}%;--y:${y}%;--s:${size}px;--d:${delay}s;--t:${duration}s;--drift:${drift}px`
+    echoAuraMotes.appendChild(mote)
+  }
+  function stirLevel() {
+    const stir = currentStage().stir
+    if (!stir || evolving) return 0
+    return stir[Math.min(lineIndex, stir.length - 1)] || 0
+  }
+  function updateStir() {
+    const level = stirLevel()
+    echoLayer.classList.toggle('is-stirring', level > 0)
+    echoLayer.dataset.stir = String(level)
+    echoAura.dataset.stir = String(level)
+    echoAura.hidden = level === 0
+    scene.dataset.stir = String(level)
+    if (level > 0) {
+      // 光は、いま見えているエコーの絵の形の中だけに差す
+      const source = echoLayer.currentSrc || echoLayer.src
+      if (echoAura.dataset.mask !== source) {
+        echoAura.dataset.mask = source
+        echoAura.style.setProperty('--echo-mask', `url("${source}")`)
+      }
+    }
+    // 「大きな変化が起きそう」のところで、光が強まる音をそっと鳴らす
+    if (level >= 3 && shownStir < 3) window.MeguruStory.playGlowReveal?.()
+    shownStir = level
   }
 
   function currentEchoArt() {
@@ -216,11 +275,12 @@
     sceneImage.src = `${SITE_ROOT}meguru/assets/morning-garden.webp`
     const source = currentEchoSource()
     if (echoLayer.getAttribute('src') !== source) echoLayer.src = source
-    echoLayer.alt = current.after ? `進化して${currentEchoArt().name}の姿になったエコー` : '次の成長を迎えようとしているエコー'
+    echoLayer.alt = current.after ? `進化して${currentEchoArt().name}の姿になったエコー` : '体の奥から淡い光があふれ、変化の兆しを見せるエコー'
     echoLayer.hidden = false
     evolutionGlow.hidden = !(current.evolution || (current.id === 's4' && lineIndex === 0))
     renderChoices()
     updateControls()
+    updateStir()
     layoutImageControls()
     startTypewriter(currentLines()[lineIndex])
   }
@@ -252,6 +312,7 @@
       writeProgress({ stage: currentStage().id, lineIndex })
       evolutionGlow.hidden = !currentStage().evolution
       updateControls()
+      updateStir()
       startTypewriter(currentLines()[lineIndex])
       window.setTimeout(() => { advancing = false }, 180)
       return

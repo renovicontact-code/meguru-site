@@ -16,8 +16,8 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    // 動画・音声だけ Worker を先に通す（それ以外は静的アセットとして直接配信）
-    "run_worker_first": ["/*.mp4", "/*.webm", "/*.mp3"],
+    // 動画・音声と通知の窓口（/api/）だけ Worker を先に通す（それ以外は静的アセットとして直接配信）
+    "run_worker_first": ["/*.mp4", "/*.webm", "/*.mp3", "/api/*"],
     // /video-learning/ → video-learning/index.html のように、フォルダの index.html を返す
     "html_handling": "auto-trailing-slash",
     // 存在しない URL は 404（各ページは実ファイルなので、SPA 用の振り分けは不要）
@@ -37,8 +37,18 @@
       // この 2 行は消さないこと。再び会員ログインを入れるときは docs/member-login.md を参照。
       "migrations": [
         { "tag": "v1", "new_sqlite_classes": ["MemberStore"] },
-        { "tag": "v2", "deleted_classes": ["MemberStore"] }
-      ]
+        { "tag": "v2", "deleted_classes": ["MemberStore"] },
+        // 通知の送り先と署名の鍵を保存する Durable Object（SQLite・無料プランで利用可）。worker/notify.js
+        { "tag": "v3", "new_sqlite_classes": ["NotifyHub"] }
+      ],
+      // durable_objects は環境ごとに書く必要がある（最上位の設定は引き継がれない）。本番はまだ使わない
+      "durable_objects": {
+        "bindings": [{ "name": "NOTIFY", "class_name": "NotifyHub" }]
+      },
+      // エコーからのひとことを、毎日 8:00 と 21:00（日本時間）に届ける（Cron は UTC で書く。無料プランで利用可）
+      "triggers": {
+        "crons": ["0 23,12 * * *"]
+      }
     }
   }
 }

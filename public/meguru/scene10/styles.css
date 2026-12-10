@@ -1,3 +1,124 @@
 /* シーン10：進化の前後のエコー。進化の演出そのものは /evolution/ を埋め込んで見せる（scene8/styles.css の .hatch-animation-* を使う）。 */
 .echo-layer { transition: opacity 320ms ease-out; }
 .evolution-animation-overlay iframe { background: #050b18; }
+
+/* 進化の前：エコーの体の様子がおかしい、神秘的な兆し（app.js の stir：1 → 2 → 3 と強まる）。
+   ・体の内側から光が脈打ち、輪郭に淡い光がにじむ（.echo-layer.is-stirring）
+   ・ときどき、体の上を光がすっと走る（.echo-aura-sheen、エコーの絵の形で切り抜く）
+   ・光の粒が、体からゆっくり立ちのぼる（.echo-aura-motes）
+   動きを減らす設定では、動かさずに淡い光だけを残す。 */
+.echo-layer.is-stirring {
+  transform-origin: 50% 100%;
+  animation: echo-stir 5.6s ease-in-out infinite;
+}
+.echo-layer.is-stirring[data-stir="2"] { animation-name: echo-stir-flicker; animation-duration: 4.6s; }
+.echo-layer.is-stirring[data-stir="3"] { animation-name: echo-stir-strong; animation-duration: 3.8s; }
+
+@keyframes echo-stir {
+  0%, 100% { filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 5px rgba(186, 226, 255, .2)); transform: scale(1); }
+  50% { filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 22px rgba(196, 230, 255, .7)) brightness(1.07); transform: scale(1.006); }
+}
+@keyframes echo-stir-flicker {
+  0%, 100% { filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 8px rgba(186, 226, 255, .3)); transform: scale(1); }
+  46% { filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 20px rgba(196, 180, 255, .6)) brightness(1.07); transform: scale(1.01); }
+  /* 体の奥で、光が一瞬またたく */
+  68% { filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 14px rgba(186, 226, 255, .45)) brightness(1.03); }
+  70% { filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 26px rgba(236, 246, 255, .85)) brightness(1.24) saturate(1.12); }
+  73% { filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 14px rgba(186, 226, 255, .45)) brightness(1.02); }
+}
+@keyframes echo-stir-strong {
+  0%, 100% { filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 12px rgba(255, 226, 160, .45)) drop-shadow(0 0 4px rgba(186, 226, 255, .4)); transform: scale(1); }
+  40% { filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 28px rgba(255, 230, 170, .75)) drop-shadow(0 0 12px rgba(196, 180, 255, .6)) brightness(1.1); transform: scale(1.014); }
+  58% { filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 32px rgba(240, 248, 255, .95)) drop-shadow(0 0 10px rgba(186, 226, 255, .7)) brightness(1.3) saturate(1.15); transform: scale(1.012); }
+  62% { filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 18px rgba(255, 226, 160, .55)) drop-shadow(0 0 6px rgba(186, 226, 255, .5)) brightness(1.06); }
+}
+
+.echo-aura {
+  position: absolute;
+  z-index: 5;
+  display: block;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 900ms ease-out;
+}
+.echo-aura[hidden] { display: none; }
+.echo-aura > span { position: absolute; inset: 0; display: block; }
+
+/* 体の内側からの光：エコーの絵の形で切り抜いた、やわらかな光の脈 */
+.echo-aura-glow,
+.echo-aura-sheen {
+  -webkit-mask: var(--echo-mask) 50% 100% / contain no-repeat;
+  mask: var(--echo-mask) 50% 100% / contain no-repeat;
+  mix-blend-mode: screen;
+}
+.echo-aura-glow {
+  background: radial-gradient(ellipse 42% 34% at 50% 58%, rgba(255, 244, 214, .55), rgba(170, 214, 255, .22) 55%, transparent 80%);
+  opacity: .15;
+  animation: echo-inner-light 5.6s ease-in-out infinite;
+}
+.echo-aura[data-stir="2"] .echo-aura-glow { animation-duration: 4.6s; }
+.echo-aura[data-stir="3"] .echo-aura-glow { animation-duration: 3.8s; background: radial-gradient(ellipse 48% 40% at 50% 56%, rgba(255, 238, 196, .7), rgba(196, 180, 255, .3) 55%, transparent 82%); }
+@keyframes echo-inner-light {
+  0%, 100% { opacity: .14; }
+  50% { opacity: .7; }
+}
+.echo-aura[data-stir="3"] .echo-aura-glow { animation-name: echo-inner-light-strong; }
+@keyframes echo-inner-light-strong {
+  0%, 100% { opacity: .25; }
+  45% { opacity: .8; }
+  58% { opacity: 1; }
+}
+
+/* 体の上を走る光（兆しが強まってから） */
+.echo-aura > .echo-aura-sheen {
+  display: none;
+  background: linear-gradient(112deg, transparent 38%, rgba(214, 236, 255, .5) 47%, rgba(255, 240, 200, .62) 50%, rgba(214, 200, 255, .4) 53%, transparent 62%);
+  background-size: 280% 100%;
+  background-position: 130% 0;
+  opacity: 0;
+  animation: echo-sheen 5.2s ease-in-out 1.2s infinite;
+}
+.echo-aura[data-stir="2"] .echo-aura-sheen,
+.echo-aura[data-stir="3"] .echo-aura-sheen { display: block; }
+.echo-aura[data-stir="3"] .echo-aura-sheen { animation-duration: 3.8s; animation-delay: .4s; }
+@keyframes echo-sheen {
+  0%, 34% { background-position: 130% 0; opacity: 0; }
+  42% { opacity: .95; }
+  64% { background-position: -30% 0; opacity: .9; }
+  72%, 100% { background-position: -30% 0; opacity: 0; }
+}
+
+/* 体から立ちのぼる光の粒 */
+.echo-aura-motes > i {
+  position: absolute;
+  left: var(--x);
+  bottom: var(--y);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 253, 240, 1), rgba(196, 232, 255, .8) 42%, rgba(186, 226, 255, 0) 72%);
+  box-shadow: 0 0 12px 2px rgba(196, 226, 255, .7), 0 0 3px rgba(255, 250, 230, .95);
+  opacity: 0;
+  animation: echo-mote var(--t) ease-out var(--d) infinite;
+}
+.echo-aura-motes > i:nth-child(3n) { background: radial-gradient(circle, rgba(255, 248, 226, 1), rgba(255, 214, 150, .8) 42%, rgba(255, 214, 150, 0) 72%); box-shadow: 0 0 12px 2px rgba(255, 214, 150, .65), 0 0 3px rgba(255, 250, 230, .95); }
+.echo-aura-motes > i:nth-child(4n) { background: radial-gradient(circle, rgba(252, 246, 255, 1), rgba(204, 186, 255, .8) 42%, rgba(204, 186, 255, 0) 72%); box-shadow: 0 0 12px 2px rgba(204, 186, 255, .65), 0 0 3px rgba(255, 250, 230, .95); }
+.echo-aura[data-stir="1"] .echo-aura-motes > i:nth-child(n + 6) { display: none; }
+.echo-aura[data-stir="2"] .echo-aura-motes > i:nth-child(n + 11) { display: none; }
+@keyframes echo-mote {
+  0% { transform: translate3d(0, 0, 0) scale(.5); opacity: 0; }
+  14% { opacity: .95; }
+  60% { opacity: .7; }
+  100% { transform: translate3d(var(--drift), calc(var(--rise, 240px) * -1), 0) scale(1.05); opacity: 0; }
+}
+
+html.motion-reduced .echo-layer.is-stirring {
+  animation: none;
+  filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 14px rgba(186, 226, 255, .45));
+}
+html.motion-reduced .echo-layer.is-stirring[data-stir="3"] {
+  filter: drop-shadow(0 14px 22px rgba(9, 25, 15, .26)) drop-shadow(0 0 22px rgba(255, 230, 170, .65)) brightness(1.06);
+}
+html.motion-reduced .echo-aura-glow { animation: none; opacity: .35; }
+html.motion-reduced .echo-aura-sheen,
+html.motion-reduced .echo-aura-motes { display: none !important; }

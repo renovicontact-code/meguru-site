@@ -16,6 +16,8 @@ import DragonGift from './components/DragonGift'
 import AdminDashboard from './components/AdminDashboard'
 import OverallManagementDialog from './components/OverallManagementDialog'
 import PlayerNameRegistration from './components/PlayerNameRegistration'
+import NotificationPrompt from './components/NotificationPrompt'
+import { refreshNotificationSubscription, saveEchoNotifyState, shouldAskForNotifications } from './lib/notify'
 import { createInitialState as createInitialArchiveState } from './archive/data'
 import { cloneInitialLearningBook } from './archive/learningContent'
 import type { AppState as ArchiveAppState } from './archive/types'
@@ -509,6 +511,7 @@ export default function App() {
   const [showTutorial, setShowTutorial] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showOverallManagement, setShowOverallManagement] = useState(false)
+  const [showNotifyPrompt, setShowNotifyPrompt] = useState(false)
   const [archiveSoundOn, setArchiveSoundOn] = useState(true)
   const [motionPreference, setMotionPreference] = useState<MotionPreference>(initial.motionPreference)
   const reduced = motionPreference === 'reduced'
@@ -603,6 +606,49 @@ export default function App() {
       document.removeEventListener('visibilitychange', applyLearningDecay)
     }
   }, [financialEchoActive, financialEchoVitality, financialEchoLastLearningAt, financialEchoAppliedDecayHours])
+
+  // すみかの上に重なる画面（物語・設定・チャットなど）が開いているか
+  const overlayOpen = Boolean(sceneJourney || adminMode || teachingBook || showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || showTutorial || showSettings || showOverallManagement || showSalonLearning || dragonGiftBook)
+
+  // 通知：サイトを開くたびに、この端末の送り先をサーバーに知らせなおす
+  useEffect(() => {
+    void refreshNotificationSubscription()
+  }, [])
+
+  // 通知：はじめてすみかを開いたとき（ほかの画面が重なっていないとき）に、通知をオンにしてもらうお願いを出す
+  const notifyPromptChecked = useRef(false)
+  useEffect(() => {
+    // エコーの生命力が上がる演出の最中は待つ
+    if (notifyPromptChecked.current || view !== 'home' || needsPlayerName || overlayOpen || vitalityRise) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      void shouldAskForNotifications().then((ask) => {
+        if (cancelled) return
+        notifyPromptChecked.current = true
+        if (ask) setShowNotifyPrompt(true)
+      })
+    }, 1400)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [view, needsPlayerName, overlayOpen, vitalityRise])
+
+  // 通知：朝夜の文面を端末で作れるよう、エコーの様子をこの端末にだけ置く（サーバーには送らない）
+  useEffect(() => {
+    const mode = evolutionStage > 0 ? 'echo' : eggReceived ? 'egg' : dragonCompanion ? 'dragon' : 'none'
+    let avatar = ''
+    try { avatar = new URL(echoAvatar.src, window.location.href).href } catch { /* 絵がなくても通知は出せる */ }
+    saveEchoNotifyState({
+      mode,
+      name: displayEchoName,
+      vitality: financialEchoVitality,
+      lastLearningAt: financialEchoLastLearningAt,
+      appliedDecayHours: financialEchoAppliedDecayHours,
+      dragonVitality,
+      avatar,
+    })
+  }, [evolutionStage, eggReceived, dragonCompanion, displayEchoName, financialEchoVitality, financialEchoLastLearningAt, financialEchoAppliedDecayHours, dragonVitality, echoAvatar.src])
 
   useEffect(() => {
     document.title = archiveOpen ? `めぐるマネーサロン — ${displayEchoName}の学びのページ` : `めぐるマネーサロン — ${displayEchoName}と学びのページ`
@@ -1175,10 +1221,11 @@ export default function App() {
           onRegister={registerPlayerName}
         />
       )}
+      {showNotifyPrompt && <NotificationPrompt avatarSrc={echoAvatar.src} onClose={() => setShowNotifyPrompt(false)} />}
       <div
         className="app-view"
-        inert={Boolean(needsPlayerName || sceneJourney || adminMode || teachingBook || showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || showTutorial || showSettings || showOverallManagement || showSalonLearning || dragonGiftBook)}
-        aria-hidden={sceneJourney || adminMode || teachingBook || showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || showTutorial || showSettings || showOverallManagement || showSalonLearning || dragonGiftBook ? true : undefined}
+        inert={Boolean(needsPlayerName || overlayOpen || showNotifyPrompt)}
+        aria-hidden={overlayOpen || showNotifyPrompt ? true : undefined}
       >
       {view === 'home' && (
         <Sanctuary

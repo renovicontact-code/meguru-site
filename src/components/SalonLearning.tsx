@@ -1,6 +1,6 @@
 import { siteUrl } from '@/lib/site-root'
-import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -35,6 +35,9 @@ import { getActiveSalonRole, salonAvatarSrc, salonRoleNameStyle } from '../lib/s
 import SalonAvatarPicker from './SalonAvatarPicker'
 import { playSalonRoomSound } from '../lib/sound'
 import type { SalonRoomSound } from '../lib/sound'
+import { SALON_ROOMS, SALON_SEED_MESSAGES, markSalonRoomSeen, salonChatUnread, salonChatUnreadMentions, salonChatUnreadMessages, salonMentionsYou, salonPlainText } from '../lib/salon-chat'
+import type { ChatMessage, ChatPoll, PollMode, SalonRoomId } from '../lib/salon-chat'
+import { MentionSuggestions, SalonFormatToolbar, SalonMessageText, useAutoGrow, useMentionSuggest, wrapSelection } from './SalonChatFormat'
 import { FluidSceneArtwork } from './Sanctuary'
 import {
   Dialog,
@@ -75,7 +78,7 @@ type SalonContent = {
   points: string[]
 }
 
-type RoomId = 'announce' | 'news' | 'share' | 'quiz' | 'radio' | 'murmur'
+type RoomId = SalonRoomId
 
 type SalonRoom = {
   id: RoomId
@@ -83,46 +86,6 @@ type SalonRoom = {
   shortName: string
   topic: string
   icon: LucideIcon
-}
-
-type ChatReaction = {
-  emoji: string
-  count: number
-  reacted: boolean
-}
-
-type PollMode = 'single' | 'multiple'
-
-type PollOption = {
-  id: string
-  text: string
-}
-
-type ChatPoll = {
-  id: string
-  question: string
-  mode: PollMode
-  deadline: string
-  options: PollOption[]
-  viewerVotes: string[]
-}
-
-type ChatMessage = {
-  id: string
-  author: string
-  avatar: string
-  time: string
-  text: string
-  tone: 'guide' | 'member-a' | 'member-b' | 'self'
-  bot?: boolean
-  reactions?: ChatReaction[]
-  replyTo?: string
-  edited?: boolean
-  poll?: ChatPoll
-  embed?: {
-    title: string
-    text: string
-  }
 }
 
 type MessageTarget = {
@@ -178,46 +141,33 @@ const CONTENTS: SalonContent[] = [
   },
 ]
 
-// サロンのルーム一覧（上から表示される順）。
-const ROOMS: SalonRoom[] = [
-  { id: 'announce', name: 'アナウンス', shortName: 'アナウンス', topic: 'サロンからのお知らせを届けるルーム', icon: Megaphone },
-  { id: 'news', name: 'めぐマネ時事ニュース', shortName: 'めぐマネ時事ニュース', topic: 'お金や暮らしに関わる時事ニュースを届けるルーム', icon: Newspaper },
-  { id: 'share', name: 'タスク完了シェア', shortName: 'タスク完了シェア', topic: '完了したタスクや実践を、みんなでシェアするルーム', icon: CheckCircle2 },
-  { id: 'quiz', name: '気軽に引き出しクイズ', shortName: '気軽に引き出しクイズ', topic: '気軽に答えて、知識の引き出しを増やすクイズのルーム', icon: CircleHelp },
-  { id: 'radio', name: 'ラジオ', shortName: 'ラジオ', topic: 'ラジオ配信を聴きながら参加するルーム', icon: Radio },
-  { id: 'murmur', name: 'サワタクのつぶやき', shortName: 'サワタクのつぶやき', topic: 'サワタクの日々のひとことが届くルーム', icon: Feather },
-]
+// サロンのルーム一覧（上から表示される順。名前と表示例の会話は src/lib/salon-chat.ts）。
+const ROOM_ICONS: Record<RoomId, LucideIcon> = {
+  announce: Megaphone,
+  news: Newspaper,
+  share: CheckCircle2,
+  quiz: CircleHelp,
+  radio: Radio,
+  murmur: Feather,
+}
+const ROOMS: SalonRoom[] = SALON_ROOMS.map((room) => ({ ...room, icon: ROOM_ICONS[room.id] }))
 
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '🎉', '🙏', '✨'] as const
 
-const messagePreview = (message: ChatMessage) => message.poll ? `投票：${message.poll.question}` : message.text
+// メッセージの文字数の上限（書式の記号も含む）
+const MESSAGE_MAX_LENGTH = 1000
 
-const INITIAL_MESSAGES: Record<RoomId, ChatMessage[]> = {
-  announce: [
-    { id: 'announce-1', author: 'サロン運営', avatar: '運', time: '09:00', text: 'サロンからのお知らせを掲載するルームです。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'お知らせ', text: 'イベントの告知や、サロンの大切なお知らせがここに届きます。' } },
-    { id: 'announce-2', author: 'みなと', avatar: 'み', time: '09:06', text: '大事なお知らせがまとまっていると見逃さずに済みますね。', tone: 'member-a' },
-  ],
-  news: [
-    { id: 'news-1', author: 'サロン編集部', avatar: '編', time: '09:30', text: 'めぐマネ時事ニュースがここに並びます。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: '今日の時事ニュース', text: 'ここにニュースの見出しと、お金の視点での要約が入ります。' } },
-    { id: 'news-2', author: 'みなと', avatar: 'み', time: '09:42', text: 'ニュースをお金の視点で読めるのがうれしいです。', tone: 'member-a' },
-  ],
-  share: [
-    { id: 'share-1', author: 'サロン案内', avatar: 'サ', time: '10:00', text: '完了したタスクや実践をシェアしましょう。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: '今日の一歩を、ここに', text: '完了したタスク、学んだこと、試したことを投稿する場所です。' } },
-    { id: 'share-2', author: 'みなと', avatar: 'み', time: '10:04', text: '複利の要点を読んで、自分の言葉でメモできました。', tone: 'member-a' },
-    { id: 'share-3', author: 'あおい', avatar: 'あ', time: '10:07', text: '私も今日の積立タスクを完了しました。', tone: 'member-b' },
-  ],
-  quiz: [
-    { id: 'quiz-1', author: 'クイズ案内', avatar: 'Q', time: '11:00', text: '気軽に答えて、知識の引き出しを増やしましょう。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'サンプル問題', text: 'ここに問題と選択肢が表示されます。' } },
-    { id: 'quiz-2', author: 'あおい', avatar: 'あ', time: '11:03', text: '回答を選びました。結果の表示も楽しみです。', tone: 'member-b' },
-  ],
-  radio: [
-    { id: 'radio-1', author: '配信案内', avatar: 'R', time: '13:00', text: 'ラジオ配信の案内を行うルームです。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'ラジオ配信', text: 'ここに再生プレーヤーと配信予定が表示されます。' } },
-    { id: 'radio-2', author: 'あおい', avatar: 'あ', time: '13:05', text: '聴きながら学べるのが楽しみです。', tone: 'member-b' },
-  ],
-  murmur: [
-    { id: 'murmur-1', author: 'サロン案内', avatar: 'サ', time: '20:00', text: 'サワタクのつぶやきが届くルームです。これは表示例の会話です。', tone: 'guide', bot: true, embed: { title: 'サワタクのつぶやき', text: 'ここにサワタクの日々のひとことが入ります。' } },
-    { id: 'murmur-2', author: 'みなと', avatar: 'み', time: '20:12', text: '短いひとことでも、毎日読めるとうれしいです。', tone: 'member-a' },
-  ],
+const messagePreview = (message: ChatMessage, selfName: string) => message.poll ? `投票：${message.poll.question}` : salonPlainText(message.text, selfName)
+
+// 指で操作する端末（スマホ）では、Enter は改行にして、送るボタンで送る。
+const enterSendsMessage = () => !window.matchMedia('(pointer: coarse)').matches
+
+// Ctrl／⌘＋B で、選んだ文字を太字にする
+const formatShortcut = (event: ReactKeyboardEvent<HTMLTextAreaElement>, ref: RefObject<HTMLTextAreaElement | null>, value: string, onChange: (value: string) => void) => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'b') return false
+  event.preventDefault()
+  wrapSelection(ref, value, '**', onChange, MESSAGE_MAX_LENGTH)
+  return true
 }
 
 const toDateTimeLocalValue = (date: Date) => {
@@ -355,7 +305,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
   const [selectedRoomId, setSelectedRoomId] = useState<RoomId>('share')
   const [learningMode, setLearningMode] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [messages, setMessages] = useState<Record<RoomId, ChatMessage[]>>(INITIAL_MESSAGES)
+  const [messages, setMessages] = useState<Record<RoomId, ChatMessage[]>>(SALON_SEED_MESSAGES)
   const [reactionPickerFor, setReactionPickerFor] = useState<string | null>(null)
   const [messageMenu, setMessageMenu] = useState<MessageMenuState | null>(null)
   const [replyTarget, setReplyTarget] = useState<MessageTarget | null>(null)
@@ -382,7 +332,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
   const chatHeaderRef = useRef<HTMLElement>(null)
   const chatSectionRef = useRef<HTMLElement>(null)
   const pollQuestionRef = useRef<HTMLTextAreaElement>(null)
-  const composerInputRef = useRef<HTMLInputElement>(null)
+  const composerInputRef = useRef<HTMLTextAreaElement>(null)
   const editTextareaRef = useRef<HTMLTextAreaElement>(null)
   const messageMenuActionRef = useRef<'reply' | 'edit' | null>(null)
   const swipeStart = useRef<{ x: number; y: number; pointerId: number } | null>(null)
@@ -400,6 +350,20 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
   const selfAvatarSrc = salonAvatarSrc(salonProfile, echoAvatar.src)
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false)
   const messageAuthor = (message: ChatMessage) => message.tone === 'self' ? salonDisplayName : message.author
+  // 入力欄：書式ボタン・メンションの候補・高さの自動調整（送るメッセージと、編集中のメッセージ）
+  const composerSuggest = useMentionSuggest(composerInputRef, draft, setDraft, salonDisplayName, MESSAGE_MAX_LENGTH)
+  const changeEditDraft = (value: string) => {
+    setEditDraft(value)
+    setEditError('')
+  }
+  const editSuggest = useMentionSuggest(editTextareaRef, editDraft, changeEditDraft, salonDisplayName, MESSAGE_MAX_LENGTH)
+  useAutoGrow(composerInputRef, draft)
+  const [composerHint] = useState(() => (enterSendsMessage() ? 'Enterで送信・Shift＋Enterで改行' : '改行して、送るボタンで送信'))
+  // 未読：開いたルームの表示例を既読にし、ルーム一覧に未読の印と、自分あてのメンションの数を出す
+  const [unreadVersion, setUnreadVersion] = useState(0)
+  const [firstUnseen, setFirstUnseen] = useState<{ roomId: RoomId; messageId: string } | null>(null)
+  const unreadRooms = useMemo(() => salonChatUnread(salonDisplayName).rooms, [unreadVersion, salonDisplayName])
+  const unreadMentions = useMemo(() => salonChatUnreadMentions(salonDisplayName), [unreadVersion, salonDisplayName])
 
   useEffect(() => {
     if (!hasPolls) return
@@ -421,6 +385,16 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     setEditError('')
     setPollComposerOpen(false)
   }, [selectedRoomId, learningMode])
+
+  useEffect(() => {
+    if (learningMode) return
+    // スマホでルーム一覧を見ているあいだは、まだ既読にしない
+    if (mobileView !== 'chat' && window.matchMedia('(max-width: 700px)').matches) return
+    const first = salonChatUnreadMessages(salonDisplayName).find((message) => message.roomId === selectedRoomId)
+    setFirstUnseen(first ? { roomId: selectedRoomId, messageId: first.messageId } : null)
+    markSalonRoomSeen(selectedRoomId)
+    setUnreadVersion((version) => version + 1)
+  }, [selectedRoomId, mobileView, learningMode, salonDisplayName])
 
   useEffect(() => {
     if (!editingMessage) return
@@ -936,19 +910,27 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
               {ROOMS.map((room, index) => {
                 const Icon = room.icon
                 const selected = room.id === selectedRoomId
+                const unread = unreadRooms[room.id] ?? 0
+                const mentions = unreadMentions[room.id] ?? 0
+                const unreadLabel = mentions ? `、あなたへのメンション${mentions}件` : unread ? `、未読${unread}件` : ''
                 return (
                   <button
                     type="button"
                     key={room.id}
-                    className={selected ? 'is-selected' : ''}
+                    className={`${selected ? 'is-selected' : ''}${unread ? ' has-unread' : ''}${mentions ? ' has-mention' : ''}`}
                     style={{ '--channel-index': index } as CSSProperties}
                     onClick={() => openRoom(room.id)}
                     aria-pressed={selected}
+                    aria-label={`${room.shortName}${unreadLabel}`}
                     disabled={sendPhase === 'sending'}
                   >
                     <Icon className="discord-channel-leading-icon" size={17} strokeWidth={1.5} aria-hidden="true" />
                     <span>{room.shortName}</span>
-                    <span className="discord-channel-dot" aria-hidden="true" />
+                    {mentions ? (
+                      <span className="discord-channel-mention-badge" aria-hidden="true">@{mentions}</span>
+                    ) : (
+                      <span className={`discord-channel-dot${unread ? ' is-unread' : ''}`} aria-hidden="true" />
+                    )}
                   </button>
                 )
               })}
@@ -1012,14 +994,17 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                   : null
                 const author = messageAuthor(message)
                 const salonRole = message.tone === 'self' ? activeSalonRole : null
+                const mentionsYou = message.tone !== 'self' && salonMentionsYou(message.text, salonDisplayName)
+                const showNewDivider = firstUnseen?.roomId === selectedRoomId && firstUnseen.messageId === message.id
                 return (
+                  <Fragment key={message.id}>
+                  {showNewDivider && <div className="discord-new-divider" role="separator"><span>ここから新着</span></div>}
                   <ContextMenu
-                    key={message.id}
                     onOpenChange={(open) => handleMessageMenuOpenChange(message.id, 'context', open)}
                   >
                     <ContextMenuTrigger asChild disabled={isEditing}>
                       <article
-                        className={`discord-message ${message.id.startsWith('local-') ? 'is-new-local' : ''} ${message.reactions?.length ? 'has-reactions' : ''} ${isReactionPickerOpen ? 'is-reaction-picker-open' : ''} ${isMessageMenuOpen ? 'is-message-menu-open' : ''} ${isEditing ? 'is-editing' : ''}`}
+                        className={`discord-message ${message.id.startsWith('local-') ? 'is-new-local' : ''} ${mentionsYou ? 'is-mentioning-you' : ''} ${message.reactions?.length ? 'has-reactions' : ''} ${isReactionPickerOpen ? 'is-reaction-picker-open' : ''} ${isMessageMenuOpen ? 'is-message-menu-open' : ''} ${isEditing ? 'is-editing' : ''}`}
                         key={message.id}
                         data-reaction-message={message.id}
                         data-message-id={message.id}
@@ -1124,7 +1109,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                           <Reply size={14} strokeWidth={1.8} aria-hidden="true" />
                           <div>
                             <strong>{replySource ? `${messageAuthor(replySource)}への返信` : '元のメッセージへの返信'}</strong>
-                            <span>{replySource ? messagePreview(replySource) : '元のメッセージが見つかりません。'}</span>
+                            <span>{replySource ? messagePreview(replySource, salonDisplayName) : '元のメッセージが見つかりません。'}</span>
                           </div>
                         </div>
                       )}
@@ -1134,12 +1119,31 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                           onSubmit={(event) => { event.preventDefault(); saveEdit() }}
                         >
                           <label htmlFor={`edit-message-${message.id}`}>メッセージを編集</label>
+                          <SalonFormatToolbar
+                            textareaRef={editTextareaRef}
+                            value={editDraft}
+                            onChange={changeEditDraft}
+                            maxLength={MESSAGE_MAX_LENGTH}
+                            onMention={editSuggest.begin}
+                            compact
+                          />
+                          <div className="salon-mention-anchor">
+                          <MentionSuggestions id={`edit-mention-${message.id}`} suggest={editSuggest} />
                           <textarea
                             id={`edit-message-${message.id}`}
                             ref={editTextareaRef}
                             value={editDraft}
-                            onChange={(event) => { setEditDraft(event.target.value); setEditError('') }}
+                            onChange={(event) => { changeEditDraft(event.target.value); editSuggest.sync() }}
+                            onSelect={editSuggest.sync}
+                            onBlur={editSuggest.close}
+                            role="combobox"
+                            aria-autocomplete="list"
+                            aria-expanded={editSuggest.open}
+                            aria-controls={editSuggest.open ? `edit-mention-${message.id}` : undefined}
+                            aria-activedescendant={editSuggest.open ? `edit-mention-${message.id}-${editSuggest.active}` : undefined}
                             onKeyDown={(event) => {
+                              if (editSuggest.handleKeyDown(event)) return
+                              if (formatShortcut(event, editTextareaRef, editDraft, changeEditDraft)) return
                               if (event.key === 'Escape') {
                                 event.preventDefault()
                                 event.stopPropagation()
@@ -1152,10 +1156,11 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                               }
                             }}
                             rows={3}
-                            maxLength={500}
+                            maxLength={MESSAGE_MAX_LENGTH}
                             aria-describedby={`edit-message-help-${message.id}`}
                             aria-invalid={Boolean(editError)}
                           />
+                          </div>
                           <div className="discord-message-edit-footer">
                             <small id={`edit-message-help-${message.id}`}>Enterで保存・Shift＋Enterで改行・Escで取消</small>
                             <div>
@@ -1165,7 +1170,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                           </div>
                           {editError && <p className="discord-message-edit-error" role="alert">{editError}</p>}
                         </form>
-                      ) : <p>{message.text}</p>}
+                      ) : <SalonMessageText text={message.text} selfName={salonDisplayName} />}
                       {message.embed && (
                         <div className="discord-message-embed">
                           <strong>{message.embed.title}</strong>
@@ -1259,6 +1264,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                       )}
                     </ContextMenuContent>
                   </ContextMenu>
+                  </Fragment>
                 )
               })}
               {selectedRoom.id === 'share' && (
@@ -1277,7 +1283,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                   <Reply size={16} strokeWidth={1.8} aria-hidden="true" />
                   <div>
                     <strong>{messageAuthor(replyMessage)}へ返信</strong>
-                    <span>{messagePreview(replyMessage)}</span>
+                    <span>{messagePreview(replyMessage, salonDisplayName)}</span>
                   </div>
                   <button
                     type="button"
@@ -1292,6 +1298,16 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                   </button>
                 </div>
               )}
+              <MentionSuggestions id="composer-mention-list" suggest={composerSuggest} />
+              <SalonFormatToolbar
+                textareaRef={composerInputRef}
+                value={draft}
+                onChange={setDraft}
+                maxLength={MESSAGE_MAX_LENGTH}
+                onMention={composerSuggest.begin}
+                disabled={sendPhase === 'sending'}
+                hint={composerHint}
+              />
               <form className={`discord-composer is-${sendPhase}`} onSubmit={sendMessage}>
                 <button
                   type="button"
@@ -1303,13 +1319,29 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                 >
                   <Vote size={18} strokeWidth={1.7} aria-hidden="true" />
                 </button>
-                <input
+                <textarea
                   ref={composerInputRef}
                   value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
+                  rows={1}
+                  onChange={(event) => { setDraft(event.target.value); composerSuggest.sync() }}
+                  onSelect={composerSuggest.sync}
+                  onBlur={composerSuggest.close}
+                  onKeyDown={(event) => {
+                    if (composerSuggest.handleKeyDown(event)) return
+                    if (formatShortcut(event, composerInputRef, draft, setDraft)) return
+                    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && enterSendsMessage()) {
+                      event.preventDefault()
+                      event.currentTarget.form?.requestSubmit()
+                    }
+                  }}
                   placeholder={`# ${selectedRoom.shortName} へのメッセージ`}
                   aria-label={`${selectedRoom.name}へメッセージを送る`}
-                  maxLength={500}
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={composerSuggest.open}
+                  aria-controls={composerSuggest.open ? 'composer-mention-list' : undefined}
+                  aria-activedescendant={composerSuggest.open ? `composer-mention-list-${composerSuggest.active}` : undefined}
+                  maxLength={MESSAGE_MAX_LENGTH}
                   readOnly={sendPhase === 'sending'}
                 />
                 <button type="submit" className={sendPhase === 'sending' ? 'is-sending' : ''} aria-label="この画面にメッセージを追加する" disabled={!draft.trim() || sendPhase === 'sending'}>

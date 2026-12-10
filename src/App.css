@@ -21914,3 +21914,50 @@ html .habitat-weak-dragon-whisper.is-placed.is-expired { animation: habitatWhisp
   to { opacity: 0; visibility: hidden; }
 }
 html.motion-reduced .habitat-weak-dragon-whisper.is-placed.is-expired { animation: none; opacity: 0; visibility: hidden; }
+
+/* すみかの行き先の新着（チャットの未読・新着動画）。ボタンの右上と「＋」に出す */
+.habitat-place-pill-alert,
+.habitat-place-trigger-alert {
+  position: absolute;
+  z-index: 2;
+  min-width: 18px;
+  padding: 1px 6px;
+  border: 1.5px solid rgba(255, 247, 236, .92);
+  border-radius: 999px;
+  color: #fff;
+  background: linear-gradient(180deg, #f0736a, #d4483f);
+  box-shadow: 0 2px 8px rgba(120, 22, 18, .42), 0 0 0 3px rgba(240, 115, 106, .2);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: .02em;
+  line-height: 1.45;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.habitat-place-pill-alert {
+  top: -7px;
+  right: -10px;
+  animation: habitatPlaceAlertPop 420ms cubic-bezier(.34, 1.56, .64, 1) both, habitatPlaceAlertPulse 2.6s ease-in-out 600ms infinite;
+}
+.habitat-place-trigger-alert {
+  top: -5px;
+  left: -5px;
+  animation: habitatPlaceAlertPulse 2.6s ease-in-out infinite;
+}
+.habitat-place-pill-alert.is-mention,
+.habitat-place-trigger-alert.is-mention {
+  background: linear-gradient(180deg, #ff8a5c, #e25530);
+}
+.habitat-place-launcher.is-open .habitat-place-trigger-alert { opacity: 0; }
+@keyframes habitatPlaceAlertPop {
+  from { opacity: 0; transform: scale(.4); }
+}
+@keyframes habitatPlaceAlertPulse {
+  0%, 70%, 100% { box-shadow: 0 2px 8px rgba(120, 22, 18, .42), 0 0 0 3px rgba(240, 115, 106, .2); }
+  82% { box-shadow: 0 2px 8px rgba(120, 22, 18, .42), 0 0 0 7px rgba(240, 115, 106, 0); }
+}
+html.motion-reduced .habitat-place-pill-alert,
+html.motion-reduced .habitat-place-trigger-alert { animation: none; }

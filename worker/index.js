@@ -4,13 +4,25 @@
 // iPhone などの Safari は、部分読み込みできない動画・音声を再生できないことがある
 // （Cloudflare 公式ドキュメント「Static Assets: Billing and limitations」の Range requests を参照）。
 //
-// wrangler.jsonc の assets.run_worker_first により、mp4 / webm / mp3 のリクエストだけがここを通る。
+// wrangler.jsonc の assets.run_worker_first により、mp4 / webm / mp3 と /api/ のリクエストだけがここを通る。
 // ページや画像は Worker を通らず、これまでどおり静的アセットとして直接配信される（無料・無制限）。
+// /api/push/ は通知（worker/notify.js）の窓口。朝と夜の通知は Cron（scheduled）から送る。
+
+import { handlePushApi, sendScheduledEcho } from './notify.js'
+
+export { NotifyHub } from './notify.js'
 
 const RANGE_PATTERN = /^bytes=(\d*)-(\d*)$/
 
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(sendScheduledEcho(event, env))
+  },
+
   async fetch(request, env) {
+    const pathname = new URL(request.url).pathname
+    if (pathname.startsWith('/api/push/')) return handlePushApi(request, env)
+    if (pathname.startsWith('/api/')) return new Response('Not Found', { status: 404 })
     const range = request.headers.get('Range')
     if (request.method !== 'GET' || !range) {
       return withMediaHeaders(await env.ASSETS.fetch(request), request)

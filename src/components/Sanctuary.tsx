@@ -17,6 +17,8 @@ import { dragonVitalityAppearance } from '../lib/sanctuary'
 import { playCompanionTouchSound, playPlaceMenuSound, playVitalityRiseSound, soundUnlocked } from '../lib/sound'
 import { createLinePicker, ECHO_TAP_LINES, EGG_TAP_LINES, eggWarmth } from '../lib/companion-lines'
 import './CompanionTouch.css'
+import { newVideoCount } from '../lib/video-news'
+import { SALON_CHAT_SEEN_EVENT, salonChatUnread } from '../lib/salon-chat'
 
 const PORTRAIT_SIZE = { width: 941, height: 1672 }
 const LANDSCAPE_SIZE = { width: 1672, height: 941 }
@@ -241,6 +243,8 @@ type PlacePill = {
   tone: 'amber' | 'sage' | 'violet' | 'rose' | 'azure' | 'slate'
   icon: ReactNode
   badge?: string
+  // 新着のお知らせ（チャットの未読・新着動画）。ボタンの右上に赤い印で出す
+  alert?: { text: string; label: string; mention?: boolean }
   disabled?: boolean
   href?: string
   onSelect?: () => void
@@ -598,6 +602,38 @@ function VitalitySurge({ part }: { part: 'aura' | 'sparks' | 'burst' }) {
     </span>
   )
 }
+
+// すみかのボタンの横に出す新着：チャットルームの未読と、動画で学習するの新着動画
+function usePlaceAlerts() {
+  const read = () => {
+    let chat = { count: 0, mentions: 0 }
+    try { chat = salonChatUnread() } catch { /* 数えられないときは印を出さない */ }
+    return { video: newVideoCount(), chat: chat.count, mentions: chat.mentions }
+  }
+  const [alerts, setAlerts] = useState(read)
+  useEffect(() => {
+    const update = () => setAlerts((current) => {
+      const next = read()
+      return next.video === current.video && next.chat === current.chat && next.mentions === current.mentions ? current : next
+    })
+    const visible = () => { if (document.visibilityState === 'visible') update() }
+    window.addEventListener('focus', update)
+    window.addEventListener('pageshow', update)
+    window.addEventListener('storage', update)
+    window.addEventListener(SALON_CHAT_SEEN_EVENT, update)
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      window.removeEventListener('focus', update)
+      window.removeEventListener('pageshow', update)
+      window.removeEventListener('storage', update)
+      window.removeEventListener(SALON_CHAT_SEEN_EVENT, update)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [])
+  return alerts
+}
+
+const alertCount = (count: number) => (count > 99 ? '99+' : String(count))
 
 export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, form, rebelType, adolescentAsset, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onEvolveEcho, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
@@ -1057,6 +1093,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     return { kind: 'scenes', title: '物語を始めよう', body: '右上の「シーン」を開き、「シーン1」から庭の物語を始めてください。' } as const
   })()
   const nextTaskCue = <span className="habitat-learning-signifier" aria-hidden="true" />
+  const placeAlerts = usePlaceAlerts()
   // 「＋」から回転して出てくる行き先。進行に応じて増え、並び順がそのまま円周上の順番になる。
   const videoPlaceEnabled = salonLearningReady || videoResumeAvailable || scene8HomeReady
   // 学びの書は、物語で最初の本を受け取ってから開く。
@@ -1073,6 +1110,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     title: storyLearningStep === 'video' || storyLearningStep === 'loop' ? '次の動画を学習する' : storyLearningStep === 'continue' ? '学習の続きを進める' : videoResumeAvailable ? '再生途中の動画の続きを開く' : videoPlaceEnabled ? 'めぐるマネーサロンで学習する' : '物語を進めると開きます',
     cue: nextTask.kind === 'video',
     className: !storyLearningStep && videoResumeAvailable ? 'is-video-resume' : undefined,
+    alert: placeAlerts.video > 0 ? { text: placeAlerts.video > 1 ? `新着${alertCount(placeAlerts.video)}` : '新着', label: `新着動画が${placeAlerts.video}本あります` } : undefined,
   }
   const corePills: PlacePill[] = [
     {
@@ -1093,7 +1131,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       : { key: 'quadrant2', lines: ['第2象限', 'リスト'], note: '動画を学ぶと開きます', tone: 'sage', icon: <Sprout size={21} strokeWidth={1.7} aria-hidden="true" />, disabled: true, ariaLabel: '第2象限リスト', title: '動画を学ぶと開きます' },
     videoPill,
     // サロン全体のチャットルーム（掲示板へズームしてから開く）。シーンの個別再生は右上へ移した。
-    { key: 'chat', lines: ['チャット', 'ルーム'], tone: 'violet', icon: <MessagesSquare size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onSalonLearning, ariaLabel: 'サロン全体のチャットルームをひらく', title: 'サロン全体のチャットルーム' },
+    { key: 'chat', lines: ['チャット', 'ルーム'], tone: 'violet', icon: <MessagesSquare size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onSalonLearning, ariaLabel: 'サロン全体のチャットルームをひらく', title: 'サロン全体のチャットルーム', alert: placeAlerts.chat > 0 ? { text: placeAlerts.mentions > 0 ? `@${alertCount(placeAlerts.mentions)}` : alertCount(placeAlerts.chat), label: placeAlerts.mentions > 0 ? `あなたあてのメンションが${placeAlerts.mentions}件、未読が${placeAlerts.chat}件あります` : `未読の投稿が${placeAlerts.chat}件あります`, mention: placeAlerts.mentions > 0 } : undefined },
   ]
   // 物語の進み具合で現れる行き先（外側の輪）。
   // シーン6・7・10は「次のシーンに進む」と右上の「シーン」から開くので、ここには置かない。
@@ -1131,6 +1169,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const placePills: PlacePill[] = [...corePills, ...storyPills]
   const placeOrbit = placeOrbitLayout(corePills.length, storyPills.length)
   const placeNextTaskInMenu = placePills.some((pill) => pill.cue && !pill.disabled)
+  const placeAlertPills = placePills.filter((pill) => pill.alert && !pill.disabled)
+  const placeAlertTotal = (placeAlertPills.some((pill) => pill.key === 'chat') ? placeAlerts.chat : 0) + (placeAlertPills.some((pill) => pill.key === 'video') ? placeAlerts.video : 0)
   const weakDragonLayout = weakDragonCompanion && artworkLayout ? (() => {
     const { width, height } = artworkLayout
     const positionY = sanctuaryCoverPositionY(width, height) / 100
@@ -1452,7 +1492,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
           ref={placeMenuTriggerRef}
           type="button"
           className={`habitat-place-trigger${placeNextTaskInMenu ? ' is-next-task' : ''}`}
-          aria-label={placeMenuOpen ? '行き先の選択肢を閉じる' : '行き先を選ぶ'}
+          aria-label={placeMenuOpen ? '行き先の選択肢を閉じる' : placeAlertTotal > 0 ? `行き先を選ぶ（${placeAlertPills.map((pill) => pill.alert?.label).join('、')}）` : '行き先を選ぶ'}
           title={placeMenuOpen ? '閉じる' : '行き先を選ぶ'}
           aria-expanded={placeMenuOpen}
           aria-controls="habitat-place-menu"
@@ -1460,6 +1500,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         >
           <Plus className="habitat-place-plus" size={26} strokeWidth={1.6} aria-hidden="true" />
           {videoLearningCompleted && <em aria-hidden="true">NEW</em>}
+          {placeAlertTotal > 0 && <i className={`habitat-place-trigger-alert${placeAlertPills.some((pill) => pill.alert?.mention) ? ' is-mention' : ''}`} aria-hidden="true">{alertCount(placeAlertTotal)}</i>}
           {placeNextTaskInMenu && nextTaskCue}
         </button>
         {placeMenuMounted && (
@@ -1483,6 +1524,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                     {pill.icon}
                     <span className="habitat-place-pill-text">{pill.lines.filter(Boolean).map((line) => <span key={line}>{line}</span>)}</span>
                     {pill.badge && !locked && <small>{pill.badge}</small>}
+                    {pill.alert && !locked && <b className={`habitat-place-pill-alert${pill.alert.mention ? ' is-mention' : ''}`} aria-hidden="true">{pill.alert.text}</b>}
                     {locked && <span className="habitat-place-pill-lock" aria-hidden="true"><LockKeyhole size={11} strokeWidth={2.2} /></span>}
                   </span>
                   {pill.note && <span className="habitat-place-pill-note">{locked && <LockKeyhole size={10} strokeWidth={2.2} aria-hidden="true" />}{pill.note}</span>}
@@ -1515,12 +1557,12 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                       {content}
                     </button>
                   ) : pill.href ? (
-                    <a className={className} href={pill.href} aria-label={pill.ariaLabel} title={pill.title} onClick={() => closePlaceMenu(false, false)}>{content}</a>
+                    <a className={className} href={pill.href} aria-label={pill.alert && !locked ? `${pill.ariaLabel}（${pill.alert.label}）` : pill.ariaLabel} title={pill.title} onClick={() => closePlaceMenu(false, false)}>{content}</a>
                   ) : (
                     <button
                       type="button"
                       className={className}
-                      aria-label={pill.ariaLabel}
+                      aria-label={pill.alert && !locked ? `${pill.ariaLabel}（${pill.alert.label}）` : pill.ariaLabel}
                       title={pill.title}
                       onClick={pill.onSelect ? () => choosePlace(pill.onSelect!) : undefined}
                     >

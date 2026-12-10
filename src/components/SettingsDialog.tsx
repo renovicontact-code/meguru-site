@@ -9,6 +9,7 @@ import type { EchoAppearanceOptions, EchoAvatar, EchoStage } from '../lib/echo'
 import type { GenreId } from '../lib/data'
 import { salonAvatarSrc } from '../lib/salon-profile'
 import SalonAvatarPicker from './SalonAvatarPicker'
+import NotificationSettings from './NotificationSettings'
 
 type SettingsDialogProps = {
   soundOn: boolean
@@ -91,7 +92,7 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialV
             <div>
               <span className="settings-kicker">SANCTUARY SETTINGS</span>
               <Dialog.Title>すみかの設定</Dialog.Title>
-              <Dialog.Description id="settings-description">{echoText('音と演出を設定できます。')}</Dialog.Description>
+              <Dialog.Description id="settings-description">{echoText('音と演出、通知を設定できます。')}</Dialog.Description>
             </div>
             <Dialog.Close asChild>
               <button type="button" className="settings-close" aria-label="設定を閉じる"><X size={20} /></button>
@@ -224,6 +225,8 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialV
                   onClick={() => onReducedChange(!reduced)}
                 ><span /></button>
               </div>
+
+              <NotificationSettings />
             </section>
 
             <section

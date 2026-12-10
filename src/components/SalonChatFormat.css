@@ -1,0 +1,418 @@
+/* チャットルームの書式（太字・伏字・見出し・小さな文字・メンション）と、入力欄の書式ボタン・メンション候補。
+   色はサロンの配色（--salon-*、App.css）に合わせる。 */
+
+/* ---------- メッセージの本文 ---------- */
+.dragon-salon .discord-message-text {
+  margin: 3px 0 0;
+  color: var(--salon-paper-soft, #e3dccb);
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.dragon-salon .discord-message-text > p {
+  margin: 0;
+}
+
+.dragon-salon .discord-message-text > p + p {
+  margin-top: 2px;
+}
+
+.dragon-salon .discord-message-text .salon-md-bold {
+  color: var(--salon-paper, #f2ead2);
+  font-weight: 700;
+}
+
+.dragon-salon .discord-message-text .salon-md-heading {
+  margin: 6px 0 2px;
+  color: var(--salon-paper, #f2ead2);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.38;
+}
+
+.dragon-salon .discord-message-text > .salon-md-heading:first-child { margin-top: 2px; }
+.dragon-salon .discord-message-text .salon-md-heading.is-h1 { font-size: 22px; }
+.dragon-salon .discord-message-text .salon-md-heading.is-h2 { font-size: 18px; }
+.dragon-salon .discord-message-text .salon-md-heading.is-h3 { font-size: 15.5px; }
+
+.dragon-salon .discord-message-text .salon-md-subtext {
+  color: var(--salon-faint, #a99f88);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+/* 伏字：押すまで中身を隠し、押すと表示する */
+.dragon-salon .salon-spoiler {
+  border-radius: 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 180ms ease-out;
+}
+
+.dragon-salon .salon-spoiler.is-hidden {
+  background-color: #1b2a40;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(242, 210, 138, 0.09) 0 6px,
+    transparent 6px 12px
+  );
+  box-shadow: inset 0 0 0 1px rgba(242, 210, 138, 0.28);
+  cursor: pointer;
+}
+
+.dragon-salon .salon-spoiler.is-hidden > .salon-spoiler-content {
+  visibility: hidden;
+}
+
+.dragon-salon .salon-spoiler.is-hidden:hover {
+  background-color: #24374f;
+  box-shadow: inset 0 0 0 1px rgba(242, 210, 138, 0.46);
+}
+
+.dragon-salon .salon-spoiler.is-hidden:focus-visible {
+  outline: 2px solid var(--salon-gold, #f2d28a);
+  outline-offset: 1px;
+}
+
+.dragon-salon .salon-spoiler.is-revealed {
+  background: rgba(242, 210, 138, 0.1);
+  animation: salonSpoilerReveal 320ms ease-out;
+}
+
+@keyframes salonSpoilerReveal {
+  from { background: #24374f; }
+  to { background: rgba(242, 210, 138, 0.1); }
+}
+
+/* メンション */
+.dragon-salon .salon-mention {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: rgba(242, 210, 138, 0.15);
+  color: var(--salon-gold, #f2d28a);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dragon-salon .salon-mention.is-everyone,
+.dragon-salon .salon-mention.is-you {
+  background: rgba(242, 210, 138, 0.26);
+  color: #fff3cf;
+}
+
+/* 自分あて（@everyone・自分の名前）のメンションを含むメッセージ */
+.dragon-salon.is-discord-salon .discord-message.is-mentioning-you {
+  background: rgba(242, 210, 138, 0.075);
+  box-shadow: inset 3px 0 0 var(--salon-gold, #f2d28a);
+}
+
+.dragon-salon.is-discord-salon .discord-message.is-mentioning-you:hover {
+  background: rgba(242, 210, 138, 0.11);
+}
+
+/* ルームを開いたときの「ここから新着」 */
+.dragon-salon .discord-new-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 6px;
+  color: var(--salon-gold, #f2d28a);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  animation: uiMessageEnter 350ms 70ms cubic-bezier(0.76, 0, 0.24, 1) backwards;
+}
+
+.dragon-salon .discord-new-divider::before {
+  height: 1px;
+  flex: 1;
+  background: rgba(242, 210, 138, 0.55);
+  content: "";
+}
+
+.dragon-salon .discord-new-divider > span {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(242, 210, 138, 0.16);
+}
+
+/* ルーム一覧の未読の印・自分あてのメンションの数 */
+.dragon-salon .discord-channel-nav button.has-unread > span:not([class]) {
+  color: var(--salon-paper, #f2ead2);
+  font-weight: 700;
+}
+
+.dragon-salon .discord-channel-nav button.has-unread:not(.is-selected) .discord-channel-dot.is-unread {
+  background: var(--salon-paper, #f2ead2);
+  box-shadow: 0 0 8px rgba(242, 234, 210, 0.55);
+}
+
+.dragon-salon .discord-channel-nav button.has-mention {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+}
+
+.dragon-salon .discord-channel-mention-badge {
+  min-width: 22px;
+  justify-self: end;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--salon-gold, #f2d28a);
+  color: var(--salon-navy-950, #051223);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.5;
+  text-align: center;
+  box-shadow: 0 0 10px rgba(242, 210, 138, 0.45);
+}
+
+/* ---------- 入力欄 ---------- */
+.dragon-salon .discord-composer-area {
+  position: relative;
+}
+
+.dragon-salon .discord-composer {
+  align-items: flex-end;
+}
+
+.dragon-salon .discord-composer textarea {
+  display: block;
+  min-width: 0;
+  flex: 1;
+  height: 38px;
+  max-height: 148px;
+  padding: 9px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--salon-paper, #f2ead2);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  resize: none;
+  overflow-y: hidden;
+}
+
+.dragon-salon .discord-composer textarea::placeholder {
+  color: var(--salon-faint, #a99f88);
+}
+
+/* 書式ボタン */
+.dragon-salon .salon-format-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 2px 6px;
+}
+
+.dragon-salon .salon-format-toolbar > button {
+  display: inline-flex;
+  height: 28px;
+  min-width: 30px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 1px solid var(--salon-line, rgba(242, 210, 138, 0.16));
+  border-radius: 8px;
+  background: rgba(242, 210, 138, 0.06);
+  color: var(--salon-muted, #cdc4ae);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+}
+
+.dragon-salon .salon-format-toolbar > button:hover:not(:disabled),
+.dragon-salon .salon-format-toolbar > button[data-state="open"] {
+  border-color: var(--salon-line-strong, rgba(242, 210, 138, 0.34));
+  background: rgba(242, 210, 138, 0.13);
+  color: var(--salon-gold, #f2d28a);
+}
+
+.dragon-salon .salon-format-toolbar > button:focus-visible {
+  outline: 2px solid var(--salon-gold, #f2d28a);
+  outline-offset: 1px;
+}
+
+.dragon-salon .salon-format-toolbar > button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.dragon-salon .salon-format-hint {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--salon-faint, #a99f88);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dragon-salon .discord-message-edit-form .salon-format-toolbar {
+  margin: 0 0 6px;
+}
+
+.dragon-salon .salon-format-toolbar.is-compact > button {
+  height: 26px;
+  min-width: 28px;
+  padding: 0 6px;
+}
+
+/* 文字の大きさのメニュー（見本の大きさで並べる） */
+.salon-size-menu .salon-size-item {
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.salon-size-menu .salon-size-sample {
+  font-family: var(--font-serif);
+}
+
+.salon-size-menu .salon-size-item.is-h1 .salon-size-sample { font-size: 17px; font-weight: 600; }
+.salon-size-menu .salon-size-item.is-h2 .salon-size-sample { font-size: 15px; font-weight: 600; }
+.salon-size-menu .salon-size-item.is-h3 .salon-size-sample { font-size: 13.5px; font-weight: 600; }
+.salon-size-menu .salon-size-item.is-normal .salon-size-sample { font-family: inherit; font-size: 13px; }
+.salon-size-menu .salon-size-item.is-subtext .salon-size-sample { font-family: inherit; font-size: 11px; opacity: 0.8; }
+
+.salon-size-menu kbd {
+  padding: 1px 6px;
+  border: 1px solid rgba(242, 210, 138, 0.22);
+  border-radius: 5px;
+  color: #cdc4ae;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+}
+
+/* メンションの候補 */
+.dragon-salon .salon-mention-anchor {
+  position: relative;
+}
+
+.dragon-salon .salon-mention-suggest {
+  position: absolute;
+  z-index: 30;
+  right: 18px;
+  bottom: calc(100% - 2px);
+  left: 18px;
+  max-width: 460px;
+  max-height: min(300px, 46vh);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--salon-line-strong, rgba(242, 210, 138, 0.34));
+  border-radius: 12px;
+  background: rgba(8, 24, 45, 0.97);
+  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(12px);
+  animation: salonMentionIn 160ms ease-out;
+}
+
+.dragon-salon .salon-mention-anchor > .salon-mention-suggest {
+  right: auto;
+  width: min(100%, 460px);
+  bottom: calc(100% + 4px);
+  left: 0;
+}
+
+@keyframes salonMentionIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.dragon-salon .salon-mention-suggest-title {
+  margin: 2px 6px 6px;
+  color: var(--salon-gold, #f2d28a);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.dragon-salon .salon-mention-suggest-title small {
+  margin-left: 6px;
+  color: var(--salon-faint, #a99f88);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.dragon-salon .salon-mention-suggest > button {
+  display: grid;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--salon-paper-soft, #e3dccb);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dragon-salon .salon-mention-suggest > button.is-active,
+.dragon-salon .salon-mention-suggest > button:hover {
+  background: rgba(242, 210, 138, 0.13);
+  color: var(--salon-paper, #f2ead2);
+}
+
+.dragon-salon .salon-mention-suggest > button > strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dragon-salon .salon-mention-suggest > button > small {
+  color: var(--salon-faint, #a99f88);
+  font-size: 10px;
+}
+
+.dragon-salon .salon-mention-suggest-avatar {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--salon-action, #f0dfad);
+  color: var(--salon-navy-950, #051223);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.dragon-salon .salon-mention-suggest > button.is-everyone .salon-mention-suggest-avatar {
+  background: var(--salon-gold, #f2d28a);
+}
+
+@media (max-width: 700px) {
+  .dragon-salon .discord-message-text { font-size: 13px; }
+  .dragon-salon .discord-message-text .salon-md-heading.is-h1 { font-size: 19px; }
+  .dragon-salon .discord-message-text .salon-md-heading.is-h2 { font-size: 16.5px; }
+  .dragon-salon .discord-message-text .salon-md-heading.is-h3 { font-size: 14.5px; }
+  .dragon-salon .discord-message-text .salon-md-subtext { font-size: 11px; }
+
+  .dragon-salon .discord-composer textarea {
+    height: 34px;
+    padding: 7px 0;
+    font-size: 16px;
+  }
+
+  .dragon-salon .salon-format-toolbar { gap: 4px; margin-bottom: 5px; }
+  .dragon-salon .salon-format-toolbar > button { height: 30px; min-width: 32px; }
+  .dragon-salon .salon-format-hint { font-size: 9px; }
+  .dragon-salon .salon-mention-suggest { right: 10px; left: 10px; }
+  .dragon-salon .discord-channel-nav button.has-mention { grid-template-columns: 22px minmax(0, 1fr) auto; }
+}
+
+html.motion-reduced .dragon-salon .salon-spoiler.is-revealed,
+html.motion-reduced .dragon-salon .salon-mention-suggest,
+html.motion-reduced .dragon-salon .discord-new-divider {
+  animation: none;
+}
+
+@media (pointer: coarse) {
+  .dragon-salon .salon-mention-suggest-title small { display: none; }
+}
