@@ -163,6 +163,8 @@
   let desireSecondary = ''
   let bindingFinished = false
   let bindingMutedBySystem = false
+  // 選んだ本でページを綴じる演出（../book-close-video.js の playChosen）
+  let bindingEffect = null
   let farewellVideoRequested = false
   let farewellVideoStarting = false
   let farewellVideoFinished = false
@@ -864,6 +866,16 @@
       actionError.textContent = '本の姿を保存できませんでした。もう一度お試しください。'
       return
     }
+    // 選んだ本は、これからの学びの書の姿になる（学びのページ、本を開く演出、ページを綴じる演出など）。
+    // シーンを選び直してシーン8の進み具合が変わっても残るよう、エコーの記録にも保存する（src/lib/echo-book.ts）。
+    if (!PREVIEW_MODE) {
+      try {
+        const main = mainState()
+        main.echoBook = id
+        main.echoBookSelectedAt = now
+        localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(main))
+      } catch { /* シーン8の進み具合に残っている選択で代わりに表示する */ }
+    }
     actionError.textContent = ''
     startBookTransform(book)
   }
@@ -978,6 +990,22 @@
     if (bindingFinished || bindingOverlay.hidden) return
     bindingError.hidden = true
     bindingVideo.muted = mainState().soundOn === false
+    // 選んだ本の姿で、ページを綴じる演出を流す（ドラゴンの本の映像の代わり。../book-close-video.js）
+    const bookClose = window.MeguruBookClose
+    const chosenBook = bookClose?.bookById?.(progress.bookForm)
+    if (chosenBook && bookClose.playChosen) {
+      bindingVideo.hidden = true
+      bookClose.release?.(bindingVideo)
+      bindingEffect = bookClose.playChosen({
+        container: bindingOverlay,
+        book: chosenBook,
+        clean: bookClose.isClean(),
+        muted: mainState().soundOn === false,
+        onEnd: finishBindingVideo,
+      })
+      if (bindingEffect) return
+      bindingVideo.hidden = false
+    }
     // 映像はエコーの生命力で選ぶ（51以上はきれいな本の映像）。真っ黒な画面から始める（../book-close-video.js）
     window.MeguruBookClose?.apply(bindingVideo, { container: bindingOverlay })
     try { bindingVideo.currentTime = 0 } catch { /* 最初から再生する。 */ }
@@ -999,6 +1027,9 @@
     bindingFinished = true
     bindingMutedBySystem = false
     try { bindingVideo.pause() } catch { /* 止まっていれば何もしない */ }
+    bindingEffect?.stop()
+    bindingEffect = null
+    bindingVideo.hidden = false
     writeProgress({ pagesBound: true, pagesBoundAt: new Date().toISOString() })
     bindingOverlay.hidden = true
     bindingOverlay.setAttribute('aria-hidden', 'true')
@@ -1157,6 +1188,7 @@
   })
   // 音を消して流し始めたときは、画面にふれたところで音を出す
   bindingOverlay.addEventListener('pointerup', () => {
+    if (bindingEffect?.mutedBySystem) { bindingEffect.unmute(); return }
     if (!bindingMutedBySystem || bindingVideo.paused) return
     bindingMutedBySystem = false
     bindingVideo.muted = false

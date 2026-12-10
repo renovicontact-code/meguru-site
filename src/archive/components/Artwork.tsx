@@ -1,4 +1,5 @@
 import { siteUrl } from '@/lib/site-root'
+import { useEchoBook } from '@/lib/echo-book'
 import { useEffect, useMemo } from 'react'
 import { CHEST_DESIGNS, GENRES } from '../data'
 import type { ChestDesignId, GenreId } from '../types'
@@ -103,12 +104,14 @@ export function PageSheet({ genre, title, stage = 0, className = '' }: { genre: 
 
 // 学びの書から少し引き出した状態の学びのページ。選んだときは、本の中から紙がすっと出てくる。
 export function PageTuck({ genre, title, stage = 0, className = '' }: { genre: GenreId; title: string; stage?: number; className?: string }) {
-  // 学びの書の表紙は、パステルの本の絵（少し斜めに置いた姿）。生命力が 51％を切っているあいだは、古びた姿にする
+  // 学びの書の表紙は、いまの学びの書（最初はドラゴンのパステルの本、シーン8で本を選んだあとは選んだ本）。
+  // 生命力が 51％を切っているあいだは、古びた姿にする
   const { wear } = useWornPages()
+  const book = useEchoBook()
   return (
     <div className={`page-tuck ${stage <= 0 ? 'is-blank' : ''} ${className}`}>
       <div className="page-tuck-sheet"><PageSheet genre={genre} title={title} stage={stage} /></div>
-      <img className="page-tuck-book" src={siteUrl(wear === 'intact' ? 'echo-archive/learning-book-cover-pastel.webp' : 'echo-archive/learning-book-cover.webp')} alt="" draggable={false} />
+      <img className="page-tuck-book" src={wear === 'intact' ? book.cover : book.wornCover} alt="" draggable={false} />
     </div>
   )
 }

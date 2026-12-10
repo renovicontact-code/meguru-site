@@ -49,6 +49,8 @@
   let activeVideoKey = ''
   let videoSetupToken = 0
   let bindingStarted = false
+  // 選んだ本でページを綴じる演出（../meguru/book-close-video.js の playChosen）
+  let bindingEffect = null
   let videoCompletionFallback = false
   let previewVitality = 25
   let previewOwnedStage = 0
@@ -583,6 +585,22 @@
     bindingVideo.muted = mainState().soundOn === false
     // 映像は、ページを与える前の生命力で選ぶ（51以上はきれいな本の映像）。真っ黒な画面から始める
     const before = Number.isFinite(progress.resultBefore) ? progress.resultBefore : currentVitality()
+    // 卵から生まれたエコーの本の姿を選んだあとは、選んだ本でページを綴じる演出を流す（../meguru/book-close-video.js）
+    const bookClose = window.MeguruBookClose
+    const chosenBook = bookClose?.chosenBook?.(mainState())
+    if (chosenBook && bookClose.playChosen) {
+      bindingVideo.hidden = true
+      bookClose.release?.(bindingVideo)
+      bindingEffect = bookClose.playChosen({
+        container: document.getElementById('loop-binding'),
+        book: chosenBook,
+        clean: bookClose.isClean(mainState(), { dragonVitality: before }),
+        muted: mainState().soundOn === false,
+        onEnd: () => completeGift(),
+      })
+      if (bindingEffect) return
+      bindingVideo.hidden = false
+    }
     window.MeguruBookClose?.apply(bindingVideo, { clean: window.MeguruBookClose.isClean(mainState(), { dragonVitality: before }), container: document.getElementById('loop-binding') })
     try { bindingVideo.currentTime = 0 } catch { /* 最初から再生する。 */ }
     const fail = () => {
@@ -692,6 +710,7 @@
   })
   // 音を消して流し始めたときは、画面にふれたところで音を出す
   document.getElementById('loop-binding').addEventListener('pointerup', () => {
+    if (bindingEffect?.mutedBySystem) { bindingEffect.unmute(); return }
     if (!bindingMutedBySystem || bindingVideo.paused) return
     bindingMutedBySystem = false
     bindingVideo.muted = false

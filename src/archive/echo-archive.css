@@ -2302,6 +2302,23 @@
 .echo-archive-app .book-intro.is-reduced .book-intro-skip { display: none; }
 .echo-archive-app.reduced-motion .book-intro.is-reduced,
 .echo-archive-app.reduced-motion .book-intro.is-skipping { animation-duration: 370ms !important; }
+/* シーン8で選んだ本：閉じた本（斜めに置いた絵）が現れ、光をためてふくらみ、本の上から学びのページが浮き上がる */
+.echo-archive-app .book-intro-book.is-chosen { width: min(54%, 300px, calc(50vh * .87)); aspect-ratio: 640 / 736; margin-top: clamp(48px, 10vh, 100px); perspective: none; transform-style: flat; animation: echo-archive-bookIntroChosenIn 760ms cubic-bezier(.2, .8, .25, 1) 120ms both; }
+.echo-archive-app .book-intro-chosen-cover { position: absolute; z-index: 2; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 24px 26px rgba(0, 4, 12, .55)); user-select: none; transform-origin: 50% 80%; animation: echo-archive-bookIntroChosenPulse 760ms ease-in-out 600ms both; }
+.echo-archive-app .book-intro-chosen-shine { position: absolute; z-index: 3; inset: 0; pointer-events: none; -webkit-mask: var(--book-cover) center / contain no-repeat; mask: var(--book-cover) center / contain no-repeat; background: linear-gradient(115deg, transparent 32%, rgba(255, 246, 214, .78) 46%, rgba(255, 233, 170, .32) 53%, transparent 66%) no-repeat; background-size: 260% 100%; mix-blend-mode: screen; opacity: 0; animation: echo-archive-bookIntroChosenShine 900ms ease-out 640ms both; }
+.echo-archive-app .book-intro-book.is-chosen .book-intro-light { z-index: 0; top: 8%; width: 170%; }
+.echo-archive-app .book-intro-pages.is-chosen { z-index: 1; }
+.echo-archive-app .book-intro-pages.is-chosen img { top: 6%; left: calc(50% - 14% + var(--page-offset) * 22%); width: 28%; }
+.echo-archive-app .book-intro-book.is-chosen .book-intro-sparks { top: 6%; width: 130%; }
+@keyframes echo-archive-bookIntroChosenIn { from { opacity: 0; transform: translateY(20px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes echo-archive-bookIntroChosenPulse {
+  0%, 100% { transform: none; }
+  55% { transform: scale(1.04); filter: drop-shadow(0 0 24px rgba(255, 232, 165, .75)) drop-shadow(0 24px 26px rgba(0, 4, 12, .55)); }
+}
+@keyframes echo-archive-bookIntroChosenShine { 0% { opacity: 0; background-position: 120% 0; } 25% { opacity: 1; } 100% { opacity: 0; background-position: -30% 0; } }
+.echo-archive-app .book-intro.is-reduced .book-intro-book.is-chosen,
+.echo-archive-app .book-intro.is-reduced .book-intro-chosen-cover { animation: none; opacity: 1; transform: none; }
+.echo-archive-app .book-intro.is-reduced .book-intro-chosen-shine { display: none; }
 @keyframes echo-archive-bookIntroScene {
   0% { opacity: 0; transform: translateY(18px) scale(.94); animation-timing-function: cubic-bezier(.2, .75, .25, 1); }
   21% { opacity: 1; transform: none; }

@@ -39,6 +39,7 @@ import { DEFAULT_BGM_VOLUME, migrateBgmVolume, normalizeBgmVolume, playSceneJour
 import type { SanctuaryTheme } from './lib/sanctuary'
 import { isSanctuaryTheme } from './lib/sanctuary'
 import { loadSalonProfile, SALON_PROFILE_REGISTRATION_KEY, SALON_PROFILE_STORAGE_KEY } from './lib/salon-profile'
+import { storedEchoBookFields } from './lib/echo-book'
 import { hasVideoPlaybackResume } from './lib/video-learning'
 
 type View = 'home' | 'create' | 'library' | 'memory' | 'quadrant2'
@@ -701,6 +702,8 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        // シーン8で選んだ本の姿は、保存されている値をそのまま残す（src/lib/echo-book.ts）
+        ...storedEchoBookFields(),
         books, memories, stats,
         evolved: evolutionStage > 0,
         evolutionStage, evolutionForm, eggReceived, dragonCompanion,

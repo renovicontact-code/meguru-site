@@ -942,6 +942,25 @@
     overlay.setAttribute('aria-modal', 'true')
     overlay.setAttribute('aria-label', '学びのページを本に綴じる映像')
     const bookClose = window.MeguruBookClose
+    // 卵から生まれたエコーの本の姿を選んだあとは、ドラゴンの本の映像ではなく、選んだ本でページを綴じる演出を流す
+    const chosenBook = bookClose?.chosenBook?.()
+    if (chosenBook && bookClose.playChosen) {
+      document.body.appendChild(overlay)
+      let left = false
+      const leave = () => {
+        if (left) return
+        left = true
+        window.MeguruVideoBgm?.videoStopped?.('gift-binding')
+        window.location.assign(afterUrl)
+      }
+      window.MeguruVideoBgm?.videoStarted?.('gift-binding', overlay)
+      // 押した操作の中で音を鳴らし始める（ここで始めると、iPhone でも音が出る）
+      const effect = bookClose.playChosen({ container: overlay, book: chosenBook, clean: bookClose.isClean(), muted: !soundOn, onEnd: leave })
+      if (!effect) { leave(); return }
+      overlay.addEventListener('pointerup', () => { if (effect.mutedBySystem) effect.unmute() })
+      window.requestAnimationFrame(() => overlay.classList.add('is-open'))
+      return
+    }
     const chosen = bookClose ? bookClose.media(bookClose.isClean()) : {
       webm: `${root}meguru/scene3/assets/book-close.webm`,
       mp4: `${root}meguru/scene3/assets/book-close.mp4`,
