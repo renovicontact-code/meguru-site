@@ -12,7 +12,8 @@ html .sanctuary-habitat.has-evolved .habitat-echo-image {
 }
 
 /* ふれた反応は個別の transform（translate / scale / rotate）で重ねるため、
-   以前の跳ねるアニメーションは使わず、呼吸の動きをそのまま続ける。 */
+   以前の跳ねるアニメーションは使わず、呼吸の動きをそのまま続ける（卵）。
+   孵化したエコーは呼吸で浮かず、芝生に立ったまま反応する（App.css の .has-evolved の規則で止める）。 */
 html .sanctuary-habitat.is-responding .habitat-echo-image {
   animation: habitatEchoBreathe 5.8s ease-in-out infinite;
 }

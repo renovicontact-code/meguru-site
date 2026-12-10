@@ -26,9 +26,25 @@ const LANDSCAPE_SIZE = { width: 1672, height: 941 }
 // 学び舎だけでなく手前の池・花壇・広場まで視界に入れる。
 const SINGLE_COVER_POSITION_Y = 48
 const LANDSCAPE_COVER_POSITION_Y = 60
+// 横に長く背の低い画面（ノートPC・横向きのスマホ）では、エコーの足もとが池や植木鉢の高さまで上がらないよう、
+// 「＋」の上に、芝生の空いたところ（絵の y=ECHO_FEET_SAFE_ART_Y より下）が見えるまで、空を多めに切る。
+const COVER_POSITION_Y_MAX = 74
+
+// 足もとを置く位置：背景の絵（1024×1536、画面いっぱいに cover 表示）の芝生の上の高さ。
+// 池（x=195〜490）と植木鉢（x=605〜850）は絵の y=1010 あたりまで。その手前の、何もない芝生に立たせる。
+// 「＋」ボタンにかからないよう、画面の下端からは ECHO_FEET_CLEARANCE 以上あける。
+const ECHO_FEET_ART_Y = 1240
+const ECHO_FEET_SAFE_ART_Y = 1110
+const ECHO_FEET_CLEARANCE = 118
 
 export function sanctuaryCoverPositionY(width: number, height: number) {
-  return width >= height ? LANDSCAPE_COVER_POSITION_Y : SINGLE_COVER_POSITION_Y
+  const base = width >= height ? LANDSCAPE_COVER_POSITION_Y : SINGLE_COVER_POSITION_Y
+  if (!(width > 0 && height > 0)) return base
+  const scale = Math.max(width / 1024, height / 1536)
+  const overflow = 1536 * scale - height
+  if (overflow < 1) return base
+  const needed = ((ECHO_FEET_SAFE_ART_Y * scale - (height - ECHO_FEET_CLEARANCE)) / overflow) * 100
+  return Math.min(COVER_POSITION_Y_MAX, Math.max(base, Math.ceil(needed * 10) / 10))
 }
 
 type FluidArtworkRect = { left: number; top: number; width: number; height: number }
@@ -187,11 +203,6 @@ const ECHO_VITAL_STATUS: Record<FinancialEchoVitalityStateId, string> = {
 const ECHO_STAGE_GROWTH: Record<number, number> = { 1: 1, 2: 1.3, 3: 1.6 }
 // 孵化したエコーの基準の大きさ（幼児期）：はじめのドラゴン（芝生に置く枠の高さ）の半分ほど。芝生の上にちょこんと立つ大きさ。
 const ECHO_DRAGON_HEIGHT_RATIO = 0.5
-// 足もとを置く位置：背景の絵（1024×1536、画面いっぱいに cover 表示）の芝生の上の高さ。
-// 芝生は絵の y=900 あたりから下。「＋」ボタンにかからないよう、画面の下端からは ECHO_FEET_CLEARANCE 以上あける。
-const ECHO_FEET_ART_Y = 1240
-const LAWN_TOP_ART_Y = 900
-const ECHO_FEET_CLEARANCE = 118
 // 大きくなっても、名前が画面上端のロゴ・ボタンの帯にかからないよう、エコーの枠の上端はここより下に置く。
 const ECHO_MIN_TOP = 96
 // どの画面でも、いちばん大きい段階（思春期）まで成長が見えるよう、この倍率まで入る大きさを上限にする。
@@ -202,6 +213,46 @@ const DRAGON_ART_ASPECT = 1164 / 1351
 // 原画像の芝生（x=170, y=900）に立つドラゴンの枠（680×478）を、画面内へ収まるようにする縮尺。
 function lawnCompanionScale(width: number, height: number) {
   return Math.min(Math.max(width / 1024, height / 1536), (width * 0.9) / 680, (height * 0.58) / 478)
+}
+
+// エコーの絵の、描かれている部分の上端と下端（足もと）を、絵の高さに対する割合で測る。
+// 絵ごとに下の透明な余白がちがう（0〜16％）ので、この下端を芝生に合わせると、どの姿も地面に立って見える。
+type ArtInk = { top: number; bottom: number }
+const artInkCache = new Map<string, ArtInk>()
+function measureArtInk(image: HTMLImageElement): ArtInk | null {
+  const src = image.currentSrc || image.src
+  const cached = artInkCache.get(src)
+  if (cached) return cached
+  const { naturalWidth, naturalHeight } = image
+  if (!image.complete || !naturalWidth || !naturalHeight) return null
+  const width = 160
+  const height = Math.max(1, Math.round((width * naturalHeight) / naturalWidth))
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) return null
+    context.drawImage(image, 0, 0, width, height)
+    const alpha = context.getImageData(0, 0, width, height).data
+    let first = -1
+    let last = -1
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (alpha[(y * width + x) * 4 + 3] > 40) {
+          if (first < 0) first = y
+          last = y
+          break
+        }
+      }
+    }
+    if (first < 0) return null
+    const ink = { top: first / height, bottom: (last + 1) / height }
+    artInkCache.set(src, ink)
+    return ink
+  } catch {
+    return null
+  }
 }
 
 // チュートリアルで次のシーンを再生するまでは、「次の一歩」に、そのシーンへ進むボタンを出す。
@@ -685,6 +736,10 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   // 孵化したエコーの足もとを芝生の上へ動かす量（px）
   const [echoFeetShift, setEchoFeetShift] = useState(0)
   const echoFeetShiftRef = useRef(0)
+  // 足もとの光と影を、絵の足もと（描かれている部分の下端）へ動かす量（px、成長の倍率をかける前）。
+  // 読み込みが終わった絵の src を覚えて、足もとを測りなおす。
+  const [echoGroundShift, setEchoGroundShift] = useState(0)
+  const [echoArtLoaded, setEchoArtLoaded] = useState('')
   // 生命力の段階が変わってから最初にふれたときは、その段階の「今の調子」の一言を見せる
   const quoteShownFor = useRef<string | null>(null)
   const [latchedVitalityText, setLatchedVitalityText] = useState<string | null>(null)
@@ -882,21 +937,40 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       setEchoNameLift(0)
       echoFeetShiftRef.current = 0
       setEchoFeetShift(0)
+      setEchoGroundShift(0)
       return
     }
     const measure = () => {
-      // 足もと（エコーの枠の下端）は芝生の上に置き、大きさや進化の段階が変わっても動かさない。
+      // 足もと（絵の描かれている部分の下端）は芝生の上に置き、大きさや進化の段階が変わっても動かさない。
       // 大きさは、はじめのドラゴンの半分ほどを基準に、思春期の大きさまで画面に収まる範囲にする。
       const rootBox = root.getBoundingClientRect()
       const buttonBox = button.getBoundingClientRect()
-      // 足もとを、背景の絵の芝生の上へ動かす（いまの移動量を差し引いた、もとの足もとから計算する）
+      // 絵は枠の中に contain で上下中央に置かれる。描かれている部分の上端と下端（足もと）の、枠の中での位置（割合）。
+      const image = eggImgRef.current
+      const ink = image ? measureArtInk(image) : null
+      let inkTop = 0
+      let inkBottom = 1
+      if (image && ink) {
+        const boxHeight = button.offsetHeight
+        const fitScale = Math.min(button.offsetWidth / image.naturalWidth, boxHeight / image.naturalHeight)
+        const contentHeight = image.naturalHeight * fitScale
+        const offset = (boxHeight - contentHeight) / 2
+        inkTop = (offset + ink.top * contentHeight) / boxHeight
+        inkBottom = (offset + ink.bottom * contentHeight) / boxHeight
+      }
+      const ground = stageBox.querySelector<HTMLElement>('.habitat-ground-light')
+      if (ground) {
+        const artFeet = button.offsetTop + inkBottom * button.offsetHeight
+        setEchoGroundShift(Math.round(artFeet - (ground.offsetTop + ground.offsetHeight / 2)))
+      }
+      // 足もと（絵の下端）を、背景の絵の何もない芝生の上へ動かす（いまの移動量を差し引いた、もとの足もとから計算する）。
+      // 池や植木鉢より手前（絵の y=ECHO_FEET_SAFE_ART_Y より下）は、sanctuaryCoverPositionY が「＋」の上に見せる。
       const width = root.clientWidth
       const height = root.clientHeight
       const artScale = Math.max(width / 1024, height / 1536)
       const bgTop = ((height - 1536 * artScale) * sanctuaryCoverPositionY(width, height)) / 100
-      const lawnTop = bgTop + LAWN_TOP_ART_Y * artScale
-      const feetY = Math.round(Math.max(Math.min(bgTop + ECHO_FEET_ART_Y * artScale, height - ECHO_FEET_CLEARANCE), Math.min(lawnTop + 40, height - ECHO_FEET_CLEARANCE)))
-      const naturalFeet = buttonBox.bottom - rootBox.top - echoFeetShiftRef.current
+      const feetY = Math.round(Math.min(bgTop + ECHO_FEET_ART_Y * artScale, height - ECHO_FEET_CLEARANCE))
+      const naturalFeet = buttonBox.top + inkBottom * buttonBox.height - rootBox.top - echoFeetShiftRef.current
       const shift = feetY - Math.round(naturalFeet)
       if (Math.abs(shift - echoFeetShiftRef.current) >= 1) {
         echoFeetShiftRef.current = shift
@@ -918,7 +992,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       const name = echoNameRef.current
       if (!name) return
       const feet = stageBox.offsetTop + button.offsetTop + button.offsetHeight
-      const artTop = feet - size * echoGrowth * 0.98
+      const artTop = feet - size * echoGrowth * (1 - inkTop)
       setEchoNameLift(Math.round(name.offsetTop + name.offsetHeight + 6 - artTop))
     }
     measure()
@@ -931,7 +1005,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       window.clearTimeout(settle)
       observer.disconnect()
     }
-  }, [echoGrowth, echoBaseSize])
+  }, [echoGrowth, echoBaseSize, echoArtLoaded])
 
   const touchEgg = (event: ReactMouseEvent<HTMLButtonElement>) => {
     setWhisperTap((count) => count + 1)
@@ -1251,7 +1325,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
               <i />{echoName}
             </span>
           )}
-          <div className={`habitat-echo-stage${evolved && echoSize ? ' has-echo-size' : ''}`} style={evolved && echoSize ? { '--echo-size': `${echoSize}px` } as CSSProperties : undefined}>
+          <div className={`habitat-echo-stage${evolved && echoSize ? ' has-echo-size' : ''}`} style={evolved && echoSize ? { '--echo-size': `${echoSize}px`, '--echo-ground-shift': `${echoGroundShift}px` } as CSSProperties : undefined}>
             <div className="habitat-ground-light" aria-hidden="true" />
             {showStoryBook && (
               <img
@@ -1283,6 +1357,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                   draggable="false"
                   data-vitality={financialEcho ? financialVitality : undefined}
                   data-vitality-state={financialEcho ? vitalityState.id : undefined}
+                  onLoad={evolved ? (event) => setEchoArtLoaded(event.currentTarget.currentSrc || event.currentTarget.src) : undefined}
                   onError={financialEcho ? (event) => {
                     // 生命力別画像が公開環境にまだ無い場合でも、いまの段階の姿（生命力100％）が消えないようにする。
                     const fallback = echoAppearance(stage, form, { rebelType, asset: adolescentAsset }).src

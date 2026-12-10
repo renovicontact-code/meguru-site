@@ -21904,6 +21904,30 @@ html .sanctuary-habitat.has-evolved .habitat-echo-stage.has-echo-size .habitat-e
 html .sanctuary-habitat.has-evolved .habitat-echo-stage.has-echo-size .habitat-ground-light {
   width: calc(var(--echo-size) * 0.92);
   height: calc(var(--echo-size) * 0.26);
+  /* 絵の足もと（描かれている部分の下端）に光と影の中心を合わせる（--echo-ground-shift：Sanctuary.tsx で測る） */
+  translate: 0 var(--echo-ground-shift, 0px);
+}
+
+/* 孵化したエコーは、ふわふわ浮かばず、芝生の上に立っている（上下にゆれる呼吸の動きをやめる）。
+   影も足もとに寄せ、下へ大きくずれた影で浮いて見えないようにする。
+   生命力が上がる演出（.is-vitality-* / .is-rise-waiting）とふれたときの反応（Web Animations）はそのまま見せる。 */
+html .sanctuary-habitat.has-evolved .habitat-echo-button:not(.is-vitality-charging):not(.is-vitality-transforming):not(.is-rise-waiting) > .habitat-echo-image {
+  animation: none;
+  filter: drop-shadow(0 2px 3px color-mix(in oklch, var(--habitat-primitive-night) 40%, transparent));
+}
+
+/* 足もとの光も脈打たせず、静かに灯したままにする。光の中に、足が芝生に触れているところの淡い影を落とす。 */
+html .sanctuary-habitat.has-evolved .habitat-echo-stage:not(:has(.is-vitality-rising)) .habitat-ground-light {
+  animation: none;
+  opacity: .72;
+}
+
+html .sanctuary-habitat.has-evolved .habitat-ground-light::after {
+  position: absolute;
+  inset: 34% 20%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, color-mix(in oklch, var(--habitat-primitive-night) 46%, transparent), transparent 70%);
+  content: "";
 }
 
 /* スマホでセリフが「次の一歩」の位置にしか入らないときは、そのあいだだけ「次の一歩」を隠し、
