@@ -24,7 +24,10 @@ import { isArchiveSoundKind, playSound, setSoundVolume } from './lib/sound'
 import { vimeoEmbedUrl } from '../lib/video-learning'
 import { localVideoUrl } from '../lib/local-video'
 import type { Book as TeachingBookData } from '../lib/data'
+import WornPagesNotice from './WornPagesNotice'
+import { WornPagesContext, companionVitalityForPages, pageWearFor, pendingGiftPages, type WornPagesState } from './wornPages'
 import './echo-archive.css'
+import './worn-pages.css'
 import type {
   AnswerRecord, Book, GenreId, QuestionPurpose, ReviewSession, Screen, VolumeStage,
 } from './types'
@@ -293,6 +296,7 @@ function Reading({ book, onClose, onNote, onReview, storyMode = false, onStoryCo
   return (
     <main className="reading-screen screen" id="main-content">
       <div className="reading-toolbar"><button className="back-button" onClick={onClose}><ArrowLeft size={18} />{backLabel}</button><span className="status-label is-shared"><Check size={14} />{storyMode ? '初回の学習' : `${VOLUME_LABELS[availableStage as VolumeStage]}まで獲得済み・学びの書に挟んであります`}</span></div>
+      {!storyMode && <WornPagesNotice className="is-reading" />}
       <div className="reading-layout">
         <article className="paper-reader">
           <div className="paper-topline"><GenreTag genre={book.genre} /><span>{VOLUME_LABELS[stage]}の学びのページ</span></div>
@@ -453,6 +457,7 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
         </div>
         <button type="button" className="collection-daily-link" onClick={onDaily}><MessageCircleQuestion size={18} /><span><b>日々の問いかけ</b><small>集めたページから、一日二回の問い</small></span><ArrowRight size={16} /></button>
       </section>
+      <WornPagesNotice className="is-collection" />
 
       <div className="collection-layout">
         <section className="collection-list-panel" aria-labelledby="collection-list-title">
@@ -582,6 +587,7 @@ function Detail({ book, answers, onBack, onRead, onAppend, onReview, onDaily, on
   return (
     <main className="detail-screen screen" id="main-content">
       <button className="back-button" onClick={onBack}><ArrowLeft size={18} />ページの一覧にもどる</button>
+      <WornPagesNotice className="is-detail" />
       <div className="detail-layout">
         <aside className="detail-cover"><PageTuck genre={book.genre} title={book.title} stage={acquiredStage(book)} /><span>学びの書に挟んだ日・{formatDate(book.discoveredAt)}</span></aside>
         <article className="memory-sheet">
@@ -939,6 +945,19 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     setStoryAcquisition(acquired.book)
   }
 
+  // エコー（ドラゴン）の生命力が 51％を切っているあいだは、学びのページがかすれ、ぼろぼろになる（worn-pages.css）。
+  // 物語の最初の学習（シーン3・4）では、読ませるページなので傷ませない。
+  const pageVitality = storyLearning ? null : companionVitalityForPages(echoGifts?.vitality)
+  const pageWear = pageWearFor(pageVitality)
+  const wornPages: WornPagesState = {
+    wear: pageWear,
+    vitality: pageVitality,
+    pendingPages: pendingGiftPages(state.books, echoGifts),
+    canGive: Boolean(echoGifts?.ready && onGiveEchoPages),
+    onGive: () => navigate('manage'),
+    onLearn: startLearning,
+  }
+
   const renderScreen = () => {
     if (screen === 'reading' && activeBook) return <Reading key={`${activeBook.id}-${storyLearning ? 1 : readingStage}`} book={activeBook} onClose={storyLearning ? onExit : () => navigate(readingReturnScreen)} onNote={storyLearning ? updateStoryNote : (note) => updateBook(activeBook.id, { note })} onReview={() => startReview(activeBook.id)} storyMode={storyLearning} onStoryComplete={completeStoryLearning} initialStage={storyLearning ? 1 : readingStage} closeLabel={storyLearning ? undefined : readingReturnScreen === 'collection' ? 'ページの一覧にもどる' : '学びの詳細にもどる'} />
     if (screen === 'manage') return <BookManager catalogBooks={state.catalogBooks} ownedBooks={state.books} genre={libraryGenre} onGenreChange={setLibraryGenre} onSave={saveManagedBook} reduced={reduced} echoGifts={echoGifts} onGiveEchoPages={onGiveEchoPages} onGoHome={onExit} />
@@ -956,7 +975,8 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const showBookIntro = screen === 'collection' && !storyLearning && bookIntro !== 'done'
   const quiet = screen !== 'collection'
   return (
-    <div ref={setShellElement} className={`echo-archive-app app-shell screen-${screen} ${reduced ? 'reduced-motion' : ''} ${state.largeText ? 'large-text' : ''}`}>
+    <WornPagesContext.Provider value={wornPages}>
+    <div ref={setShellElement} className={`echo-archive-app app-shell screen-${screen} pages-${pageWear} ${reduced ? 'reduced-motion' : ''} ${state.largeText ? 'large-text' : ''}`}>
       <a href="#main-content" className="skip-link">本文へ移動</a>
       <Atmosphere quiet={quiet} />
       {!storyLearning && <Header screen={screen} soundOn={state.soundOn} onSound={toggleSound} onLibrary={openLibrary} onManage={() => navigate('manage')} onSettings={() => { setSettingsOpen(true); setConfirmReset(false) }} onExit={exitToTop} />}
@@ -1001,5 +1021,6 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
         </Dialog.Portal>
       </Dialog.Root>
     </div>
+    </WornPagesContext.Provider>
   )
 }

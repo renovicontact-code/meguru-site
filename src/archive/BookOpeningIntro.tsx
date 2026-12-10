@@ -1,5 +1,6 @@
 import { siteUrl } from '@/lib/site-root'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useWornPages } from './wornPages'
 
 // 学びのページ コレクションを開くときの、学びの書が開く演出。
 // 通常：閉じた本が現れる → 表紙が手前へ開く → 挟んである学びのページが光とともに浮き上がる → 光に溶けてコレクションへ。
@@ -19,6 +20,8 @@ const SPARKS = Array.from({ length: 14 }, (_, index) => ({
 
 export default function BookOpeningIntro({ reduced, onReveal, onDone }: { reduced: boolean; onReveal: () => void; onDone: () => void }) {
   const [skipping, setSkipping] = useState(false)
+  // 生命力が 51％を切っているあいだは、古びた学びの書が開く
+  const { wear } = useWornPages()
   // 画像の読み込みを待ってから動かし、表紙のない数フレームを見せない（遅い回線では最大0.7秒で開始する）。
   const [ready, setReady] = useState(false)
   const loadedImages = useRef(0)
@@ -70,12 +73,12 @@ export default function BookOpeningIntro({ reduced, onReveal, onDone }: { reduce
       <div className="book-intro-scene" aria-hidden="true">
         <div className="book-intro-halo" />
         <div className="book-intro-book">
-          <img className="book-intro-open" src={siteUrl('echo-archive/learning-book-open-clean.webp')} alt="" width="746" height="569" draggable={false} onLoad={imageLoaded} onError={imageLoaded} />
+          <img className="book-intro-open" src={siteUrl(wear === 'intact' ? 'echo-archive/learning-book-open-clean.webp' : 'echo-archive/learning-book-open.webp')} alt="" width="746" height="569" draggable={false} onLoad={imageLoaded} onError={imageLoaded} />
           <div className="book-intro-light"><i /><i /><i /><i /><i /></div>
           {/* 本に挟んである学びのページ（紙）が、開いた本から少し浮き上がる */}
           <div className="book-intro-pages">{[-1, 0, 1].map((offset) => <img key={offset} src={siteUrl('meguru/scene3/assets/learning-page.webp')} alt="" draggable={false} style={{ '--page-offset': offset, '--page-lift': offset === 0 ? '-118%' : '-92%' } as CSSProperties} />)}</div>
           <div className="book-intro-cover-hinge">
-            <img className="book-intro-cover" src={siteUrl('echo-archive/learning-book-cover-clean.webp')} alt="" width="472" height="571" draggable={false} onLoad={imageLoaded} onError={imageLoaded} />
+            <img className="book-intro-cover" src={siteUrl(wear === 'intact' ? 'echo-archive/learning-book-cover-clean.webp' : 'echo-archive/learning-book-cover.webp')} alt="" width="472" height="571" draggable={false} onLoad={imageLoaded} onError={imageLoaded} />
           </div>
           <div className="book-intro-sparks">{SPARKS.map((spark, index) => <i key={index} style={{ '--spark-x': spark.x, '--spark-rise': spark.rise, '--spark-delay': spark.delay, width: spark.size, height: spark.size } as CSSProperties} />)}</div>
         </div>
