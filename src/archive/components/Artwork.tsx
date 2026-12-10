@@ -103,12 +103,12 @@ export function PageSheet({ genre, title, stage = 0, className = '' }: { genre: 
 
 // 学びの書から少し引き出した状態の学びのページ。選んだときは、本の中から紙がすっと出てくる。
 export function PageTuck({ genre, title, stage = 0, className = '' }: { genre: GenreId; title: string; stage?: number; className?: string }) {
-  // 生命力が 51％を切っているあいだは、学びの書の表紙も古びた姿にする
+  // 学びの書の表紙は、パステルの本の絵（少し斜めに置いた姿）。生命力が 51％を切っているあいだは、古びた姿にする
   const { wear } = useWornPages()
   return (
     <div className={`page-tuck ${stage <= 0 ? 'is-blank' : ''} ${className}`}>
       <div className="page-tuck-sheet"><PageSheet genre={genre} title={title} stage={stage} /></div>
-      <img className="page-tuck-book" src={siteUrl(wear === 'intact' ? 'echo-archive/learning-book-cover-clean.webp' : 'echo-archive/learning-book-cover.webp')} alt="" draggable={false} />
+      <img className="page-tuck-book" src={siteUrl(wear === 'intact' ? 'echo-archive/learning-book-cover-pastel.webp' : 'echo-archive/learning-book-cover.webp')} alt="" draggable={false} />
     </div>
   )
 }

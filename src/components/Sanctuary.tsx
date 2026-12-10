@@ -1007,6 +1007,26 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     }
   }, [echoGrowth, echoBaseSize, echoArtLoaded])
 
+  // 生命力カードは、エコー（弱ったドラゴン）にふれると出て、それ以外のところにふれると消える（Esc キーでも消える）。
+  // 生命力が上がっていく演出のあいだは、数値の動きを見せるため消さない。
+  useEffect(() => {
+    if (!dragonInfoVisible || risePhase !== 'idle') return
+    const hide = (event: PointerEvent) => {
+      const target = event.target
+      if (target instanceof Node && (echoButtonRef.current?.contains(target) || dragonButtonRef.current?.contains(target))) return
+      setDragonInfoVisible(false)
+    }
+    const hideOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDragonInfoVisible(false)
+    }
+    document.addEventListener('pointerdown', hide, true)
+    document.addEventListener('keydown', hideOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', hide, true)
+      document.removeEventListener('keydown', hideOnEscape)
+    }
+  }, [dragonInfoVisible, risePhase])
+
   const touchEgg = (event: ReactMouseEvent<HTMLButtonElement>) => {
     setWhisperTap((count) => count + 1)
     eggTouches.current += 1
