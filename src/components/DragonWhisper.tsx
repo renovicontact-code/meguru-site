@@ -11,6 +11,9 @@ const HEADER_BOTTOM = 64
 const MIN_SIDE_WIDTH = 180
 // メニューの項目が開ききるまでの時間（habitatOrbitPillIn 760ms ＋ 遅れ）
 const MENU_SETTLE_MS = 900
+// スマホでエコーが大きくなり、セリフが上の「次の一歩」にしか入らないときは、
+// そのあいだだけ「次の一歩」を薄く隠し、セリフはこの時間で消えて「次の一歩」を戻す。
+const CROWDED_WHISPER_MS = 7000
 
 type Placement = 'left' | 'right' | 'above' | 'stack'
 type Candidate = { placement: Placement; left: number; top: number; width: number; height: number; tailX?: number }
@@ -21,7 +24,31 @@ export default function DragonWhisper({ text, layoutKey }: { text: string; layou
   useLayoutEffect(() => {
     const bubble = bubbleRef.current
     if (!bubble) return
+    let yieldingDock: HTMLElement | null = null
+    let expireTimer = 0
+    let expired = false
+    const restoreDock = () => {
+      yieldingDock?.classList.remove('is-yielding')
+      yieldingDock = null
+    }
+    const yieldDock = (dock: HTMLElement | null) => {
+      if (expired || !dock) {
+        restoreDock()
+        return
+      }
+      if (yieldingDock !== dock) restoreDock()
+      dock.classList.add('is-yielding')
+      yieldingDock = dock
+      if (!expireTimer) {
+        expireTimer = window.setTimeout(() => {
+          expired = true
+          bubble.classList.add('is-expired')
+          restoreDock()
+        }, CROWDED_WHISPER_MS)
+      }
+    }
     const place = () => {
+      if (expired) return
       const dragon = dragonGeometry()
       if (!dragon) return
       const viewportWidth = window.innerWidth
@@ -141,6 +168,14 @@ export default function DragonWhisper({ text, layoutKey }: { text: string; layou
       bubble.style.top = `${Math.round(Math.max(HEADER_BOTTOM, Math.min(viewportHeight - EDGE - chosen.height, chosen.top)))}px`
       if (chosen.tailX !== undefined) bubble.style.setProperty('--whisper-tail-x', `${chosen.tailX}px`)
       bubble.dataset.placement = chosen.placement
+      const dock = document.querySelector<HTMLElement>('.habitat-next-step-dock:not(.is-hidden)')
+      const dockBox = dock?.getBoundingClientRect()
+      // 縁が数ピクセルかかるだけなら、「次の一歩」はそのまま見せる。
+      const chosenRect = rectOf(chosen)
+      const overDock = dockBox && dockBox.height > 0 && overlapArea(chosenRect, { left: dockBox.left, top: dockBox.top, right: dockBox.right, bottom: dockBox.bottom }) > 0
+        ? Math.min(chosenRect.bottom, dockBox.bottom) - Math.max(chosenRect.top, dockBox.top) > 6
+        : false
+      yieldDock(overDock ? dock : null)
     }
     place()
     // 生命力のカードは同じ描画で位置が決まり、メニューの項目は少し遅れて開ききるので、あとでもう一度合わせる。
@@ -152,8 +187,10 @@ export default function DragonWhisper({ text, layoutKey }: { text: string; layou
     return () => {
       window.cancelAnimationFrame(frame)
       window.clearTimeout(settle)
+      window.clearTimeout(expireTimer)
       stopWaiting()
       observer.disconnect()
+      restoreDock()
     }
   }, [text, layoutKey])
 

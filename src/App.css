@@ -21892,3 +21892,25 @@ html .sanctuary-habitat.has-evolved .habitat-echo-stage {
   scale: var(--echo-growth, 1);
   transform-origin: 50% calc(100% - 40px);
 }
+
+/* 孵化したエコーは、はじめのドラゴンとほぼ同じ高さを基準の大きさにする（--echo-size：Sanctuary.tsx で、
+   芝生に置くドラゴンの枠の高さと、足もとから上に使える高さから決める）。足もとの位置は変えない。 */
+html .sanctuary-habitat.has-evolved .habitat-echo-stage.has-echo-size .habitat-echo-button {
+  width: var(--echo-size);
+  height: var(--echo-size);
+}
+
+html .sanctuary-habitat.has-evolved .habitat-echo-stage.has-echo-size .habitat-ground-light {
+  width: calc(var(--echo-size) * 0.92);
+  height: calc(var(--echo-size) * 0.26);
+}
+
+/* スマホでセリフが「次の一歩」の位置にしか入らないときは、そのあいだだけ「次の一歩」を隠し、
+   セリフは数秒で消えて「次の一歩」を戻す（DragonWhisper.tsx）。 */
+html .habitat-next-step-dock.is-yielding { opacity: 0; }
+html .habitat-weak-dragon-whisper.is-placed.is-expired { animation: habitatWhisperOut .6s ease-in forwards; }
+@keyframes habitatWhisperOut {
+  from { opacity: 1; }
+  to { opacity: 0; visibility: hidden; }
+}
+html.motion-reduced .habitat-weak-dragon-whisper.is-placed.is-expired { animation: none; opacity: 0; visibility: hidden; }

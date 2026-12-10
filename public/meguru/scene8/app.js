@@ -135,6 +135,13 @@
   function readProgress() { try { return { ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') } } catch { return {} } }
   function workState() { try { return JSON.parse(localStorage.getItem(WORK_STORAGE_KEY) || '{}') } catch { return {} } }
   function mainState() { try { return JSON.parse(localStorage.getItem(MAIN_STORAGE_KEY) || '{}') } catch { return {} } }
+  // 孵化した瞬間から、エコーの生命力が1時間に 1 ずつ減り始める（すでに孵化していたときは数え直さない）
+  function startEchoVitalityClock(main, now) {
+    if (Number(main.evolutionStage) >= 1) return
+    main.financialEchoLastLearningAt = now
+    main.financialEchoAppliedDecayHours = 0
+    delete main.financialEchoAppliedDecayDays
+  }
 
   let progress = PREVIEW_MODE ? { stage: 's1', lineIndex: 0 } : readProgress()
   if (!PREVIEW_MODE && workState().completed === true) progress.workCompleted = true
@@ -670,6 +677,7 @@
       const previousRaw = localStorage.getItem(MAIN_STORAGE_KEY)
       try {
         const main = mainState()
+        startEchoVitalityClock(main, now)
         main.evolved = true
         main.evolutionStage = 1
         main.evolutionForm = echoForm
@@ -830,6 +838,7 @@
     const previousRaw = localStorage.getItem(MAIN_STORAGE_KEY)
     try {
       const main = mainState()
+      startEchoVitalityClock(main, new Date().toISOString())
       main.evolved = true
       main.evolutionStage = 1
       main.evolutionForm = id

@@ -131,9 +131,10 @@
   function writeVitality(main, after, now) {
     if (isHatched(main)) {
       main.financialEchoVitality = after
-      // 学んだ日として記録し、生命力が減り始めるまでの日数を数え直す
+      // 学んだ時刻として記録し、ここから1時間ごとに 1 ずつ減る時間を数え直す
       main.financialEchoLastLearningAt = now
-      main.financialEchoAppliedDecayDays = 0
+      main.financialEchoAppliedDecayHours = 0
+      delete main.financialEchoAppliedDecayDays
       return
     }
     main.dragonVitality = after

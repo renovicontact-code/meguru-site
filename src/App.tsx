@@ -28,7 +28,7 @@ const BirthRitual = lazy(() => import('./components/BirthRitual'))
 import type { Book, GenreId, Memory } from './lib/data'
 import { INITIAL_BOOKS, INITIAL_MEMORIES, INITIAL_STATS, dominantGenre, todayLabel } from './lib/data'
 import type { EchoStage, EvolvedEchoStage } from './lib/echo'
-import { ECHO_PAGE_VITALITY_GAIN, asEchoStage, currentEchoAvatar, echoName as getEchoName, financialEchoLearningRecovery, financialEchoVitalityDecay, financialEchoVitalityTransition, normalizeEchoName, normalizeFinancialEchoLearningTimestamp, normalizeFinancialEchoRecentGenres, normalizeFinancialEchoVitality } from './lib/echo'
+import { ECHO_PAGE_VITALITY_GAIN, asEchoStage, currentEchoAvatar, echoName as getEchoName, financialEchoElapsedHours, financialEchoLearningRecovery, financialEchoVitalityDecay, financialEchoVitalityTransition, normalizeEchoName, normalizeFinancialEchoLearningTimestamp, normalizeFinancialEchoRecentGenres, normalizeFinancialEchoVitality } from './lib/echo'
 import type { EchoRebelTypeId } from './lib/echo-art'
 import { isEchoRebelType, normalizeEchoAsset, preloadEchoArt, randomEchoAsset, randomEchoRebelType } from './lib/echo-art'
 import type { FinancialEchoVitalityReaction } from './lib/echo'
@@ -65,7 +65,8 @@ type SavedPrototype = {
   financialEchoVitality: number
   financialEchoLastLearningAt: string
   financialEchoRecentGenres: GenreId[]
-  financialEchoAppliedDecayDays: number
+  // 最後に学んだ時刻から数えて、すでに生命力を減らした時間（1時間に 1 減る）
+  financialEchoAppliedDecayHours: number
   // 反抗期のタイプ（形態ごとに3種。いまはランダムで決める）と、思春期の資産（4種）。docs/echo-evolution.md
   echoRebelType: EchoRebelTypeId | null
   echoAdolescentAsset: GenreId | null
@@ -252,12 +253,13 @@ function loadPrototype(): SavedPrototype {
         const financialEchoLastLearningAt = evolutionForm !== 'financial' && typeof parsed.echoVitalityAllFormsSince !== 'string'
           ? new Date(loadedAt).toISOString()
           : normalizeFinancialEchoLearningTimestamp(parsed.financialEchoLastLearningAt, loadedAt)
-        const financialEchoAppliedDecayDays = typeof parsed.financialEchoAppliedDecayDays === 'number' && Number.isFinite(parsed.financialEchoAppliedDecayDays)
-          ? Math.max(0, Math.floor(parsed.financialEchoAppliedDecayDays))
-          : 0
+        // 1時間に 1 減る仕組みに切り替える前の保存（日数で数えていた）は、切り替えた時点から数え始める（それまでの時間で一度に減らさない）
+        const financialEchoAppliedDecayHours = typeof parsed.financialEchoAppliedDecayHours === 'number' && Number.isFinite(parsed.financialEchoAppliedDecayHours)
+          ? Math.max(0, Math.floor(parsed.financialEchoAppliedDecayHours))
+          : financialEchoElapsedHours(financialEchoLastLearningAt, loadedAt)
         const savedVitality = normalizeFinancialEchoVitality(parsed.financialEchoVitality)
         const decay = evolutionStage > 0
-          ? financialEchoVitalityDecay(savedVitality, financialEchoRecentGenres, financialEchoLastLearningAt, financialEchoAppliedDecayDays, loadedAt)
+          ? financialEchoVitalityDecay(savedVitality, financialEchoLastLearningAt, financialEchoAppliedDecayHours, loadedAt)
           : null
         return {
           books: parsed.books,
@@ -281,7 +283,7 @@ function loadPrototype(): SavedPrototype {
           financialEchoVitality: decay?.vitality ?? savedVitality,
           financialEchoLastLearningAt,
           financialEchoRecentGenres,
-          financialEchoAppliedDecayDays: decay?.appliedDecayDays ?? financialEchoAppliedDecayDays,
+          financialEchoAppliedDecayHours: decay?.appliedDecayHours ?? financialEchoAppliedDecayHours,
           // 反抗期以降なのにタイプが無い（この仕組みより前に進化した）エコーも、3つの中からランダムに1つ決める
           echoRebelType: isEchoRebelType(parsed.echoRebelType, evolutionForm)
             ? parsed.echoRebelType
@@ -294,7 +296,7 @@ function loadPrototype(): SavedPrototype {
   } catch {
     // A blocked or malformed local store should never prevent the prototype from opening.
   }
-  return { books: INITIAL_BOOKS, memories: INITIAL_MEMORIES, stats: INITIAL_STATS, evolved: false, evolutionStage: 0, evolutionForm: null, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference: 'full', soundOn: true, bgmVolume: DEFAULT_BGM_VOLUME, sanctuaryTheme: 'night', adminMode: false, echoCustomName: null, financialEchoVitality: 100, financialEchoLastLearningAt: new Date(loadedAt).toISOString(), financialEchoRecentGenres: INITIAL_MEMORIES.slice(0, 4).map((memory) => memory.genre), financialEchoAppliedDecayDays: 0, echoRebelType: null, echoAdolescentAsset: null, echoVitalityAllFormsSince: new Date(loadedAt).toISOString() }
+  return { books: INITIAL_BOOKS, memories: INITIAL_MEMORIES, stats: INITIAL_STATS, evolved: false, evolutionStage: 0, evolutionForm: null, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference: 'full', soundOn: true, bgmVolume: DEFAULT_BGM_VOLUME, sanctuaryTheme: 'night', adminMode: false, echoCustomName: null, financialEchoVitality: 100, financialEchoLastLearningAt: new Date(loadedAt).toISOString(), financialEchoRecentGenres: INITIAL_MEMORIES.slice(0, 4).map((memory) => memory.genre), financialEchoAppliedDecayHours: 0, echoRebelType: null, echoAdolescentAsset: null, echoVitalityAllFormsSince: new Date(loadedAt).toISOString() }
 }
 
 export default function App() {
@@ -475,7 +477,7 @@ export default function App() {
   const [financialEchoVitality, setFinancialEchoVitality] = useState(initial.financialEchoVitality)
   const [financialEchoLastLearningAt, setFinancialEchoLastLearningAt] = useState(initial.financialEchoLastLearningAt)
   const [financialEchoRecentGenres, setFinancialEchoRecentGenres] = useState(initial.financialEchoRecentGenres)
-  const [financialEchoAppliedDecayDays, setFinancialEchoAppliedDecayDays] = useState(initial.financialEchoAppliedDecayDays)
+  const [financialEchoAppliedDecayHours, setFinancialEchoAppliedDecayHours] = useState(initial.financialEchoAppliedDecayHours)
   const [financialVitalityReaction, setFinancialVitalityReaction] = useState<FinancialEchoVitalityReaction | null>(null)
   const vitalityReactionId = useRef(0)
   const [soundOn, setSoundOn] = useState(initial.soundOn)
@@ -576,23 +578,23 @@ export default function App() {
 
   useEffect(() => {
     if (!financialEchoActive) return
+    // 1時間に 1 ずつ減る。開いたままでも1分ごとに確かめ、ちょうど1時間たったところで減らす
     const applyLearningDecay = () => {
       const decay = financialEchoVitalityDecay(
         financialEchoVitality,
-        financialEchoRecentGenres,
         financialEchoLastLearningAt,
-        financialEchoAppliedDecayDays,
+        financialEchoAppliedDecayHours,
       )
-      if (decay.additionalDays <= 0) return
+      if (decay.additionalHours <= 0) return
       const transition = financialEchoVitalityTransition(financialEchoVitality, decay.vitality)
       setFinancialEchoVitality(decay.vitality)
-      setFinancialEchoAppliedDecayDays(decay.appliedDecayDays)
+      setFinancialEchoAppliedDecayHours(decay.appliedDecayHours)
       if (transition) {
         vitalityReactionId.current += 1
         setFinancialVitalityReaction({ ...transition, id: vitalityReactionId.current })
       }
     }
-    const interval = window.setInterval(applyLearningDecay, 60 * 60 * 1000)
+    const interval = window.setInterval(applyLearningDecay, 60 * 1000)
     window.addEventListener('focus', applyLearningDecay)
     document.addEventListener('visibilitychange', applyLearningDecay)
     return () => {
@@ -600,7 +602,7 @@ export default function App() {
       window.removeEventListener('focus', applyLearningDecay)
       document.removeEventListener('visibilitychange', applyLearningDecay)
     }
-  }, [financialEchoActive, financialEchoVitality, financialEchoRecentGenres, financialEchoLastLearningAt, financialEchoAppliedDecayDays])
+  }, [financialEchoActive, financialEchoVitality, financialEchoLastLearningAt, financialEchoAppliedDecayHours])
 
   useEffect(() => {
     document.title = archiveOpen ? `めぐるマネーサロン — ${displayEchoName}の学びのページ` : `めぐるマネーサロン — ${displayEchoName}と学びのページ`
@@ -659,13 +661,13 @@ export default function App() {
         dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds,
         motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode,
         echoCustomName, financialEchoVitality,
-        financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayDays,
+        financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayHours,
         echoRebelType, echoAdolescentAsset, echoVitalityAllFormsSince,
       }))
     } catch {
       // The experience remains fully usable for this visit when storage is unavailable.
     }
-  }, [books, memories, stats, evolutionStage, evolutionForm, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode, echoCustomName, financialEchoVitality, financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayDays, echoRebelType, echoAdolescentAsset, echoVitalityAllFormsSince])
+  }, [books, memories, stats, evolutionStage, evolutionForm, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode, echoCustomName, financialEchoVitality, financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayHours, echoRebelType, echoAdolescentAsset, echoVitalityAllFormsSince])
 
   useEffect(() => {
     // 名前を確定するまでは初期プロフィールを保存せず、未登録状態を上書きしない。
@@ -880,7 +882,7 @@ export default function App() {
     if (financialEchoActive) {
       setFinancialEchoVitality(after)
       setFinancialEchoLastLearningAt(new Date().toISOString())
-      setFinancialEchoAppliedDecayDays(0)
+      setFinancialEchoAppliedDecayHours(0)
     } else {
       setDragonVitality(after)
       setDragonAct2Stage('complete')
@@ -937,7 +939,7 @@ export default function App() {
       setFinancialEchoVitality(recovery.vitality)
       setFinancialEchoRecentGenres(recovery.recentGenres)
       setFinancialEchoLastLearningAt(new Date().toISOString())
-      setFinancialEchoAppliedDecayDays(0)
+      setFinancialEchoAppliedDecayHours(0)
       if (transition) {
         vitalityReactionId.current += 1
         setFinancialVitalityReaction({ ...transition, id: vitalityReactionId.current })
@@ -949,7 +951,7 @@ export default function App() {
     setEvolutionForm(form)
     setEvolutionStage((current) => Math.max(current, 1) as EchoStage)
     setFinancialEchoLastLearningAt(new Date().toISOString())
-    setFinancialEchoAppliedDecayDays(0)
+    setFinancialEchoAppliedDecayHours(0)
   }, [])
 
   const completeEvolution = useCallback((nextStage: EvolvedEchoStage) => {
@@ -1029,7 +1031,7 @@ export default function App() {
         financialEchoVitality: 100,
         financialEchoLastLearningAt: new Date().toISOString(),
         financialEchoRecentGenres: INITIAL_MEMORIES.slice(0, 4).map((memory) => memory.genre),
-        financialEchoAppliedDecayDays: 0,
+        financialEchoAppliedDecayHours: 0,
         echoRebelType: null,
         echoAdolescentAsset: null,
         echoVitalityAllFormsSince: new Date().toISOString(),

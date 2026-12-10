@@ -182,6 +182,19 @@ const ECHO_VITAL_STATUS: Record<FinancialEchoVitalityStateId, string> = {
 }
 
 const ECHO_STAGE_GROWTH: Record<number, number> = { 1: 1, 2: 1.1, 3: 1.2 }
+// 孵化したエコーの基準の大きさ：はじめのドラゴン（芝生に置く枠の高さ）とほぼ同じ高さにする。
+const ECHO_DRAGON_HEIGHT_RATIO = 0.95
+// 大きくなっても、名前が画面上端のロゴ・ボタンの帯にかからないよう、エコーの枠の上端はここより下に置く。
+const ECHO_MIN_TOP = 96
+// どの画面でも、いちばん大きい段階（思春期）まで成長が見えるよう、この倍率まで入る大きさを上限にする。
+const ECHO_MAX_GROWTH = Math.max(...Object.values(ECHO_STAGE_GROWTH))
+// はじめのドラゴンの絵（1351×1164）は、芝生の枠の横幅いっぱいに置かれる。
+const DRAGON_ART_ASPECT = 1164 / 1351
+
+// 原画像の芝生（x=170, y=900）に立つドラゴンの枠（680×478）を、画面内へ収まるようにする縮尺。
+function lawnCompanionScale(width: number, height: number) {
+  return Math.min(Math.max(width / 1024, height / 1536), (width * 0.9) / 680, (height * 0.58) / 478)
+}
 
 // チュートリアルで次のシーンを再生するまでは、「次の一歩」に、そのシーンへ進むボタンを出す。
 const NEXT_SCENE_HREFS: Partial<Record<string, string>> = {
@@ -620,8 +633,12 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const [eggLine, setEggLine] = useState<string | null>(null)
   const [pickLine] = useState(() => createLinePicker())
   const eggTouches = useRef(0)
-  // 大きくなったぶん、名前をエコーの頭の上へ持ち上げる（エコーの枠の高さは画面幅で変わるので、実際の高さから決める）
+  // ふれるたびに、同じ一言でもセリフを出し直す（数秒で消えたセリフも、次にふれたら出る）
+  const [whisperTap, setWhisperTap] = useState(0)
+  // エコーの大きさと、その頭の上に置く名前の位置（実際の画面の大きさから決める）
   const echoButtonRef = useRef<HTMLButtonElement | null>(null)
+  const echoNameRef = useRef<HTMLSpanElement | null>(null)
+  const [echoSize, setEchoSize] = useState<number | null>(null)
   const [echoNameLift, setEchoNameLift] = useState(0)
   // 生命力の段階が変わってから最初にふれたときは、その段階の「今の調子」の一言を見せる
   const quoteShownFor = useRef<string | null>(null)
@@ -808,20 +825,51 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     }
   }, [reduced])
 
+  // 孵化したエコーは、はじめのドラゴンの絵の高さ（芝生の枠の横幅に合わせた高さ）を基準の大きさにする。
+  const echoBaseSize = evolved && artworkLayout ? 680 * lawnCompanionScale(artworkLayout.width, artworkLayout.height) * DRAGON_ART_ASPECT * ECHO_DRAGON_HEIGHT_RATIO : null
+
   useLayoutEffect(() => {
     const button = echoButtonRef.current
-    if (!button || echoGrowth === 1) {
+    const stageBox = button?.parentElement
+    const root = rootRef.current
+    if (!button || !stageBox || !root || echoBaseSize === null) {
+      setEchoSize(null)
       setEchoNameLift(0)
       return
     }
-    const measure = () => setEchoNameLift(Math.round((echoGrowth - 1) * button.offsetHeight))
+    const measure = () => {
+      // 足もと（エコーの枠の下端）は、大きさや進化の段階が変わっても動かない。
+      // そこから上に使える高さと画面の幅に、思春期の大きさまで収まる範囲で、ドラゴンと同じくらいの大きさにする。
+      const rootBox = root.getBoundingClientRect()
+      const buttonBox = button.getBoundingClientRect()
+      const bottom = buttonBox.bottom - rootBox.top
+      const centerX = buttonBox.left + buttonBox.width / 2
+      let minTop = ECHO_MIN_TOP
+      // 左上の「次の一歩」がエコーの頭の上にかかる画面（スマホ・縦長のタブレット）では、その下までにする。
+      const dockBox = root.querySelector<HTMLElement>('.habitat-next-step-dock')?.getBoundingClientRect()
+      if (dockBox && dockBox.height > 0) {
+        const half = (echoBaseSize * ECHO_MAX_GROWTH) / 4
+        if (dockBox.right > centerX - half && dockBox.left < centerX + half) minTop = Math.max(minTop, dockBox.bottom - rootBox.top + 8)
+      }
+      const fit = Math.min((bottom - minTop) / ECHO_MAX_GROWTH, (root.clientWidth - 24) / ECHO_MAX_GROWTH)
+      const size = Math.round(Math.max(110, Math.min(echoBaseSize, fit)))
+      setEchoSize(size)
+      // 名前は、大きくなったエコーの頭のすぐ上に置く（絵の上端の透明な余白ぶんだけ重ねる）。
+      const name = echoNameRef.current
+      if (!name) return
+      const feet = stageBox.offsetTop + button.offsetTop + button.offsetHeight
+      const artTop = feet - size * echoGrowth * 0.98
+      setEchoNameLift(Math.round(name.offsetTop + name.offsetHeight + 6 - artTop))
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(button)
+    observer.observe(root)
     return () => observer.disconnect()
-  }, [echoGrowth, eggReceived])
+  }, [echoGrowth, echoBaseSize])
 
   const touchEgg = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    setWhisperTap((count) => count + 1)
     eggTouches.current += 1
     const warmth = eggWarmth(eggTouches.current)
     setEggLine(pickLine(`egg-${warmth}`, EGG_TAP_LINES[warmth]))
@@ -833,8 +881,9 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     // 生命力が上がる演出の間（ふれるのを待っている間も）は、ふれたときの反応を重ねない（ドラゴンと同じ）
     if (financialEcho && risePhase !== 'idle') return
     setRiseWhisper(null)
-    // ドラゴンと同じく、ふれると名前と生命力のカードを出す（25未満では出さず、小さな身じろぎだけ）。
-    if (financialEcho) setDragonInfoVisible(financialVitality >= 25)
+    setWhisperTap((count) => count + 1)
+    // ふれると、生命力がいくつでも（0％でも）名前と生命力のカードを出す。
+    if (financialEcho) setDragonInfoVisible(true)
     // 生命力0の金融エコーは、弱ったドラゴンと同じ小さな身じろぎで応える。
     playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: financialEcho && financialVitality === 0 ? 'sleepy' : 'echo', reduced })
     playCompanionTouchSound(soundOn, financialEcho && financialVitality === 0 ? 'sleepy' : 'echo', financialEcho ? financialVitality : undefined)
@@ -865,6 +914,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     // 生命力が上がる演出の間（ふれるのを待っている間も）は、ふれたときの反応を重ねない
     if (risePhase !== 'idle') return
     setRiseWhisper(null)
+    setWhisperTap((count) => count + 1)
     if (dragonVitality < 25) {
       // 最も弱った状態では、状態カードや通常のセリフを出さず「…」だけを返す。
       setDragonInfoVisible(false)
@@ -1085,7 +1135,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     const { width, height } = artworkLayout
     const positionY = sanctuaryCoverPositionY(width, height) / 100
     // 原画像の芝生（x=170, y=900）を基準に、画面内へ収まるよう縮尺と位置を調整する。
-    const scale = Math.min(Math.max(width / 1024, height / 1536), (width * 0.9) / 680, (height * 0.58) / 478)
+    const scale = lawnCompanionScale(width, height)
     const left = (width - 1024 * scale) * 0.5
     const top = (height - 1536 * scale) * positionY
     const rectWidth = 680 * scale
@@ -1128,11 +1178,11 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       <div className="habitat-desk-layer" ref={deskLayerRef}>
         <div className="habitat-companion" style={weakDragonLayout}>
           {eggReceived && (
-            <span className="habitat-echo-name" style={echoNameLift ? { translate: `0 ${-echoNameLift}px` } : undefined}>
+            <span className="habitat-echo-name" ref={echoNameRef} style={echoNameLift ? { translate: `0 ${-echoNameLift}px` } : undefined}>
               <i />{echoName}
             </span>
           )}
-          <div className="habitat-echo-stage">
+          <div className={`habitat-echo-stage${evolved && echoSize ? ' has-echo-size' : ''}`} style={evolved && echoSize ? { '--echo-size': `${echoSize}px` } as CSSProperties : undefined}>
             <div className="habitat-ground-light" aria-hidden="true" />
             {showStoryBook && (
               <img
@@ -1237,7 +1287,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       )}
       {/* 弱ったドラゴン・卵・孵化したエコーのセリフは、同じ仕組みで「次の一歩」「＋」とメニューを避けて置く */}
       {(weakDragonCompanion || eggReceived) && whisper && createPortal(
-        <DragonWhisper key={whisper} text={whisper} layoutKey={`${placeMenuOpen || sceneMenuOpen}-${dragonInfoVisible}`} />,
+        <DragonWhisper key={`${whisperTap}:${whisper}`} text={whisper} layoutKey={`${placeMenuOpen || sceneMenuOpen}-${dragonInfoVisible}`} />,
         document.body
       )}
       <div className="habitat-sky-wash" aria-hidden="true" />

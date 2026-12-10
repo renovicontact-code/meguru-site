@@ -143,8 +143,16 @@ export function financialEchoVitalityTransition(previousValue: number, nextValue
 
 
 
-const FINANCIAL_ECHO_DAY_MS = 24 * 60 * 60 * 1000
-export const FINANCIAL_ECHO_LEARNING_GRACE_DAYS = 3
+// 孵化したあとのエコーの生命力は、1時間ごとに 1 ずつ減る（学びのページを与えると +25）。
+// 最後に学んだ時刻（学びのページを与えた時刻・孵化した時刻）から数えた時間のうち、まだ減らしていない分だけ減らす。
+const FINANCIAL_ECHO_HOUR_MS = 60 * 60 * 1000
+export const FINANCIAL_ECHO_DECAY_PER_HOUR = 1
+
+/** 最後に学んだ時刻から、いままでに経った時間（時間単位、切り捨て）。 */
+export function financialEchoElapsedHours(lastLearningAt: string, now = Date.now()) {
+  const lastLearningTime = Date.parse(lastLearningAt)
+  return Number.isFinite(lastLearningTime) ? Math.floor(Math.max(0, now - lastLearningTime) / FINANCIAL_ECHO_HOUR_MS) : 0
+}
 const GENRE_IDS: GenreId[] = ['financial', 'human', 'relationship', 'experience']
 
 export function normalizeFinancialEchoRecentGenres(value: unknown, fallback: GenreId[] = []): GenreId[] {
@@ -159,27 +167,18 @@ export function normalizeFinancialEchoLearningTimestamp(value: unknown, fallback
 
 export function financialEchoVitalityDecay(
   vitality: number,
-  recentGenres: GenreId[],
   lastLearningAt: string,
-  appliedDecayDays: number,
+  appliedDecayHours: number,
   now = Date.now(),
 ) {
-  const lastLearningTime = Date.parse(lastLearningAt)
-  const elapsedDays = Number.isFinite(lastLearningTime)
-    ? Math.floor(Math.max(0, now - lastLearningTime) / FINANCIAL_ECHO_DAY_MS)
-    : 0
-  const dueDecayDays = Math.max(0, elapsedDays - FINANCIAL_ECHO_LEARNING_GRACE_DAYS)
-  const additionalDays = Math.max(0, dueDecayDays - Math.max(0, Math.floor(appliedDecayDays)))
-  const diversity = new Set(recentGenres).size
-  const dailyRate = diversity >= 4 ? 1 : diversity === 3 ? 2 : diversity === 2 ? 3 : 4
-  const amount = additionalDays * dailyRate
+  const dueDecayHours = financialEchoElapsedHours(lastLearningAt, now)
+  const additionalHours = Math.max(0, dueDecayHours - Math.max(0, Math.floor(appliedDecayHours)))
+  const amount = additionalHours * FINANCIAL_ECHO_DECAY_PER_HOUR
   return {
     vitality: normalizeFinancialEchoVitality(vitality - amount),
-    appliedDecayDays: dueDecayDays,
+    appliedDecayHours: Math.max(dueDecayHours, Math.floor(appliedDecayHours)),
     amount,
-    additionalDays,
-    dailyRate,
-    diversity,
+    additionalHours,
   }
 }
 
