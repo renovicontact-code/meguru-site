@@ -183,9 +183,15 @@ const ECHO_VITAL_STATUS: Record<FinancialEchoVitalityStateId, string> = {
   curled: 'うずくまって休んでいます',
 }
 
-const ECHO_STAGE_GROWTH: Record<number, number> = { 1: 1, 2: 1.1, 3: 1.2 }
-// 孵化したエコーの基準の大きさ：はじめのドラゴン（芝生に置く枠の高さ）とほぼ同じ高さにする。
-const ECHO_DRAGON_HEIGHT_RATIO = 0.95
+// 進化するほど大きくなる（幼児期 1 → 反抗期 1.3 → 思春期 1.6。足もとを動かさずに大きくする）
+const ECHO_STAGE_GROWTH: Record<number, number> = { 1: 1, 2: 1.3, 3: 1.6 }
+// 孵化したエコーの基準の大きさ（幼児期）：はじめのドラゴン（芝生に置く枠の高さ）の半分ほど。芝生の上にちょこんと立つ大きさ。
+const ECHO_DRAGON_HEIGHT_RATIO = 0.5
+// 足もとを置く位置：背景の絵（1024×1536、画面いっぱいに cover 表示）の芝生の上の高さ。
+// 芝生は絵の y=900 あたりから下。「＋」ボタンにかからないよう、画面の下端からは ECHO_FEET_CLEARANCE 以上あける。
+const ECHO_FEET_ART_Y = 1240
+const LAWN_TOP_ART_Y = 900
+const ECHO_FEET_CLEARANCE = 118
 // 大きくなっても、名前が画面上端のロゴ・ボタンの帯にかからないよう、エコーの枠の上端はここより下に置く。
 const ECHO_MIN_TOP = 96
 // どの画面でも、いちばん大きい段階（思春期）まで成長が見えるよう、この倍率まで入る大きさを上限にする。
@@ -653,7 +659,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const ambientVitality = weakDragonCompanion ? dragonVitality : financialVitality
   const ambientRatio = Math.max(0, Math.min(100, ambientVitality)) / 100
   const backgroundRecovered = ambientVitality > 25
-  // 進化するたびに、エコーが少しずつ大きくなる（幼児期 1 → 反抗期 1.1 → 思春期 1.2。足もとを動かさずに大きくする）
+  // 進化するたびに、エコーが大きくなる（幼児期 1 → 反抗期 1.3 → 思春期 1.6。足もとを動かさずに大きくする）
   const echoGrowth = evolved ? ECHO_STAGE_GROWTH[stage] ?? 1 : 1
   const habitatVitalityStyle = {
     '--echo-growth': String(echoGrowth),
@@ -676,6 +682,9 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const echoNameRef = useRef<HTMLSpanElement | null>(null)
   const [echoSize, setEchoSize] = useState<number | null>(null)
   const [echoNameLift, setEchoNameLift] = useState(0)
+  // 孵化したエコーの足もとを芝生の上へ動かす量（px）
+  const [echoFeetShift, setEchoFeetShift] = useState(0)
+  const echoFeetShiftRef = useRef(0)
   // 生命力の段階が変わってから最初にふれたときは、その段階の「今の調子」の一言を見せる
   const quoteShownFor = useRef<string | null>(null)
   const [latchedVitalityText, setLatchedVitalityText] = useState<string | null>(null)
@@ -861,7 +870,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     }
   }, [reduced])
 
-  // 孵化したエコーは、はじめのドラゴンの絵の高さ（芝生の枠の横幅に合わせた高さ）を基準の大きさにする。
+  // 孵化したエコーは、はじめのドラゴンの絵の高さ（芝生の枠の横幅に合わせた高さ）の半分ほどを基準の大きさにする。
   const echoBaseSize = evolved && artworkLayout ? 680 * lawnCompanionScale(artworkLayout.width, artworkLayout.height) * DRAGON_ART_ASPECT * ECHO_DRAGON_HEIGHT_RATIO : null
 
   useLayoutEffect(() => {
@@ -871,14 +880,29 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     if (!button || !stageBox || !root || echoBaseSize === null) {
       setEchoSize(null)
       setEchoNameLift(0)
+      echoFeetShiftRef.current = 0
+      setEchoFeetShift(0)
       return
     }
     const measure = () => {
-      // 足もと（エコーの枠の下端）は、大きさや進化の段階が変わっても動かない。
-      // そこから上に使える高さと画面の幅に、思春期の大きさまで収まる範囲で、ドラゴンと同じくらいの大きさにする。
+      // 足もと（エコーの枠の下端）は芝生の上に置き、大きさや進化の段階が変わっても動かさない。
+      // 大きさは、はじめのドラゴンの半分ほどを基準に、思春期の大きさまで画面に収まる範囲にする。
       const rootBox = root.getBoundingClientRect()
       const buttonBox = button.getBoundingClientRect()
-      const bottom = buttonBox.bottom - rootBox.top
+      // 足もとを、背景の絵の芝生の上へ動かす（いまの移動量を差し引いた、もとの足もとから計算する）
+      const width = root.clientWidth
+      const height = root.clientHeight
+      const artScale = Math.max(width / 1024, height / 1536)
+      const bgTop = ((height - 1536 * artScale) * sanctuaryCoverPositionY(width, height)) / 100
+      const lawnTop = bgTop + LAWN_TOP_ART_Y * artScale
+      const feetY = Math.round(Math.max(Math.min(bgTop + ECHO_FEET_ART_Y * artScale, height - ECHO_FEET_CLEARANCE), Math.min(lawnTop + 40, height - ECHO_FEET_CLEARANCE)))
+      const naturalFeet = buttonBox.bottom - rootBox.top - echoFeetShiftRef.current
+      const shift = feetY - Math.round(naturalFeet)
+      if (Math.abs(shift - echoFeetShiftRef.current) >= 1) {
+        echoFeetShiftRef.current = shift
+        setEchoFeetShift(shift)
+      }
+      const bottom = feetY
       const centerX = buttonBox.left + buttonBox.width / 2
       let minTop = ECHO_MIN_TOP
       // 左上の「次の一歩」がエコーの頭の上にかかる画面（スマホ・縦長のタブレット）では、その下までにする。
@@ -898,10 +922,15 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       setEchoNameLift(Math.round(name.offsetTop + name.offsetHeight + 6 - artTop))
     }
     measure()
+    // 登場の演出が終わったあとにも、足もとの位置を測りなおす
+    const settle = window.setTimeout(measure, 700)
     const observer = new ResizeObserver(measure)
     observer.observe(button)
     observer.observe(root)
-    return () => observer.disconnect()
+    return () => {
+      window.clearTimeout(settle)
+      observer.disconnect()
+    }
   }, [echoGrowth, echoBaseSize])
 
   const touchEgg = (event: ReactMouseEvent<HTMLButtonElement>) => {
@@ -1216,7 +1245,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       />
       <SanctuaryLightCanvas reduced={reduced} />
       <div className="habitat-desk-layer" ref={deskLayerRef}>
-        <div className="habitat-companion" style={weakDragonLayout}>
+        <div className="habitat-companion" style={weakDragonLayout ?? (evolved && echoFeetShift ? { translate: `0 ${echoFeetShift}px` } : undefined)}>
           {eggReceived && (
             <span className="habitat-echo-name" ref={echoNameRef} style={echoNameLift ? { translate: `0 ${-echoNameLift}px` } : undefined}>
               <i />{echoName}

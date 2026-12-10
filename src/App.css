@@ -20503,11 +20503,11 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
   z-index: 29;
   top: 82px;
   left: var(--habitat-desktop-gutter, 40px);
-  width: min(400px, calc(100vw - 28px));
+  width: min(330px, calc(100vw - 28px));
   margin-top: 0;
-  padding: 12px 15px 12px;
+  padding: 9px 12px 10px;
   border: 1px solid rgba(242, 210, 138, .28);
-  border-radius: 14px;
+  border-radius: 12px;
   background: rgba(7, 24, 44, .84);
   box-shadow: 0 12px 32px rgba(7, 18, 32, .22);
   backdrop-filter: blur(14px);
@@ -20518,9 +20518,9 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
 }
 .motion-restore-notice + .habitat-next-step-dock { top: 142px; }
 .habitat-next-step-dock.is-hidden { opacity: 0; transform: translateY(-10px); }
-.habitat-next-step-dock > span { font-size: 11px; }
-.habitat-next-step-dock h2 { margin: 3px 0 6px; font-size: 18px; line-height: 1.45; }
-.habitat-next-step-dock p { margin: 0; color: #d5dfe0; font-size: 12px; line-height: 1.65; }
+.habitat-next-step-dock > span { font-size: 10px; }
+.habitat-next-step-dock h2 { margin: 2px 0 4px; font-size: 15px; line-height: 1.4; }
+.habitat-next-step-dock p { margin: 0; color: #d5dfe0; font-size: 11px; line-height: 1.55; }
 
 /* 輪の内側の行き先は「＋」の高さまで下りてくるので、開く条件の注記は行き先の上に出す */
 .habitat-place-orbit-item .habitat-place-pill-note { top: auto; bottom: calc(100% + 8px); }
@@ -20614,7 +20614,7 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
 }
 
 @media (max-width: 959px) {
-  .habitat-next-step-dock { left: 14px; width: min(380px, calc(100vw - 28px)); }
+  .habitat-next-step-dock { left: 14px; width: min(330px, calc(100vw - 28px)); }
 }
 @media (max-width: 699px) {
   .habitat-place-launcher {
@@ -20626,12 +20626,12 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
     --place-ring-ry2: 276px;
     bottom: calc(22px + env(safe-area-inset-bottom));
   }
-  .habitat-next-step-dock { top: 74px; right: 12px; left: 12px; width: auto; padding: 10px 12px; }
+  .habitat-next-step-dock { top: 70px; right: 12px; left: 12px; width: auto; padding: 8px 11px 9px; border-radius: 11px; }
   .motion-restore-notice + .habitat-next-step-dock { top: 132px; }
   .habitat-place-pill-text { font-size: 11px; }
-  .habitat-next-step-dock > span { font-size: 12px; }
-  .habitat-next-step-dock h2 { margin: 2px 0 4px; font-size: 16px; }
-  .habitat-next-step-dock p { font-size: 12px; }
+  .habitat-next-step-dock > span { font-size: 10px; }
+  .habitat-next-step-dock h2 { margin: 1px 0 3px; font-size: 14.5px; }
+  .habitat-next-step-dock p { font-size: 11px; line-height: 1.5; }
 }
 /* 横向きで高さの低い画面では、輪を低く平たくする */
 @media (max-height: 599px) {
@@ -20643,8 +20643,8 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
     bottom: calc(12px + env(safe-area-inset-bottom));
   }
   .habitat-place-pill-text { font-size: 10.5px; }
-  .habitat-next-step-dock { top: 64px; padding: 7px 10px; }
-  .habitat-next-step-dock h2 { margin: 2px 0 0; font-size: 15px; }
+  .habitat-next-step-dock { top: 64px; padding: 6px 10px; }
+  .habitat-next-step-dock h2 { margin: 1px 0 0; font-size: 14px; }
   .habitat-next-step-dock p { display: none; }
 }
 html.motion-reduced .habitat-place-trigger,
@@ -20799,16 +20799,16 @@ html .sanctuary-habitat .sanctuary-header-actions .icon-text-button.habitat-roun
 .habitat-next-step-dock .habitat-next-scene-button {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  margin-top: 10px;
-  padding: 0 16px 0 14px;
+  gap: 6px;
+  min-height: 36px;
+  margin: 7px 0 0;
+  padding: 0 13px 0 11px;
   border: 1px solid rgba(255, 236, 190, .75);
   border-radius: 999px;
   color: #2a1d02;
   background: linear-gradient(180deg, #f8e2a6, #e8c06a);
-  box-shadow: 0 8px 20px rgba(242, 210, 138, .22), inset 0 1px 0 rgba(255, 255, 255, .55);
-  font-size: 14px;
+  box-shadow: 0 6px 16px rgba(242, 210, 138, .2), inset 0 1px 0 rgba(255, 255, 255, .55);
+  font-size: 12.5px;
   font-weight: 700;
   letter-spacing: .02em;
   text-decoration: none;
@@ -20819,10 +20819,11 @@ html .sanctuary-habitat .sanctuary-header-actions .icon-text-button.habitat-roun
 .habitat-next-step-dock .habitat-next-scene-button:hover { filter: brightness(1.05); box-shadow: 0 10px 26px rgba(242, 210, 138, .34), inset 0 1px 0 rgba(255, 255, 255, .55); }
 .habitat-next-step-dock .habitat-next-scene-button:active { transform: translateY(1px) scale(.985); }
 .habitat-next-step-dock .habitat-next-scene-button:focus-visible { outline: 2px solid #f2d28a; outline-offset: 3px; }
+.habitat-next-step-dock .habitat-next-scene-button > svg { width: 13px; height: 13px; }
 .habitat-next-step-dock .habitat-next-scene-button > svg:last-child { margin-left: 2px; }
 .habitat-next-step-dock.is-hidden .habitat-next-scene-button { pointer-events: none; }
 @media (max-width: 699px) {
-  .habitat-next-step-dock .habitat-next-scene-button { margin-top: 8px; }
+  .habitat-next-step-dock .habitat-next-scene-button { margin-top: 6px; }
 }
 
 /* 学びのページを与えてすみかへ戻ったとき：まず生命力の数字とメーターが上がり（その間、体に光がたまっていく）、
@@ -21885,7 +21886,7 @@ html.motion-reduced .habitat-weak-dragon.is-vitality-charging > img,
 html.motion-reduced .habitat-echo-button.is-vitality-transforming > img,
 html.motion-reduced .habitat-weak-dragon.is-vitality-transforming > img { animation: none; }
 
-/* 進化するたびに、エコーが少しずつ大きくなる（--echo-growth：幼児期 1 → 反抗期 1.1 → 思春期 1.2。Sanctuary.tsx で設定）。
+/* 進化するたびに、エコーが大きくなる（--echo-growth：幼児期 1 → 反抗期 1.3 → 思春期 1.6。Sanctuary.tsx で設定）。
    足もとの光ごと、足もと（エコーの枠の下端）を中心に大きくするので、芝生に立つ位置は変わらない。
    名前は、大きくなったぶんだけ Sanctuary.tsx で持ち上げる。 */
 html .sanctuary-habitat.has-evolved .habitat-echo-stage {
@@ -21893,8 +21894,8 @@ html .sanctuary-habitat.has-evolved .habitat-echo-stage {
   transform-origin: 50% calc(100% - 40px);
 }
 
-/* 孵化したエコーは、はじめのドラゴンとほぼ同じ高さを基準の大きさにする（--echo-size：Sanctuary.tsx で、
-   芝生に置くドラゴンの枠の高さと、足もとから上に使える高さから決める）。足もとの位置は変えない。 */
+/* 孵化したエコーは、はじめのドラゴンの半分ほどの高さを基準の大きさにする（--echo-size：Sanctuary.tsx で、
+   芝生に置くドラゴンの枠の高さと、足もとから上に使える高さから決める）。足もとは背景の芝生の上に置く。 */
 html .sanctuary-habitat.has-evolved .habitat-echo-stage.has-echo-size .habitat-echo-button {
   width: var(--echo-size);
   height: var(--echo-size);
