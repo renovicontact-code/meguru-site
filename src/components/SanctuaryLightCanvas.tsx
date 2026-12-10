@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { sanctuaryArtRect } from '../lib/sanctuary-cover'
 
 type SanctuaryLightCanvasProps = {
   reduced?: boolean
@@ -10,6 +11,8 @@ type Leaf = { y: number; size: number; phase: number; speed: number; offset: num
 type Sunbeam = { startX: number; endX: number; topWidth: number; bottomWidth: number; alpha: number; phase: number }
 
 const TAU = Math.PI * 2
+// 庭の絵（1024×1536）の中の、池の水面の中心と大きさ。
+const POND_ART = { x: 352, y: 957, radiusX: 114, radiusY: 31 }
 const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value))
 
 function seeded(index: number, salt: number) {
@@ -162,23 +165,22 @@ export default function SanctuaryLightCanvas({ reduced = false }: SanctuaryLight
     }
 
     const drawPondRipples = (t: number) => {
-      // 共通の庭画像1024×1536内の池。すみかの cover 表示と同じ位置計算を使う。
-      const imageScale = Math.max(width / 1024, height / 1536)
-      const imageLeft = (width - 1024 * imageScale) * 0.5
-      const imageTop = (height - 1536 * imageScale) * (width >= height ? 0.6 : 0.48)
-      const centerX = imageLeft + 332 * imageScale
-      const centerY = imageTop + 956 * imageScale
+      // 共通の庭画像1024×1536内の池。背景の絵と同じ cover 位置（sanctuaryArtRect）で重ねる。
+      // 水面は石の縁の内側（絵の x=240〜465、y=927〜987）なので、波紋はその楕円の中だけに描く。
+      const { scale: imageScale, left: imageLeft, top: imageTop } = sanctuaryArtRect(width, height)
+      const centerX = imageLeft + POND_ART.x * imageScale
+      const centerY = imageTop + POND_ART.y * imageScale
 
       context.save()
       context.beginPath()
-      context.ellipse(centerX, centerY, 136 * imageScale, 42 * imageScale, 0, 0, TAU)
+      context.ellipse(centerX, centerY, POND_ART.radiusX * imageScale, POND_ART.radiusY * imageScale, 0, 0, TAU)
       context.clip()
       for (let index = 0; index < 4; index += 1) {
         // 最初の描画では rAF の時刻が start よりわずかに前になることがあるため、
         // 負の経過時間でも半径が負にならないよう、常に 0〜1 へ正規化する。
         const progress = ((t * 0.18 + index / 4) % 1 + 1) % 1
-        const radiusX = (8 + progress * 78) * imageScale
-        const radiusY = radiusX * 0.32
+        const radiusX = (8 + progress * 72) * imageScale
+        const radiusY = radiusX * 0.3
         const x = centerX + Math.sin(t * 0.4 + index) * 3 * imageScale
         const y = centerY + progress * 3 * imageScale
         const alpha = Math.sin(progress * Math.PI) * 0.2
