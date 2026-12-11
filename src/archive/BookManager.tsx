@@ -15,6 +15,7 @@ import {
   volumeFor, volumeInputCount, volumeIsReady, volumeTitle,
 } from './learning'
 import { learningPages } from '../lib/learning-pages'
+import { accountsEnabled } from '../lib/account'
 import type {
   Book, EvaluationKind, GenreId, LearningQuestion, LearningVolume,
   QuestionNumber, RatingCode, VolumeStage,
@@ -344,7 +345,20 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
   )
 }
 
-export default function BookManager({ catalogBooks, ownedBooks, genre, onGenreChange, onSave, reduced, echoGifts, onGiveEchoPages, onGoHome }: {
+export type ManagerSection = 'pages' | 'videos' | 'gifts'
+
+// 学びのページ管理・動画会員サイト管理は管理者だけ（canManage）。一般の会員には「エコーへの付与」だけを見せる。
+// ?book-manager=1&video-manager=1 や &book-editor=new の URL で開いても、一般の会員は付与の画面になる
+function firstSection(canManage: boolean, initialSection?: ManagerSection): ManagerSection {
+  if (!canManage) return 'gifts'
+  if (initialSection) return initialSection
+  const params = new URLSearchParams(window.location.search)
+  if (params.get('video-manager') === '1') return 'videos'
+  if (params.get('echo-gifts') === '1') return 'gifts'
+  return 'pages'
+}
+
+export default function BookManager({ catalogBooks, ownedBooks, genre, onGenreChange, onSave, reduced, echoGifts, onGiveEchoPages, onGoHome, canManage = true, initialSection }: {
   catalogBooks: Book[]
   ownedBooks: Book[]
   genre: GenreId
@@ -354,16 +368,17 @@ export default function BookManager({ catalogBooks, ownedBooks, genre, onGenreCh
   echoGifts?: EchoGiftState
   onGiveEchoPages?: (giftIds: string[]) => EchoGiftResult | null
   onGoHome: () => void
+  /** 学びのページ・動画会員サイトを編集できるか（管理者だけ） */
+  canManage?: boolean
+  /** 最初に開く画面（「エコーにページを与える」から来たときは gifts） */
+  initialSection?: ManagerSection
 }) {
   const [status, setStatus] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
-  const [editor, setEditor] = useState<EditorState>(() => new URLSearchParams(window.location.search).get('book-editor') === 'new' ? { mode: 'create' } : null)
-  const [section, setSection] = useState<'pages' | 'videos' | 'gifts'>(() => {
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('video-manager') === '1') return 'videos'
-    if (params.get('echo-gifts') === '1') return 'gifts'
-    return 'pages'
-  })
+  const [chosenSection, setSection] = useState<ManagerSection>(() => firstSection(canManage, initialSection))
+  const [editor, setEditor] = useState<EditorState>(() => firstSection(canManage, initialSection) === 'pages' && new URLSearchParams(window.location.search).get('book-editor') === 'new' ? { mode: 'create' } : null)
+  const section: ManagerSection = canManage ? chosenSection : 'gifts'
+  const shared = accountsEnabled()
   const [videoCreate, setVideoCreate] = useState(0)
   const books = useMemo<ManagedBook[]>(() => {
     const ownedIds = new Set(ownedBooks.map((book) => book.id))
@@ -392,13 +407,13 @@ export default function BookManager({ catalogBooks, ownedBooks, genre, onGenreCh
       <section className="manager-heading">
         <div><span className="chapter-label"><span />{section === 'videos' ? 'VIDEO SITE MANAGEMENT' : section === 'gifts' ? 'GIFTS TO ECHO' : 'LEARNING PAGE MANAGEMENT'}</span><h1 tabIndex={-1} data-screen-heading>{section === 'videos' ? '動画会員サイト管理' : section === 'gifts' ? 'エコーへの付与' : '学びのページ管理'}</h1><p>{section === 'videos' ? 'カテゴリ・トピック・タスク（動画）の追加・編集・表示順を、会員側の一覧と同じ内容で管理します。' : section === 'gifts' ? '獲得した学びのページを、エコーに与えたかどうかで一覧にします。まだ与えていないページは、まとめてエコーに与えられます。' : '学びのページ一枚ごとに、初級・中級・上級の書き込みとQ1〜Q5、元動画・出典・公開状態を管理します。'}</p></div>
         {section === 'pages' && <div className="manager-overview" aria-label={`登録${books.length}項目、獲得${acquiredCount}項目`}><span><strong><AnimatedNumber value={books.length} reduced={reduced} /></strong><small>学びのページ</small></span><span><strong><AnimatedNumber value={acquiredCount} reduced={reduced} /></strong><small>獲得済み</small></span><span><strong><AnimatedNumber value={books.filter((book) => book.draft).length} reduced={reduced} /></strong><small>下書きあり</small></span></div>}
-        {section !== 'gifts' && <button className="primary-button manager-new-button" onClick={() => section === 'videos' ? setVideoCreate((count) => count + 1) : openEditor({ mode: 'create' })}><Plus size={18} />{section === 'videos' ? 'タスクを追加' : '新しいページを登録'}</button>}
+        {canManage && section !== 'gifts' && <button className="primary-button manager-new-button" onClick={() => section === 'videos' ? setVideoCreate((count) => count + 1) : openEditor({ mode: 'create' })}><Plus size={18} />{section === 'videos' ? 'タスクを追加' : '新しいページを登録'}</button>}
       </section>
-      <div className="manager-view-tabs" role="group" aria-label="管理する項目の種類">
+      {canManage && <div className="manager-view-tabs" role="group" aria-label="管理する項目の種類">
         <button type="button" className={section === 'pages' ? 'active' : ''} aria-pressed={section === 'pages'} onClick={() => { setSection('pages'); setEditor(null) }}>学びのページ管理</button>
         <button type="button" className={section === 'videos' ? 'active' : ''} aria-pressed={section === 'videos'} onClick={() => { setSection('videos'); setEditor(null) }}>動画会員サイト管理</button>
         <button type="button" className={section === 'gifts' ? 'active' : ''} aria-pressed={section === 'gifts'} onClick={() => { setSection('gifts'); setEditor(null) }}>エコーへの付与</button>
-      </div>
+      </div>}
       {section === 'gifts' ? (echoGifts && onGiveEchoPages
         ? <EchoGiftSection ownedBooks={ownedBooks} gifts={echoGifts} onGive={onGiveEchoPages} onGoHome={onGoHome} reduced={reduced} />
         : <div className="manager-empty"><BookOpen size={32} /><h2>エコーへの付与を確かめられません</h2><p>すみかから学びの書を開き直してください。</p></div>
@@ -410,7 +425,11 @@ export default function BookManager({ catalogBooks, ownedBooks, genre, onGenreCh
           {filtered.length ? <div className="managed-book-list" aria-live="polite">{filtered.map((book) => <article className={`managed-book-item genre-border-${book.genre} ${book.acquired ? 'is-acquired' : 'is-unacquired'}`} key={book.id}><div className="managed-book-cover"><PageSheet genre={book.genre} title={book.title} stage={book.acquired ? acquiredStage(book) || 1 : 0} />{!book.acquired && <span><LockKeyhole size={15} /></span>}</div><div className="managed-book-main"><div className="managed-book-labels"><span className={`managed-book-status ${book.acquired ? 'acquired' : ''}`}>{book.acquired ? <><CheckCircle2 size={14} />{VOLUME_LABELS[acquiredStage(book) || 1]}まで獲得</> : <><LockKeyhole size={13} />未獲得</>}</span><span>{book.publicationStatus === 'published' ? '公開中' : '下書き・非公開'}</span>{book.draft && <span>編集下書きあり</span>}{hasThreeVolumes(book) && <span>三段階・五問</span>}</div><h3>{book.title || '無題の学び'}</h3><p>{book.summary}</p><div className="manager-book-source"><span>ID・{book.id}</span><span>元動画・{book.videoTitle || '未設定'}</span></div><div className="manager-content-status" aria-label="三段階と五問の入力状況">{stages.map((stage) => <span key={stage} className={volumeIsReady(book, stage) ? 'complete' : ''}>{VOLUME_LABELS[stage]} {volumeInputCount(book, stage)}/5</span>)}<span className={questionNumbers.every((number) => questionIsReady(book, number)) ? 'complete' : ''}>質問 {questionNumbers.filter((number) => questionIsReady(book, number)).length}/5</span></div><small>最終更新・{formatDateTime(book.updatedAt)}{book.acquired ? `　初回獲得・${formatDate(book.discoveredAt)}` : '　初回学習を完了すると、学びの書に挟まれます'}</small></div><div className="managed-book-actions"><button className="manager-edit-button" onClick={() => openEditor({ mode: 'edit', id: book.id })}><PenLine size={15} />内容を編集</button></div></article>)}</div> : <div className="manager-empty"><BookOpen size={32} /><h2>{genreBooks.length ? '条件に合う学びはありません' : `${GENRES[genre].label}の学びはまだありません`}</h2><p>{genreBooks.length ? '獲得状況や検索語を変えて、もう一度確かめてください。' : 'この資産分類で学びの項目を登録できます。'}</p>{genreBooks.length ? <button className="secondary-button" onClick={() => { setStatus('all'); setQuery('') }}>絞り込みを解除</button> : <button className="secondary-button" onClick={() => openEditor({ mode: 'create' })}><Plus size={16} />この資産で学びを登録<ArrowRight size={15} /></button>}</div>}
         </section>
       </>}
-      <p className="manager-storage-note">教材・獲得・再学習・回答はこのブラウザ内にのみ保存されます。他の端末とは同期されません。保存に失敗した場合は、編集中の入力内容を保持します。</p>
+      <p className="manager-storage-note">{shared
+        ? section === 'gifts'
+          ? '獲得したページとエコーに与えた記録は、アカウントに保存されます。ほかの端末でログインしても続きから使えます。'
+          : '「公開して保存」した学びのページは、全員の画面に反映されます（下書きは管理者だけに見えます）。獲得・再学習・回答は、会員ごとにアカウントへ保存されます。保存に失敗した場合は、編集中の入力内容を保持します。'
+        : '教材・獲得・再学習・回答はこのブラウザ内にのみ保存されます。他の端末とは同期されません。保存に失敗した場合は、編集中の入力内容を保持します。'}</p>
     </main>
   )
 }

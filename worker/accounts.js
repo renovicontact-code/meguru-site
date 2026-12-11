@@ -1,0 +1,1079 @@
+// 会員アカウントの記録を持つ Durable Object「AccountHub」（SQLite・無料プランで利用可）と、Worker と共通の小さな道具。
+//
+// ・サイト全体で 1 つだけ（名前 "accounts"）を使う。すべての読み書きをここで順番に処理するので、二重登録などが起きない。
+// ・パスワードそのものはサーバーに届かない。ブラウザが PBKDF2（60 万回）で作った「鍵」に、ここで HMAC を 1 回かけて照合する。
+//   無料プランは 1 リクエストの CPU が 10 ms までで、サーバーで PBKDF2 をかけると収まらないため（docs/accounts.md）。
+// ・利用者に見せてよい失敗は Error('STORE:<HTTP の状態>:<日本語の文面>') で投げる。
+//   RPC で Worker に戻ると独自のエラークラスは消えるので、文面に印を付けて Worker が HTTP の応答に読み替える。
+// ・Worker は 1 回の HTTP リクエストにつき、ここのメソッドを 1 回だけ呼ぶ（無料プランは DO の呼び出しも 1 日 10 万回まで）。
+//   そのため、ログインの確認（tokenHash）は各メソッドの中で行う。
+// ・大きくなりうるもの（学習の記録・会員一覧）は、ここで JSON の文字列にして返す。数 MB の JSON を Worker 側で
+//   もう一度読み書きすると、CPU の上限（10 ms）を超えるおそれがあるため。重い処理は Worker とここで分け合う。
+// ・時刻（now, ミリ秒）は Worker から受け取る（試験で結果を決めやすくするため）。
+//
+// 持つもの（表）:
+//   kv        設定値。pepper（HMAC の秘密の値。最初に必要になったときにここで作る）、content_rev（全体の内容の版）
+//   members   会員（ログインID・名前・種類・状態・照合用の値・学習の記録の版と要約）
+//   sessions  ログイン中の端末（クッキーの値そのものは保存せず、ハッシュだけ）
+//   links     招待リンク・パスワード再設定リンク（コードそのものは保存せず、ハッシュだけ）
+//   failures  ログインやコード入力の失敗（総当たり対策。1 時間より前のものは、ときどき消す）
+//   progress  会員ごとの学習の記録（端末の localStorage と同じキーと値。v が NULL は「消した」印）
+//   content   全員に配る内容（動画会員サイト・学びのページの一覧・シーン2の動画 URL）
+
+import { DurableObject } from 'cloudflare:workers'
+
+const MINUTE = 60 * 1000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+
+// 端末側の public/meguru/account-sync.js との約束の版。あちらの読み込み URL（?v=）にも使う
+export const SYNC_VERSION = 2
+export const SESSION_TTL = 60 * DAY // 最後に使ってから 60 日でログアウト
+const SESSION_TOUCH = HOUR // ログインの有効期限の延長は 1 時間に 1 回まで（書き込みを減らす）
+const MEMBER_TOUCH = MINUTE // 会員の「最終利用」の更新は 1 分に 1 回まで
+const FAILURE_WINDOW = 15 * MINUTE
+const FAILURE_KEEP = HOUR
+const LOGIN_ID_LIMIT = 10 // 同じログインIDで 15 分に 10 回まで失敗できる
+const LOGIN_IP_LIMIT = 30 // 同じ接続元から 15 分に 30 回まで
+const LINK_IP_LIMIT = 10 // リンクのコード・初期設定コードは、同じ接続元から 15 分に 10 回まで
+export const INVITE_DAYS = [7, 14, 30]
+const DEFAULT_INVITE_DAYS = 14
+const RESET_TTL = 3 * DAY
+const MAX_SYNC_ITEMS = 80
+const MAX_VALUE_LENGTH = 4_000_000 // 1 つの記録の上限（DO の 1 行の上限 8 MB に収める目安）
+const MAX_SUMMARY_LENGTH = 16 * 1024
+const MAX_CONTENT_LENGTH = 8 * 1024 * 1024
+
+export const LOGIN_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{2,31}$/
+// ブラウザが作る鍵・クッキーの値・ハッシュは、どれも 32 バイトの base64url（43 文字）
+export const KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/
+export const TOKEN_PATTERN = KEY_PATTERN
+const HASH_PATTERN = KEY_PATTERN
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+// 保存してよい学習の記録の名前。端末側（public/meguru/account-sync.js の SYNCED・SCENE_KEY）と同じものにそろえる
+const PROGRESS_KEYS = new Set([
+  'meguru-echo-prototype-v1', 'meguru-echo-archive-v1',
+  'meguru-salon-profile-v1', 'meguru-salon-profile-registered-v1',
+  'meguru-active-scene-v1',
+  'meguru-self-analysis-v1', 'meguru-echo-inheritance-v1', 'meguru-echo-inheritance-applied-v1',
+  'meguru-learning-loop-v1',
+  'meguru-video-playback-v1', 'meguru-video-site-progress-v1', 'meguru-video-seen-v1', 'meguru-video-story-guide-seen-v1',
+  'meguru-salon-chat-seen-v1', 'meguru-quadrant2-v1',
+])
+const SCENE_PROGRESS_KEY = /^meguru-scene\d{1,2}-progress-v1$/
+const isProgressKey = (key) => PROGRESS_KEYS.has(key) || SCENE_PROGRESS_KEY.test(key)
+// 学びの書。全員共通の学びのページ（catalogBooks）も中に入るので、サーバーから端末へ書くときは、共通のページも一緒に渡して入れ直させる
+const ARCHIVE_KEY = 'meguru-echo-archive-v1'
+// 1人の会員が保存できる記録の合計（バイト）。全員の情報が1つの保存先にあるので、1人で使い切れないようにする
+const MAX_PROGRESS_BYTES = 16 * 1024 * 1024
+export const CONTENT_NAMES = ['video-site', 'learning-books', 'learning-books-public', 'video-learning']
+// 0 / O・1 / I を除いた 32 文字（32 文字なので、乱数の下 5 ビットで偏りなく選べる）
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+// 登録されていないログインIDでも、照合の手間と時間を同じにするための値（どの照合値とも一致しない）
+const DUMMY_VERIFIER = 'A'.repeat(43)
+// 制御文字と、文字の向きを変える見えない文字（名前の表示が乱れる原因になる）
+const INVISIBLE_CHARS = new RegExp(`[\\x00-\\x1f\\x7f${String.fromCharCode(0x202a)}-${String.fromCharCode(0x202e)}${String.fromCharCode(0x2066)}-${String.fromCharCode(0x2069)}]`, 'g')
+
+const MESSAGES = {
+  loginRequired: 'ログインが必要です。もう一度ログインしてください。',
+  adminOnly: '管理者だけが使える機能です。',
+  wrongLogin: 'ログインIDかパスワードが違います。',
+  loginLocked: 'ログインの失敗が続いたため、しばらく時間をおいてからお試しください。',
+  codeLocked: '入力の失敗が続いたため、しばらく時間をおいてからお試しください。',
+  badLink: 'リンクが正しくないか、有効期限が切れています。管理者に新しいリンクを発行してもらってください。',
+  loginIdTaken: 'このログインIDはすでに使われています。別のIDにしてください。',
+  badLoginId: 'ログインIDは半角英数字と . _ - の3〜32文字で入力してください（最初の1文字は英数字です）。',
+  badKey: 'パスワードを確かめられませんでした。ページを読み込み直して、もう一度お試しください。',
+  wrongCurrent: '今のパスワードが違います。',
+  memberNotFound: '会員が見つかりません。画面を読み込み直してください。',
+  badFormat: '送信の形式が正しくありません。',
+}
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS members (
+  id TEXT PRIMARY KEY,
+  login_id TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL,
+  status TEXT NOT NULL,
+  verifier TEXT NOT NULL,
+  created_at INTEGER,
+  created_by TEXT,
+  pw_changed_at INTEGER,
+  last_login_at INTEGER,
+  last_seen_at INTEGER,
+  progress_rev INTEGER NOT NULL DEFAULT 0,
+  summary TEXT,
+  summary_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  member_id TEXT NOT NULL,
+  created_at INTEGER,
+  last_seen_at INTEGER,
+  expires_at INTEGER,
+  ua TEXT
+);
+CREATE INDEX IF NOT EXISTS sessions_member ON sessions(member_id);
+CREATE TABLE IF NOT EXISTS links (
+  id TEXT PRIMARY KEY,
+  code_hash TEXT UNIQUE NOT NULL,
+  hint TEXT,
+  kind TEXT NOT NULL,
+  name TEXT,
+  role TEXT,
+  member_id TEXT,
+  created_by TEXT,
+  created_at INTEGER,
+  expires_at INTEGER,
+  used_at INTEGER,
+  used_by TEXT,
+  revoked_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS failures (key TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS failures_key ON failures(key, at);
+CREATE TABLE IF NOT EXISTS progress (
+  member_id TEXT NOT NULL,
+  k TEXT NOT NULL,
+  v TEXT,
+  rev INTEGER NOT NULL,
+  updated_at INTEGER,
+  PRIMARY KEY (member_id, k)
+);
+CREATE TABLE IF NOT EXISTS content (
+  name TEXT PRIMARY KEY,
+  body TEXT NOT NULL,
+  rev INTEGER NOT NULL,
+  updated_at INTEGER,
+  updated_by TEXT
+);
+`
+
+// ─── Worker と共通の道具 ───
+
+const encoder = new TextEncoder()
+
+// 利用者に見せてよい失敗（status は HTTP の状態）
+function fail(status, message) {
+  return new Error(`STORE:${status}:${message}`)
+}
+
+// RPC で戻ってきた失敗から、HTTP の状態と文面を取り出す（STORE: の印がなければ null）
+export function parseStoreError(error) {
+  const text = error && typeof error.message === 'string' ? error.message : ''
+  const index = text.indexOf('STORE:')
+  if (index < 0) return null
+  const match = /^STORE:(\d{3}):([\s\S]*)$/.exec(text.slice(index))
+  return match ? { status: Number(match[1]), message: match[2] } : null
+}
+
+export function b64url(bytes) {
+  let binary = ''
+  for (let index = 0; index < bytes.length; index += 1) binary += String.fromCharCode(bytes[index])
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+export function b64urlDecode(text) {
+  const base = text.replace(/-/g, '+').replace(/_/g, '/')
+  const binary = atob(base + '='.repeat((4 - (base.length % 4)) % 4))
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+  return bytes
+}
+
+export const randomToken = (size = 32) => b64url(crypto.getRandomValues(new Uint8Array(size)))
+
+export async function sha256Text(text) {
+  return b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text))))
+}
+
+// クッキーの値そのものは保存しない。照合にはこのハッシュを使う
+export const hashSessionToken = (token) => sha256Text(`session:${token}`)
+
+// 招待・再設定のコードは、大文字・小文字やハイフン・空白（全角も）の違いを問わない
+export const normalizeLinkCode = (value) => String(value ?? '').normalize('NFKC').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 64)
+export const hashLinkCode = (code) => sha256Text(`link:${normalizeLinkCode(code)}`)
+
+export function newLinkCode() {
+  let code = ''
+  for (const byte of crypto.getRandomValues(new Uint8Array(12))) code += CODE_ALPHABET[byte & 31]
+  return code
+}
+
+export const formatLinkCode = (code) => code.match(/.{1,4}/g).join('-')
+
+// ブラウザ側（public/login/password.js）と同じ決まり。鍵の salt にも使うので、ここを変えるとログインできなくなる
+// 全角で打った英数字も半角と同じに扱う（NFKC）。ログイン画面（public/login/password.js）と同じ手順
+export const normalizeLoginId = (value) => (typeof value === 'string' ? value.normalize('NFKC').trim().toLowerCase() : '')
+
+// 長さが同じなら、中身によらず同じ時間で比べる
+export function sameText(a, b) {
+  const left = encoder.encode(String(a))
+  const right = encoder.encode(String(b))
+  if (left.byteLength !== right.byteLength) {
+    crypto.subtle.timingSafeEqual(left, left)
+    return false
+  }
+  return crypto.subtle.timingSafeEqual(left, right)
+}
+
+// 「ログイン中の端末」に出す短い名前（例: iPhone・Safari）
+export function deviceLabel(userAgent) {
+  const ua = String(userAgent || '').slice(0, 512)
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
+    : /CrOS/.test(ua) ? 'Chromebook' : /Macintosh|Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : ''
+  const browser = /\bLine\//.test(ua) ? 'LINE' : /Edg(?:A|iOS)?\//.test(ua) ? 'Edge' : /FxiOS\/|Firefox\//.test(ua) ? 'Firefox'
+    : /SamsungBrowser\//.test(ua) ? 'Samsung Internet' : /CriOS\/|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : ''
+  if (os && browser) return `${os}・${browser}`
+  return os || '不明な端末'
+}
+
+// 短い文字列の指紋（ページの ETag 用）。FNV-1a 32 ビット
+export function fnv1a(text) {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+// ─── 入力の確認 ───
+
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const clock = (now) => (Number.isFinite(now) ? now : Date.now())
+const cleanIp = (ip) => String(ip || 'local').slice(0, 64)
+const cleanLabel = (label) => String(label || '不明な端末').replace(INVISIBLE_CHARS, '').slice(0, 40)
+
+function cleanName(value) {
+  const name = String(typeof value === 'string' ? value : '').normalize('NFKC').replace(INVISIBLE_CHARS, '').replace(/\s+/g, ' ').trim()
+  if (!name) throw fail(400, 'お名前を入力してください。')
+  if ([...name].length > 40) throw fail(400, 'お名前は40文字以内で入力してください。')
+  return name
+}
+
+function cleanLoginId(value) {
+  const loginId = normalizeLoginId(value)
+  if (!LOGIN_ID_PATTERN.test(loginId)) throw fail(400, MESSAGES.badLoginId)
+  return loginId
+}
+
+function cleanRole(value) {
+  if (value !== 'admin' && value !== 'member') throw fail(400, '種類（一般・管理者）の指定が正しくありません。')
+  return value
+}
+
+// UTF-8 にしたときのバイト数（文字列を作り直さずに数える）
+function utf8Length(text) {
+  let bytes = text.length
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code >= 0x800) {
+      // サロゲートペア（4 バイト）は 2 つの単位で 4 バイト、それ以外は 3 バイト
+      bytes += code >= 0xd800 && code <= 0xdbff ? 1 : 2
+    } else if (code >= 0x80) {
+      bytes += 1
+    }
+  }
+  return bytes
+}
+
+// /api/sync の本文（JSON の文字列のまま Worker から届く）を読む
+function parseSyncBody(text) {
+  let body
+  try {
+    body = JSON.parse(typeof text === 'string' ? text : '')
+  } catch {
+    throw fail(400, MESSAGES.badFormat)
+  }
+  if (!isPlainObject(body)) throw fail(400, MESSAGES.badFormat)
+  // 画面を開いたときの会員（ログインしている会員と照らし合わせる）
+  const memberId = typeof body.memberId === 'string' ? body.memberId : ''
+  const baseRev = Number.isSafeInteger(body.baseRev) && body.baseRev >= 0 ? body.baseRev : 0
+  const source = body.items === undefined ? {} : body.items
+  if (!isPlainObject(source)) throw fail(400, MESSAGES.badFormat)
+  const items = Object.entries(source)
+  if (items.length > MAX_SYNC_ITEMS) throw fail(400, '一度に送る記録が多すぎます。')
+  for (const [key, value] of items) {
+    if (!isProgressKey(key)) throw fail(400, '保存できない名前の記録が含まれています。')
+    if (value !== null && typeof value !== 'string') throw fail(400, MESSAGES.badFormat)
+    if (typeof value === 'string' && value.length > MAX_VALUE_LENGTH) throw fail(413, '大きすぎる記録があるため保存できません。')
+  }
+  // bases … 鍵ごとの「もとにした版」。無い鍵は確かめない（古い画面から）
+  const bases = {}
+  if (isPlainObject(body.bases)) {
+    for (const [key, value] of Object.entries(body.bases)) if (Number.isSafeInteger(value) && value >= 0) bases[key] = value
+  }
+  // 要約（管理者の会員一覧に出す）は 16 KB まで。超えたら今回は保存しない
+  let summary
+  if (isPlainObject(body.summary)) {
+    const text = JSON.stringify(body.summary)
+    if (text.length <= MAX_SUMMARY_LENGTH) summary = text
+  }
+  return { memberId, baseRev, items, bases, summary }
+}
+
+// 端末の同期クッキー（Worker が読み取った値）。形が崩れていれば null
+function cleanClient(client) {
+  if (!isPlainObject(client)) return null
+  const { memberId, rev, contentRev, role } = client
+  if (typeof memberId !== 'string' || !ID_PATTERN.test(memberId)) return null
+  if (!Number.isSafeInteger(rev) || rev < 0 || !Number.isSafeInteger(contentRev) || contentRev < 0) return null
+  if (role !== 'admin' && role !== 'member') return null
+  return { memberId, rev, contentRev, role }
+}
+
+// ─── 返す形 ───
+
+const memberPublic = (me) => ({ id: me.id, loginId: me.loginId, name: me.name, role: me.role, status: me.status })
+
+function memberView(row) {
+  return {
+    id: row.id,
+    loginId: row.login_id,
+    name: row.name,
+    role: row.role,
+    status: row.status,
+    createdAt: row.created_at ?? null,
+    pwChangedAt: row.pw_changed_at ?? null,
+    lastLoginAt: row.last_login_at ?? null,
+    lastSeenAt: row.last_seen_at ?? null,
+  }
+}
+
+function linkState(row, now) {
+  if (row.revoked_at) return 'revoked'
+  if (row.used_at) return 'used'
+  if (row.expires_at <= now) return 'expired'
+  return 'active'
+}
+
+function linkView(row, now) {
+  return {
+    id: row.id,
+    kind: row.kind,
+    name: row.kind === 'reset' ? (row.member_name ?? row.name ?? '') : (row.name ?? ''),
+    role: row.kind === 'reset' ? (row.member_role ?? row.role) : row.role,
+    memberId: row.member_id ?? null,
+    loginId: row.kind === 'reset' ? (row.member_login_id ?? null) : null,
+    hint: row.hint ?? '',
+    createdAt: row.created_at,
+    createdBy: row.created_by_name ?? '',
+    expiresAt: row.expires_at,
+    usedAt: row.used_at ?? null,
+    usedBy: row.used_by_name ?? '',
+    revokedAt: row.revoked_at ?? null,
+    state: linkState(row, now),
+  }
+}
+
+const SESSION_QUERY = `
+  SELECT s.member_id, s.last_seen_at AS session_seen_at, s.expires_at,
+         m.login_id, m.name, m.role, m.status, m.progress_rev, m.last_seen_at AS member_seen_at
+  FROM sessions s JOIN members m ON m.id = s.member_id
+  WHERE s.token_hash = ?`
+
+const LINK_QUERY = `
+  SELECT l.*, m.name AS member_name, m.login_id AS member_login_id, m.role AS member_role,
+         c.name AS created_by_name, u.name AS used_by_name
+  FROM links l
+  LEFT JOIN members m ON m.id = l.member_id
+  LEFT JOIN members c ON c.id = l.created_by
+  LEFT JOIN members u ON u.id = l.used_by`
+
+const UPSERT_PROGRESS = `
+  INSERT INTO progress (member_id, k, v, rev, updated_at) VALUES (?, ?, ?, ?, ?)
+  ON CONFLICT(member_id, k) DO UPDATE SET v = excluded.v, rev = excluded.rev, updated_at = excluded.updated_at`
+
+// 新しいログイン（クッキーの値とそのハッシュ）。ハッシュの計算は非同期なので、書き込みの前に用意しておく
+async function prepareSession() {
+  const token = randomToken(32)
+  return { token, tokenHash: await hashSessionToken(token) }
+}
+
+export class AccountHub extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env)
+    this.sql = ctx.storage.sql
+    this.hmacKey = null
+    ctx.blockConcurrencyWhile(async () => {
+      this.sql.exec(SCHEMA)
+    })
+  }
+
+  // ─── 小さな道具 ───
+
+  one(query, ...params) {
+    return this.sql.exec(query, ...params).toArray()[0] ?? null
+  }
+
+  all(query, ...params) {
+    return this.sql.exec(query, ...params).toArray()
+  }
+
+  kvGet(key) {
+    const row = this.one('SELECT v FROM kv WHERE k = ?', key)
+    return row ? row.v : null
+  }
+
+  kvSet(key, value) {
+    this.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', key, value)
+  }
+
+  contentRev() {
+    return Number(this.kvGet('content_rev')) || 0
+  }
+
+  contentRevs() {
+    const revs = {}
+    for (const row of this.all('SELECT name, rev FROM content')) revs[row.name] = Number(row.rev)
+    return revs
+  }
+
+  // その会員に配る学びのページ（管理者は下書きを含む一覧、一般の会員は公開中のものだけ）。まだ無ければ null
+  sharedBooks(role) {
+    const row = this.one('SELECT body FROM content WHERE name = ?', role === 'admin' ? 'learning-books' : 'learning-books-public')
+    return row ? row.body : null
+  }
+
+  activeAdminCount() {
+    return Number(this.one("SELECT COUNT(*) AS n FROM members WHERE role = 'admin' AND status = 'active'").n)
+  }
+
+  memberRow(memberId) {
+    return typeof memberId === 'string' && ID_PATTERN.test(memberId) ? this.one('SELECT * FROM members WHERE id = ?', memberId) : null
+  }
+
+  // ブラウザが作った鍵から、保存・照合に使う値を作る（HMAC-SHA256。鍵の形が違えば null）
+  async verifierFor(key) {
+    if (typeof key !== 'string' || !KEY_PATTERN.test(key)) return null
+    if (!this.hmacKey) {
+      let pepper = this.kvGet('pepper')
+      if (!pepper) {
+        this.sql.exec("INSERT OR IGNORE INTO kv (k, v) VALUES ('pepper', ?)", b64url(crypto.getRandomValues(new Uint8Array(32))))
+        pepper = this.kvGet('pepper')
+      }
+      this.hmacKey = await crypto.subtle.importKey('raw', b64urlDecode(pepper), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    }
+    return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', this.hmacKey, b64urlDecode(key))))
+  }
+
+  // ─── 総当たり対策 ───
+
+  checkLimit(key, limit, message, now) {
+    if (Math.random() < 0.05) this.sql.exec('DELETE FROM failures WHERE at < ?', now - FAILURE_KEEP)
+    const row = this.one('SELECT COUNT(*) AS n FROM failures WHERE key = ? AND at > ?', key, now - FAILURE_WINDOW)
+    if (Number(row.n) >= limit) throw fail(429, message)
+  }
+
+  noteFailure(key, now) {
+    this.sql.exec('INSERT INTO failures (key, at) VALUES (?, ?)', key, now)
+  }
+
+  // ─── ログインの確認 ───
+
+  // ログイン中か確かめる（切れていれば 401）。使われたら有効期限を延ばす
+  session(tokenHash, now) {
+    if (typeof tokenHash !== 'string' || !HASH_PATTERN.test(tokenHash)) throw fail(401, MESSAGES.loginRequired)
+    const row = this.one(SESSION_QUERY, tokenHash)
+    if (!row) throw fail(401, MESSAGES.loginRequired)
+    if (row.expires_at <= now || row.status !== 'active') {
+      this.sql.exec('DELETE FROM sessions WHERE token_hash = ?', tokenHash)
+      throw fail(401, MESSAGES.loginRequired)
+    }
+    if (now - row.session_seen_at >= SESSION_TOUCH) {
+      this.sql.exec('UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?', now, now + SESSION_TTL, tokenHash)
+    }
+    return {
+      id: row.member_id,
+      loginId: row.login_id,
+      name: row.name,
+      role: row.role,
+      status: row.status,
+      progressRev: Number(row.progress_rev),
+      seenAt: row.member_seen_at,
+    }
+  }
+
+  admin(tokenHash, now) {
+    const me = this.session(tokenHash, now)
+    if (me.role !== 'admin') throw fail(403, MESSAGES.adminOnly)
+    return me
+  }
+
+  touchMember(me, now) {
+    if (!me.seenAt || now - me.seenAt >= MEMBER_TOUCH) this.sql.exec('UPDATE members SET last_seen_at = ? WHERE id = ?', now, me.id)
+  }
+
+  insertSession(prepared, memberId, ua, now) {
+    if (Math.random() < 0.05) this.sql.exec('DELETE FROM sessions WHERE expires_at < ?', now)
+    this.sql.exec(
+      'INSERT INTO sessions (token_hash, member_id, created_at, last_seen_at, expires_at, ua) VALUES (?, ?, ?, ?, ?, ?)',
+      prepared.tokenHash, memberId, now, now, now + SESSION_TTL, cleanLabel(ua),
+    )
+  }
+
+  signedIn(prepared, memberId) {
+    const row = this.one('SELECT * FROM members WHERE id = ?', memberId)
+    return { token: prepared.token, member: { id: row.id, loginId: row.login_id, name: row.name, role: row.role, status: row.status } }
+  }
+
+  // 使える（未使用・期限内・取り消されていない）リンク。発行した人が今も有効な管理者であること。
+  // 再設定リンクは、相手の会員が利用中のときだけ
+  usableLink(codeHash, now) {
+    if (typeof codeHash !== 'string' || !HASH_PATTERN.test(codeHash)) return null
+    const link = this.one('SELECT * FROM links WHERE code_hash = ?', codeHash)
+    if (!link || link.used_at || link.revoked_at || link.expires_at <= now) return null
+    const issuer = link.created_by ? this.one('SELECT role, status FROM members WHERE id = ?', link.created_by) : null
+    if (!issuer || issuer.role !== 'admin' || issuer.status !== 'active') return null
+    if (link.kind === 'reset') {
+      const member = this.one('SELECT id, login_id, name, role, status FROM members WHERE id = ?', link.member_id)
+      if (!member || member.status !== 'active') return null
+      link.member = member
+    }
+    return link
+  }
+
+  // まだ使われていない再設定リンク（その会員あて）を無効にする
+  revokeResetLinks(memberId, now) {
+    this.sql.exec("UPDATE links SET revoked_at = ? WHERE kind = 'reset' AND member_id = ? AND used_at IS NULL AND revoked_at IS NULL", now, memberId)
+  }
+
+  // その人が発行して、まだ使われていない招待・再設定リンクを無効にする（管理者でなくなったとき）
+  revokeLinksBy(memberId, now) {
+    this.sql.exec('UPDATE links SET revoked_at = ? WHERE created_by = ? AND used_at IS NULL AND revoked_at IS NULL', now, memberId)
+  }
+
+  // ─── 誰でも呼べるもの（Worker の /api/auth/ から） ───
+
+  // 管理者がいるか。tokenHash があれば、ログイン中の会員も返す（ログイン画面の表示に使う）
+  status(tokenHash = null, now = Date.now()) {
+    const hasAdmin = this.activeAdminCount() > 0
+    let member = null
+    if (tokenHash) {
+      try {
+        member = memberPublic(this.session(tokenHash, clock(now)))
+      } catch (error) {
+        if (!parseStoreError(error)) throw error
+      }
+    }
+    return { hasAdmin, member }
+  }
+
+  // ページを開いたとき（HTML）。会員の確認に加え、端末に足りない学習の記録と全体の内容を返す。
+  // json はページに埋め込む __MEGURU_BOOT__ の中身（JSON の文字列）
+  pageBoot(tokenHash, client, now) {
+    now = clock(now)
+    const me = this.session(tokenHash, now)
+    this.touchMember(me, now)
+    const known = cleanClient(client)
+
+    // 学習の記録: 端末が持っている版（同期クッキー）との差分だけを送る
+    let mode
+    let rows
+    if (!known || known.memberId !== me.id || known.rev > me.progressRev) {
+      mode = 'full'
+      rows = this.all('SELECT k, v, rev FROM progress WHERE member_id = ? AND v IS NOT NULL', me.id)
+    } else if (known.rev === me.progressRev) {
+      mode = 'none'
+      rows = []
+    } else {
+      mode = 'delta'
+      rows = this.all('SELECT k, v, rev FROM progress WHERE member_id = ? AND rev > ?', me.id, known.rev)
+    }
+    // revs … 鍵ごとの版。端末は、変更を送るときに「どの版をもとに変えたか」を添える（ほかの端末の新しい変更を古い画面で上書きしないため）
+    const items = {}
+    const revs = {}
+    for (const row of rows) {
+      items[row.k] = row.v
+      revs[row.k] = Number(row.rev)
+    }
+
+    // 全体の内容: 版が変わったとき（または種類が変わったとき）だけ中身を送る。行がなければ送らない（端末の内容をそのまま使う）
+    // 全件を送るとき（はじめての端末・別の会員の記録が残る端末）と、学びの書を送るとき（中の共通のページが古いことがある）は、内容も送り直す
+    // revs … 内容ごとの版（管理者が保存するときに、どの版をもとに編集したかを添える）
+    const contentRev = this.contentRev()
+    const content = { rev: contentRev, revs: this.contentRevs() }
+    if (mode === 'full' || known.contentRev !== contentRev || known.role !== me.role || Object.prototype.hasOwnProperty.call(items, ARCHIVE_KEY)) {
+      content.items = {}
+      const books = this.sharedBooks(me.role)
+      if (books !== null) content.items['learning-books'] = books
+      const video = this.one("SELECT body FROM content WHERE name = 'video-learning'")
+      if (video) content.items['video-learning'] = video.body
+    }
+
+    const member = { id: me.id, loginId: me.loginId, name: me.name, role: me.role }
+    const json = JSON.stringify({ v: 1, member, progress: { rev: me.progressRev, mode, items, revs }, content, syncVersion: SYNC_VERSION })
+    return { member: memberPublic(me), json }
+  }
+
+  // スクリプト・動画などを返す前の確認（Worker が 60 秒覚えておく）
+  auth(tokenHash, now) {
+    return { member: memberPublic(this.session(tokenHash, clock(now))) }
+  }
+
+  async login(loginId, key, ip, ua, now) {
+    now = clock(now)
+    const id = normalizeLoginId(loginId).slice(0, 64)
+    const verifier = await this.verifierFor(key)
+    const prepared = await prepareSession()
+    // ここから先は await しない（照合から書き込みまでを、ほかのリクエストに割り込まれずに行う）
+    const idKey = `login-id:${id}`
+    const ipKey = `login-ip:${cleanIp(ip)}`
+    this.checkLimit(idKey, LOGIN_ID_LIMIT, MESSAGES.loginLocked, now)
+    this.checkLimit(ipKey, LOGIN_IP_LIMIT, MESSAGES.loginLocked, now)
+    // 登録のない ID・形の違う鍵・利用停止中でも、同じ手順と同じ返事にする（ID があるかどうかを悟られない）
+    const row = LOGIN_ID_PATTERN.test(id) ? this.one('SELECT id, verifier, status FROM members WHERE login_id = ?', id) : null
+    const matched = sameText(row ? row.verifier : DUMMY_VERIFIER, verifier || DUMMY_VERIFIER)
+    if (!row || !verifier || !matched || row.status !== 'active') {
+      this.noteFailure(idKey, now)
+      this.noteFailure(ipKey, now)
+      throw fail(401, MESSAGES.wrongLogin)
+    }
+    return this.ctx.storage.transactionSync(() => {
+      this.sql.exec('UPDATE members SET last_login_at = ?, last_seen_at = ? WHERE id = ?', now, now, row.id)
+      this.insertSession(prepared, row.id, ua, now)
+      return this.signedIn(prepared, row.id)
+    })
+  }
+
+  // 最初の管理者を登録する（有効な管理者が 1 人もいないときだけ）。初期設定コード（ADMIN_SETUP_CODE）は Worker が照合し、
+  // 結果（codeOk）だけが届く。失敗が続いた接続元は、正しいコードでも、ほかの入力を調べる前に断る（総当たりの手がかりを出さない）
+  async setupAdmin(codeOk, name, loginId, key, ip, ua, now) {
+    now = clock(now)
+    const limitKey = `link-ip:${cleanIp(ip)}`
+    this.checkLimit(limitKey, LINK_IP_LIMIT, MESSAGES.codeLocked, now)
+    if (codeOk !== true) {
+      this.noteFailure(limitKey, now)
+      throw fail(403, '初期設定コードが違います。')
+    }
+    const cleanedName = cleanName(name)
+    const id = cleanLoginId(loginId)
+    const verifier = await this.verifierFor(key)
+    if (!verifier) throw fail(400, MESSAGES.badKey)
+    const prepared = await prepareSession()
+    return this.ctx.storage.transactionSync(() => {
+      if (this.activeAdminCount() > 0) throw fail(409, '管理者はすでに登録されています。ログインしてください。')
+      if (this.one('SELECT id FROM members WHERE login_id = ?', id)) throw fail(409, MESSAGES.loginIdTaken)
+      const memberId = randomToken(16)
+      this.sql.exec(
+        `INSERT INTO members (id, login_id, name, role, status, verifier, created_at, created_by, pw_changed_at, last_login_at, last_seen_at)
+         VALUES (?, ?, ?, 'admin', 'active', ?, ?, NULL, ?, ?, ?)`,
+        memberId, id, cleanedName, verifier, now, now, now, now,
+      )
+      this.insertSession(prepared, memberId, ua, now)
+      return this.signedIn(prepared, memberId)
+    })
+  }
+
+  // 招待・再設定リンクのコードを調べる（ログイン画面が、登録・再設定の画面を出す前に呼ぶ）
+  checkLink(codeHash, ip, now) {
+    now = clock(now)
+    const key = `link-ip:${cleanIp(ip)}`
+    this.checkLimit(key, LINK_IP_LIMIT, MESSAGES.codeLocked, now)
+    const link = this.usableLink(codeHash, now)
+    if (!link) {
+      this.noteFailure(key, now)
+      throw fail(400, MESSAGES.badLink)
+    }
+    if (link.kind === 'reset') return { kind: 'reset', name: link.member.name, role: link.member.role, loginId: link.member.login_id }
+    return { kind: 'invite', name: link.name, role: link.role }
+  }
+
+  // 招待リンクから会員になる
+  async redeemInvite(codeHash, name, loginId, key, ip, ua, now) {
+    now = clock(now)
+    const cleanedName = cleanName(name)
+    const id = cleanLoginId(loginId)
+    const verifier = await this.verifierFor(key)
+    if (!verifier) throw fail(400, MESSAGES.badKey)
+    const prepared = await prepareSession()
+    const limitKey = `link-ip:${cleanIp(ip)}`
+    this.checkLimit(limitKey, LINK_IP_LIMIT, MESSAGES.codeLocked, now)
+    const link = this.usableLink(codeHash, now)
+    if (!link || link.kind !== 'invite') {
+      this.noteFailure(limitKey, now)
+      throw fail(400, MESSAGES.badLink)
+    }
+    // 使われているIDかどうかの問い合わせも失敗として数える（招待リンクで、ほかの会員のIDを調べ続けられないように）
+    if (this.one('SELECT id FROM members WHERE login_id = ?', id)) {
+      this.noteFailure(limitKey, now)
+      throw fail(409, MESSAGES.loginIdTaken)
+    }
+    return this.ctx.storage.transactionSync(() => {
+      if (this.one('SELECT id FROM members WHERE login_id = ?', id)) throw fail(409, MESSAGES.loginIdTaken)
+      const memberId = randomToken(16)
+      this.sql.exec(
+        `INSERT INTO members (id, login_id, name, role, status, verifier, created_at, created_by, pw_changed_at, last_login_at, last_seen_at)
+         VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
+        memberId, id, cleanedName, link.role === 'admin' ? 'admin' : 'member', verifier, now, link.created_by, now, now, now,
+      )
+      this.sql.exec('UPDATE links SET used_at = ?, used_by = ? WHERE id = ?', now, memberId, link.id)
+      this.insertSession(prepared, memberId, ua, now)
+      return this.signedIn(prepared, memberId)
+    })
+  }
+
+  // 再設定リンクで新しいパスワードにする。ほかの端末のログインはすべて終わらせ、この端末だけログインする
+  async redeemReset(codeHash, key, ip, ua, now) {
+    now = clock(now)
+    const verifier = await this.verifierFor(key)
+    if (!verifier) throw fail(400, MESSAGES.badKey)
+    const prepared = await prepareSession()
+    const limitKey = `link-ip:${cleanIp(ip)}`
+    this.checkLimit(limitKey, LINK_IP_LIMIT, MESSAGES.codeLocked, now)
+    const link = this.usableLink(codeHash, now)
+    if (!link || link.kind !== 'reset') {
+      this.noteFailure(limitKey, now)
+      throw fail(400, MESSAGES.badLink)
+    }
+    const member = link.member
+    return this.ctx.storage.transactionSync(() => {
+      this.sql.exec('UPDATE members SET verifier = ?, pw_changed_at = ?, last_login_at = ?, last_seen_at = ? WHERE id = ?', verifier, now, now, now, member.id)
+      this.sql.exec('DELETE FROM sessions WHERE member_id = ?', member.id)
+      this.sql.exec('UPDATE links SET used_at = ?, used_by = ? WHERE id = ?', now, member.id, link.id)
+      // 本人と確かめられたので、このIDのログインの失敗の記録は消す（すぐにログインできるように）
+      this.sql.exec('DELETE FROM failures WHERE key = ?', `login-id:${member.login_id}`)
+      this.insertSession(prepared, member.id, ua, now)
+      return this.signedIn(prepared, member.id)
+    })
+  }
+
+  logout(tokenHash) {
+    if (typeof tokenHash === 'string' && HASH_PATTERN.test(tokenHash)) this.sql.exec('DELETE FROM sessions WHERE token_hash = ?', tokenHash)
+    return { ok: true }
+  }
+
+  // ─── 会員本人のもの（/api/account・/api/sync） ───
+
+  account(tokenHash, now) {
+    now = clock(now)
+    const me = this.session(tokenHash, now)
+    const sessions = this.all(
+      'SELECT token_hash, created_at, last_seen_at, ua FROM sessions WHERE member_id = ? AND expires_at > ? ORDER BY last_seen_at DESC',
+      me.id, now,
+    ).map((row) => ({
+      id: row.token_hash.slice(0, 8),
+      current: row.token_hash === tokenHash,
+      createdAt: row.created_at,
+      lastSeenAt: row.last_seen_at,
+      ua: row.ua || '不明な端末',
+    }))
+    return { me: memberView(this.memberRow(me.id)), sessions }
+  }
+
+  updateMe(tokenHash, changes, now) {
+    now = clock(now)
+    const me = this.session(tokenHash, now)
+    const name = cleanName(isPlainObject(changes) ? changes.name : '')
+    this.sql.exec('UPDATE members SET name = ? WHERE id = ?', name, me.id)
+    return { me: memberView(this.memberRow(me.id)) }
+  }
+
+  // パスワードの変更。今のパスワードの間違いはログインの失敗として数える。ほかの端末はログアウトさせる
+  async changePassword(tokenHash, currentKey, newKey, now) {
+    now = clock(now)
+    const current = await this.verifierFor(currentKey)
+    const next = await this.verifierFor(newKey)
+    if (!current || !next) throw fail(400, MESSAGES.badKey)
+    const me = this.session(tokenHash, now)
+    const idKey = `login-id:${me.loginId}`
+    this.checkLimit(idKey, LOGIN_ID_LIMIT, MESSAGES.loginLocked, now)
+    const row = this.one('SELECT verifier FROM members WHERE id = ?', me.id)
+    if (!sameText(row.verifier, current)) {
+      this.noteFailure(idKey, now)
+      throw fail(400, MESSAGES.wrongCurrent)
+    }
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('UPDATE members SET verifier = ?, pw_changed_at = ? WHERE id = ?', next, now, me.id)
+      this.sql.exec('DELETE FROM sessions WHERE member_id = ? AND token_hash != ?', me.id, tokenHash)
+      // 自分でパスワードを変えたら、まだ使っていない再設定リンクは無効にする（送ったメッセージが他人に見られても使えない）
+      this.revokeResetLinks(me.id, now)
+    })
+    return { ok: true }
+  }
+
+  logoutOthers(tokenHash, now) {
+    const me = this.session(tokenHash, clock(now))
+    this.sql.exec('DELETE FROM sessions WHERE member_id = ? AND token_hash != ?', me.id, tokenHash)
+    return { ok: true }
+  }
+
+  // 端末の学習の記録を受け取り、端末がまだ知らない変更（ほかの端末からのもの）を返す。
+  // 本文も返事も JSON の文字列のまま受け渡す（Worker で数 MB の JSON を読み書きしないため）
+  sync(tokenHash, bodyText, now) {
+    now = clock(now)
+    const me = this.session(tokenHash, now)
+    const input = parseSyncBody(bodyText)
+    // ログアウトや別の会員のログインのあとに残った古い画面からの送信。いまの会員の記録には入れない
+    if (input.memberId !== me.id) throw fail(409, '別の会員の画面です。ページを読み込み直してください。')
+    return this.ctx.storage.transactionSync(() => {
+      // 合計の上限。送られてきた鍵は新しい値で数える（octet_length は値を読み出さずに大きさだけを返す）
+      const incoming = new Set(input.items.map(([key]) => key))
+      let total = 0
+      for (const row of this.all('SELECT k, octet_length(v) AS n FROM progress WHERE member_id = ? AND v IS NOT NULL', me.id)) {
+        if (!incoming.has(row.k)) total += Number(row.n)
+      }
+      for (const [, value] of input.items) if (typeof value === 'string') total += utf8Length(value)
+      if (total > MAX_PROGRESS_BYTES) throw fail(413, '保存できる記録の量の上限を超えました。管理者にお問い合わせください。')
+      const current = Number(this.one('SELECT progress_rev FROM members WHERE id = ?', me.id).progress_rev)
+      // 端末の版がサーバーより新しいのは、記録を消したあとだけ。そのときは全部を「まだ知らない」として返す
+      const base = input.baseRev <= current ? input.baseRev : 0
+      let rev = current
+      const revs = {}
+      const conflicts = {}
+      for (const [key, value] of input.items) {
+        // 同じ値なら書き込まない（SQLite の中で比べるので、大きな値も取り出さずに済む）
+        const stored = this.one('SELECT (v IS ?) AS same, rev FROM progress WHERE member_id = ? AND k = ?', value, me.id, key)
+        if (stored && stored.same) { revs[key] = Number(stored.rev); continue }
+        // 端末がもとにした版より新しい変更（ほかの端末から）がある。古い画面の内容で上書きせず、サーバーの値を返す
+        if (stored && Object.prototype.hasOwnProperty.call(input.bases, key) && Number(stored.rev) > input.bases[key]) {
+          const latest = this.one('SELECT v FROM progress WHERE member_id = ? AND k = ?', me.id, key)
+          conflicts[key] = { v: latest.v, rev: Number(stored.rev) }
+          continue
+        }
+        rev += 1
+        this.sql.exec(UPSERT_PROGRESS, me.id, key, value, rev, now)
+        revs[key] = rev
+      }
+      const missed = {}
+      for (const row of this.all('SELECT k, v, rev FROM progress WHERE member_id = ? AND rev > ?', me.id, base)) {
+        if (!incoming.has(row.k)) {
+          missed[row.k] = row.v
+          revs[row.k] = Number(row.rev)
+        }
+      }
+      const sets = []
+      const params = []
+      if (rev !== current) { sets.push('progress_rev = ?'); params.push(rev) }
+      if (input.summary !== undefined) { sets.push('summary = ?', 'summary_at = ?'); params.push(input.summary, now) }
+      if (!me.seenAt || now - me.seenAt >= MEMBER_TOUCH) { sets.push('last_seen_at = ?'); params.push(now) }
+      if (sets.length) this.sql.exec(`UPDATE members SET ${sets.join(', ')} WHERE id = ?`, ...params, me.id)
+      const reply = { rev, missed, revs, conflicts }
+      // 学びの書をサーバーの値で書き直させるときは、全員共通の学びのページも渡す（端末が入れ直す）
+      if (Object.prototype.hasOwnProperty.call(missed, ARCHIVE_KEY) || Object.prototype.hasOwnProperty.call(conflicts, ARCHIVE_KEY)) {
+        const books = this.sharedBooks(me.role)
+        if (books !== null) reply.books = books
+      }
+      return JSON.stringify(reply)
+    })
+  }
+
+  // ─── 管理者だけのもの（/api/admin/） ───
+
+  // 会員一覧・発行したリンク。要約は保存してある JSON の文字列をそのまま埋め込む（読み直さない）
+  adminOverview(tokenHash, now) {
+    now = clock(now)
+    const me = this.admin(tokenHash, now)
+    const since = now - 30 * DAY
+    const members = this.all(
+      `SELECT m.*, c.name AS created_by_name,
+              (SELECT COUNT(*) FROM sessions s WHERE s.member_id = m.id AND s.expires_at > ?) AS session_count
+       FROM members m LEFT JOIN members c ON c.id = m.created_by
+       ORDER BY m.created_at, m.id`,
+      now,
+    ).map((row) => {
+      const view = JSON.stringify({
+        ...memberView(row),
+        createdBy: row.created_by_name ?? '',
+        summaryAt: row.summary_at ?? null,
+        sessionCount: Number(row.session_count),
+      })
+      const summary = typeof row.summary === 'string' && row.summary.startsWith('{') ? row.summary : 'null'
+      return `${view.slice(0, -1)},"summary":${summary}}`
+    })
+    const links = this.all(
+      `${LINK_QUERY}
+       WHERE (l.used_at IS NULL AND l.revoked_at IS NULL AND l.expires_at > ?)
+          OR l.used_at > ? OR l.revoked_at > ? OR (l.expires_at > ? AND l.expires_at <= ?)
+       ORDER BY l.created_at DESC
+       LIMIT 300`,
+      now, since, since, since, now,
+    ).map((row) => linkView(row, now))
+    return `{"me":${JSON.stringify(memberPublic(me))},"members":[${members.join(',')}],"links":${JSON.stringify(links)}}`
+  }
+
+  // 招待リンク。コードは Worker が作り、ここにはハッシュと末尾 4 文字（見分け用）だけを残す
+  async adminCreateInvite(tokenHash, input, code, now) {
+    now = clock(now)
+    const normalized = normalizeLinkCode(code)
+    if (normalized.length !== 12) throw new Error('invite code must have 12 characters')
+    const codeHash = await hashLinkCode(normalized)
+    const me = this.admin(tokenHash, now)
+    const options = isPlainObject(input) ? input : {}
+    const name = cleanName(options.name)
+    const role = options.role === undefined ? 'member' : cleanRole(options.role)
+    const days = INVITE_DAYS.includes(Number(options.days)) ? Number(options.days) : DEFAULT_INVITE_DAYS
+    const id = randomToken(12)
+    const expiresAt = now + days * DAY
+    this.sql.exec(
+      `INSERT INTO links (id, code_hash, hint, kind, name, role, member_id, created_by, created_at, expires_at)
+       VALUES (?, ?, ?, 'invite', ?, ?, NULL, ?, ?, ?)`,
+      id, codeHash, normalized.slice(-4), name, role, me.id, now, expiresAt,
+    )
+    return { id, expiresAt }
+  }
+
+  // パスワード再設定リンク（3 日間）。同じ会員の、まだ使っていない再設定リンクは取り消す（最新の 1 つだけ使える）
+  async adminCreateReset(tokenHash, memberId, code, now) {
+    now = clock(now)
+    const normalized = normalizeLinkCode(code)
+    if (normalized.length !== 12) throw new Error('reset code must have 12 characters')
+    const codeHash = await hashLinkCode(normalized)
+    const me = this.admin(tokenHash, now)
+    return this.ctx.storage.transactionSync(() => {
+      const target = this.memberRow(memberId)
+      if (!target) throw fail(404, MESSAGES.memberNotFound)
+      if (target.status !== 'active') throw fail(400, '利用を止めている会員には発行できません。先に利用を再開してください。')
+      this.sql.exec(
+        "UPDATE links SET revoked_at = ? WHERE kind = 'reset' AND member_id = ? AND used_at IS NULL AND revoked_at IS NULL",
+        now, target.id,
+      )
+      const id = randomToken(12)
+      const expiresAt = now + RESET_TTL
+      this.sql.exec(
+        `INSERT INTO links (id, code_hash, hint, kind, name, role, member_id, created_by, created_at, expires_at)
+         VALUES (?, ?, ?, 'reset', ?, ?, ?, ?, ?, ?)`,
+        id, codeHash, normalized.slice(-4), target.name, target.role, target.id, me.id, now, expiresAt,
+      )
+      return { id, expiresAt }
+    })
+  }
+
+  adminRevokeLink(tokenHash, linkId, now) {
+    now = clock(now)
+    this.admin(tokenHash, now)
+    const link = typeof linkId === 'string' && ID_PATTERN.test(linkId) ? this.one('SELECT id, used_at FROM links WHERE id = ?', linkId) : null
+    if (!link) throw fail(404, 'リンクが見つかりません。画面を読み込み直してください。')
+    if (link.used_at) throw fail(400, '使用済みのリンクは取り消せません。')
+    this.sql.exec('UPDATE links SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?', now, link.id)
+    return { ok: true }
+  }
+
+  // 種類・利用状態・名前の変更。自分の種類と状態は変えられない。有効な管理者が 0 人になる変更は取り消す
+  adminUpdateMember(tokenHash, memberId, changes, now) {
+    now = clock(now)
+    const me = this.admin(tokenHash, now)
+    const input = isPlainObject(changes) ? changes : {}
+    const role = input.role === undefined ? undefined : cleanRole(input.role)
+    let status
+    if (input.status !== undefined) {
+      if (input.status !== 'active' && input.status !== 'disabled') throw fail(400, '利用状態の指定が正しくありません。')
+      status = input.status
+    }
+    const name = input.name === undefined ? undefined : cleanName(input.name)
+    return this.ctx.storage.transactionSync(() => {
+      const target = this.memberRow(memberId)
+      if (!target) throw fail(404, MESSAGES.memberNotFound)
+      if (target.id === me.id && ((role && role !== target.role) || (status && status !== target.status))) {
+        throw fail(400, 'ご自身の種類や利用状態は変更できません。ほかの管理者に頼んでください。')
+      }
+      if (role) this.sql.exec('UPDATE members SET role = ? WHERE id = ?', role, target.id)
+      if (status) {
+        this.sql.exec('UPDATE members SET status = ? WHERE id = ?', status, target.id)
+        // 利用を止めたら、その会員のログインをすべて終わらせ、その会員あての再設定リンクも無効にする
+        if (status === 'disabled') {
+          this.sql.exec('DELETE FROM sessions WHERE member_id = ?', target.id)
+          this.revokeResetLinks(target.id, now)
+        }
+      }
+      // 管理者でなくなった（一般会員にした・利用を止めた）ら、その人が発行してまだ使われていないリンクを無効にする
+      if (target.role === 'admin' && (role === 'member' || status === 'disabled')) this.revokeLinksBy(target.id, now)
+      if (name) this.sql.exec('UPDATE members SET name = ? WHERE id = ?', name, target.id)
+      if (this.activeAdminCount() === 0) throw fail(409, '管理者が1人もいなくなるため、変更できません。')
+      return { member: memberView(this.memberRow(target.id)) }
+    })
+  }
+
+  // 会員の削除。ログイン・学習の記録・その会員あてのリンクもいっしょに消す
+  adminDeleteMember(tokenHash, memberId, now) {
+    now = clock(now)
+    const me = this.admin(tokenHash, now)
+    return this.ctx.storage.transactionSync(() => {
+      const target = this.memberRow(memberId)
+      if (!target) throw fail(404, MESSAGES.memberNotFound)
+      if (target.id === me.id) throw fail(400, 'ご自身は削除できません。ほかの管理者に頼んでください。')
+      this.sql.exec('DELETE FROM sessions WHERE member_id = ?', target.id)
+      this.sql.exec('DELETE FROM progress WHERE member_id = ?', target.id)
+      this.sql.exec('DELETE FROM links WHERE member_id = ?', target.id)
+      this.revokeLinksBy(target.id, now)
+      this.sql.exec('DELETE FROM members WHERE id = ?', target.id)
+      if (this.activeAdminCount() === 0) throw fail(409, '管理者が1人もいなくなるため、削除できません。')
+      return { ok: true }
+    })
+  }
+
+  // 学習の記録をはじめからにする。すべてを「消した」印に変え（新しい版を付ける）、端末にも消すよう伝わるようにする
+  adminResetProgress(tokenHash, memberId, now) {
+    now = clock(now)
+    this.admin(tokenHash, now)
+    return this.ctx.storage.transactionSync(() => {
+      const target = this.memberRow(memberId)
+      if (!target) throw fail(404, MESSAGES.memberNotFound)
+      const rev = Number(target.progress_rev) + 1
+      this.sql.exec('UPDATE progress SET v = NULL, rev = ?, updated_at = ? WHERE member_id = ? AND v IS NOT NULL', rev, now, target.id)
+      this.sql.exec('UPDATE members SET progress_rev = ?, summary = NULL, summary_at = NULL WHERE id = ?', rev, target.id)
+      return { ok: true }
+    })
+  }
+
+  // 会員ごとの詳しい画面（要約と、保存している記録の一覧）
+  adminMemberProgress(tokenHash, memberId, now = Date.now()) {
+    now = clock(now)
+    this.admin(tokenHash, now)
+    const target = this.memberRow(memberId)
+    if (!target) throw fail(404, MESSAGES.memberNotFound)
+    let summary = null
+    try {
+      summary = target.summary ? JSON.parse(target.summary) : null
+    } catch {
+      summary = null
+    }
+    const keys = this.all(
+      'SELECT k, length(v) AS size, rev, updated_at FROM progress WHERE member_id = ? AND v IS NOT NULL ORDER BY k',
+      target.id,
+    ).map((row) => ({ k: row.k, size: Number(row.size), rev: row.rev, updatedAt: row.updated_at }))
+    return { member: { ...memberView(target), summaryAt: target.summary_at ?? null, progressRev: Number(target.progress_rev) }, summary, keys }
+  }
+
+  // 全体の内容（/meguru/video-site-data.js など）。knownRev が今の版と同じなら、中身を省く（304 用）
+  contentGet(name, knownRev = null) {
+    if (!CONTENT_NAMES.includes(name)) return null
+    const meta = this.one('SELECT rev, updated_at FROM content WHERE name = ?', name)
+    if (!meta) return null
+    if (knownRev !== null && Number(knownRev) === meta.rev) return { rev: meta.rev, updatedAt: meta.updated_at, notModified: true }
+    return { body: this.one('SELECT body FROM content WHERE name = ?', name).body, rev: meta.rev, updatedAt: meta.updated_at }
+  }
+
+  // 全体管理での保存。entries は [{ name, body(JSON の文字列) }]。まとめて 1 つの版にする
+  adminPutContent(tokenHash, entries, now) {
+    now = clock(now)
+    const me = this.admin(tokenHash, now)
+    if (!Array.isArray(entries) || !entries.length || entries.length > CONTENT_NAMES.length) throw fail(400, MESSAGES.badFormat)
+    for (const entry of entries) {
+      if (!isPlainObject(entry) || !CONTENT_NAMES.includes(entry.name) || typeof entry.body !== 'string') throw fail(400, MESSAGES.badFormat)
+      if (entry.body.length > MAX_CONTENT_LENGTH) throw fail(413, '保存する内容が大きすぎます。')
+    }
+    return this.ctx.storage.transactionSync(() => {
+      // 編集をはじめたときの版（baseRev）より新しい保存がある（ほかの管理者・別のタブ）。古い一覧で上書きしない
+      const main = entries[0]
+      if (Number.isSafeInteger(main.baseRev) && main.baseRev >= 0) {
+        const row = this.one('SELECT rev FROM content WHERE name = ?', main.name)
+        if (row && Number(row.rev) > main.baseRev) {
+          throw fail(409, 'ほかの管理者（または別のタブ）が先に保存した内容があります。ページを読み込み直して、最新の内容で編集し直してください。')
+        }
+      }
+      const rev = this.contentRev() + 1
+      this.kvSet('content_rev', String(rev))
+      for (const entry of entries) {
+        this.sql.exec(
+          `INSERT INTO content (name, body, rev, updated_at, updated_by) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(name) DO UPDATE SET body = excluded.body, rev = excluded.rev, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+          entry.name, entry.body, rev, now, me.id,
+        )
+      }
+      return { rev, updatedAt: now }
+    })
+  }
+}

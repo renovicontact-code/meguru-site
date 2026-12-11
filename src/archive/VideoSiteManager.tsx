@@ -1,18 +1,24 @@
 import { siteUrl } from '@/lib/site-root'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
-  ArrowDown, ArrowUp, Bold, ClipboardList, Clock, Download, ExternalLink, FileUp, FolderTree, Heading2, Layers, Link2, List, ListVideo, PenLine, Plus, RotateCcw, Search, Trash2, Video, X,
+  AlertCircle, ArrowDown, ArrowUp, Bold, CheckCircle2, ClipboardList, Clock, CloudUpload, Download, ExternalLink, FileUp, FolderTree, Heading2, Layers, Link2, List, ListVideo, PenLine, Plus, RotateCcw, Search, Trash2, Video, X,
 } from 'lucide-react'
 import AnimatedNumber from './AnimatedNumber'
 import {
   videoSite, type VideoSiteAssetId, type VideoSiteCategory, type VideoSiteData, type VideoSiteId, type VideoSiteImportResult, type VideoSiteTask, type VideoSiteTopic,
 } from '../lib/video-site'
 import type { Book } from './types'
+import { errorMessage } from '../lib/account'
 
 type Tab = 'tasks' | 'topics' | 'categories' | 'data'
 type Editing = { kind: 'task' | 'topic' | 'category'; id: VideoSiteId | null } | null
 
+// conflict … ほかの管理者・別のタブが先に保存していた（サーバーが 409 で断った）。読み込み直すしかない
+type SaveState = { status: 'idle' | 'saving' | 'saved' | 'failed'; message?: string; conflict?: boolean }
+const failedSave = (caught: unknown): SaveState => ({ status: 'failed', message: errorMessage(caught), conflict: (caught as { status?: unknown } | null)?.status === 409 })
+
 const TABS: Array<[Tab, string]> = [['tasks', 'タスク管理'], ['topics', 'トピック管理'], ['categories', 'カテゴリ管理'], ['data', 'データの読み込み・公開']]
+const SHARED_TABS: Array<[Tab, string]> = [['tasks', 'タスク管理'], ['topics', 'トピック管理'], ['categories', 'カテゴリ管理'], ['data', 'データの読み込み・控え']]
 const key = (id: VideoSiteId | null | undefined) => (id === null || id === undefined ? '' : String(id))
 
 function download(name: string, text: string, type: string) {
@@ -287,8 +293,17 @@ function CategoryEditor({ data, category, onCancel, onSave }: { data: VideoSiteD
 
 export default function VideoSiteManager({ books, reduced, createRequest }: { books: Book[]; reduced: boolean; createRequest: number }) {
   const api = videoSite()
+  // 会員機能があるとき（Worker を通したページ）は、保存するたびにサーバーへ送り、全員の画面に反映する。
+  // ないとき（開発環境）は、これまでどおりこのブラウザの下書きに保存し、公開用ファイルを書き出して公開する
+  const shared = api.shared === true && typeof api.lastSave === 'function'
   const [data, setData] = useState<VideoSiteData>(() => api.read())
   const [draft, setDraft] = useState(() => api.hasDraft())
+  // 管理画面を閉じて開き直したときも、前の保存の状態（保存中・保存できなかった）を引き継ぐ
+  const [save, setSave] = useState<SaveState>(() => {
+    const last = shared && typeof api.saveStatus === 'function' ? api.saveStatus() : null
+    return last && last.status !== 'idle' ? { status: last.status, message: last.message, conflict: last.conflict === true } : { status: 'idle' }
+  })
+  const saveSeq = useRef(0)
   const [tab, setTab] = useState<Tab>('tasks')
   const [editing, setEditing] = useState<Editing>(null)
   const [message, setMessage] = useState('')
@@ -306,6 +321,17 @@ export default function VideoSiteManager({ books, reduced, createRequest }: { bo
 
   const categoriesSorted = useMemo(() => [...data.categories].sort((a, b) => a.sortOrder - b.sortOrder || String(a.id).localeCompare(String(b.id))), [data])
   const selectedTopicCategory = topicCategory || key(categoriesSorted[0]?.id)
+
+  // 開いたときにまだ保存中なら、その結果を待って表示する
+  useEffect(() => {
+    if (!shared || !api.isSaving()) return
+    const seq = saveSeq.current
+    api.lastSave().then(
+      () => { if (saveSeq.current === seq) setSave({ status: 'saved' }) },
+      (caught: unknown) => { if (saveSeq.current === seq) setSave(failedSave(caught)) },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     if (!message) return
@@ -349,6 +375,16 @@ export default function VideoSiteManager({ books, reduced, createRequest }: { bo
       setError('')
       setMessage(done)
       setRecent(highlight)
+      if (shared) {
+        // 続けて編集したときは、最後の保存の結果だけを表示する
+        const seq = saveSeq.current + 1
+        saveSeq.current = seq
+        setSave({ status: 'saving' })
+        api.lastSave().then(
+          () => { if (saveSeq.current === seq) setSave({ status: 'saved' }) },
+          (caught: unknown) => { if (saveSeq.current === seq) setSave(failedSave(caught)) },
+        )
+      }
       return true
     } catch {
       setError('このブラウザに保存できませんでした。空き容量やプライベートブラウズの設定を確認してください。')
@@ -552,10 +588,27 @@ export default function VideoSiteManager({ books, reduced, createRequest }: { bo
         <span><strong><AnimatedNumber value={withForm} reduced={reduced} /></strong><small>フォームあり</small></span>
       </div>
 
-      {draft && <div className="vsm-draft-banner" role="note"><Layers size={18} /><p><b>このブラウザで編集中の内容を表示しています。</b>ほかの会員の画面に反映するには、「データの読み込み・公開」から公開用ファイルを書き出してください。</p><button type="button" className="secondary-button" onClick={() => { setTab('data'); setEditing(null) }}>公開の手順を見る</button></div>}
+      {shared && save.status !== 'idle' && (
+        <div className={`vsm-save-status is-${save.status}`} role={save.status === 'failed' ? 'alert' : 'status'}>
+          {save.status === 'saving' && <><CloudUpload size={17} aria-hidden="true" /><p>保存中…</p></>}
+          {save.status === 'saved' && <><CheckCircle2 size={17} aria-hidden="true" /><p>全員に反映しました</p></>}
+          {save.status === 'failed' && <>
+            <AlertCircle size={17} aria-hidden="true" />
+            {save.conflict ? <>
+              <p>保存できませんでした：{save.message}<small>ほかの管理者の変更を消さないよう、保存を止めました。読み込み直すと最新の内容が表示されます。この画面での変更は、そのあとで入れ直してください。</small></p>
+              <button type="button" className="secondary-button" onClick={() => window.location.reload()}>読み込み直す</button>
+            </> : <>
+              <p>保存できませんでした：{save.message}<small>この画面の内容は残っています。もう一度保存してください。</small></p>
+              <button type="button" className="secondary-button" onClick={() => commit(data, 'もう一度保存しています')}>もう一度保存する</button>
+            </>}
+          </>}
+        </div>
+      )}
+
+      {draft && !shared && <div className="vsm-draft-banner" role="note"><Layers size={18} /><p><b>このブラウザで編集中の内容を表示しています。</b>ほかの会員の画面に反映するには、「データの読み込み・公開」から公開用ファイルを書き出してください。</p><button type="button" className="secondary-button" onClick={() => { setTab('data'); setEditing(null) }}>公開の手順を見る</button></div>}
 
       <div className="vsm-tabs" role="tablist" aria-label="管理する内容">
-        {TABS.map(([id, label]) => <button key={id} type="button" role="tab" id={`vsm-tab-${id}`} aria-selected={tab === id} aria-controls="vsm-panel" className={tab === id ? 'active' : ''} onClick={() => { setTab(id); setEditing(null); setError('') }}>{label}</button>)}
+        {(shared ? SHARED_TABS : TABS).map(([id, label]) => <button key={id} type="button" role="tab" id={`vsm-tab-${id}`} aria-selected={tab === id} aria-controls="vsm-panel" className={tab === id ? 'active' : ''} onClick={() => { setTab(id); setEditing(null); setError('') }}>{label}</button>)}
       </div>
 
       {message && <p key={message + data.updatedAt} className="video-manager-message vsm-message" role="status">{message}</p>}
@@ -676,11 +729,18 @@ export default function VideoSiteManager({ books, reduced, createRequest }: { bo
         </section>}
 
         {!editing && tab === 'data' && <section className="vsm-data" aria-labelledby="vsm-data-title">
-          <h3 id="vsm-data-title" className="sr-only">データの読み込み・公開</h3>
-          <div className="vsm-data-status">
-            <div><span>公開中のデータ（全員に表示）</span><strong>カテゴリ{published.categories.length}・トピック{published.topics.length}・タスク{published.tasks.length}</strong></div>
-            <div><span>このブラウザの内容</span><strong>{draft ? `カテゴリ${data.categories.length}・トピック${data.topics.length}・タスク${data.tasks.length}（未公開の編集あり）` : '公開中のデータと同じ'}</strong></div>
-          </div>
+          <h3 id="vsm-data-title" className="sr-only">{shared ? 'データの読み込み・控え' : 'データの読み込み・公開'}</h3>
+          {shared ? (
+            <div className="vsm-data-status">
+              <div><span>全員に表示中のデータ</span><strong>カテゴリ{published.categories.length}・トピック{published.topics.length}・タスク{published.tasks.length}</strong></div>
+              <div><span>保存の状態</span><strong>{save.status === 'saving' ? '保存中…' : save.status === 'failed' ? '保存できませんでした' : '保存済み（全員に反映されています）'}</strong></div>
+            </div>
+          ) : (
+            <div className="vsm-data-status">
+              <div><span>公開中のデータ（全員に表示）</span><strong>カテゴリ{published.categories.length}・トピック{published.topics.length}・タスク{published.tasks.length}</strong></div>
+              <div><span>このブラウザの内容</span><strong>{draft ? `カテゴリ${data.categories.length}・トピック${data.topics.length}・タスク${data.tasks.length}（未公開の編集あり）` : '公開中のデータと同じ'}</strong></div>
+            </div>
+          )}
 
           <article className="vsm-data-card">
             <h4><FileUp size={18} />既存の動画会員サイトのデータを読み込む</h4>
@@ -691,7 +751,7 @@ export default function VideoSiteManager({ books, reduced, createRequest }: { bo
               <p>置き換え後：カテゴリ{pending.counts.categories}・トピック{pending.counts.topics}・タスク{pending.counts.tasks}</p>
               <ul>{pending.data.categories.map((category) => <li key={key(category.id)}>{category.name} → {assetLabel(category.asset)}</li>)}</ul>
               {pending.notes.map((note) => <p key={note} className="vsm-note">⚠ {note}</p>)}
-              <p className="vsm-hint">カテゴリの表示先（資産）は名前から推測しています。違う場合は読み込み後に「カテゴリ管理」で変更できます。</p>
+              <p className="vsm-hint">カテゴリの表示先（資産）は名前から推測しています。違う場合は読み込み後に「カテゴリ管理」で変更できます。{shared && '置き換えると、すぐに全員の画面に反映されます。'}</p>
               <div className="vsm-editor-actions">
                 <button type="button" className="secondary-button" onClick={() => setPending(null)}>やめる</button>
                 <button type="button" className="primary-button ink" onClick={() => { if (commit(pending.data, 'データを読み込みました')) setPending(null) }}>この内容で置き換える</button>
@@ -699,16 +759,26 @@ export default function VideoSiteManager({ books, reduced, createRequest }: { bo
             </div>}
           </article>
 
-          <article className="vsm-data-card">
-            <h4><Download size={18} />全員の画面に反映する（公開）</h4>
-            <p>管理画面での編集は、まずこのブラウザにだけ保存されます。全員に表示するには、下の「公開用ファイル」を書き出し、サイトの <code>public/meguru/video-site-data.js</code> と置き換えて公開してください。</p>
-            <div className="vsm-data-actions">
-              <button type="button" className="primary-button ink" onClick={() => download('video-site-data.js', api.exportPublishedScript(data), 'text/javascript')}><Download size={16} />公開用ファイルを書き出す</button>
-              <button type="button" className="secondary-button" onClick={() => download(`video-site-backup-${new Date().toISOString().slice(0, 10)}.json`, api.exportJson(data), 'application/json')}><Download size={16} />JSONで控えを保存</button>
-            </div>
-          </article>
+          {shared ? (
+            <article className="vsm-data-card">
+              <h4><Download size={18} />控えを保存する</h4>
+              <p>編集した内容は、保存するたびにサーバーへ送られ、すぐに全員の画面に反映されます。念のため、いまの内容をJSONで控えておけます。控えのJSONは、上の「ファイルを選ぶ」から読み込んで元に戻せます。</p>
+              <div className="vsm-data-actions">
+                <button type="button" className="secondary-button" onClick={() => download(`video-site-backup-${new Date().toISOString().slice(0, 10)}.json`, api.exportJson(data), 'application/json')}><Download size={16} />JSONで控えを保存</button>
+              </div>
+            </article>
+          ) : (
+            <article className="vsm-data-card">
+              <h4><Download size={18} />全員の画面に反映する（公開）</h4>
+              <p>管理画面での編集は、まずこのブラウザにだけ保存されます。全員に表示するには、下の「公開用ファイル」を書き出し、サイトの <code>public/meguru/video-site-data.js</code> と置き換えて公開してください。</p>
+              <div className="vsm-data-actions">
+                <button type="button" className="primary-button ink" onClick={() => download('video-site-data.js', api.exportPublishedScript(data), 'text/javascript')}><Download size={16} />公開用ファイルを書き出す</button>
+                <button type="button" className="secondary-button" onClick={() => download(`video-site-backup-${new Date().toISOString().slice(0, 10)}.json`, api.exportJson(data), 'application/json')}><Download size={16} />JSONで控えを保存</button>
+              </div>
+            </article>
+          )}
 
-          <article className="vsm-data-card">
+          {!shared && <article className="vsm-data-card">
             <h4><RotateCcw size={18} />編集内容を破棄する</h4>
             <p>このブラウザでの編集をすべて消して、公開中のデータに戻します。</p>
             <button type="button" className="secondary-button vsm-danger" disabled={!draft} onClick={() => {
@@ -718,10 +788,12 @@ export default function VideoSiteManager({ books, reduced, createRequest }: { bo
               setDraft(api.hasDraft())
               setMessage('公開中のデータに戻しました')
             }}><RotateCcw size={16} />公開中のデータに戻す</button>
-          </article>
+          </article>}
         </section>}
       </div>
-      <p className="video-manager-storage">動画会員サイトの編集内容は、このブラウザに保存されます。会員の再生位置と完了の記録は、それぞれの会員のブラウザに保存されます。</p>
+      <p className="video-manager-storage">{shared
+        ? '動画会員サイトの編集内容は、保存するとすぐに全員の画面に反映されます（会員が次に画面を開いたとき）。会員の再生位置と完了の記録は、会員ごとに保存されます。'
+        : '動画会員サイトの編集内容は、このブラウザに保存されます。会員の再生位置と完了の記録は、それぞれの会員のブラウザに保存されます。'}</p>
     </section>
   )
 }

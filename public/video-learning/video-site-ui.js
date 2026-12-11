@@ -699,7 +699,7 @@
           </div>
         </div>
         ${task.showPlanningButton ? `<button type="button" class="primary vs-planning-button" id="vs-planning-open"${formTarget ? '' : ' disabled'}>${icon.clipboard}<span>${esc(task.planningButtonLabel || site.DEFAULTS.planningButtonLabel)}</span>${formLink ? icon.external : ''}</button>` : ''}
-        ${formTarget ? '' : '<p class="vs-planning-note">フォームの埋め込みコードを確認できませんでした。管理画面で設定を確認してください。</p>'}
+        ${formTarget ? '' : '<p class="vs-planning-note">実践プランニングのフォームを表示できませんでした。管理者にお問い合わせください。</p>'}
         ${planningDone && formTarget ? `<p class="vs-planning-note">${icon.check}実践プランニングを開きました。送信後は、このまま動画学習を続けられます。</p>` : ''}
       </section>` : ''}
       <section class="vs-complete" aria-label="タスクの完了" data-motion-item>

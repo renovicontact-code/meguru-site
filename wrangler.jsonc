@@ -1,8 +1,8 @@
 // Cloudflare Workers の設定（公式 CLI「Wrangler」が読む）
-// このサイトはサーバー側の処理を持たない静的サイト。ビルド結果（dist/）を「静的アセット」として配信する。
-// 静的アセットへのリクエストは無料・無制限（Workers の料金表より）。
-// 例外として、動画・音声（mp4 / webm / mp3）だけは worker/index.js を通して部分読み込みに対応させる
-// （Safari での再生のため）。Worker を通るリクエストは無料プランの「1日 10万リクエスト」に数えられる。
+// ビルド結果（dist/）を「静的アセット」として配信する。静的アセットへのリクエストは無料・無制限（Workers の料金表より）。
+// サイト全体を会員だけが見られるようにするため、ページ・スクリプト・動画と音声は worker/index.js を先に通す
+// （ログインの確認、ページへの会員情報の埋め込み、動画・音声の部分読み込み）。画像・CSS・フォントは誰でも見られてよいので、
+// Worker を通さず直接配信する。Worker を通るリクエストは無料プランの「1日 10万リクエスト」に数えられる（docs/accounts.md）。
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
 
@@ -16,8 +16,10 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    // 動画・音声と通知の窓口（/api/）だけ Worker を先に通す（それ以外は静的アセットとして直接配信）
-    "run_worker_first": ["/*.mp4", "/*.webm", "/*.mp3", "/api/*"],
+    // 画像・CSS・フォント（! で始まるもの）以外は、すべて Worker を先に通す（ログインの確認のため）。
+    // ! の指定は、ほかの指定より常に優先される。本番とテスト環境で共通の設定
+    // （本番に会員の保存先がまだないあいだは、Worker が会員向けのページに「準備中」を返す）
+    "run_worker_first": ["/*", "!/*.webp", "!/*.png", "!/*.jpg", "!/*.jpeg", "!/*.gif", "!/*.svg", "!/*.ico", "!/*.css", "!/*.woff", "!/*.woff2", "!/*.ttf", "!/*.otf"],
     // /video-learning/ → video-learning/index.html のように、フォルダの index.html を返す
     "html_handling": "auto-trailing-slash",
     // 存在しない URL は 404（各ページは実ファイルなので、SPA 用の振り分けは不要）
@@ -34,16 +36,23 @@
       "workers_dev": true,
       // 会員ログイン（パスキー）の試作で、テスト環境にだけ会員データの保存先（Durable Object「MemberStore」）を作った。
       // 機能を外したので v2 で削除する（Cloudflare の仕様上、作った保存先は削除の手順を残さないと公開できない）。
-      // この 2 行は消さないこと。再び会員ログインを入れるときは docs/member-login.md を参照。
+      // この 2 行は消さないこと。いまの会員機能は v4 の AccountHub（docs/accounts.md）。
       "migrations": [
         { "tag": "v1", "new_sqlite_classes": ["MemberStore"] },
         { "tag": "v2", "deleted_classes": ["MemberStore"] },
         // 通知の送り先と署名の鍵を保存する Durable Object（SQLite・無料プランで利用可）。worker/notify.js
-        { "tag": "v3", "new_sqlite_classes": ["NotifyHub"] }
+        { "tag": "v3", "new_sqlite_classes": ["NotifyHub"] },
+        // 会員アカウント（ログインID・パスワードの照合値・ログイン中の端末・学習の記録・全体の内容）を保存する
+        // Durable Object（SQLite・無料プランで利用可）。worker/accounts.js。v1 の MemberStore とは別の新しい名前にした
+        { "tag": "v4", "new_sqlite_classes": ["AccountHub"] }
       ],
       // durable_objects は環境ごとに書く必要がある（最上位の設定は引き継がれない）。本番はまだ使わない
+      // 初期設定コード ADMIN_SETUP_CODE は秘密の値なので、ここには書かない（Cloudflare の管理画面で「シークレット」として設定する）
       "durable_objects": {
-        "bindings": [{ "name": "NOTIFY", "class_name": "NotifyHub" }]
+        "bindings": [
+          { "name": "NOTIFY", "class_name": "NotifyHub" },
+          { "name": "ACCOUNTS", "class_name": "AccountHub" }
+        ]
       },
       // エコーからのひとことを、毎日 8:00 と 21:00（日本時間）に届ける（Cron は UTC で書く。無料プランで利用可）
       "triggers": {

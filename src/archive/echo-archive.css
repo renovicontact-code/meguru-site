@@ -2002,6 +2002,15 @@
 .echo-archive-app .vsm-draft-banner p { flex: 1 1 auto; margin: 0; color: #d5dfd2; font-size: 12px; line-height: 1.7; }
 .echo-archive-app .vsm-draft-banner b { display: block; color: #f0ead6; font-weight: 600; }
 .echo-archive-app .vsm-draft-banner .secondary-button { flex: none; min-height: 40px; font-size: 12px; }
+/* 会員機能があるときの保存の状態（保存中… / 全員に反映しました / 保存できませんでした） */
+.echo-archive-app .vsm-save-status { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; padding: 12px 16px; border: 1px solid rgba(195,213,190,.24); border-radius: 3px; color: #b5c7b9; background: rgba(195,213,190,.05); }
+.echo-archive-app .vsm-save-status p { flex: 1 1 auto; margin: 0; color: #d5dfd2; font-size: 12px; line-height: 1.7; }
+.echo-archive-app .vsm-save-status small { display: block; color: #b5c7b9; font-size: 11px; }
+.echo-archive-app .vsm-save-status svg { flex: none; }
+.echo-archive-app .vsm-save-status.is-saved { border-color: rgba(217,203,150,.36); color: #d9cb96; background: rgba(217,203,150,.06); }
+.echo-archive-app .vsm-save-status.is-failed { border-color: rgba(239,181,168,.42); color: #efb5a8; background: rgba(152,67,48,.1); }
+.echo-archive-app .vsm-save-status.is-failed p { color: #f3d3ca; }
+.echo-archive-app .vsm-save-status .secondary-button { flex: none; min-height: 40px; font-size: 12px; }
 .echo-archive-app .vsm-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 20px; }
 .echo-archive-app .vsm-tabs button { min-height: 40px; padding: 7px 14px; border: 1px solid rgba(195,213,190,.24); border-radius: 999px; color: #b5c7b9; background: transparent; font: inherit; font-size: 12px; cursor: pointer; transition: border-color 160ms ease-out, background-color 160ms ease-out, color 160ms ease-out; }
 .echo-archive-app .vsm-tabs button:hover { color: #f0ead6; border-color: rgba(217,203,150,.5); }
@@ -2109,6 +2118,7 @@
   .echo-archive-app .vsm-summary > span + span { border-left: 0; }
   .echo-archive-app .vsm-summary strong { font-size: 22px; }
   .echo-archive-app .vsm-draft-banner { align-items: start; flex-direction: column; }
+  .echo-archive-app .vsm-save-status.is-failed { align-items: start; flex-direction: column; }
   .echo-archive-app .vsm-filters { grid-template-columns: minmax(0,1fr); }
   .echo-archive-app .vsm-filters.is-single { grid-template-columns: minmax(0,1fr); }
   .echo-archive-app .vsm-toggle { justify-self: start; }

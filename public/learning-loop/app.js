@@ -327,7 +327,7 @@
     if (progress.stage !== 'video') return
     const content = learningContent()
     if (!content.body.trim()) {
-      videoError.textContent = '教材の本文を確認できませんでした。全体管理で教材を設定してください。'
+      videoError.textContent = '教材の本文を確認できませんでした。管理者にお問い合わせください。'
       return
     }
     const ownedStage = PREVIEW_MODE ? previewOwnedStage : Number(archiveState().books?.find((item) => item.id === ACTIVE_BOOK_ID)?.acquiredStage) || 0
@@ -401,7 +401,7 @@
     reviewStage.textContent = `${target === 2 ? '中級' : '上級'}の学びのページを獲得できます`
     reviewPrompt.textContent = question?.prompt || ''
     reviewAnswer.value = progress.reviewDraft || ''
-    reviewError.textContent = question ? '' : 'この段階の復習問題が未設定です。全体管理で質問を追加してください。'
+    reviewError.textContent = question ? '' : 'この段階の復習問題が未設定です。管理者にお問い合わせください。'
     reviewSubmit.disabled = !question
     showScreen('loop-review')
   }

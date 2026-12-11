@@ -2,12 +2,12 @@ import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
-  Archive, ArrowLeft, ArrowRight, BookOpen, Check, Feather,
+  Archive, ArrowLeft, ArrowRight, BookOpen, Check, Feather, Gift,
   Lock, MessageCircleQuestion, NotebookPen, PenLine, Plus, RotateCcw, Settings,
   Volume2, VolumeX, X,
 } from 'lucide-react'
 import { Atmosphere, PageSheet, PageTuck, Sigil } from './components/Artwork'
-import BookManager from './BookManager'
+import BookManager, { type ManagerSection } from './BookManager'
 import type { EchoGiftResult, EchoGiftState } from './EchoGiftSection'
 import BookOpeningIntro from './BookOpeningIntro'
 import ArchiveTutorial from './ArchiveTutorial'
@@ -20,6 +20,7 @@ import {
 } from './learning'
 import { learningPages, type LearningClozeSegment } from '../lib/learning-pages'
 import { persistArchiveState, readArchiveState, usePersistentState } from './hooks/usePersistentState'
+import { accountsEnabled, errorMessage, isAdmin, publishContent } from '../lib/account'
 import { isArchiveSoundKind, playSound, setSoundVolume } from './lib/sound'
 import { vimeoEmbedUrl } from '../lib/video-learning'
 import { localVideoUrl } from '../lib/local-video'
@@ -84,9 +85,11 @@ function GenreTag({ genre, dark = false }: { genre: GenreId; dark?: boolean }) {
   return <span className={`genre-tag genre-${genre} ${dark ? 'on-dark' : ''}`}><Sigil genre={genre} size={17} />{GENRES[genre].label}</span>
 }
 
-function Header({ screen, soundOn, onSound, onLibrary, onManage, onSettings, onExit }: {
-  screen: Screen; soundOn: boolean; onSound: () => void; onLibrary: () => void; onManage: () => void; onSettings: () => void; onExit: () => void
+// 「学びのページ管理」は管理者だけ。一般の会員には、同じ場所を「エコーへの付与」（獲得したページをエコーに与える画面）として出す
+function Header({ screen, soundOn, onSound, onLibrary, onManage, onSettings, onExit, canManage }: {
+  screen: Screen; soundOn: boolean; onSound: () => void; onLibrary: () => void; onManage: () => void; onSettings: () => void; onExit: () => void; canManage: boolean
 }) {
+  const manageLabel = canManage ? '学びのページ管理' : 'エコーへの付与'
   return (
     <header className="app-header">
       <div className="header-start">
@@ -99,11 +102,11 @@ function Header({ screen, soundOn, onSound, onLibrary, onManage, onSettings, onE
       </div>
       <nav className="main-nav" aria-label="メインメニュー">
         <button className={['home', 'collection', 'library', 'detail', 'question', 'reading', 'review-learning', 'daily'].includes(screen) ? 'active' : ''} onClick={onLibrary}>学びのページ</button>
-        <button className={screen === 'manage' ? 'active' : ''} onClick={onManage}>学びのページ管理</button>
+        <button className={screen === 'manage' ? 'active' : ''} onClick={onManage}>{manageLabel}</button>
       </nav>
       <div className="header-tools">
         <button className="icon-button mobile-library-nav" onClick={onLibrary} aria-label="学びのページをひらく" title="学びのページ"><Archive size={19} /></button>
-        <button className="icon-button mobile-library-nav" onClick={onManage} aria-label="学びのページ管理をひらく" title="学びのページ管理"><NotebookPen size={19} /></button>
+        <button className="icon-button mobile-library-nav" onClick={onManage} aria-label={`${manageLabel}をひらく`} title={manageLabel}>{canManage ? <NotebookPen size={19} /> : <Gift size={19} />}</button>
         <button className="icon-button" data-sfx="none" onClick={onSound} aria-label={soundOn ? '音の演出をオフにする' : '音の演出をオンにする'} title={soundOn ? '音を消す' : '音をつける'}>{soundOn ? <Volume2 size={19} /> : <VolumeX size={19} />}</button>
         <button className="icon-button" onClick={onSettings} aria-label="体験設定をひらく" title="体験設定"><Settings size={19} /></button>
       </div>
@@ -666,6 +669,10 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [tutorialOpen, setTutorialOpen] = useState(tutorial && !storyLearning)
   const [confirmReset, setConfirmReset] = useState(false)
+  // 管理画面（学びのページ管理・動画会員サイト管理）は管理者だけ。会員機能のない開発環境では、これまでどおり使える
+  const canManage = isAdmin()
+  // 管理画面を開くときの最初の画面（「エコーにページを与える」からは、誰でも付与の画面へ）
+  const [manageSection, setManageSection] = useState<ManagerSection | undefined>(undefined)
   const [toast, setToast] = useState('')
   const [shellElement, setShellElement] = useState<HTMLDivElement | null>(null)
   const [activeQuestion, setActiveQuestion] = useState<ActiveQuestion | null>(null)
@@ -710,6 +717,19 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   }, [toast])
 
   const navigate = (next: Screen) => setScreen(next === 'home' || next === 'library' ? 'collection' : next)
+  const openManage = (section?: ManagerSection) => { setManageSection(section); navigate('manage') }
+  // 「学びの記録をはじめからにする」。会員機能があるときは、全員共通の学びのページ（サーバーから届いた一覧）は残し、
+  // この会員の獲得・回答などだけを初期状態にもどす（一覧は内容が変わったときにしか届き直さないため）
+  const resetLearningRecord = () => {
+    const shared = accountsEnabled() ? state.catalogBooks.filter((book) => !String(book.id).startsWith('VIDEO-TASK-')) : null
+    reset()
+    if (shared) {
+      setState((fresh) => {
+        const ids = new Set(shared.map((book) => book.id))
+        return { ...fresh, catalogBooks: [...shared, ...fresh.catalogBooks.filter((book) => !ids.has(book.id))] }
+      })
+    }
+  }
   const openLibrary = () => navigate('collection')
   const openBook = (id: string) => { const book = state.books.find((item) => item.id === id); if (book) setLibraryGenre(book.genre); setActiveBookId(id); navigate('detail') }
   const openStage = (id: string, stage: VolumeStage) => {
@@ -886,7 +906,18 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     if (!persistArchiveState(next)) { setToast('保存できませんでした。入力内容を保持しています。保存設定と空き容量を確認してください'); return false }
     setState(next)
     setLibraryGenre(book.genre)
-    setToast(publish ? `『${book.title}』を公開し、会員側へ反映しました` : `『${book.title || '無題の学び'}』の下書きを保存しました`)
+    const title = book.title || '無題の学び'
+    if (accountsEnabled() && isAdmin()) {
+      // 学びのページの一覧（動画の課題から自動で作るページを除く）をサーバーに保存し、全員に配る。
+      // 一般の会員には公開中のページだけが届き、下書きは管理者だけに見える（サーバー側で分ける）
+      setToast(`『${title}』を保存しています…`)
+      publishContent('learning-books', catalogBooks.filter((item) => !String(item.id).startsWith('VIDEO-TASK-')))
+        .then(() => setToast(publish ? `『${title}』を公開し、全員の画面に反映しました` : `『${title}』の下書きを保存しました（管理者だけに見えます）`))
+        // 保存できなかった内容は、この画面と端末にしか残らない（次に全員共通の内容が届くと、サーバーの内容に戻る）
+        .catch((error) => setToast(`『${title}』は全員の画面に反映できませんでした：${errorMessage(error)}${(error as { status?: unknown } | null)?.status === 409 ? '' : '　この画面を閉じる前に、もう一度保存してください。'}`))
+    } else {
+      setToast(publish ? `『${book.title}』を公開し、会員側へ反映しました` : `『${title}』の下書きを保存しました`)
+    }
     sound('success')
     return true
   }
@@ -954,13 +985,13 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     vitality: pageVitality,
     pendingPages: pendingGiftPages(state.books, echoGifts),
     canGive: Boolean(echoGifts?.ready && onGiveEchoPages),
-    onGive: () => navigate('manage'),
+    onGive: () => openManage('gifts'),
     onLearn: startLearning,
   }
 
   const renderScreen = () => {
     if (screen === 'reading' && activeBook) return <Reading key={`${activeBook.id}-${storyLearning ? 1 : readingStage}`} book={activeBook} onClose={storyLearning ? onExit : () => navigate(readingReturnScreen)} onNote={storyLearning ? updateStoryNote : (note) => updateBook(activeBook.id, { note })} onReview={() => startReview(activeBook.id)} storyMode={storyLearning} onStoryComplete={completeStoryLearning} initialStage={storyLearning ? 1 : readingStage} closeLabel={storyLearning ? undefined : readingReturnScreen === 'collection' ? 'ページの一覧にもどる' : '学びの詳細にもどる'} />
-    if (screen === 'manage') return <BookManager catalogBooks={state.catalogBooks} ownedBooks={state.books} genre={libraryGenre} onGenreChange={setLibraryGenre} onSave={saveManagedBook} reduced={reduced} echoGifts={echoGifts} onGiveEchoPages={onGiveEchoPages} onGoHome={onExit} />
+    if (screen === 'manage') return <BookManager catalogBooks={state.catalogBooks} ownedBooks={state.books} genre={libraryGenre} onGenreChange={setLibraryGenre} onSave={saveManagedBook} reduced={reduced} echoGifts={echoGifts} onGiveEchoPages={onGiveEchoPages} onGoHome={onExit} canManage={canManage} initialSection={manageSection} />
     if (screen === 'detail' && activeBook) return <Detail book={activeBook} answers={state.answers} onBack={openLibrary} onRead={() => { setReadingStage(1); setReadingReturnScreen('detail'); navigate('reading') }} onAppend={appendReflection} onReview={(originQuestionId) => startReview(activeBook.id, originQuestionId)} onDaily={() => navigate('daily')} onOpenAnswer={openAnswerRecord} />
     if (screen === 'daily') return <DailyQuestions state={state} onAnswer={openDailyAssignment} onBack={openLibrary} onLibrary={openLibrary} />
     if (screen === 'review-learning' && activeBook && activeReviewSession) {
@@ -979,7 +1010,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     <div ref={setShellElement} className={`echo-archive-app app-shell screen-${screen} pages-${pageWear} ${reduced ? 'reduced-motion' : ''} ${state.largeText ? 'large-text' : ''}`}>
       <a href="#main-content" className="skip-link">本文へ移動</a>
       <Atmosphere quiet={quiet} />
-      {!storyLearning && <Header screen={screen} soundOn={state.soundOn} onSound={toggleSound} onLibrary={openLibrary} onManage={() => navigate('manage')} onSettings={() => { setSettingsOpen(true); setConfirmReset(false) }} onExit={exitToTop} />}
+      {!storyLearning && <Header screen={screen} soundOn={state.soundOn} onSound={toggleSound} onLibrary={openLibrary} onManage={() => openManage(canManage ? undefined : 'gifts')} onSettings={() => { setSettingsOpen(true); setConfirmReset(false) }} onExit={exitToTop} canManage={canManage} />}
       {renderScreen()}
       {showBookIntro && <BookOpeningIntro reduced={reduced} onReveal={() => setBookIntro('revealing')} onDone={() => setBookIntro('done')} />}
       {tutorialOpen && screen === 'collection' && bookIntro === 'done' && (
@@ -1015,8 +1046,10 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
             <VolumeSetting value={state.soundVolume} soundOn={state.soundOn} onChange={(soundVolume) => setState((prev) => ({ ...prev, soundVolume }))} onPreview={() => sound('tap')} />
             <Toggle checked={state.reducedMotion} onChange={() => setState((prev) => ({ ...prev, reducedMotion: !prev.reducedMotion }))} label="動きを減らす" description="浮遊や画面の動きを短いフェードにします" />
             <Toggle checked={state.largeText} onChange={() => setState((prev) => ({ ...prev, largeText: !prev.largeText }))} label="本文を大きくする" description="学びのページと質問の本文を一段大きくします" />
-            <div className="prototype-note"><b>保存について</b><p>獲得ページ・再学習・回答・自己評価・メモ・出題は、このブラウザ内にのみ保存されます。他の端末とは同期されず、ブラウザデータを消すと失われます。</p></div>
-            <div className="reset-area">{confirmReset ? <><p>獲得・再学習・回答・追記・出題を初期状態にもどしますか？</p><div><button className="danger-button" onClick={() => { reset(); setActiveBookId(INITIAL_LEARNING_BOOK_ID); setActiveQuestion(null); setActiveAnswerId(undefined); setCollectionBookId(undefined); navigate('collection'); setSettingsOpen(false); setToast('学びの記録を初期化しました') }}>初期化する</button><button className="text-button light-ink" onClick={() => setConfirmReset(false)}>やめる</button></div></> : <button className="reset-button" onClick={() => setConfirmReset(true)}><RotateCcw size={16} />学びの記録をはじめからにする</button>}</div>
+            <div className="prototype-note"><b>保存について</b><p>{accountsEnabled()
+              ? '獲得ページ・再学習・回答・自己評価・メモ・出題は、ログイン中のアカウントに保存されます。ほかの端末でログインしても続きから使えます。'
+              : '獲得ページ・再学習・回答・自己評価・メモ・出題は、このブラウザ内にのみ保存されます。他の端末とは同期されず、ブラウザデータを消すと失われます。'}</p></div>
+            <div className="reset-area">{confirmReset ? <><p>獲得・再学習・回答・追記・出題を初期状態にもどしますか？</p><div><button className="danger-button" onClick={() => { resetLearningRecord(); setActiveBookId(INITIAL_LEARNING_BOOK_ID); setActiveQuestion(null); setActiveAnswerId(undefined); setCollectionBookId(undefined); navigate('collection'); setSettingsOpen(false); setToast('学びの記録を初期化しました') }}>初期化する</button><button className="text-button light-ink" onClick={() => setConfirmReset(false)}>やめる</button></div></> : <button className="reset-button" onClick={() => setConfirmReset(true)}><RotateCcw size={16} />学びの記録をはじめからにする</button>}</div>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>

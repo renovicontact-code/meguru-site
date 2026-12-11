@@ -1,6 +1,9 @@
 // 動画会員サイトのデータと進み具合。学びの庭（会員の画面）と全体管理（管理画面）の両方から使う。
-//   データ … video-site-data.js の公開データ。管理画面で編集すると、そのブラウザでは編集内容（下書き）を優先して表示する
-//   進み具合 … タスクの完了・動画の視聴完了・実践プランニング・再生位置。このブラウザに保存する
+//   データ … video-site-data.js の公開データ。
+//            会員機能があるとき（Worker を通したページ。window.MeguruAccount がある）は、Worker が全体管理で保存した最新の内容を
+//            このファイルの代わりに返す。管理画面で編集すると、すぐにサーバーへ保存し（PUT /api/admin/content）、全員の画面に反映する。
+//            会員機能のない開発環境（npm run dev）では、これまでどおり、そのブラウザでは編集内容（下書き）を優先して表示する
+//   進み具合 … タスクの完了・動画の視聴完了・実践プランニング・再生位置。このブラウザに保存する（会員機能があるときは account-sync.js が会員ごとに同期する）
 // 既存の動画会員サイトのデータベース（categories / topics / tasks）を CSV や JSON で書き出したものも読み込める。
 (() => {
   'use strict'
@@ -134,6 +137,13 @@
     try { return window.localStorage } catch { return null }
   }
 
+  // 会員機能があるか（account-sync.js はこのファイルより先に <head> で動く）
+  const shared = Boolean(window.MeguruAccount)
+  if (shared) {
+    // 以前このブラウザに残した下書きは、サーバーの内容と食い違うので黙って消す（1回だけ。同期する記録ではない）
+    try { storage()?.removeItem(DRAFT_KEY) } catch { /* 消せなくても、下書きは読まない */ }
+  }
+
   function readJson(key) {
     try { return JSON.parse(storage()?.getItem(key) || 'null') } catch { return null }
   }
@@ -143,12 +153,15 @@
   }
 
   function hasDraft() {
+    if (shared) return false
     const saved = readJson(DRAFT_KEY)
     return Boolean(saved && saved.format === FORMAT)
   }
 
-  // 会員の画面にも管理画面にも、そのブラウザの下書きがあれば下書きを、なければ公開データを使う
+  // 会員の画面にも管理画面にも、そのブラウザの下書きがあれば下書きを、なければ公開データを使う。
+  // 会員機能があるときは下書きを使わず、いつもサーバーの内容（全員と同じもの）を使う
   function read() {
+    if (shared) return published()
     const saved = readJson(DRAFT_KEY)
     if (saved && saved.format === FORMAT) {
       const data = normalize(saved)
@@ -158,8 +171,72 @@
     return published()
   }
 
+  // ─── サーバーへの保存（会員機能があるときの write） ───
+  // 編集が続いても、送るのは同時に 1 回だけ。送っているあいだに変わった分は、終わってから最新の内容だけを送る
+  // （古い内容が後から届いて、新しい内容を上書きしないように）。
+  let saving = null // 送信中の Promise
+  let queued = null // 次に送る内容（{ data, waiters }）
+  let lastSavePromise = Promise.resolve(null)
+  // 最後の保存の状態。管理画面を閉じて開き直しても、保存中・保存できなかったことが分かるように、ここで覚えておく
+  let saveState = { status: 'idle', message: '', conflict: false }
+
+  function sendLatest() {
+    const job = queued
+    queued = null
+    saveState = { status: 'saving', message: '', conflict: false }
+    const account = window.MeguruAccount
+    // saveContent … この画面がもとにした版を添えて保存する（ほかの管理者・別のタブが先に保存していれば、サーバーが断る）
+    saving = (typeof account.saveContent === 'function'
+      ? account.saveContent('video-site', job.data)
+      : account.api('/api/admin/content', { method: 'PUT', body: { name: 'video-site', body: job.data } }))
+      .then((result) => {
+        if (!queued) saveState = { status: 'saved', message: '', conflict: false }
+        window.dispatchEvent(new CustomEvent('meguru:video-site-saved', { detail: { rev: result && result.rev } }))
+        for (const waiter of job.waiters) waiter.resolve(result)
+      }, (error) => {
+        const message = error && error.message ? error.message : '保存できませんでした。時間をおいてもう一度お試しください。'
+        // conflict … ほかの管理者・別のタブが先に保存していた（409）。保存し直しても通らないので、読み込み直してもらう
+        if (!queued) saveState = { status: 'failed', message, conflict: Boolean(error && error.status === 409) }
+        window.dispatchEvent(new CustomEvent('meguru:video-site-save-failed', { detail: { message } }))
+        for (const waiter of job.waiters) waiter.reject(error instanceof Error ? error : new Error(message))
+      })
+      .then(() => {
+        saving = null
+        if (queued) sendLatest()
+        // 保存できなかった内容は、この画面にしか残っていない。保存できるまでは、離れる前に確認を出したままにする
+        // （先に保存された内容とぶつかったときは、読み込み直すしかないので確認を出さない）
+        else if (saveState.status !== 'failed' || saveState.conflict) window.removeEventListener('beforeunload', confirmLeave)
+      })
+  }
+
+  // 保存が終わる前・保存できなかった内容があるうちにページを離れようとしたら、ブラウザの確認を出す
+  // （そのあいだだけ。ふだんは戻る・進むのキャッシュを妨げない）
+  function confirmLeave(event) {
+    event.preventDefault()
+    event.returnValue = ''
+  }
+
+  function saveToServer(data) {
+    let waiter
+    const promise = new Promise((resolve, reject) => { waiter = { resolve, reject } })
+    // まだ送っていない古い内容は送らず、その待ち手もこの内容の結果を受け取る
+    queued = { data, waiters: queued ? queued.waiters.concat(waiter) : [waiter] }
+    saveState = { status: 'saving', message: '', conflict: false }
+    window.addEventListener('beforeunload', confirmLeave)
+    if (!saving) sendLatest()
+    lastSavePromise = promise
+    return promise
+  }
+
   function write(input) {
     const next = normalize({ ...input, updatedAt: new Date().toISOString() })
+    if (shared) {
+      // すぐに画面へ反映し（read() がこの内容を返す）、サーバーへの保存を始める。結果は lastSave() かイベントで受け取る
+      window.MEGURU_VIDEO_SITE_DATA = clone(next)
+      window.dispatchEvent(new CustomEvent('meguru:video-site-updated'))
+      saveToServer(clone(next)).catch(() => { /* 失敗は lastSave() とイベントで伝える */ })
+      return next
+    }
     const raw = JSON.stringify(next)
     storage().setItem(DRAFT_KEY, raw)
     if (storage().getItem(DRAFT_KEY) !== raw) throw new Error('保存内容を確認できませんでした')
@@ -167,7 +244,22 @@
     return next
   }
 
+  // 最後の write() の保存結果（会員機能がないときは、すぐに null で終わる）
+  function lastSave() {
+    return lastSavePromise
+  }
+
+  function isSaving() {
+    return Boolean(saving || queued)
+  }
+
+  // 最後の保存の状態（{ status: 'idle' | 'saving' | 'saved' | 'failed', message, conflict }）
+  function saveStatus() {
+    return { status: saveState.status, message: saveState.message, conflict: saveState.conflict }
+  }
+
   function discardDraft() {
+    if (shared) return published()
     storage()?.removeItem(DRAFT_KEY)
     window.dispatchEvent(new CustomEvent('meguru:video-site-updated'))
     return published()
@@ -608,8 +700,12 @@
     PROGRESS_KEY,
     ASSETS,
     DEFAULTS,
+    shared,
     read,
     write,
+    lastSave,
+    isSaving,
+    saveStatus,
     published,
     hasDraft,
     discardDraft,

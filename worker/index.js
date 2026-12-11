@@ -1,18 +1,58 @@
-// 動画・音声ファイルの「部分読み込み（Range リクエスト）」に 206 で応える Worker。
+// めぐるマネーサロンの Worker。
 //
-// Cloudflare の静的アセット配信は Range に対応しておらず、常に 200 でファイル全体を返す。
-// iPhone などの Safari は、部分読み込みできない動画・音声を再生できないことがある
-// （Cloudflare 公式ドキュメント「Static Assets: Billing and limitations」の Range requests を参照）。
+// 1. サイト全体を、ログインした会員だけが見られるようにする
+//    ・ページ・スクリプト・動画と音声は、ログイン中の会員にだけ返す。ログインしていない人のページは /login/ へ案内する。
+//    ・画像・CSS・フォントは wrangler.jsonc の assets.run_worker_first で Worker を通さず直接配信する（無料・無制限）。
+//    ・会員の記録は Durable Object「AccountHub」（worker/accounts.js）にある。1 回の HTTP リクエストで呼ぶのは 1 回だけ
+//      （無料プランは DO の呼び出しが 1 日 10 万回まで）。スクリプトなどの確認結果は、この Worker の中で 60 秒覚えておく。
+//    ・ページ（HTML）には、その会員の情報と、端末に足りない学習の記録を <head> の先頭に埋め込む（window.__MEGURU_BOOT__）。
+//      端末側の public/meguru/account-sync.js が、ページのスクリプトより先に localStorage へ反映する。
+//    ・本番（最上位の設定）にはまだ AccountHub がない。そのあいだは会員向けのページに「準備中」（503）を返す。
 //
-// wrangler.jsonc の assets.run_worker_first により、mp4 / webm / mp3 と /api/ のリクエストだけがここを通る。
-// ページや画像は Worker を通らず、これまでどおり静的アセットとして直接配信される（無料・無制限）。
-// /api/push/ は通知（worker/notify.js）の窓口。朝と夜の通知は Cron（scheduled）から送る。
+// 2. 会員の API（/api/auth/・/api/account・/api/sync・/api/admin/）。下の handleApi を参照
+//
+// 3. 動画・音声ファイルの「部分読み込み（Range リクエスト）」に 206 で応える
+//    Cloudflare の静的アセット配信は Range に対応しておらず、常に 200 でファイル全体を返す。
+//    iPhone などの Safari は、部分読み込みできない動画・音声を再生できないことがある
+//    （Cloudflare 公式ドキュメント「Static Assets: Billing and limitations」の Range requests を参照）。
+//
+// 4. /api/push/ は通知（worker/notify.js）の窓口。朝と夜の通知は Cron（scheduled）から送る。
 
 import { handlePushApi, sendScheduledEcho } from './notify.js'
+import {
+  SYNC_VERSION, TOKEN_PATTERN, deviceLabel, formatLinkCode, hashLinkCode, hashSessionToken, newLinkCode, parseStoreError,
+} from './accounts.js'
 
 export { NotifyHub } from './notify.js'
+export { AccountHub } from './accounts.js'
 
+const SESSION_COOKIE = '__Host-meguru_session'
+const SYNC_COOKIE = '__Host-meguru_sync'
+const SESSION_MAX_AGE = 60 * 24 * 60 * 60 // クッキーも 60 日（サーバー側の有効期限は、使うたびに延びる）
+const AUTH_CACHE_TTL = 60 * 1000
+const AUTH_CACHE_MAX = 2000
+const SMALL_BODY = 64 * 1024
+const LARGE_BODY = 8 * 1024 * 1024 // 学習の記録（/api/sync）と全体の内容（/api/admin/content）だけ
 const RANGE_PATTERN = /^bytes=(\d*)-(\d*)$/
+const MEDIA_PATTERN = /\.(mp4|webm|mp3)$/i
+const MEMBER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+const PUBLIC_FILES = new Set(['/sw.js', '/manifest.webmanifest'])
+const VIDEO_SITE_DATA = '/meguru/video-site-data.js'
+
+const MESSAGES = {
+  notReady: '会員機能の準備中です（設定が必要です）',
+  serverError: 'サーバーで問題が起きました。時間をおいてもう一度お試しください。',
+  loginRequired: 'ログインが必要です。もう一度ログインしてください。',
+  adminOnly: '管理者だけが使える機能です。',
+  badFormat: '送信の形式が正しくありません。',
+  tooLarge: '送信の内容が大きすぎます。',
+  otherSite: 'このサイトの画面から操作してください。',
+  notFound: '見つかりません。',
+}
+
+// 同じ Worker（isolate）の中で、ログインの確認結果を 60 秒覚えておく（スクリプトや動画のたびに DO を呼ばない）。
+// 覚えるのは確認できたものだけ。利用停止・ログアウトは、DO を通る API とページの表示には、すぐに効く
+const authCache = new Map()
 
 export default {
   async scheduled(event, env, ctx) {
@@ -20,61 +60,656 @@ export default {
   },
 
   async fetch(request, env) {
-    const pathname = new URL(request.url).pathname
-    if (pathname.startsWith('/api/push/')) return handlePushApi(request, env)
-    if (pathname.startsWith('/api/')) return new Response('Not Found', { status: 404 })
-    const range = request.headers.get('Range')
-    if (request.method !== 'GET' || !range) {
-      return withMediaHeaders(await env.ASSETS.fetch(request), request)
+    const url = new URL(request.url)
+    try {
+      if (url.pathname.startsWith('/api/')) return await handleApi(request, env, url)
+      if (url.pathname === '/login' || url.pathname.startsWith('/login/')) return await serveLogin(request, env, url)
+      if (PUBLIC_FILES.has(url.pathname)) return finish(await env.ASSETS.fetch(request), request)
+      if (!env.ACCOUNTS) return notReady(request)
+      return await serveGated(request, env, url)
+    } catch (error) {
+      console.error(error)
+      return finish(textResponse(MESSAGES.serverError, 500), request)
     }
-
-    // 静的アセットには Range を外したリクエストでファイル全体を取りに行く
-    const headers = new Headers(request.headers)
-    headers.delete('Range')
-    const asset = await env.ASSETS.fetch(new Request(request.url, { method: 'GET', headers }))
-    const match = RANGE_PATTERN.exec(range.trim())
-    if (!match || asset.status !== 200 || asset.headers.has('Content-Encoding')) {
-      // 複数範囲の指定など対応しない形式は、全体を 200 で返す（HTTP の仕様上も許される）
-      return withMediaHeaders(asset, request)
-    }
-
-    // Worker からは静的アセットのサイズ（Content-Length）が見えないので、いったん読み込んで切り出す。
-    // 対象の動画・音声は最大でも 10 MB 程度なので、メモリ（128 MB）に十分収まる。
-    const data = await asset.arrayBuffer()
-    const size = data.byteLength
-    let start
-    let end
-    if (match[1] === '') {
-      // bytes=-500 … 末尾の 500 バイト
-      const suffix = Number(match[2])
-      start = suffix ? Math.max(0, size - suffix) : size
-      end = size - 1
-    } else {
-      start = Number(match[1])
-      end = match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1)
-    }
-    if (start >= size || end < start) {
-      return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
-    }
-
-    const out = new Headers(asset.headers)
-    out.set('Content-Range', `bytes ${start}-${end}/${size}`)
-    out.set('Accept-Ranges', 'bytes')
-    out.delete('Content-Length')
-    addCommonHeaders(out, request)
-    return new Response(data.slice(start, end + 1), { status: 206, headers: out })
   },
 }
 
-function withMediaHeaders(response, request) {
+// ─── 会員かどうか ───
+
+function accounts(env) {
+  return env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'))
+}
+
+function readCookie(request, name) {
+  const header = request.headers.get('Cookie') || ''
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=')
+    if (index > 0 && part.slice(0, index).trim() === name) return part.slice(index + 1).trim()
+  }
+  return ''
+}
+
+function sessionToken(request) {
+  const token = readCookie(request, SESSION_COOKIE)
+  return TOKEN_PATTERN.test(token) ? token : ''
+}
+
+// 端末が持っている記録の版（account-sync.js が書く __Host-meguru_sync=<会員ID>.<記録の版>.<内容の版>.<種類>）
+function readSyncCookie(request) {
+  const parts = readCookie(request, SYNC_COOKIE).split('.')
+  if (parts.length !== 4) return null
+  const [memberId, rev, contentRev, role] = parts
+  if (!MEMBER_ID_PATTERN.test(memberId) || !/^\d{1,15}$/.test(rev) || !/^\d{1,15}$/.test(contentRev)) return null
+  if (role !== 'admin' && role !== 'member') return null
+  return { memberId, rev: Number(rev), contentRev: Number(contentRev), role }
+}
+
+function rememberMember(tokenHash, member) {
+  if (!member || member.status !== 'active') return
+  const now = Date.now()
+  authCache.delete(tokenHash)
+  authCache.set(tokenHash, { member, until: now + AUTH_CACHE_TTL })
+  if (authCache.size > AUTH_CACHE_MAX) {
+    // 期限切れを消し、それでも多ければ古いものから消す（Map は入れた順に並ぶ）
+    for (const [key, value] of authCache) if (value.until <= now) authCache.delete(key)
+    for (const key of authCache.keys()) {
+      if (authCache.size <= AUTH_CACHE_MAX * 0.75) break
+      authCache.delete(key)
+    }
+  }
+}
+
+// その会員の、覚えているログインを忘れる（利用停止・削除・パスワード変更のあと）
+function forgetMember(memberId, exceptHash = '') {
+  for (const [key, value] of authCache) if (value.member.id === memberId && key !== exceptHash) authCache.delete(key)
+}
+
+// スクリプトや動画のための確認。覚えていなければ DO に聞く（1 回）。ログインしていなければ null
+async function cachedMember(env, tokenHash) {
+  const now = Date.now()
+  const hit = authCache.get(tokenHash)
+  if (hit && hit.until > now) return hit.member
+  authCache.delete(tokenHash)
+  try {
+    const { member } = await accounts(env).auth(tokenHash, now)
+    rememberMember(tokenHash, member)
+    return member
+  } catch (error) {
+    if (parseStoreError(error)?.status === 401) return null
+    throw error
+  }
+}
+
+// ページを開くリクエストか（スクリプトや画像の読み込みではなく）
+function isPageRequest(request) {
+  if (request.method !== 'GET') return false
+  const dest = request.headers.get('Sec-Fetch-Dest')
+  if (dest) return dest === 'document' || dest === 'iframe' || dest === 'frame'
+  return (request.headers.get('Accept') || '').includes('text/html')
+}
+
+const isAdminPath = (path) => path === '/admin' || path.startsWith('/admin/')
+const isHtml = (response) => (response.headers.get('Content-Type') || '').toLowerCase().startsWith('text/html')
+
+// ログイン後に戻る先。このサイトの中のパスだけ（//example.com や /\example.com、ログイン画面自体は不可）
+function safeNext(value) {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return ''
+  // 制御文字・空白・バックスラッシュ・ASCII 以外を含むものは使わない（ブラウザが別の URL に読み替えるおそれがある）
+  if (!/^[\x21-\x7e]+$/.test(value) || value.includes('\\')) return ''
+  if (/^\/login(?:[/?#]|$)/i.test(value)) return ''
+  return value.slice(0, 1000)
+}
+
+const loginUrl = (url) => `/login/?next=${encodeURIComponent(url.pathname + url.search)}`
+
+function redirect(location, cookies = []) {
+  const response = new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store' } })
+  for (const cookie of cookies) response.headers.append('Set-Cookie', cookie)
+  return response
+}
+
+const sessionCookie = (token) => `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`
+const clearedSessionCookie = () => `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
+const clearedSyncCookie = () => `${SYNC_COOKIE}=; Path=/; Secure; SameSite=Lax; Max-Age=0`
+
+// ログインしていない人：ページならログイン画面へ。スクリプトや動画なら 401
+function unauthorized(request, url) {
+  if (isPageRequest(request)) return finish(redirect(loginUrl(url)), request)
+  if (url.pathname.startsWith('/api/')) return finish(json({ error: MESSAGES.loginRequired }, 401), request)
+  return finish(textResponse('ログインが必要です。', 401), request)
+}
+
+// 本番にまだ会員の保存先（AccountHub）がないとき
+function notReady(request) {
+  if (!isPageRequest(request)) return finish(textResponse(MESSAGES.notReady, 503), request)
+  const html = `<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>準備中｜めぐるマネーサロン</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:#061426;color:#f2ead2;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;line-height:1.8;text-align:center}h1{margin:0 0 8px;color:#f2d28a;font-size:1.25rem;font-weight:600}p{margin:0;color:#cdc4ae}</style>
+</head><body><main><h1>${MESSAGES.notReady}</h1><p>しばらくしてから、もう一度お試しください。</p></main></body></html>`
+  return finish(new Response(html, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }), request)
+}
+
+// ─── ファイルの配信 ───
+
+// ログイン画面（/login/ 以下は誰でも見られる）。ログイン済みの人は、招待・再設定・初期設定のとき以外は元のページへ戻す
+async function serveLogin(request, env, url) {
+  const isPage = url.pathname === '/login/' || url.pathname === '/login/index.html'
+  const cookies = []
+  if (isPage && env.ACCOUNTS && request.method === 'GET' && !['invite', 'reset', 'setup'].some((name) => url.searchParams.has(name))) {
+    const token = sessionToken(request)
+    if (token) {
+      try {
+        await accounts(env).auth(await hashSessionToken(token), Date.now())
+        return finish(redirect(safeNext(url.searchParams.get('next')) || '/'), request)
+      } catch (error) {
+        // 切れたログインのクッキーは消しておく。DO の不調などのときも、ログイン画面はそのまま見せる
+        if (parseStoreError(error)?.status === 401) cookies.push(clearedSessionCookie())
+        else console.error(error)
+      }
+    }
+  }
+  const asset = await env.ASSETS.fetch(request)
+  const response = new Response(asset.body, asset)
+  if (isPage) {
+    response.headers.set('Cache-Control', 'no-store')
+    response.headers.set('X-Frame-Options', 'DENY')
+    response.headers.delete('ETag')
+  }
+  for (const cookie of cookies) response.headers.append('Set-Cookie', cookie)
+  return finish(response, request)
+}
+
+async function serveGated(request, env, url) {
+  const token = sessionToken(request)
+  if (!token) return unauthorized(request, url)
+  const tokenHash = await hashSessionToken(token)
+  if (isPageRequest(request) && !MEDIA_PATTERN.test(url.pathname)) return servePage(request, env, url, tokenHash)
+  const member = await cachedMember(env, tokenHash)
+  if (!member) return unauthorized(request, url)
+  return serveFile(request, env, url, member)
+}
+
+// ページ（HTML）。毎回 DO でログインを確かめ（利用停止がすぐ効くように）、会員の情報と記録を埋め込む
+async function servePage(request, env, url, tokenHash) {
+  // ページは毎回まるごと返す（304 にしない）ので、ブラウザの If-None-Match などは静的アセットに渡さない
+  const headers = new Headers(request.headers)
+  headers.delete('If-None-Match')
+  headers.delete('If-Modified-Since')
+  const asset = await env.ASSETS.fetch(new Request(request.url, { method: 'GET', headers, redirect: 'manual' }))
+
+  if (asset.status !== 200 || !isHtml(asset)) {
+    // HTML 以外（404・フォルダへの転送・スクリプトを直接開いた場合など）は、ふつうのファイルと同じ確認と配信にする
+    await asset.body?.cancel()
+    const member = await cachedMember(env, tokenHash)
+    if (!member) return unauthorized(request, url)
+    return serveFile(request, env, url, member)
+  }
+
+  let boot
+  try {
+    boot = await accounts(env).pageBoot(tokenHash, readSyncCookie(request), Date.now())
+  } catch (error) {
+    await asset.body?.cancel()
+    if (parseStoreError(error)?.status === 401) {
+      authCache.delete(tokenHash)
+      return finish(redirect(loginUrl(url), [clearedSessionCookie()]), request)
+    }
+    throw error
+  }
+  rememberMember(tokenHash, boot.member)
+  // 会員管理（/admin/）は管理者だけ。一般の会員は、すみか（トップ）へ
+  if (isAdminPath(url.pathname) && boot.member.role !== 'admin') {
+    await asset.body?.cancel()
+    return finish(redirect('/'), request)
+  }
+
+  const injected = `<script>window.__MEGURU_BOOT__=${scriptSafeJson(boot.json)}</script><script src="/meguru/account-sync.js?v=${SYNC_VERSION}"></script>`
+  // 会員の記録を埋め込んだページは、ブラウザに残さない（no-store）。no-cache では「戻る」のときに確かめずに使われ、
+  // ログアウトや別の会員のログインのあとでも、前の人の画面（と記録）が戻ってきてしまう
+  const pageHeaders = {
+    'Cache-Control': 'no-store',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+  }
+  const response = new Response(asset.body, asset)
+  for (const [name, value] of Object.entries(pageHeaders)) response.headers.set(name, value)
+  response.headers.delete('Content-Length')
+  response.headers.delete('ETag')
+  response.headers.delete('Last-Modified')
+  const rewritten = new HTMLRewriter()
+    .on('head', { element(element) { element.prepend(injected, { html: true }) } })
+    .transform(response)
+  return finish(rewritten, request)
+}
+
+// <script> の中に埋め込める JSON にする（</script> や、古いブラウザで改行とみなされる U+2028・U+2029 を逃がす）
+const SCRIPT_UNSAFE = new RegExp(`[<${String.fromCharCode(0x2028, 0x2029)}]`, 'g')
+function scriptSafeJson(json) {
+  return json.replace(SCRIPT_UNSAFE, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
+}
+
+function etagMatches(request, etag) {
+  const header = request.headers.get('If-None-Match')
+  if (!header) return false
+  const bare = (value) => value.trim().replace(/^W\//, '')
+  return header.split(',').some((value) => value.trim() === '*' || bare(value) === bare(etag))
+}
+
+// スクリプト・JSON・動画など（ページ以外）
+async function serveFile(request, env, url, member) {
+  // 会員管理の画面の部品は、管理者だけに返す
+  if (isAdminPath(url.pathname) && member.role !== 'admin') return finish(textResponse(MESSAGES.adminOnly, 403), request)
+  if (url.pathname === VIDEO_SITE_DATA && (request.method === 'GET' || request.method === 'HEAD')) return serveVideoSiteData(request, env, url)
+  if (MEDIA_PATTERN.test(url.pathname)) {
+    const response = await mediaResponse(request, env)
+    if (response.status < 400) response.headers.set('Cache-Control', 'private, no-cache')
+    return finish(response, request)
+  }
+  const asset = await env.ASSETS.fetch(request)
+  return finish(withFileCache(new Response(asset.body, asset), url), request)
+}
+
+// 会員向けのファイルは共有のキャッシュに残さない。?v= 付き（版ごとに URL が変わるもの）だけ、端末に 7 日間置いてよい
+function withFileCache(response, url) {
+  if (response.status < 400) response.headers.set('Cache-Control', url.searchParams.has('v') ? 'private, max-age=604800' : 'private, no-cache')
+  return response
+}
+
+// 動画会員サイトのデータ。全体管理で保存したものがあれば、それを返す（なければ公開用の静的ファイル）
+async function serveVideoSiteData(request, env, url) {
+  const known = /^(?:W\/)?"vs-(\d{1,15})"$/.exec((request.headers.get('If-None-Match') || '').trim())
+  const content = await accounts(env).contentGet('video-site', known ? Number(known[1]) : null)
+  if (!content) {
+    // まだ保存されていないときは公開用の静的ファイル。?v= 付きでも端末に置かせない
+    // （置くと、あとで全体管理から保存した内容が最大 7 日届かなくなる）
+    const asset = await env.ASSETS.fetch(request)
+    const response = new Response(asset.body, asset)
+    if (response.status < 400) response.headers.set('Cache-Control', 'private, no-cache')
+    return finish(response, request)
+  }
+  const etag = `"vs-${content.rev}"`
+  const headers = { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'private, no-cache', ETag: etag }
+  if (content.notModified || etagMatches(request, etag)) return finish(new Response(null, { status: 304, headers }), request)
+  const body = request.method === 'HEAD' ? null : `window.MEGURU_VIDEO_SITE_DATA = ${content.body};\n`
+  return finish(new Response(body, { headers }), request)
+}
+
+// 動画・音声（Range リクエストへの対応。下の処理はこれまでと同じ）
+async function mediaResponse(request, env) {
+  const range = request.headers.get('Range')
+  if (request.method !== 'GET' || !range) {
+    return withMediaHeaders(await env.ASSETS.fetch(request))
+  }
+
+  // 静的アセットには Range を外したリクエストでファイル全体を取りに行く
+  const headers = new Headers(request.headers)
+  headers.delete('Range')
+  const asset = await env.ASSETS.fetch(new Request(request.url, { method: 'GET', headers }))
+  const match = RANGE_PATTERN.exec(range.trim())
+  if (!match || asset.status !== 200 || asset.headers.has('Content-Encoding')) {
+    // 複数範囲の指定など対応しない形式は、全体を 200 で返す（HTTP の仕様上も許される）
+    return withMediaHeaders(asset)
+  }
+
+  // Worker からは静的アセットのサイズ（Content-Length）が見えないので、いったん読み込んで切り出す。
+  // 対象の動画・音声は最大でも 10 MB 程度なので、メモリ（128 MB）に十分収まる。
+  const data = await asset.arrayBuffer()
+  const size = data.byteLength
+  let start
+  let end
+  if (match[1] === '') {
+    // bytes=-500 … 末尾の 500 バイト
+    const suffix = Number(match[2])
+    start = suffix ? Math.max(0, size - suffix) : size
+    end = size - 1
+  } else {
+    start = Number(match[1])
+    end = match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1)
+  }
+  if (start >= size || end < start) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
+  }
+
+  const out = new Headers(asset.headers)
+  out.set('Content-Range', `bytes ${start}-${end}/${size}`)
+  out.set('Accept-Ranges', 'bytes')
+  out.delete('Content-Length')
+  return new Response(data.slice(start, end + 1), { status: 206, headers: out })
+}
+
+function withMediaHeaders(response) {
   const copy = new Response(response.body, response)
   if (response.status === 200) copy.headers.set('Accept-Ranges', 'bytes')
-  addCommonHeaders(copy.headers, request)
   return copy
 }
 
-// public/_headers は Worker が返すレスポンスには適用されないので、同じものをここで付ける
-function addCommonHeaders(headers, request) {
-  headers.set('X-Content-Type-Options', 'nosniff')
-  if (new URL(request.url).hostname.endsWith('.workers.dev')) headers.set('X-Robots-Tag', 'noindex')
+// public/_headers は Worker が作るレスポンスには適用されないので、同じものをここで付ける
+function finish(response, request) {
+  const copy = new Response(response.body, response)
+  copy.headers.set('X-Content-Type-Options', 'nosniff')
+  if (!copy.headers.has('Referrer-Policy')) copy.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+  if (new URL(request.url).hostname.endsWith('.workers.dev')) copy.headers.set('X-Robots-Tag', 'noindex')
+  return copy
+}
+
+function textResponse(message, status) {
+  return new Response(message, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
+}
+
+// ─── API ───
+
+class ApiError extends Error {
+  constructor(message, status = 400) {
+    super(message)
+    this.status = status
+  }
+}
+
+// data が文字列なら、DO が作った JSON をそのまま返す（Worker で読み直さない）
+function json(data, status = 200) {
+  return new Response(typeof data === 'string' ? data : JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  })
+}
+
+function withCookies(response, cookies) {
+  for (const cookie of cookies) response.headers.append('Set-Cookie', cookie)
+  return response
+}
+
+// ログイン・ログアウトの返事。ブラウザに残った前の人の画面（「戻る」の控えを含む）を消させる
+function signInOut(response, cookies) {
+  response.headers.set('Clear-Site-Data', '"cache"')
+  return withCookies(response, cookies)
+}
+
+// 本文を上限つきで読む（上限を超えたら、そこで読むのをやめる）
+async function readText(request, limit) {
+  if (Number(request.headers.get('Content-Length')) > limit) throw new ApiError(MESSAGES.tooLarge, 413)
+  if (!request.body) return ''
+  const reader = request.body.getReader()
+  const chunks = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > limit) {
+      await reader.cancel()
+      throw new ApiError(MESSAGES.tooLarge, 413)
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(bytes)
+}
+
+async function readJson(request, limit = SMALL_BODY) {
+  const text = await readText(request, limit)
+  let body
+  try {
+    body = JSON.parse(text || '{}')
+  } catch {
+    throw new ApiError(MESSAGES.badFormat)
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ApiError(MESSAGES.badFormat)
+  return body
+}
+
+// 文字列でない値・長すぎる値は空にする（DO の側で「入力してください」などと答える）
+const text = (value, max = 1000) => (typeof value === 'string' && value.length <= max ? value : '')
+const clientIp = (request) => request.headers.get('CF-Connecting-IP') || 'local'
+const setupCode = (env) => (typeof env.ADMIN_SETUP_CODE === 'string' ? env.ADMIN_SETUP_CODE.trim() : '')
+
+// 初期設定コードの照合。両方をハッシュしてから、長さをそろえて一定の時間で比べる
+async function sameSecret(a, b) {
+  const encoder = new TextEncoder()
+  const [left, right] = await Promise.all([
+    crypto.subtle.digest('SHA-256', encoder.encode(`setup:${a}`)),
+    crypto.subtle.digest('SHA-256', encoder.encode(`setup:${b}`)),
+  ])
+  return crypto.subtle.timingSafeEqual(left, right)
+}
+
+function isHttpsUrl(value) {
+  try {
+    return new URL(value).protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+async function requireTokenHash(request) {
+  const token = sessionToken(request)
+  if (!token) throw new ApiError(MESSAGES.loginRequired, 401)
+  return hashSessionToken(token)
+}
+
+async function handleApi(request, env, url) {
+  const method = request.method
+  try {
+    if (url.pathname.startsWith('/api/push/')) {
+      // 通知の窓口は、会員だけ（確認は覚えている結果でよい）。本番で会員機能がまだないあいだは、これまでどおり
+      if (env.ACCOUNTS) {
+        const token = sessionToken(request)
+        if (!token || !await cachedMember(env, await hashSessionToken(token))) throw new ApiError(MESSAGES.loginRequired, 401)
+      }
+      return finish(await handlePushApi(request, env), request)
+    }
+    if (!env.ACCOUNTS) throw new ApiError(MESSAGES.notReady, 503)
+    if (method !== 'GET' && method !== 'HEAD') {
+      // ほかのサイトからの送信を受け付けない（Origin がないものも断る）。JSON 以外の送信も断る
+      if (request.headers.get('Origin') !== url.origin) throw new ApiError(MESSAGES.otherSite, 403)
+      const type = (request.headers.get('Content-Type') || '').toLowerCase()
+      if (!/^application\/json\s*(?:;|$)/.test(type)) throw new ApiError(MESSAGES.badFormat, 415)
+    }
+    return finish(await routeApi(request, env, url), request)
+  } catch (error) {
+    if (error instanceof ApiError) return finish(json({ error: error.message }, error.status), request)
+    const stored = parseStoreError(error)
+    if (stored) return finish(json({ error: stored.message }, stored.status), request)
+    console.error(error)
+    return finish(json({ error: MESSAGES.serverError }, 500), request)
+  }
+}
+
+async function routeApi(request, env, url) {
+  const path = url.pathname
+  const method = request.method
+  const stub = accounts(env)
+  const now = Date.now()
+  const ip = clientIp(request)
+  const ua = deviceLabel(request.headers.get('User-Agent'))
+
+  // ── ログイン・登録（ログインしていなくても使える） ──
+
+  if (path === '/api/auth/session' && method === 'GET') {
+    const token = sessionToken(request)
+    const status = await stub.status(token ? await hashSessionToken(token) : null, now)
+    const configured = setupCode(env).length >= 8
+    return json({
+      member: status.member,
+      hasAdmin: status.hasAdmin,
+      setupAvailable: configured && !status.hasAdmin,
+      setupConfigured: configured,
+    })
+  }
+
+  if (path === '/api/auth/login' && method === 'POST') {
+    const body = await readJson(request)
+    const result = await stub.login(text(body.loginId, 200), text(body.key, 100), ip, ua, now)
+    return signInOut(json({ member: result.member }), [sessionCookie(result.token)])
+  }
+
+  if (path === '/api/auth/setup' && method === 'POST') {
+    const body = await readJson(request)
+    const expected = setupCode(env)
+    if (expected.length < 8) throw new ApiError('初期設定コードがまだ設定されていません。Cloudflare の管理画面で ADMIN_SETUP_CODE を設定してください。', 403)
+    // 照合の結果だけを DO に渡す。DO は、失敗が続いた接続元かを最初に確かめる（正しいコードでも、止めている間は受け付けない）
+    const codeOk = await sameSecret(text(body.setupCode, 1000).trim(), expected)
+    const result = await stub.setupAdmin(codeOk, text(body.name), text(body.loginId, 200), text(body.key, 100), ip, ua, now)
+    return signInOut(json({ member: result.member }), [sessionCookie(result.token)])
+  }
+
+  if (path === '/api/auth/link' && method === 'POST') {
+    const body = await readJson(request)
+    return json(await stub.checkLink(await hashLinkCode(text(body.code, 200)), ip, now))
+  }
+
+  if (path === '/api/auth/invite' && method === 'POST') {
+    const body = await readJson(request)
+    const result = await stub.redeemInvite(
+      await hashLinkCode(text(body.code, 200)), text(body.name), text(body.loginId, 200), text(body.key, 100), ip, ua, now,
+    )
+    return signInOut(json({ member: result.member }), [sessionCookie(result.token)])
+  }
+
+  if (path === '/api/auth/reset' && method === 'POST') {
+    const body = await readJson(request)
+    const result = await stub.redeemReset(await hashLinkCode(text(body.code, 200)), text(body.key, 100), ip, ua, now)
+    return signInOut(json({ member: result.member }), [sessionCookie(result.token)])
+  }
+
+  if (path === '/api/auth/logout' && method === 'POST') {
+    const token = sessionToken(request)
+    if (token) {
+      const tokenHash = await hashSessionToken(token)
+      await stub.logout(tokenHash)
+      authCache.delete(tokenHash)
+    }
+    return signInOut(json({ ok: true }), [clearedSessionCookie(), clearedSyncCookie()])
+  }
+
+  // ── ここから先は、ログインしている会員だけ（確認は DO の各メソッドの中で行う） ──
+
+  const tokenHash = await requireTokenHash(request)
+  const cachedId = authCache.get(tokenHash)?.member.id
+
+  if (path === '/api/account' && method === 'GET') return json(await stub.account(tokenHash, now))
+
+  if (path === '/api/account' && method === 'PATCH') {
+    const body = await readJson(request)
+    const result = await stub.updateMe(tokenHash, { name: text(body.name) }, now)
+    authCache.delete(tokenHash)
+    return json(result)
+  }
+
+  if (path === '/api/account/password' && method === 'POST') {
+    const body = await readJson(request)
+    const result = await stub.changePassword(tokenHash, text(body.currentKey, 100), text(body.newKey, 100), now)
+    if (cachedId) forgetMember(cachedId, tokenHash)
+    return json(result)
+  }
+
+  if (path === '/api/account/logout-others' && method === 'POST') {
+    const result = await stub.logoutOthers(tokenHash, now)
+    if (cachedId) forgetMember(cachedId, tokenHash)
+    return json(result)
+  }
+
+  if (path === '/api/sync' && method === 'POST') {
+    // 本文は JSON の文字列のまま DO へ渡す（数 MB になりうるので、Worker では読まない）
+    return json(await stub.sync(tokenHash, await readText(request, LARGE_BODY), now))
+  }
+
+  // ── 管理者だけ（確認は DO が行い、一般の会員には 403） ──
+
+  if (path === '/api/admin/overview' && method === 'GET') return json(await stub.adminOverview(tokenHash, now))
+
+  if (path === '/api/admin/invites' && method === 'POST') {
+    const body = await readJson(request)
+    const code = newLinkCode()
+    const role = body.role === undefined ? undefined : text(body.role, 20)
+    const result = await stub.adminCreateInvite(tokenHash, { name: text(body.name), role, days: Number(body.days) || 0 }, code, now)
+    const formatted = formatLinkCode(code)
+    return json({ id: result.id, code: formatted, url: `${url.origin}/login/?invite=${formatted}`, expiresAt: result.expiresAt })
+  }
+
+  if (path === '/api/admin/content' && method === 'PUT') {
+    // 一般の会員だと分かっていれば、大きな本文を読む前に断る
+    if (authCache.get(tokenHash)?.member.role === 'member') throw new ApiError(MESSAGES.adminOnly, 403)
+    const body = await readJson(request, LARGE_BODY)
+    const entries = contentEntries(body, now)
+    // 編集をはじめたときの内容の版。これより新しい保存があれば、DO が断る（古い画面で上書きしない）
+    if (Number.isSafeInteger(body.baseRev) && body.baseRev >= 0) entries[0].baseRev = body.baseRev
+    return json(await stub.adminPutContent(tokenHash, entries, now))
+  }
+
+  const linkMatch = /^\/api\/admin\/links\/([A-Za-z0-9_-]{1,64})$/.exec(path)
+  if (linkMatch && method === 'DELETE') return json(await stub.adminRevokeLink(tokenHash, linkMatch[1], now))
+
+  const memberMatch = /^\/api\/admin\/members\/([A-Za-z0-9_-]{1,64})(?:\/(reset-link|reset-progress|progress))?$/.exec(path)
+  if (memberMatch) {
+    const [, memberId, action] = memberMatch
+    if (!action && method === 'PATCH') {
+      const body = await readJson(request)
+      const changes = {}
+      if (body.role !== undefined) changes.role = text(body.role, 20)
+      if (body.status !== undefined) changes.status = text(body.status, 20)
+      if (body.name !== undefined) changes.name = text(body.name)
+      const result = await stub.adminUpdateMember(tokenHash, memberId, changes, now)
+      forgetMember(memberId)
+      return json(result)
+    }
+    if (!action && method === 'DELETE') {
+      const result = await stub.adminDeleteMember(tokenHash, memberId, now)
+      forgetMember(memberId)
+      return json(result)
+    }
+    if (action === 'reset-link' && method === 'POST') {
+      const code = newLinkCode()
+      const result = await stub.adminCreateReset(tokenHash, memberId, code, now)
+      const formatted = formatLinkCode(code)
+      return json({ id: result.id, code: formatted, url: `${url.origin}/login/?reset=${formatted}`, expiresAt: result.expiresAt })
+    }
+    if (action === 'reset-progress' && method === 'POST') return json(await stub.adminResetProgress(tokenHash, memberId, now))
+    if (action === 'progress' && method === 'GET') return json(await stub.adminMemberProgress(tokenHash, memberId, now))
+  }
+
+  throw new ApiError(MESSAGES.notFound, 404)
+}
+
+// 全体管理で保存する内容を確かめ、保存する形（JSON の文字列）にする
+function contentEntries(body, now) {
+  const { name, body: data } = body
+  if (!data || typeof data !== 'object') throw new ApiError('保存する内容の形式が正しくありません。')
+
+  if (name === 'video-site') {
+    if (Array.isArray(data) || data.format !== 'meguru-video-site' || !Array.isArray(data.categories) || !Array.isArray(data.topics) || !Array.isArray(data.tasks)) {
+      throw new ApiError('動画会員サイトのデータの形式が正しくありません。')
+    }
+    return [{ name, body: JSON.stringify(data) }]
+  }
+
+  if (name === 'learning-books') {
+    const valid = Array.isArray(data) && data.every((book) => book && typeof book === 'object' && !Array.isArray(book) && typeof book.id === 'string' && book.id)
+    if (!valid) throw new ApiError('学びのページの一覧の形式が正しくありません。')
+    // 動画の課題から自動で作られるもの（VIDEO-TASK-）は各端末で作るので、保存しない
+    const books = data.filter((book) => !book.id.startsWith('VIDEO-TASK-'))
+    // 一般の会員に配るのは公開中のものだけ。編集中の下書きと管理者のメモは外す
+    const published = books.filter((book) => book.publicationStatus === 'published').map((book) => {
+      const copy = { ...book }
+      delete copy.draft
+      delete copy.adminMemo
+      return copy
+    })
+    return [{ name, body: JSON.stringify(books) }, { name: 'learning-books-public', body: JSON.stringify(published) }]
+  }
+
+  if (name === 'video-learning') {
+    const vimeoUrl = Array.isArray(data) ? undefined : data.vimeoUrl
+    if (typeof vimeoUrl !== 'string' || vimeoUrl.length > 500 || (vimeoUrl !== '' && !isHttpsUrl(vimeoUrl))) {
+      throw new ApiError('動画の URL は https:// から始まる形で入力してください（500文字まで）。')
+    }
+    return [{ name, body: JSON.stringify({ vimeoUrl, updatedAt: new Date(now).toISOString() }) }]
+  }
+
+  throw new ApiError('保存先の指定が正しくありません。')
 }

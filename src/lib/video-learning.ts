@@ -1,3 +1,5 @@
+import { publishContent } from './account'
+
 export const VIDEO_LEARNING_STORAGE_KEY = 'meguru-video-learning-v1'
 export const VIDEO_PLAYBACK_STORAGE_KEY = 'meguru-video-playback-v1'
 export const DEFAULT_VIDEO_LEARNING_URL = 'https://vimeo.com/1201818908/39b40b2d27?share=copy&fl=sv&fe=ci'
@@ -68,12 +70,29 @@ export function hasVideoPlaybackResume(): boolean {
   }
 }
 
-export function saveVideoLearningUrl(value: string): string {
+/** この端末に保存できなかったとき（サーバーへの保存の失敗と見分けるため） */
+export class VideoLearningLocalSaveError extends Error {}
+
+export type VideoLearningSaveResult = {
+  vimeoUrl: string
+  /** サーバーに保存し、全員の画面に配った（会員機能のない開発環境では false） */
+  shared: boolean
+}
+
+// 全体管理の「シーン2の動画設定」。会員機能があるときは、先にサーバーへ保存して全員に配り
+// （会員は次にページを開いたときに受け取る）、保存できたらこの端末にも書く。
+// サーバーに断られたときは、この端末の設定も変えない（自分の画面だけ違う動画になるのを避ける）
+export async function saveVideoLearningUrl(value: string): Promise<VideoLearningSaveResult> {
   const vimeoUrl = value.trim()
   if (vimeoUrl && !vimeoEmbedUrl(vimeoUrl)) {
     throw new Error('Vimeoの動画URLをhttps形式で入力してください。')
   }
-  localStorage.setItem(VIDEO_LEARNING_STORAGE_KEY, JSON.stringify({ vimeoUrl, updatedAt: new Date().toISOString() }))
-  if (loadVideoLearningUrl() !== vimeoUrl) throw new Error('保存内容を確認できませんでした。')
-  return vimeoUrl
+  const published = await publishContent('video-learning', { vimeoUrl })
+  try {
+    localStorage.setItem(VIDEO_LEARNING_STORAGE_KEY, JSON.stringify({ vimeoUrl, updatedAt: new Date().toISOString() }))
+  } catch {
+    throw new VideoLearningLocalSaveError('このブラウザに保存できませんでした。')
+  }
+  if (loadVideoLearningUrl() !== vimeoUrl) throw new VideoLearningLocalSaveError('保存内容を確認できませんでした。')
+  return { vimeoUrl, shared: !published.local }
 }

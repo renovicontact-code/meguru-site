@@ -163,7 +163,8 @@ type SanctuaryProps = {
   onEvolveEcho: () => void
   onLearningStory: () => void
   onArchive: () => void
-  onOverallManagement: () => void
+  // 全体管理は管理者だけ。渡されないとき（一般の会員）は、シーンのメニューに出さない
+  onOverallManagement?: () => void
   onBirth: () => void
   onTutorial: () => void
 }
@@ -1497,7 +1498,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
             ref={sceneMenuTriggerRef}
             type="button"
             className={`icon-text-button habitat-scene-button${sceneMenuOpen ? ' is-open' : ''}${nextTask.kind === 'scenes' ? ' is-next-task' : ''}`}
-            aria-label="シーン1〜10の個別再生と全体管理をひらく"
+            aria-label={onOverallManagement ? 'シーン1〜10の個別再生と全体管理をひらく' : 'シーン1〜10の個別再生をひらく'}
             title="シーンを選ぶ"
             aria-expanded={sceneMenuOpen}
             aria-controls="scene-playback-menu"
@@ -1578,18 +1579,20 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                 </a>
               ))}
             </div>
-            <button
-              type="button"
-              className="scene-playback-link scene-playback-management"
-              aria-label="全体管理画面を開く"
-              onClick={() => {
-                setSceneMenuOpen(false)
-                onOverallManagement()
-              }}
-            >
-              <span>全体管理</span>
-              <LayoutDashboard size={15} strokeWidth={1.5} aria-hidden="true" />
-            </button>
+            {onOverallManagement && (
+              <button
+                type="button"
+                className="scene-playback-link scene-playback-management"
+                aria-label="全体管理画面を開く"
+                onClick={() => {
+                  setSceneMenuOpen(false)
+                  onOverallManagement()
+                }}
+              >
+                <span>全体管理</span>
+                <LayoutDashboard size={15} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            )}
           </nav>
           </div>
         </div>

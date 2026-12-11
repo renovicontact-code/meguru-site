@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { Settings2, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
+import { LogOut, Settings2, Sparkles, UserRound, Users, Volume2, VolumeX, X } from 'lucide-react'
 import type { SalonProfile } from '../lib/salon-profile'
 import { SALON_DISPLAY_NAME_MAX_LENGTH } from '../lib/salon-profile'
 import { useEchoText } from '../lib/echo-name'
@@ -9,7 +9,10 @@ import type { EchoAppearanceOptions, EchoAvatar, EchoStage } from '../lib/echo'
 import type { GenreId } from '../lib/data'
 import { salonAvatarSrc } from '../lib/salon-profile'
 import SalonAvatarPicker from './SalonAvatarPicker'
+import SalonProfileSettings from './SalonProfileSettings'
 import NotificationSettings from './NotificationSettings'
+import { siteUrl } from '@/lib/site-root'
+import { accountsEnabled, currentMember, errorMessage, isAdmin, logout, ROLE_LABELS } from '../lib/account'
 
 type SettingsDialogProps = {
   soundOn: boolean
@@ -48,6 +51,23 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialV
   const vitalityState = financialEchoVitalityState(draftVitality)
   const previewLook = echoLook && echoLook.stage > 0 ? echoLook : { stage: 1 as EchoStage, form: 'financial' as GenreId }
   const vitalityPreview = echoAppearance(previewLook.stage, previewLook.form, { rebelType: previewLook.rebelType, asset: previewLook.asset, vitality: draftVitality })
+  // ログイン中の会員（会員機能のない開発環境では null。アカウントの欄を出さない）
+  const member = accountsEnabled() ? currentMember() : null
+  // 生命力を手で変える確認用の操作は、管理者だけ（会員の記録はサーバーに保存され、管理者が見るため）
+  const canTestVitality = isAdmin()
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
+  const signOut = () => {
+    if (loggingOut) return
+    setLoggingOut(true)
+    setLogoutError('')
+    // 未送信の記録を送ってから、この端末の記録を消してログイン画面へ移る。
+    // サーバーでログアウトできなかったときは、記録を消さずにこの画面で知らせる（共用の端末でログインが残らないように）
+    logout().catch((error: unknown) => {
+      setLoggingOut(false)
+      setLogoutError(errorMessage(error, 'ログアウトできませんでした。もう一度お試しください。'))
+    })
+  }
 
   const commitPlayerName = () => {
     const trimmed = playerNameInput.trim()
@@ -100,12 +120,32 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialV
           </header>
 
           <div className="settings-body">
+            {member && (
+              <section className="settings-admin-section settings-account-section" aria-labelledby="settings-account-title">
+                <div className="settings-preference-row">
+                  <div className="settings-preference-icon" aria-hidden="true"><UserRound size={20} /></div>
+                  <div className="settings-preference-copy">
+                    <strong id="settings-account-title">アカウント</strong>
+                    <span>{member.name || member.loginId}（ログインID：{member.loginId}）</span>
+                  </div>
+                  <span className="settings-state">{ROLE_LABELS[member.role]}</span>
+                </div>
+                <div className="overall-management-book-actions" style={{ marginTop: 12 }}>
+                  <a className="overall-management-book-open" href={siteUrl('account/')}><UserRound size={16} /><span>アカウント設定</span></a>
+                  {member.role === 'admin' && <a className="overall-management-book-open" href={siteUrl('admin/')}><Users size={16} /><span>会員管理</span></a>}
+                  <button type="button" className="overall-management-book-open" onClick={signOut} disabled={loggingOut} aria-busy={loggingOut}><LogOut size={16} /><span>{loggingOut ? 'ログアウトしています…' : 'ログアウト'}</span></button>
+                </div>
+                {logoutError && <p className="settings-admin-note" role="alert" style={{ color: '#b3261e' }}>{logoutError}</p>}
+                <p className="settings-admin-note">学びの記録はアカウントに保存され、ほかの端末でログインしても続きから使えます。</p>
+              </section>
+            )}
+
             <section className="settings-name-section" aria-labelledby="settings-player-name-title">
               <div className="settings-section-heading">
                 <div>
                   <span className="settings-kicker">PLAYER NAME</span>
                   <h2 id="settings-player-name-title">プレイヤーの名前</h2>
-                  <p>歓迎表示とサロンの本人表示に使う名前です。変更はこのブラウザに保存されます。</p>
+                  <p>歓迎表示とサロンの本人表示に使う名前です。{member ? '変更はアカウントに保存されます。' : '変更はこのブラウザに保存されます。'}</p>
                 </div>
               </div>
               <input
@@ -139,6 +179,11 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialV
               </div>
               <SalonAvatarPicker profile={salonProfile} echoAvatar={echoAvatar} onChange={onSalonProfileChange} />
             </section>
+
+            {/* チャットのロール。管理者は全体管理で設定するので、ここには一般の会員にだけ出す */}
+            {member && !isAdmin() && (
+              <SalonProfileSettings rolesOnly profile={salonProfile} echoAvatar={echoAvatar} storageError="" onChange={onSalonProfileChange} />
+            )}
 
             {canRename && (
               <section className="settings-name-section" aria-labelledby="settings-name-title">
@@ -229,7 +274,7 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialV
               <NotificationSettings />
             </section>
 
-            <section
+            {canTestVitality && <section
               className="settings-vitality-section"
               aria-labelledby="financial-vitality-title"
               data-vitality={draftVitality}
@@ -334,13 +379,13 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialV
                   ))}
                 </div>
               </div>
-            </section>
+            </section>}
 
 
           </div>
 
           <footer className="settings-footer">
-            <span><Settings2 size={14} /> 設定はこのブラウザに保存されます</span>
+            <span><Settings2 size={14} /> {member ? '設定はアカウントに保存されます' : '設定はこのブラウザに保存されます'}</span>
             <Dialog.Close asChild><button type="button" className="settings-done">完了</button></Dialog.Close>
           </footer>
         </Dialog.Content>

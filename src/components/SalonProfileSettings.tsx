@@ -22,6 +22,8 @@ type SalonProfileSettingsProps = {
   echoAvatar: EchoAvatar
   storageError: string
   onChange: (profile: SalonProfile) => void
+  /** ロールの欄だけを出す（一般の会員の「すみかの設定」用。名前とアバターは設定画面のほかの欄で変える） */
+  rolesOnly?: boolean
 }
 
 const ROLE_STYLES: { id: SalonRoleStyle; label: string; description: string }[] = [
@@ -32,7 +34,7 @@ const ROLE_STYLES: { id: SalonRoleStyle; label: string; description: string }[] 
 
 const fileSizeLabel = `${Math.round(SALON_IMAGE_MAX_BYTES / 1024)}KB`
 
-export default function SalonProfileSettings({ profile, echoAvatar, storageError, onChange }: SalonProfileSettingsProps) {
+export default function SalonProfileSettings({ profile, echoAvatar, storageError, onChange, rolesOnly = false }: SalonProfileSettingsProps) {
   const groupId = useId()
   const [imageError, setImageError] = useState('')
   const [imageBusy, setImageBusy] = useState<'role' | null>(null)
@@ -99,9 +101,9 @@ export default function SalonProfileSettings({ profile, echoAvatar, storageError
     <section className="settings-salon-section" aria-labelledby="settings-salon-profile-title">
       <div className="settings-section-heading">
         <div>
-          <span className="settings-kicker">SALON PROFILE</span>
-          <h2 id="settings-salon-profile-title">プレイヤーの名前とアイコン</h2>
-          <p>チャットと歓迎表示に使う本人の名前、ロール、アバターを設定します。</p>
+          <span className="settings-kicker">{rolesOnly ? 'CHAT ROLE' : 'SALON PROFILE'}</span>
+          <h2 id="settings-salon-profile-title">{rolesOnly ? 'チャットのロール' : 'プレイヤーの名前とアイコン'}</h2>
+          <p>{rolesOnly ? 'チャットで名前の横に表示するロール（名前のデザインと画像）を設定します。' : 'チャットと歓迎表示に使う本人の名前、ロール、アバターを設定します。'}</p>
         </div>
         <span>LOCAL PROFILE</span>
       </div>
@@ -129,7 +131,7 @@ export default function SalonProfileSettings({ profile, echoAvatar, storageError
         </div>
       </div>
 
-      <div className="settings-salon-profile-grid">
+      {!rolesOnly && <div className="settings-salon-profile-grid">
         <label className="settings-salon-display-name">
           <span>表示名 <small>{SALON_DISPLAY_NAME_MAX_LENGTH}文字まで</small></span>
           <input
@@ -151,7 +153,7 @@ export default function SalonProfileSettings({ profile, echoAvatar, storageError
             <SalonAvatarPicker profile={profile} echoAvatar={echoAvatar} onChange={onChange} />
           </div>
         </div>
-      </div>
+      </div>}
 
       <div className="settings-salon-role-heading">
         <div>

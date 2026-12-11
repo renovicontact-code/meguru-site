@@ -68,8 +68,16 @@ export type VideoSiteApi = {
   PROGRESS_KEY: string
   ASSETS: ReadonlyArray<{ id: VideoSiteAssetId; label: string; english: string; color: string }>
   DEFAULTS: { planningTitle: string; planningSubtitle: string; planningButtonLabel: string; nextGuideText: string }
+  /** 会員機能があり、編集内容をサーバーに保存して全員に配るか（false なら、これまでどおりこのブラウザの下書き） */
+  shared: boolean
   read: () => VideoSiteData
+  /** 保存する。会員機能があるときは、画面にはすぐ反映し、サーバーへの保存を始める（結果は lastSave()） */
   write: (data: VideoSiteData) => VideoSiteData
+  /** 最後の write() のサーバーへの保存。失敗したときは日本語のメッセージを持つ Error で終わる */
+  lastSave: () => Promise<unknown>
+  isSaving: () => boolean
+  /** 最後の保存の状態。管理画面を開き直しても、保存中・保存できなかったことを表示できるように */
+  saveStatus?: () => { status: 'idle' | 'saving' | 'saved' | 'failed'; message: string; conflict?: boolean }
   published: () => VideoSiteData
   hasDraft: () => boolean
   discardDraft: () => void

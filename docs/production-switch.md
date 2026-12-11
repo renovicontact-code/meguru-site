@@ -96,7 +96,11 @@
   - 旧サイトと同じドメイン（例：`example.jp`）で公開すれば、同じブラウザに残っている進捗は引き継がれます（同じ保存キーを使う場合）。
   - 別のドメインに変えると、進捗は引き継がれません。
 - テスト環境（workers.dev）のデータと本番のデータは、ドメインが違うので混ざりません。
-- 会員ログイン・アクセス制限は現在ありません。パスキーでの会員ログインは試作済みで保留中です（[member-login.md](member-login.md)）。ほかに、コードを変えずに使える方法として **Cloudflare Access**（Zero Trust の無料プラン。料金はかかりませんが、有効化の際に支払い情報の登録が必要）があります。
+- **会員アカウント（ログインID・パスワード）** は、いまはテスト環境だけで動きます（[accounts.md](accounts.md)）。本番の Worker には会員の保存先がまだないため、そのまま本番に公開すると、ページは「会員機能の準備中です」と表示されます。本番に切り替えるときは、次を行います。
+  - `wrangler.jsonc` の最上位（本番）に `durable_objects` の `{ "name": "ACCOUNTS", "class_name": "AccountHub" }` と、`migrations` の `new_sqlite_classes` に `AccountHub` を加える（下の通知と同時に入れる場合は、同じ v1 にまとめてよい）
+  - 本番の Worker（`meguru-site`）の「変数とシークレット」に、ご本人が `ADMIN_SETUP_CODE` を設定する
+  - 本番のドメインで最初の管理者を登録し、会員を招待する（テスト環境のアカウントと記録は引き継がれない）
+  - 会員データが入った後は、`meguru-site` を削除しない（会員と記録も消える）
 - **通知（エコーの朝夜のひとこと）** は、いまはテスト環境だけで動きます（[notifications.md](notifications.md)）。本番でも使うときは、`wrangler.jsonc` の最上位（本番）にテスト環境と同じ 3 つの設定を加えてから公開します。
   - `migrations` に `{ "tag": "v1", "new_sqlite_classes": ["NotifyHub"] }`（本番はまだ保存先を作っていないので v1 から）
   - `durable_objects` に `{ "name": "NOTIFY", "class_name": "NotifyHub" }`

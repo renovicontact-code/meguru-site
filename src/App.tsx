@@ -42,6 +42,7 @@ import { isSanctuaryTheme } from './lib/sanctuary'
 import { loadSalonProfile, SALON_PROFILE_REGISTRATION_KEY, SALON_PROFILE_STORAGE_KEY } from './lib/salon-profile'
 import { storedEchoBookFields } from './lib/echo-book'
 import { hasVideoPlaybackResume } from './lib/video-learning'
+import { isAdmin } from './lib/account'
 
 type View = 'home' | 'create' | 'library' | 'memory' | 'quadrant2'
 type SceneJourneyDestination = 'salon' | 'quadrant2' | 'video'
@@ -303,6 +304,28 @@ function loadPrototype(): SavedPrototype {
   return { books: INITIAL_BOOKS, memories: INITIAL_MEMORIES, stats: INITIAL_STATS, evolved: false, evolutionStage: 0, evolutionForm: null, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference: 'full', soundOn: true, bgmVolume: DEFAULT_BGM_VOLUME, sanctuaryTheme: 'night', adminMode: false, echoCustomName: null, financialEchoVitality: 100, financialEchoLastLearningAt: new Date(loadedAt).toISOString(), financialEchoRecentGenres: INITIAL_MEMORIES.slice(0, 4).map((memory) => memory.genre), financialEchoAppliedDecayHours: 0, echoRebelType: null, echoAdolescentAsset: null, echoVitalityAllFormsSince: new Date(loadedAt).toISOString() }
 }
 
+// ログインが切れた（または別のタブでログアウトした）ときの小さなお知らせ。
+// 学びの記録はこの端末に残っているので、同じアカウントでログインし直せば、続きから保存される
+function AccountSignedOutNotice({ onClose }: { onClose: () => void }) {
+  const next = `${window.location.pathname}${window.location.search}`
+  return (
+    <div
+      className="motion-restore-notice account-signed-out-notice"
+      role="alert"
+      style={{ position: 'fixed', zIndex: 400, top: 'calc(env(safe-area-inset-top, 0px) + 10px)', left: 12, right: 12, margin: '0 auto', maxWidth: 560 }}
+    >
+      <span>ログインが切れたため、学びの記録を保存できません。もう一度ログインしてください。</span>
+      <span style={{ display: 'inline-flex', flexShrink: 0, alignItems: 'center', gap: 4 }}>
+        <a
+          href={`/login/?next=${encodeURIComponent(next)}`}
+          style={{ display: 'inline-flex', minHeight: 44, alignItems: 'center', padding: '8px 12px', borderRadius: 3, background: 'var(--gold)', color: 'var(--night)', fontSize: 12, fontWeight: 700, textDecoration: 'none' }}
+        >ログインする</a>
+        <button type="button" onClick={onClose} aria-label="お知らせを閉じる" style={{ minHeight: 44, padding: '8px 10px', border: 0, background: 'transparent', color: 'var(--light-muted)', cursor: 'pointer' }}>×</button>
+      </span>
+    </div>
+  )
+}
+
 export default function App() {
   const location = useLocation()
   const routerNavigate = useNavigate()
@@ -507,7 +530,9 @@ export default function App() {
   const openingVisible = needsPlayerName || openingPreview
   const [playerNameError, setPlayerNameError] = useState('')
   const [resetProgressError, setResetProgressError] = useState('')
-  const [adminMode, setAdminMode] = useState(initial.adminMode)
+  // 管理者画面は管理者だけ。保存済みの adminMode が残っていても、一般の会員には出さない
+  const [adminMode, setAdminMode] = useState(() => initial.adminMode && isAdmin())
+  const [accountSignedOut, setAccountSignedOut] = useState(false)
   const [teachingBook, setTeachingBook] = useState<Book | null>(null)
   const [archiveTeachId, setArchiveTeachId] = useState<string | null>(null)
   const [archiveResumeBookId, setArchiveResumeBookId] = useState<string | null>(null)
@@ -566,6 +591,13 @@ export default function App() {
       window.removeEventListener('meguru:site-loader-hidden', schedule)
       if (timer !== undefined) window.clearTimeout(timer)
     }
+  }, [])
+
+  useEffect(() => {
+    // account-sync.js が、ログインが切れて記録を保存できなくなったときに知らせる
+    const signedOut = () => setAccountSignedOut(true)
+    window.addEventListener('meguru:account-signed-out', signedOut)
+    return () => window.removeEventListener('meguru:account-signed-out', signedOut)
   }, [])
 
   useEffect(() => {
@@ -815,7 +847,7 @@ export default function App() {
   const closeTutorial = useCallback(() => setShowTutorial(false), [])
   const closeSettings = useCallback(() => setShowSettings(false), [])
   const changeAdminMode = useCallback((value: boolean) => {
-    setAdminMode(value)
+    setAdminMode(value && isAdmin())
     setShowSettings(false)
     setShowOverallManagement(false)
   }, [])
@@ -1199,9 +1231,12 @@ export default function App() {
   }
   const nextStoryTask = storyLearning && new URLSearchParams(location.search).get('story-task') === 'next'
 
+  const signedOutNotice = accountSignedOut && <AccountSignedOutNotice onClose={() => setAccountSignedOut(false)} />
+
   if (archiveOpen) {
     return (
       <EchoNameContext.Provider value={displayEchoName}>
+        {signedOutNotice}
         <Suspense fallback={<div className="archive-route-loading" role="status">記憶の回廊をひらいています…</div>}>
           <EchoArchiveApp
             onExit={storyLearning ? () => window.location.assign(nextStoryTask ? siteUrl('meguru/scene4/index.html') : siteUrl('meguru/scene2/index.html')) : closeArchive}
@@ -1224,6 +1259,7 @@ export default function App() {
 
   return (
     <EchoNameContext.Provider value={displayEchoName}>
+      {signedOutNotice}
       {openingVisible && (
         <PlayerNameRegistration
           initialName={salonProfile.displayName}
@@ -1286,7 +1322,7 @@ export default function App() {
           onEvolveEcho={evolveFromHome}
           onLearningStory={startLearningStory}
           onArchive={openArchive}
-          onOverallManagement={() => setShowOverallManagement(true)}
+          onOverallManagement={isAdmin() ? () => setShowOverallManagement(true) : undefined}
           onBirth={() => setShowBirth(true)}
           onTutorial={() => setShowTutorial(true)}
         />
@@ -1338,7 +1374,7 @@ export default function App() {
         <SceneJourney key={sceneJourney} destination={sceneJourney} reduced={reduced} onComplete={completeSceneJourney} />
       )}
 
-      {adminMode && (
+      {adminMode && isAdmin() && (
         <AdminDashboard reduced={reduced} onOpenSettings={() => setShowSettings(true)} onExit={() => changeAdminMode(false)} />
       )}
 
@@ -1410,7 +1446,7 @@ export default function App() {
           onClose={closeSettings}
         />
       )}
-      {showOverallManagement && (
+      {showOverallManagement && isAdmin() && (
         <OverallManagementDialog
           salonProfile={salonProfile}
           echoAvatar={echoAvatar}

@@ -574,7 +574,7 @@
     const url = configuredUrl()
     if (!url || !embedUrl(url)) {
       render()
-      error.textContent = '先に全体管理でVimeo動画を設定してください。'
+      error.textContent = '動画がまだ設定されていません。管理者にお問い合わせください。'
       return
     }
     complete.disabled = true

@@ -1,11 +1,12 @@
 import { siteUrl } from '@/lib/site-root'
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { ArrowRight, BookOpen, ExternalLink, ListVideo, Plus, ShieldCheck, X } from 'lucide-react'
+import { ArrowRight, BookOpen, ExternalLink, ListVideo, Plus, ShieldCheck, Users, X } from 'lucide-react'
 import type { SalonProfile } from '../lib/salon-profile'
 import SalonProfileSettings from './SalonProfileSettings'
 import type { EchoAvatar } from '../lib/echo'
 import VideoLearningSettings from './VideoLearningSettings'
+import { accountsEnabled } from '../lib/account'
 
 type OverallManagementDialogProps = {
   salonProfile: SalonProfile
@@ -37,6 +38,9 @@ export default function OverallManagementDialog({
   onClose,
 }: OverallManagementDialogProps) {
   const [confirmingReset, setConfirmingReset] = useState(false)
+  // 会員機能があるとき（Worker を通したページ）は、全体管理での保存がサーバーから全員に配られる。
+  // Worker を通らない開発環境では、これまでどおりこのブラウザだけに保存する
+  const shared = accountsEnabled()
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose() }}>
       <Dialog.Portal>
@@ -47,7 +51,7 @@ export default function OverallManagementDialog({
               <span className="settings-kicker">OVERALL MANAGEMENT</span>
               <Dialog.Title>全体管理</Dialog.Title>
               <Dialog.Description id="overall-management-description">
-                ユーザーの名前とアイコン、動画、管理者表示、学びの書をまとめて管理できます。
+                {shared ? '会員、' : ''}ユーザーの名前とアイコン、動画、管理者表示、学びの書をまとめて管理できます。
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -56,6 +60,21 @@ export default function OverallManagementDialog({
           </header>
 
           <div className="settings-body">
+            {shared && (
+              <section className="settings-admin-section overall-management-book-section" aria-labelledby="overall-members-title">
+                <div className="settings-preference-row">
+                  <div className="settings-preference-icon" aria-hidden="true"><Users size={20} /></div>
+                  <div className="settings-preference-copy">
+                    <strong id="overall-members-title">会員管理</strong>
+                    <span>会員の招待、利用の停止・再開、パスワード再設定リンクの発行、進み具合の確認ができます</span>
+                  </div>
+                  <div className="overall-management-book-actions">
+                    <a className="overall-management-book-open is-create" href={siteUrl('admin/')}><Users size={16} /><span>会員管理を開く</span></a>
+                  </div>
+                </div>
+              </section>
+            )}
+
             <SalonProfileSettings
               profile={salonProfile}
               echoAvatar={echoAvatar}
@@ -77,7 +96,7 @@ export default function OverallManagementDialog({
                   <a className="overall-management-book-open" href={siteUrl('video-learning/index.html')} target="_blank" rel="noopener"><span>会員サイトを開く</span><ExternalLink size={15} /></a>
                 </div>
               </div>
-              <p className="settings-admin-note">編集内容はまずこのブラウザに保存され、管理画面の「データの読み込み・公開」から全員の画面へ反映できます。</p>
+              <p className="settings-admin-note">{shared ? '保存すると、すぐに全員の画面に反映されます。' : '編集内容はまずこのブラウザに保存され、管理画面の「データの読み込み・公開」から全員の画面へ反映できます。'}</p>
             </section>
 
             <section className="settings-admin-section" aria-labelledby="overall-admin-title">
@@ -112,7 +131,7 @@ export default function OverallManagementDialog({
                   <button type="button" className="overall-management-book-open" onClick={onOpenBookManager} aria-label="全体管理から登録済みの学びのページ管理を開く"><span>登録済みを管理</span><ArrowRight size={15} /></button>
                 </div>
               </div>
-              <p className="settings-admin-note">「新しい学びを登録」では、動画URL・初級／中級／上級・質問・伏字をまとめて設定できます。内容はこのブラウザに保存されます。</p>
+              <p className="settings-admin-note">「新しい学びを登録」では、動画URL・初級／中級／上級・質問・伏字をまとめて設定できます。{shared ? '公開して保存すると、全員の画面に反映されます（下書きは管理者だけに見えます）。' : '内容はこのブラウザに保存されます。'}</p>
             </section>
 
             <section className="settings-reset-section" aria-labelledby="overall-reset-title">
@@ -120,7 +139,7 @@ export default function OverallManagementDialog({
                 <div>
                   <span className="settings-kicker">RESET</span>
                   <h2 id="overall-reset-title">全ての進行をリセット</h2>
-                  <p>物語・学習・卵・孵化・進化・獲得したページ・回答・動画の再生位置を消去し、プレイヤー名の登録からやり直します。教材の登録内容、プロフィールの名前・アイコン・ロール、Vimeo URL、音声・動き・表示設定は残ります。</p>
+                  <p>物語・学習・卵・孵化・進化・獲得したページ・回答・動画の再生位置を消去し、プレイヤー名の登録からやり直します。教材の登録内容、プロフィールの名前・アイコン・ロール、Vimeo URL、音声・動き・表示設定は残ります。{shared && 'リセットされるのは、ログイン中のあなた自身の記録です。ほかの会員の記録は「会員管理」からリセットできます。'}</p>
                 </div>
               </div>
               {confirmingReset ? (
