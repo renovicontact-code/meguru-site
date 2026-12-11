@@ -237,6 +237,8 @@
     let introFrame = 0
     let introTimers = []
     let introAnimations = []
+    // 演出に合わせた回転音（story-audio.js の playOrbitIntro）。触れて演出を終えたら止める
+    let introSound = null
     const count = validGenres.length
     const orbitCenter = stage.querySelector('.asset-orbit-center')
     const normalizeIndex = (index) => (index % count + count) % count
@@ -338,6 +340,8 @@
       introTimers = []
       introAnimations.forEach((animation) => { try { animation.cancel() } catch { /* 終わった演出 */ } })
       introAnimations = []
+      introSound?.stop?.()
+      introSound = null
       introSpread = 1
       introFade = 1
       section.classList.remove('is-intro-pending', 'is-intro-playing')
@@ -405,14 +409,24 @@
       const duration = 1550
       const delay = 180
       const spin = count * 1.5
+      const spinCurve = 3.2
       const startedAt = performance.now()
       const overshoot = 1.15
+      // 回転音：風切り音・一つ分ごとの刻み・回り終えたときの鈴を、下の動きと同じ式・同じ時刻で鳴らす
+      introSound = window.MeguruStory?.playOrbitIntro?.({
+        startedAt,
+        delay: delay / 1000,
+        duration: duration / 1000,
+        steps: spin,
+        shape: spinCurve,
+        genre: validGenres[active],
+      }) || null
       const frame = (now) => {
         const t = Math.min(1, Math.max(0, (now - startedAt - delay) / duration))
         const back = 1 + (overshoot + 1) * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2)
         introSpread = Math.max(0, back)
         introFade = Math.min(1, t * 3.4)
-        position = active - spin * Math.pow(1 - t, 3.2)
+        position = active - spin * Math.pow(1 - t, spinCurve)
         layout(position)
         if (t < 1) {
           introFrame = window.requestAnimationFrame(frame)
@@ -423,6 +437,8 @@
         introFade = 1
         position = active
         layout(position)
+        // 回り終えた。鈴の余韻は、このあと触れても切らずに鳴らしきる
+        introSound = null
         // 手前に来た資産を、ひと呼吸だけ明るく光らせる
         const front = genreButtons[active]
         introAnimate(front.querySelector('.asset-card-visual'), [

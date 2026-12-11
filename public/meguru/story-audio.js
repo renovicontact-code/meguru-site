@@ -398,6 +398,148 @@
     window.setTimeout(() => nodes.forEach((node) => { try { node.disconnect() } catch { /* 停止済み */ } }), Math.max(400, cleanupAt))
     return true
   }
+
+  // 学びの庭を開いたときの演出（四つの資産が中心から回りながら軌道へ広がる）に合わせた回転音。
+  //   風切り音 … 資産が手前を通るたびに「ヒュン」とふくらみ、左右を回り、回転が遅くなるにつれて低く静かになる
+  //   刻み     … 資産が一つ分進むたびに小さく鳴る（最初は速く、だんだん間があく）
+  //   鈴       … 回り終えて手前の資産が光るときに鳴る（資産ごとの高さ）
+  // 時刻は演出と同じ式で計算する：回転の残り r = steps × (1 − t)^shape（t は回転の進み 0〜1）。
+  // startedAt（performance.now() の値）を渡すと、遅れて鳴らし始めた分を飛ばして演出に合わせる。
+  // 戻り値の stop() で、触れて演出を終えたときに音も素早く消す。
+  function orbitIntroGraph(context, output, options = {}) {
+    const delay = Math.max(0, Number(options.delay) || 0)
+    const duration = Math.max(0.4, Math.min(4, Number(options.duration) || 1.55))
+    const steps = Math.max(1, Math.min(12, Math.round(Number(options.steps) || 6)))
+    const shape = Math.max(1.5, Math.min(6, Number(options.shape) || 3.2))
+    const level = Math.max(0, Math.min(1, options.level ?? 1))
+    const chimes = { financial: 783.99, human: 659.25, relationship: 880, experience: 987.77 }
+    const startedAt = Number(options.startedAt)
+    // 演出が始まってから経った時間（秒）。この分は鳴らさずに飛ばす
+    const elapsed = Number.isFinite(startedAt) ? Math.max(0, (performance.now() - startedAt) / 1000) : 0
+    const base = context.currentTime + 0.02 - elapsed
+    const spinStart = delay
+    const spinEnd = delay + duration
+    const nodes = []
+    const keep = (node) => { nodes.push(node); return node }
+    const bus = keep(context.createGain())
+    bus.gain.value = 1
+    bus.connect(output)
+    const sources = []
+
+    const smooth = (edge0, edge1, value) => {
+      const x = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)))
+      return x * x * (3 - 2 * x)
+    }
+    // 演出の時刻 s（秒）での回転の様子：残り r と、速さ（最初を 1 とした割合）
+    const spinAt = (s) => {
+      const t = Math.max(0, Math.min(1, (s - spinStart) / duration))
+      return { t, remaining: steps * Math.pow(1 - t, shape), speed: Math.pow(1 - t, shape - 1) }
+    }
+
+    // 風切り音（中心に光が灯るのと同時に少し手前から始め、回り終えるまで）
+    const curveFrom = Math.max(spinStart - 0.12, elapsed + 0.01)
+    if (curveFrom < spinEnd - 0.05) {
+      const length = spinEnd - curveFrom
+      const points = Math.max(64, Math.min(1024, Math.ceil(length * 360)))
+      const amp = new Float32Array(points)
+      const band = new Float32Array(points)
+      const side = new Float32Array(points)
+      for (let index = 0; index < points; index += 1) {
+        const s = curveFrom + (length * index) / (points - 1)
+        const { t, remaining, speed } = spinAt(s)
+        const fadeIn = smooth(spinStart - 0.12, spinStart + 0.1, s)
+        // 資産が手前を通る（残りがちょうど整数になる）たびにふくらむ
+        const pulse = Math.pow(Math.cos(Math.PI * remaining) ** 2, 1.6)
+        const body = 0.12 * (1 - t) + 0.88 * Math.pow(speed, 0.6)
+        amp[index] = Math.max(0.0001, 0.42 * level * fadeIn * body * (0.4 + 0.6 * pulse))
+        band[index] = (420 + 2300 * Math.pow(speed, 0.7)) * (1 + 0.12 * pulse)
+        side[index] = 0.5 * Math.sin((Math.PI / 2) * remaining) * fadeIn
+      }
+      amp[points - 1] = 0.0001
+      side[points - 1] = 0
+      const at = base + curveFrom
+      const frames = Math.max(1, Math.floor(context.sampleRate * (length + 0.06)))
+      const buffer = context.createBuffer(1, frames, context.sampleRate)
+      const data = buffer.getChannelData(0)
+      for (let index = 0; index < frames; index += 1) data[index] = Math.random() * 2 - 1
+      const noise = keep(context.createBufferSource())
+      noise.buffer = buffer
+      const filter = keep(context.createBiquadFilter())
+      filter.type = 'bandpass'
+      filter.Q.value = 1.05
+      filter.frequency.setValueAtTime(band[0], at)
+      filter.frequency.setValueCurveAtTime(band, at, length)
+      const gain = keep(context.createGain())
+      gain.gain.setValueAtTime(amp[0], at)
+      gain.gain.setValueCurveAtTime(amp, at, length)
+      noise.connect(filter)
+      filter.connect(gain)
+      let out = gain
+      if (typeof context.createStereoPanner === 'function') {
+        const pan = keep(context.createStereoPanner())
+        pan.pan.setValueAtTime(side[0], at)
+        pan.pan.setValueCurveAtTime(side, at, length)
+        gain.connect(pan)
+        out = pan
+      }
+      out.connect(bus)
+      noise.start(at)
+      noise.stop(at + length + 0.04)
+      sources.push(noise)
+    }
+
+    const note = (frequency, length, volume, type, s) => {
+      const at = base + s
+      if (at < context.currentTime + 0.005) return
+      const oscillator = keep(context.createOscillator())
+      const gain = keep(context.createGain())
+      oscillator.type = type
+      oscillator.frequency.setValueAtTime(frequency, at)
+      gain.gain.setValueAtTime(0.0001, at)
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, volume * level), at + 0.006)
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
+      oscillator.connect(gain)
+      gain.connect(bus)
+      oscillator.start(at)
+      oscillator.stop(at + length + 0.02)
+      sources.push(oscillator)
+    }
+
+    // 刻み：資産が一つ分進むたび（残りが steps−1, …, 1 になる時刻）。速いうちは小さく、だんだんはっきり
+    for (let left = steps - 1; left >= 1; left -= 1) {
+      const s = spinStart + duration * (1 - Math.pow(left / steps, 1 / shape))
+      const lateness = 1 - left / steps
+      note(1520 * (1 + 0.04 * (left / steps)), 0.03, 0.05 + 0.035 * lateness, 'triangle', s)
+      note(760, 0.05, 0.04 + 0.03 * lateness, 'sine', s)
+    }
+
+    // 鈴：回り終えて、手前の資産が光るとき
+    const root = chimes[options.genre] || chimes.financial
+    note(root, 0.6, 0.06, 'sine', spinEnd)
+    note(root * 1.5, 0.7, 0.032, 'sine', spinEnd + 0.03)
+    note(root * 2, 0.85, 0.016, 'triangle', spinEnd + 0.07)
+    note(root * 3, 0.6, 0.008, 'sine', spinEnd + 0.14)
+
+    let stopped = false
+    const release = () => nodes.forEach((node) => { try { node.disconnect() } catch { /* 停止済み */ } })
+    const cleanupAt = (base + spinEnd + 1.1 - context.currentTime) * 1000
+    const cleanup = window.setTimeout(release, Math.max(400, cleanupAt))
+    return {
+      stop() {
+        if (stopped) return
+        stopped = true
+        window.clearTimeout(cleanup)
+        const now = context.currentTime
+        try {
+          bus.gain.cancelScheduledValues(now)
+          bus.gain.setValueAtTime(bus.gain.value, now)
+          bus.gain.linearRampToValueAtTime(0, now + 0.08)
+        } catch { /* 停止済み */ }
+        sources.forEach((source) => { try { source.stop(now + 0.1) } catch { /* 開始前・停止済み */ } })
+        window.setTimeout(release, 160)
+      },
+    }
+  }
   // ORBIT-SOUND-END
 
   function playOrbitRotate(options = {}) {
@@ -412,6 +554,49 @@
     const context = ensureAudio()
     if (!context || !masterGain || context.state !== 'running' || document.hidden) return false
     return orbitTickGraph(context, masterGain, options)
+  }
+
+  // 学びの庭を開いたときの、資産が回りながら広がる演出の音。
+  // ページに触れる前は、ブラウザが音を許していないことがある（iPhone など）。そのときは少しだけ待ち、
+  // 間に合わなければ鳴らさない（あとで触れたときに、遅れて鳴りださないようにする）。
+  // 戻り値の stop() で止められる。音を出せないときは null。
+  function playOrbitIntro(options = {}) {
+    if (document.hidden) return null
+    const created = !audioContext
+    const context = ensureAudio()
+    if (!context || !masterGain || context.state === 'closed') return null
+    let graph = null
+    let cancelled = false
+    let waiting = 0
+    const begin = () => {
+      if (cancelled || graph || context.state !== 'running' || document.hidden) return
+      window.clearTimeout(waiting)
+      context.removeEventListener?.('statechange', begin)
+      graph = orbitIntroGraph(context, masterGain, options)
+    }
+    if (context.state === 'running') begin()
+    else {
+      context.addEventListener?.('statechange', begin)
+      waiting = window.setTimeout(() => {
+        context.removeEventListener?.('statechange', begin)
+        if (graph || context.state === 'running') return
+        cancelled = true
+        // このために作った音声経路が動かないままなら片づける（操作の前に経路を作らない、という約束を守る）
+        if (created && audioContext === context) {
+          audioContext = null
+          masterGain = null
+          context.close().catch(() => {})
+        }
+      }, 600)
+    }
+    return {
+      stop() {
+        cancelled = true
+        window.clearTimeout(waiting)
+        context.removeEventListener?.('statechange', begin)
+        graph?.stop()
+      },
+    }
   }
 
   // 資産を決定したとき（動画の画面へ進むとき）の専用音
@@ -1215,6 +1400,7 @@
     playGlowReveal,
     playEggReceive,
     playOrbitRotate,
+    playOrbitIntro,
     playOrbitTick,
     playOrbitDecide,
     startSandstorm,
