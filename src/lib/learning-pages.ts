@@ -43,6 +43,10 @@ export interface LearningPagesApi {
   ensureDailyAssignment: (state: AppState, now?: Date, random?: () => number) => DailyResult
   acquireInitialPage: (state: AppState, now?: Date, bookId?: string) => AcquireResult
   beginReview: (state: AppState, bookId: string, now?: Date, originQuestionId?: string) => ReviewStartResult
+  /** 中級・上級がまだ解放されていないときの説明 */
+  STAGES_LOCKED_MESSAGE: string
+  /** 中級・上級の学びのページを獲得できるか（シーン5で学びのページの一覧の案内を終えたか） */
+  stagesUnlocked: () => boolean
   markRelearned: (state: AppState, sessionId: string, now?: Date) => RelearnResult
   submitAnswer: (state: AppState, request: SubmitAnswerRequest) => SubmitResult
   ratingLabels: (question?: LearningQuestion) => Record<RatingCode, string>
@@ -63,4 +67,14 @@ declare global {
 export function learningPages(): LearningPagesApi {
   if (!window.MeguruLearningPages) throw new Error('学びのページの共通データを読み込めませんでした')
   return window.MeguruLearningPages
+}
+
+/** 中級・上級の学びのページを獲得できるか。古い共通スクリプトが読み込まれていたときは、鍵をかけない（古いスクリプトは鍵を確かめないため） */
+export function stagesUnlocked(): boolean {
+  const api = window.MeguruLearningPages
+  return typeof api?.stagesUnlocked === 'function' ? api.stagesUnlocked() : true
+}
+
+export function stagesLockedMessage(): string {
+  return window.MeguruLearningPages?.STAGES_LOCKED_MESSAGE ?? '中級・上級の学びのページは、物語のシーン5で学びのページの一覧を確認すると解放されます。'
 }

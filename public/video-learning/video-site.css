@@ -273,6 +273,13 @@ body.is-embed-open { overflow: hidden; }
 .vs-page-steps small { color: #f2d28a; font-size: 12px; white-space: nowrap; }
 .vs-page-steps li.is-done small { color: #e9b9a6; }
 .vs-page-owned { display: inline-flex; align-items: center; gap: 6px; color: #f2d28a; font-size: 14px; }
+.vs-page-steps li.is-sealed { border: 1px dashed rgba(220, 210, 190, .25); }
+.vs-page-steps li.is-sealed b { border-color: rgba(220, 210, 190, .35); color: rgba(240, 232, 216, .62); }
+.vs-page-steps li.is-sealed span { opacity: .72; }
+.vs-page-steps li.is-sealed small { display: inline-flex; align-items: center; gap: 4px; color: rgba(240, 232, 216, .7); }
+.vs-page-steps li.is-sealed small .ic { width: 13px; height: 13px; }
+.vs-page-sealed { display: flex; align-items: flex-start; gap: 7px; margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; color: #f2d28a; background: rgba(242, 210, 138, .07); font-size: 13px; line-height: 1.7; }
+.vs-page-sealed .ic { flex: none; width: 15px; height: 15px; margin-top: 4px; }
 .vs-page .video-learning-error { grid-column: 1 / -1; margin: 0; }
 .vs-next { display: flex; justify-content: flex-end; margin-top: 18px; }
 .vs-next-button { min-height: 48px; padding-inline: 20px; border-color: rgba(var(--vs-rgb), .6); color: var(--text); }

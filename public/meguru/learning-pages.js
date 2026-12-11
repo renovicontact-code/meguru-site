@@ -8,6 +8,28 @@
   const source = '添付教材「【修正版】 ECHO-V1201818908-01 豊かな暮らしを支える資産を、四つの役割で考える (1).docx」'
   const clone = (value) => JSON.parse(JSON.stringify(value))
 
+  // 中級・上級の学びのページは、物語のシーン5で「学びのページの一覧」の案内を終えてから獲得できる
+  // （それまでは初級だけ。シーン5の案内の最後で解放され、動画会員サイトの AI アシスタントが獲得のしかたを案内する）
+  const STAGES_LOCKED_MESSAGE = '中級・上級の学びのページは、物語のシーン5で学びのページの一覧を確認すると解放されます。'
+  function readSceneProgress(number) {
+    try {
+      const value = JSON.parse(window.localStorage.getItem(`meguru-scene${number}-progress-v1`) || 'null')
+      return value && typeof value === 'object' ? value : {}
+    } catch {
+      return {}
+    }
+  }
+  function stagesUnlocked() {
+    const scene5 = readSceneProgress(5)
+    if (scene5.completed === true || typeof scene5.tutorialCompletedAt === 'string') return true
+    // シーン5の印がないまま先のシーンを終えている（印ができる前に進んだ）ときも解放する
+    for (let number = 6; number <= 10; number += 1) {
+      const scene = readSceneProgress(number)
+      if (scene.completed === true || scene.homeReturned === true) return true
+    }
+    return false
+  }
+
   const KNOWLEDGE_RATINGS = {
     Again: '思い出せなかった',
     Hard: '難しかったが思い出せた',
@@ -391,6 +413,7 @@
     if (!book) return { state: archive, session: null, error: '学びのページが見つかりません' }
     const fromStage = acquiredStage(book)
     if (!fromStage) return { state: archive, session: null, error: '初回の学習を完了してから復習できます' }
+    if (fromStage < 3 && !stagesUnlocked()) return { state: archive, session: null, error: STAGES_LOCKED_MESSAGE, locked: true }
     const targetStage = fromStage < 3 ? fromStage + 1 : null
     const id = `review-${bookId}-from-${fromStage}`
     const sessions = Array.isArray(archive.reviewSessions) ? [...archive.reviewSessions] : []
@@ -441,6 +464,7 @@
         const completed = (archive.answers || []).find((item) => item.id === id)
         if (completed) return { state: archive, record: completed, changed: false, earnedStage: completed.earnedStage }
       }
+      if (!stagesUnlocked()) return { state: archive, record: null, error: STAGES_LOCKED_MESSAGE, locked: true }
       const stage = acquiredStage(book)
       if (!session || session.bookId !== book.id || !session.relearnedAt || session.fromStage !== stage || session.targetStage !== stage + 1) {
         return { state: archive, record: null, error: '現在の段階に対応する再学習を完了してください' }
@@ -524,6 +548,8 @@
     acquireInitialPage,
     beginReview,
     markRelearned,
+    STAGES_LOCKED_MESSAGE,
+    stagesUnlocked,
     submitAnswer,
     ratingLabels,
     defaultClozePhrases: (stage) => [...(CLOZE_PHRASES[stage] || [])],

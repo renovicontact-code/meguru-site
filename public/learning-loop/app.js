@@ -323,6 +323,12 @@
     } catch { /* ほかの復旧と検証を続ける。 */ }
   }
 
+  // 中級・上級は、物語のシーン5で学びのページの一覧の案内を終えるまで獲得できない（初級を持つ動画は、それまで再視聴だけ）
+  function stagesLocked(ownedStage) {
+    const api = window.MeguruLearningPages
+    return !PREVIEW_MODE && ownedStage > 0 && ownedStage < 3 && typeof api?.stagesUnlocked === 'function' && !api.stagesUnlocked()
+  }
+
   function acquirePage() {
     if (progress.stage !== 'video') return
     const content = learningContent()
@@ -331,8 +337,8 @@
       return
     }
     const ownedStage = PREVIEW_MODE ? previewOwnedStage : Number(archiveState().books?.find((item) => item.id === ACTIVE_BOOK_ID)?.acquiredStage) || 0
-    if (ownedStage >= 3) {
-      // すべて獲得済みの動画は再視聴だけに留め、ページと生命力を重複付与しない。
+    if (ownedStage >= 3 || stagesLocked(ownedStage)) {
+      // すべて獲得済みの動画（と、中級・上級が解放される前の動画）は再視聴だけに留め、ページと生命力を重複付与しない。
       window.location.assign(((window.__SITE_ROOT__||'/')+'video-learning/index.html?mode=loop'))
       return
     }
@@ -401,8 +407,9 @@
     reviewStage.textContent = `${target === 2 ? '中級' : '上級'}の学びのページを獲得できます`
     reviewPrompt.textContent = question?.prompt || ''
     reviewAnswer.value = progress.reviewDraft || ''
-    reviewError.textContent = question ? '' : 'この段階の復習問題が未設定です。管理者にお問い合わせください。'
-    reviewSubmit.disabled = !question
+    const locked = stagesLocked(ownedStage)
+    reviewError.textContent = locked ? window.MeguruLearningPages.STAGES_LOCKED_MESSAGE : question ? '' : 'この段階の復習問題が未設定です。管理者にお問い合わせください。'
+    reviewSubmit.disabled = !question || locked
     showScreen('loop-review')
   }
 
@@ -620,12 +627,15 @@
   function render() {
     const content = learningContent()
     const ownedStage = PREVIEW_MODE ? previewOwnedStage : Number(archiveState().books?.find((item) => item.id === ACTIVE_BOOK_ID)?.acquiredStage) || 0
-    sequenceText.textContent = ownedStage >= 3
+    const locked = stagesLocked(ownedStage)
+    sequenceText.textContent = ownedStage >= 3 || locked
       ? `動画 ${progress.sequence}・この動画は再視聴できます`
       : `動画 ${progress.sequence}・学習完了後に学びのページを獲得できます`
-    acquireButton.textContent = ownedStage >= 3 ? '学びの庭にもどる' : ownedStage > 0 ? '再学習を完了する' : '学習を完了する'
+    acquireButton.textContent = ownedStage >= 3 || locked ? '学びの庭にもどる' : ownedStage > 0 ? '再学習を完了する' : '学習を完了する'
     document.querySelector('.unified-video-note').textContent = ownedStage >= 3
       ? '学びのページはすべて獲得済みです。再視聴しても、ページと生命力が重複して増えることはありません。'
+      : locked
+        ? `初級の学びのページは獲得済みです。${window.MeguruLearningPages.STAGES_LOCKED_MESSAGE}それまでは、再視聴だけできます。`
       : ownedStage > 0
         ? '動画を最後まで再生しなくても、再学習を完了できます。次の復習に回答すると、次の段階の学びのページを獲得できます。'
         : '動画を最後まで再生しなくても、学習を完了できます。完了すると、初級ページ・質問候補・生命力を自動で保存します。'

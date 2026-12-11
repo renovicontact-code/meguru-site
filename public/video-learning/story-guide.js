@@ -3,6 +3,10 @@
 //   資産を選ぶ（学びの庭） → 一覧で届いた動画を選ぶ → 「再生する」を押す
 // 最初の動画を学習するまで（シーン3より前）だけ出し、動画の再生が始まったら閉じる。
 // 一度読んだ段階は、次からは操作の案内（最後の1行）だけを出す。
+//
+// 中級・上級が解放されたあと（物語のシーン5で学びのページの一覧の案内を終えたあと）は、同じテロップで
+// 中級・上級の獲得のしかたを案内する（tier）。初級（または中級）まで獲得した動画を開いてもらい、
+// 学びのページの獲得条件と「学びの書で読む・再復習する」を順に示す。最後まで読むと、次からは出さない。
 (() => {
   'use strict'
 
@@ -17,6 +21,7 @@
   const playToggle = document.getElementById('play-toggle')
   const playbackControls = document.getElementById('playback-controls')
   const ceremony = document.getElementById('chest-ceremony')
+  const celebrate = document.getElementById('vs-celebrate')
   const header = document.querySelector('.video-site-header')
   if (typeof ui?.storyGuide !== 'function' || !home || !stage || !openButton || !menuSection || !menuRoot || !lesson || !playToggle) return
 
@@ -52,6 +57,10 @@
   let scrolledTo = null
   let frame = 0
   let syncQueued = false
+  let introTargets = []
+  // 中級・上級の案内：読み終えた記録（ページを開いたときの値。読み終えたページ表示のあいだは案内を続ける）
+  let tierDone = Boolean(readSeen()['tier-done'])
+  let tierExplained = false
 
   function readSeen() {
     try { return JSON.parse(window.localStorage.getItem(SEEN_KEY) || '{}') || {} } catch { return {} }
@@ -74,18 +83,28 @@
 
   // ─── いまの画面と、案内する相手 ───
   const visible = (element) => Boolean(element && !element.hidden && element.getClientRects().length)
+  const isTier = (info) => info?.kind === 'tier'
   const storyRow = () => menuRoot.querySelector('.vs-task-row[data-story-open]')
+  const tierRow = (info) => menuRoot.querySelector(`.vs-task-row[data-task-id="${CSS.escape(info.taskId)}"]`)
+  const guideRow = (info) => isTier(info) ? tierRow(info) : storyRow()
+  const taskOpen = () => Boolean(taskSection && !taskSection.hidden)
+  const pageLink = () => taskSection?.querySelector('#vs-task-dynamic .vs-page-actions a[href*="echo-archive"]') || null
   const frontIsTarget = (info) => stage.dataset.activeGenre === info.asset
   const homeBusy = () => home.classList.contains('is-intro-pending') || home.classList.contains('is-intro-playing') || home.classList.contains('is-asset-activating')
 
   function currentStep(info) {
     if (ceremony && !ceremony.hidden) return null
-    if (document.body.classList.contains('is-video-player-open')) return lesson.hidden ? null : 'lesson'
+    // 完了の演出や、実践プランニングのフォームを開いているあいだは、案内を出さない
+    if (visible(celebrate) || document.body.classList.contains('is-embed-open')) return null
+    if (document.body.classList.contains('is-video-player-open')) return lesson.hidden || isTier(info) ? null : 'lesson'
     if (!menuSection.hidden) {
       if (menuSection.dataset.asset !== info.asset) return 'other-asset'
-      return storyRow() ? 'menu' : 'filtered'
+      return guideRow(info) ? 'menu' : 'filtered'
     }
-    if (taskSection && !taskSection.hidden) return null
+    if (taskOpen()) {
+      if (!isTier(info)) return null
+      return taskSection.dataset.taskId === info.taskId && pageLink() ? 'task' : 'other-task'
+    }
     if (document.body.classList.contains('is-video-site-open')) return null
     return 'home'
   }
@@ -105,7 +124,54 @@
     return !(playbackControls?.hidden) && !playToggle.disabled
   }
 
+  // 中級・上級の獲得のしかたの案内。intro の各行には、説明する場所（枠だけを光らせる）を添える
+  function tierScript(id, info) {
+    const name = playerName()
+    const asset = info.assetLabel
+    const owned = info.stage >= 2 ? '中級' : '初級'
+    if (id === 'home') {
+      return {
+        intro: [`${name}様、学びのページの中級・上級が解放されました。`, '中級・上級の学びのページを獲得する方法を、ご案内します。', `${owned}まで獲得した動画が「${asset}」の中にあります。`],
+        final: frontIsTarget(info) ? `「${asset}の動画へ進む」を押してください。` : `光っている「${asset}」を押して、手前に回してください。`,
+      }
+    }
+    if (id === 'other-asset') {
+      return { intro: [], final: `ここには、ご案内する動画がありません。「資産を選びなおす」を押して、「${asset}」を選んでください。` }
+    }
+    if (id === 'filtered') {
+      return { intro: [], final: '検索の条件で、ご案内する動画が隠れています。「条件をクリア」を押してください。' }
+    }
+    if (id === 'other-task') {
+      return { intro: [], final: '中級・上級の獲得のしかたは、学びのページを獲得した動画でご案内します。「一覧へ戻る」を押してください。' }
+    }
+    if (id === 'menu') {
+      const row = tierRow(info)
+      return {
+        intro: ['動画ごとの「ページ」の印は、学びのページの段階です。', '左から初級・中級・上級。獲得した段階に色がつきます。'],
+        targets: [null, () => tierRow(info)?.querySelector('.vs-page-level')],
+        final: row && collapsedHeadFor(row) ? '光っている見出しを押して、一覧を開いてください。' : `${owned}まで獲得した、光っている動画を押してください。`,
+      }
+    }
+    // task：開いた動画の「学びのページ」の欄で、獲得条件を順に示す
+    const steps = () => taskSection.querySelector('#vs-task-dynamic .vs-page-steps')
+    const tier = (number) => () => taskSection.querySelector(`#vs-task-dynamic .vs-page-steps li.tier-${number}`)
+    const intro = ['「学びのページ」の欄で、この動画の学びのページの獲得条件を確かめられます。']
+    const targets = [steps]
+    if (info.stage < 2) {
+      intro.push('中級は、学びの書でこの動画を再復習して、復習の問い（Q4）に答えると獲得できます。', '上級は、中級のあとにもう一度再復習して、復習の問い（Q5）に答えると獲得できます。')
+      targets.push(tier(2), tier(3))
+    } else {
+      intro.push('中級は獲得済みです。上級は、学びの書でもう一度この動画を再復習して、復習の問い（Q5）に答えると獲得できます。')
+      targets.push(tier(3))
+    }
+    intro.push('答えの正しさは、獲得の条件ではありません。思ったことを、そのまま書いてください。')
+    targets.push(null)
+    const label = pageLink()?.textContent.trim() || '学びの書で読む・再復習する'
+    return { intro, targets, final: `「${label}」を押すと、学びの書で再復習を始められます。` }
+  }
+
   function script(id, info) {
+    if (isTier(info)) return tierScript(id, info)
     const name = playerName()
     const asset = info.assetLabel
     if (id === 'home') {
@@ -151,14 +217,28 @@
       return visible(reset) ? { element: reset, cue: reset, ringOnly: true } : null
     }
     if (id === 'menu') {
-      const row = storyRow()
+      const row = guideRow(info)
       if (!row) return null
       const head = collapsedHeadFor(row)
       if (head) return { element: head, cue: head.querySelector('.ic') || head }
       return { element: row, cue: row.querySelector('.vs-task-status') || row }
     }
+    if (id === 'other-task') {
+      const back = taskSection?.querySelector('a.vs-back[data-vs-back]')
+      return back ? { element: back, cue: back.querySelector('.ic') || back } : null
+    }
+    if (id === 'task') {
+      const link = pageLink()
+      return link ? { element: link, cue: link, end: true } : null
+    }
     if (id === 'lesson') return playReady() ? { element: playToggle, cue: playToggle, end: true } : null
     return null
+  }
+
+  // 説明の途中の行で、説明している場所（押す場所ではないので、枠だけを光らせる）
+  function introTargetFor(index) {
+    const element = introTargets[index]?.() || null
+    return element ? { element, cue: element, frameOnly: true } : null
   }
 
   // ─── テロップの文字送り ───
@@ -173,6 +253,11 @@
     decoder = null
     delete telop.dataset.typing
     const last = lineIndex === lines.length - 1
+    // 中級・上級の案内を最後まで読んだら、次にページを開いたときからは出さない（このページ表示のあいだは続ける）
+    if (last && step === 'task' && isTier(info)) {
+      tierExplained = true
+      markSeen('tier-done')
+    }
     nextLabel.hidden = last
     telop.classList.toggle('is-final', last)
     scheduleSync()
@@ -182,7 +267,7 @@
     cancelDecode()
     const text = lines[lineIndex]
     const last = lineIndex === lines.length - 1
-    if (last) markSeen(step)
+    if (last) markSeen(seenId(step))
     lineReady = false
     scrolledTo = null
     telop.dataset.typing = 'true'
@@ -226,16 +311,18 @@
   })
 
   // ─── 表示と位置 ───
+  // 変わったときだけ書き換える（同じ値を書くだけでも、ページを見張る仕組みが反応して、毎フレーム同期が続いてしまうため）
   function setSpace() {
+    const body = document.body
     if (telop.hidden) {
-      document.body.classList.remove('has-meguru-guide')
-      document.body.style.removeProperty('--meguru-guide-space')
+      if (body.classList.contains('has-meguru-guide')) body.classList.remove('has-meguru-guide')
+      if (body.style.getPropertyValue('--meguru-guide-space')) body.style.removeProperty('--meguru-guide-space')
       return
     }
     const rect = telop.getBoundingClientRect()
-    const space = Math.ceil(window.innerHeight - rect.top + 18)
-    document.body.style.setProperty('--meguru-guide-space', `${Math.max(120, space)}px`)
-    document.body.classList.add('has-meguru-guide')
+    const space = `${Math.max(120, Math.ceil(window.innerHeight - rect.top + 18))}px`
+    if (body.style.getPropertyValue('--meguru-guide-space') !== space) body.style.setProperty('--meguru-guide-space', space)
+    if (!body.classList.contains('has-meguru-guide')) body.classList.add('has-meguru-guide')
   }
 
   function showTelop() {
@@ -286,10 +373,21 @@
     focusFrame.classList.remove('is-visible')
   }
 
+  // 画面の上に貼りついているもの（ヘッダー、スマホで動画の画面の上に残る動画）の下端
   function visibleTop() {
-    if (!header) return 0
-    const position = window.getComputedStyle(header).position
-    return position === 'sticky' || position === 'fixed' ? Math.max(0, header.getBoundingClientRect().bottom) : 0
+    let top = 0
+    if (header) {
+      const position = window.getComputedStyle(header).position
+      if (position === 'sticky' || position === 'fixed') top = Math.max(top, header.getBoundingClientRect().bottom)
+    }
+    // スマホでは、動画が画面の上に貼りつく。まだ貼りつく前（ページの上のほう）でも、下へスクロールすると貼りつく位置で数える
+    const video = taskOpen() ? taskSection.querySelector('.vs-video-block') : null
+    const style = video ? window.getComputedStyle(video) : null
+    if (video && style.position === 'sticky') {
+      const rect = video.getBoundingClientRect()
+      top = Math.max(top, Math.min(rect.bottom, (parseFloat(style.top) || 0) + rect.height))
+    }
+    return top
   }
   function visibleBottom() {
     return telop.hidden ? window.innerHeight : telop.getBoundingClientRect().top
@@ -302,12 +400,14 @@
     const top = visibleTop() + 12
     const bottom = visibleBottom() - 12
     if (rect.top >= top && rect.bottom <= bottom) return
-    const delta = rect.top + rect.height / 2 - (top + bottom) / 2
+    // 見える範囲より背の高いもの（スマホでの獲得条件の一覧など）は、上端をそろえる
+    const delta = rect.height > bottom - top ? rect.top - top : rect.top + rect.height / 2 - (top + bottom) / 2
     window.scrollBy({ top: delta, behavior: reduced() ? 'instant' : 'smooth' })
   }
 
   function place() {
-    const target = info && step && lineReady && lineIndex === lines.length - 1 ? targetFor(step, info) : null
+    const last = lineIndex === lines.length - 1
+    const target = info && step && lineReady ? (last ? targetFor(step, info) : introTargetFor(lineIndex)) : null
     const rect = target?.element.getBoundingClientRect()
     if (!target || !rect || !rect.width || !rect.height) {
       hideMarks()
@@ -344,7 +444,7 @@
     cue.style.transform = `translate3d(${(centerX - size / 2).toFixed(1)}px, ${(centerY - size / 2).toFixed(1)}px, 0)`
     cue.classList.toggle('is-ring-only', ringOnly)
     focusFrame.classList.toggle('is-visible', shown)
-    cue.classList.toggle('is-visible', shown)
+    cue.classList.toggle('is-visible', shown && !target.frameOnly)
   }
 
   // 回る資産やスクロールに印を合わせる
@@ -362,17 +462,31 @@
   }
 
   // ─── 段階の切り替え ───
+  // 案内ごとに、読んだ段階を分けて覚える（中級・上級の案内は tier- を付ける）
+  function seenId(id) {
+    return isTier(info) ? `tier-${id}` : id
+  }
+
   function enterStep(id) {
+    // 中級・上級の案内を読み終えたあと、動画の画面から離れたら、案内を閉じる
+    if (tierExplained && step === 'task' && id !== 'task') {
+      tierExplained = false
+      tierDone = true
+      finish()
+      return
+    }
     step = id
     cancelDecode()
     scrolledTo = null
     if (!id) {
+      introTargets = []
       hideTelop()
       return
     }
-    const { intro, final } = script(id, info)
+    const { intro, final, targets } = script(id, info)
     lines = [...intro, final]
-    lineIndex = readSeen()[id] ? lines.length - 1 : 0
+    introTargets = targets || []
+    lineIndex = readSeen()[seenId(id)] ? lines.length - 1 : 0
     showTelop()
     showLine()
     setSpace()
@@ -391,7 +505,7 @@
   function sync() {
     syncQueued = false
     if (!started) return
-    info = finished ? null : ui.storyGuide()
+    info = finished ? null : (ui.storyGuide() || (tierDone || typeof ui.tierGuide !== 'function' ? null : ui.tierGuide()))
     const id = info ? currentStep(info) : null
     if (id !== step) enterStep(id)
     else if (id) refreshFinal()
@@ -415,7 +529,16 @@
   playToggle.addEventListener('click', () => {
     if (step === 'lesson' && playReady()) finish()
   }, true)
-  window.addEventListener('meguru:lesson-video-play', finish)
+  window.addEventListener('meguru:lesson-video-play', () => { if (!isTier(info)) finish() })
+  // 中級・上級の案内：「学びの書で読む・再復習する」を押したら、案内を終える
+  document.addEventListener('click', (event) => {
+    if (!isTier(info) || step !== 'task') return
+    const link = pageLink()
+    if (!link || !(event.target instanceof Element) || !link.contains(event.target)) return
+    markSeen('tier-done')
+    tierDone = true
+    finish()
+  }, true)
   window.addEventListener('hashchange', scheduleSync)
   window.addEventListener('popstate', scheduleSync)
   window.addEventListener('meguru:video-catalog-updated', scheduleSync)

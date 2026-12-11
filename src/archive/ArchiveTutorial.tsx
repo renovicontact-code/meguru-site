@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { ArrowRight, Hand, House, BookOpen } from 'lucide-react'
 import { useEchoText } from '@/lib/echo-name'
+import { stagesUnlocked } from '@/lib/learning-pages'
 
 // シーン5：エコーが本（学びの書）の姿になり、学びのページの一覧の見方をエコーが案内する。
 // 実際の一覧画面の上に、案内する場所だけを明るく残す「スポットライト」と、エコーのセリフを重ねる。
@@ -53,7 +54,9 @@ export default function ArchiveTutorial({ reduced, selectedId, onSelect, onSound
     {
       id: 'stages',
       target: query('.collection-cards'),
-      lines: () => ['復習するたびに、初級・中級・上級と書き足されていくよ。'],
+      lines: () => stagesUnlocked()
+        ? ['復習するたびに、初級・中級・上級と書き足されていくよ。']
+        : ['復習するたびに、初級・中級・上級と書き足されていくよ。', '中級と上級には、いまは鍵がかかっているんだ。この案内を終えると、獲得できるようになるよ。'],
     },
     {
       id: 'daily',
@@ -65,7 +68,10 @@ export default function ArchiveTutorial({ reduced, selectedId, onSelect, onSound
     {
       id: 'end',
       final: true,
-      lines: () => ['すみかの「＋」から、いつでもここをひらけるよ。'],
+      // 中級・上級は、この案内を終えたときに解放される。解放のあとは、動画サイトでAIアシスタントが獲得のしかたを案内する
+      lines: () => stagesUnlocked()
+        ? ['すみかの「＋」から、いつでもここをひらけるよ。']
+        : ['これで、中級・上級の学びのページも獲得できるようになるよ。', '次に動画サイトをひらくと、AIアシスタントが中級・上級の獲得のしかたを案内してくれるよ。', 'すみかの「＋」から、いつでもここをひらけるよ。'],
     },
   ]).current
 

@@ -202,6 +202,7 @@
       return
     }
     const task = site.findTask(data, next.id)
+    delete taskSection.dataset.taskId
     if (!task) {
       setView('task')
       taskRoot.innerHTML = `<div class="vs-missing panel" data-motion-item><h1 id="vs-task-title">タスクが見つかりません。</h1><p>削除されたか、まだ公開されていない動画です。</p><a class="secondary" href="#garden-home">学びの庭へ戻る</a></div>`
@@ -606,11 +607,18 @@
     ['中級', '初級の獲得後、学びの書でこの動画を再復習し、復習の問い（Q4）に答えると獲得'],
     ['上級', '中級の獲得後、学びの書でもう一度この動画を再復習し、復習の問い（Q5）に答えると獲得'],
   ]
+  // 中級・上級は、物語のシーン5で学びのページの一覧の案内を終えると解放される（それまでは獲得できない）
+  function stagesOpen() {
+    const api = window.MeguruLearningPages
+    return typeof api?.stagesUnlocked === 'function' ? api.stagesUnlocked() : true
+  }
   function pageSteps(stage) {
+    const open = stagesOpen()
     return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件">${PAGE_STAGES.map(([label, text], index) => {
-      const status = stage > index ? 'is-done' : stage === index ? 'is-next' : ''
-      return `<li class="${status} tier-${index + 1}"><b>${label}</b><span>${text}</span><small>${stage > index ? '獲得済み' : stage === index ? '次はここ' : ''}</small></li>`
-    }).join('')}</ol>`
+      const sealed = !open && index > 0 && stage <= index
+      const status = stage > index ? 'is-done' : sealed ? 'is-sealed' : stage === index ? 'is-next' : ''
+      return `<li class="${status} tier-${index + 1}"><b>${label}</b><span>${text}</span><small>${stage > index ? '獲得済み' : sealed ? `${icon.lock}未解放` : stage === index ? '次はここ' : ''}</small></li>`
+    }).join('')}</ol>${open || stage >= 3 ? '' : `<p class="vs-page-sealed">${icon.lock}<span>${esc(window.MeguruLearningPages.STAGES_LOCKED_MESSAGE)}</span></p>`}`
   }
 
   function bookState(task) {
@@ -631,6 +639,7 @@
     const watched = Boolean(site.taskProgress(task.id).videoWatchedAt)
     const topic = task.topicId !== null ? site.findTopic(data, task.topicId) : null
     taskSection.dataset.asset = asset.id
+    taskSection.dataset.taskId = String(task.id)
     document.querySelectorAll('[data-vs-asset-name]').forEach((element) => { element.textContent = asset.label })
     document.querySelectorAll('[data-vs-asset-link]').forEach((element) => { element.href = `#asset=${asset.id}` })
     document.querySelector('[data-vs-task-name]').textContent = task.title
@@ -721,7 +730,7 @@
         </div>
         <div class="vs-page-actions">
           ${page.owned
-            ? `<span class="vs-page-owned">${icon.check}${PAGE_STAGES[Math.min(3, page.stage || 1) - 1][0]}まで獲得済み</span><a class="secondary" href="../echo-archive/index.html?collection=1&amp;page=${encodeURIComponent(page.id)}">${icon.book}${(page.stage || 1) < 3 ? '学びの書で読む・再復習する' : '学びの書で読む'}</a>`
+            ? `<span class="vs-page-owned">${icon.check}${PAGE_STAGES[Math.min(3, page.stage || 1) - 1][0]}まで獲得済み</span><a class="secondary" href="../echo-archive/index.html?collection=1&amp;page=${encodeURIComponent(page.id)}">${icon.book}${(page.stage || 1) < 3 && stagesOpen() ? '学びの書で読む・再復習する' : '学びの書で読む'}</a>`
             : done ? '<button type="button" class="primary" id="vs-acquire">「学びのページ」を受け取る</button>' : ''}
         </div>
         <p class="video-learning-error" id="vs-acquire-error" role="alert"></p>
@@ -1551,7 +1560,45 @@
     return { asset, assetLabel: assetInfo(asset).label, taskId: String(first.id), title: first.title || storyEntry()?.title || '' }
   }
 
-  window.MeguruVideoSiteUI = Object.freeze({ openAsset, route, storyGuide, celebrate: celebrateStory, stopVideoThen })
+  // 中級・上級が解放されたあと（物語のシーン5で学びのページの一覧の案内を終えたあと）だけ、AIアシスタント（story-guide.js）が
+  // 初級（または中級）まで獲得した動画へ案内し、中級・上級の獲得のしかたを説明する。
+  // 案内する動画：開いている動画 → 開いている資産の一覧の動画 → 物語の最初の動画 → 一覧の順（獲得した段階が初級か中級のもの）
+  let tierCache = null
+  function tierGuide() {
+    const api = window.MeguruLearningPages
+    if (storyInProgress() || typeof api?.stagesUnlocked !== 'function' || !api.stagesUnlocked()) return null
+    let raw = ''
+    try { raw = window.localStorage.getItem('meguru-echo-archive-v1') || '' } catch { raw = '' }
+    const hash = window.location.hash
+    if (tierCache && tierCache.raw === raw && tierCache.hash === hash && tierCache.data === data) return tierCache.value
+    let books = []
+    try { books = api.migrateArchive(JSON.parse(raw || '{}')).books || [] } catch { books = [] }
+    const stageOf = (task) => {
+      if (!task || !isPlayable(task)) return 0
+      const { id } = site.learningBookFor(data, task)
+      const owned = books.find((book) => book.id === id)
+      const stage = owned ? api.acquiredStage(owned) : 0
+      return stage >= 1 && stage <= 2 ? stage : 0
+    }
+    const route = parseHash()
+    const ordered = ASSET_IDS.flatMap((asset) => site.categoriesForAsset(data, asset).flatMap((category) => site.orderedTasks(data, category.id)))
+    const candidates = []
+    if (route.view === 'task') candidates.push(site.findTask(data, route.id))
+    if (route.view === 'menu') candidates.push(...ordered.filter((task) => site.findCategory(data, task.categoryId)?.asset === route.asset))
+    candidates.push(firstTask(), ...ordered)
+    let value = null
+    for (const task of candidates) {
+      const stage = stageOf(task)
+      if (!stage) continue
+      const asset = site.findCategory(data, task.categoryId)?.asset || ASSET_IDS[0]
+      value = { kind: 'tier', asset, assetLabel: assetInfo(asset).label, taskId: String(task.id), title: task.title || '', stage }
+      break
+    }
+    tierCache = { raw, hash, data, value }
+    return value
+  }
+
+  window.MeguruVideoSiteUI = Object.freeze({ openAsset, route, storyGuide, tierGuide, celebrate: celebrateStory, stopVideoThen })
   syncStoryProgress()
   navigateRoute()
 })()

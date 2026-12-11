@@ -134,17 +134,23 @@
     notice.classList.add('is-visible')
   })
   window.addEventListener('storage', (event) => {
-    if (['meguru-scene3-progress-v1', 'meguru-scene4-progress-v1', 'meguru-echo-archive-v1'].includes(event.key)) window.location.reload()
+    if (['meguru-scene3-progress-v1', 'meguru-scene4-progress-v1', 'meguru-scene5-progress-v1', 'meguru-echo-archive-v1'].includes(event.key)) window.location.reload()
   })
 
   function dialogHeader(title) {
     return `<div class="dialog-top"><h2 id="garden-dialog-title">${title}</h2><button class="close" type="button" data-dialog-close aria-label="閉じる"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`
   }
+  // 中級・上級は、物語のシーン5で学びのページの一覧の案内を終えると解放される
+  function stageHelp() {
+    const api = window.MeguruLearningPages
+    if (typeof api?.stagesUnlocked === 'function' && !api.stagesUnlocked()) return `${api.STAGES_LOCKED_MESSAGE}解放後は、学びの書で動画を再復習して問いに答えると、順に獲得できます。`
+    return '学びの書で動画を再復習して、復習の問いに答えると、中級・上級の学びのページを順に獲得できます。'
+  }
   function openDialog(kind, trigger) {
     dialogTrigger = trigger
     if (kind === 'help') {
       const instructions = catalog.allUnlocked
-        ? '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画一覧を開きます。一覧の動画を選ぶと、動画・概要・実践プランニングを確認できます。</li><li>再学習と復習の回答を保存すると、中級・上級の学びのページを順に獲得できます。</li><li>獲得後は、その画面からエコーに学びのページを与えられます。</li>'
+        ? '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画一覧を開きます。一覧の動画を選ぶと、動画・概要・実践プランニングを確認できます。</li><li>' + stageHelp() + '</li><li>獲得後は、その画面からエコーに学びのページを与えられます。</li>'
         : '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画一覧を開きます。</li><li>一覧の動画はすべて確かめられますが、今は「今回の動画」だけ再生できます。ほかの動画は、物語を進めると見られるようになります。</li><li>動画の再生位置は自動で保存され、あとで続きから再生できます。</li><li>「学習を完了する」を押すと、初級の学びのページを獲得します。</li>'
       dialogContent.innerHTML = `<div class="dialog-pad">${dialogHeader('学びの庭の使い方')}<ol>${instructions}<li>獲得したページは、すみかの「＋」から開く「学びの書」で読み返せます。</li></ol><p class="dialog-note">動画を最後まで再生しなくても、学習を完了できます。</p></div>`
     }
