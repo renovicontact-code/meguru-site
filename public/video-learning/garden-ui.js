@@ -239,7 +239,7 @@
     let introAnimations = []
     // 演出に合わせた回転音（story-audio.js の playOrbitIntro）。触れて演出を終えたら止める。
     // 音のファイルの 0 秒が演出の始まり（下の startedAt）にあたる（tools/video-site-audio/render_orbit_intro.py）
-    const introSoundSrc = './assets/orbit-intro.mp3?v=20261211-poro'
+    const introSoundSrc = './assets/orbit-intro.mp3?v=20261211-poko'
     let introSound = null
     const count = validGenres.length
     const orbitCenter = stage.querySelector('.asset-orbit-center')
@@ -415,8 +415,8 @@
       const spinCurve = 3.2
       const startedAt = performance.now()
       const overshoot = 1.15
-      // 回転音（カリンバの「ポロ・ポロ・ポロ…ポロン」）。回り始め（0.18 秒）から、手前の資産が光る瞬間（1.73 秒）に
-      // 最後の「ロン」が来るように作ってあるので、演出の始まりの時刻を渡して合わせる
+      // 回転音（泡が「ポコポコポコ…」とはじけ、一つごとに音が上がっていく）。回り始め（0.18 秒）から鳴るように
+      // 作ってあるので、演出の始まりの時刻を渡して合わせる
       introSound = window.MeguruStory?.playOrbitIntro?.({ startedAt, src: introSoundSrc }) || null
       const frame = (now) => {
         const t = Math.min(1, Math.max(0, (now - startedAt - delay) / duration))

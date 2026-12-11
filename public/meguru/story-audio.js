@@ -415,7 +415,7 @@
     return orbitTickGraph(context, masterGain, options)
   }
 
-  // 学びの庭を開いたときの、資産が回りながら広がる演出の音（カリンバの「ポロ・ポロ・ポロ…ポロン」、約 2 秒）。
+  // 学びの庭を開いたときの、資産が回りながら広がる演出の音（泡が「ポコポコポコ…」とはじけ、一つごとに音が上がる。約 1 秒、着地の音はなし）。
   // 音は音声ファイル（tools/video-site-audio/render_orbit_intro.py で作る）。ファイルの 0 秒が演出の始まりにあたり、
   // startedAt（performance.now() の値）からの遅れの分だけ先から鳴らして、演出とずれないようにする。
   // ファイルは preloadOrbitIntro で先に読みこんでおく（音声の経路は作らないので、操作の前でもよい）。
