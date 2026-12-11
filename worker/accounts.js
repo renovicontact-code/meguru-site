@@ -16,7 +16,7 @@
 //   members   会員（ログインID・名前・種類・状態・照合用の値・学習の記録の版と要約）
 //   sessions  ログイン中の端末（クッキーの値そのものは保存せず、ハッシュだけ）
 //   links     招待リンク・パスワード再設定リンク（コードそのものは保存せず、ハッシュだけ）
-//   failures  ログインやコード入力の失敗（総当たり対策。1 時間より前のものは、ときどき消す）
+//   （ログインやコード入力の失敗は、表には書かずに DO のメモリーで数える。下の「総当たり対策」）
 //   progress  会員ごとの学習の記録（端末の localStorage と同じキーと値。v が NULL は「消した」印）
 //   content   全員に配る内容（動画会員サイト・学びのページの一覧・シーン2の動画 URL）
 
@@ -27,12 +27,12 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
 // 端末側の public/meguru/account-sync.js との約束の版。あちらの読み込み URL（?v=）にも使う
-export const SYNC_VERSION = 2
+export const SYNC_VERSION = 3
 export const SESSION_TTL = 60 * DAY // 最後に使ってから 60 日でログアウト
 const SESSION_TOUCH = HOUR // ログインの有効期限の延長は 1 時間に 1 回まで（書き込みを減らす）
 const MEMBER_TOUCH = MINUTE // 会員の「最終利用」の更新は 1 分に 1 回まで
 const FAILURE_WINDOW = 15 * MINUTE
-const FAILURE_KEEP = HOUR
+const FAILURE_KEYS_MAX = 20000 // メモリーで覚える失敗の数え先の上限（多すぎるときは古いものから忘れる）
 const LOGIN_ID_LIMIT = 10 // 同じログインIDで 15 分に 10 回まで失敗できる
 const LOGIN_IP_LIMIT = 30 // 同じ接続元から 15 分に 30 回まで
 const LINK_IP_LIMIT = 10 // リンクのコード・初期設定コードは、同じ接続元から 15 分に 10 回まで
@@ -40,9 +40,10 @@ export const INVITE_DAYS = [7, 14, 30]
 const DEFAULT_INVITE_DAYS = 14
 const RESET_TTL = 3 * DAY
 const MAX_SYNC_ITEMS = 80
-const MAX_VALUE_LENGTH = 4_000_000 // 1 つの記録の上限（DO の 1 行の上限 8 MB に収める目安）
+const MAX_VALUE_LENGTH = 1_000_000 // 1 つの記録の上限（100万文字）。はじめての端末に全件を送るページが、Worker の CPU の上限に収まるように
 const MAX_SUMMARY_LENGTH = 16 * 1024
 const MAX_CONTENT_LENGTH = 8 * 1024 * 1024
+const MAX_BOOKS_LENGTH = 1_000_000 // 学びのページの一覧（下書きを含む）の上限（文字数）。ページを開くたびに端末が読み込む
 
 export const LOGIN_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{2,31}$/
 // ブラウザが作る鍵・クッキーの値・ハッシュは、どれも 32 バイトの base64url（43 文字）
@@ -62,10 +63,8 @@ const PROGRESS_KEYS = new Set([
 ])
 const SCENE_PROGRESS_KEY = /^meguru-scene\d{1,2}-progress-v1$/
 const isProgressKey = (key) => PROGRESS_KEYS.has(key) || SCENE_PROGRESS_KEY.test(key)
-// 学びの書。全員共通の学びのページ（catalogBooks）も中に入るので、サーバーから端末へ書くときは、共通のページも一緒に渡して入れ直させる
-const ARCHIVE_KEY = 'meguru-echo-archive-v1'
 // 1人の会員が保存できる記録の合計（バイト）。全員の情報が1つの保存先にあるので、1人で使い切れないようにする
-const MAX_PROGRESS_BYTES = 16 * 1024 * 1024
+const MAX_PROGRESS_BYTES = 8 * 1024 * 1024
 export const CONTENT_NAMES = ['video-site', 'learning-books', 'learning-books-public', 'video-learning']
 // 0 / O・1 / I を除いた 32 文字（32 文字なので、乱数の下 5 ビットで偏りなく選べる）
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -131,8 +130,7 @@ CREATE TABLE IF NOT EXISTS links (
   used_by TEXT,
   revoked_at INTEGER
 );
-CREATE TABLE IF NOT EXISTS failures (key TEXT NOT NULL, at INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS failures_key ON failures(key, at);
+DROP TABLE IF EXISTS failures;
 CREATE TABLE IF NOT EXISTS progress (
   member_id TEXT NOT NULL,
   k TEXT NOT NULL,
@@ -243,7 +241,16 @@ export function fnv1a(text) {
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const clock = (now) => (Number.isFinite(now) ? now : Date.now())
-const cleanIp = (ip) => String(ip || 'local').slice(0, 64)
+// 接続元。IPv6 は同じ /64（ふつうは1つの家・1つの回線）を同じ接続元とみなす（アドレスを変えながらの総当たりを防ぐ）
+function cleanIp(ip) {
+  const text = String(ip || 'local').trim().toLowerCase().slice(0, 64)
+  if (!text.includes(':')) return text
+  const [head, tail] = text.split('::')
+  const front = head ? head.split(':') : []
+  const back = tail === undefined ? [] : tail ? tail.split(':') : []
+  const groups = tail === undefined ? front : front.concat(Array(Math.max(0, 8 - front.length - back.length)).fill('0'), back)
+  return `${groups.slice(0, 4).map((group) => (group || '0').replace(/^0+(?=.)/, '')).join(':')}::/64`
+}
 const cleanLabel = (label) => String(label || '不明な端末').replace(INVISIBLE_CHARS, '').slice(0, 40)
 
 function cleanName(value) {
@@ -262,6 +269,60 @@ function cleanLoginId(value) {
 function cleanRole(value) {
   if (value !== 'admin' && value !== 'member') throw fail(400, '種類（一般・管理者）の指定が正しくありません。')
   return value
+}
+
+function isHttpsUrl(value) {
+  try {
+    return new URL(value).protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+// 全体管理で保存する内容を確かめ、保存する形（JSON の文字列）にする（管理者の確認のあとに DO で行う）
+function contentEntries(body, now) {
+  const { name, body: data } = body
+  if (!data || typeof data !== 'object') throw fail(400, '保存する内容の形式が正しくありません。')
+
+  if (name === 'video-site') {
+    if (Array.isArray(data) || data.format !== 'meguru-video-site' || !Array.isArray(data.categories) || !Array.isArray(data.topics) || !Array.isArray(data.tasks)) {
+      throw fail(400, '動画会員サイトのデータの形式が正しくありません。')
+    }
+    return [{ name, body: JSON.stringify(data) }]
+  }
+
+  if (name === 'learning-books') {
+    const valid = Array.isArray(data) && data.every((book) => book && typeof book === 'object' && !Array.isArray(book) && typeof book.id === 'string' && book.id)
+    if (!valid) throw fail(400, '学びのページの一覧の形式が正しくありません。')
+    // 動画の課題から自動で作られるもの（VIDEO-TASK-）は各端末で作るので、保存しない
+    const books = data.filter((book) => !book.id.startsWith('VIDEO-TASK-'))
+    // 一般の会員に配るのは公開中のものだけ。編集中の下書きと管理者のメモは外す
+    const published = books.filter((book) => book.publicationStatus === 'published').map((book) => {
+      const copy = { ...book }
+      delete copy.draft
+      delete copy.adminMemo
+      return copy
+    })
+    const text = JSON.stringify(books)
+    if (text.length > MAX_BOOKS_LENGTH) throw fail(413, '学びのページの合計が大きすぎるため保存できません（約100万文字まで）。使わなくなったページや下書きを整理してください。')
+    return [{ name, body: text }, { name: 'learning-books-public', body: JSON.stringify(published) }]
+  }
+
+  if (name === 'video-learning') {
+    const vimeoUrl = Array.isArray(data) ? undefined : data.vimeoUrl
+    if (typeof vimeoUrl !== 'string' || vimeoUrl.length > 500 || (vimeoUrl !== '' && !isHttpsUrl(vimeoUrl))) {
+      throw fail(400, '動画の URL は https:// から始まる形で入力してください（500文字まで）。')
+    }
+    return [{ name, body: JSON.stringify({ vimeoUrl, updatedAt: new Date(now).toISOString() }) }]
+  }
+
+  throw fail(400, '保存先の指定が正しくありません。')
+}
+
+// <script> の中に埋め込める JSON にする（</script> や、古いブラウザで改行とみなされる U+2028・U+2029 を逃がす）
+const SCRIPT_UNSAFE = new RegExp(`[<${String.fromCharCode(0x2028, 0x2029)}]`, 'g')
+export function scriptSafeJson(json) {
+  return json.replace(SCRIPT_UNSAFE, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
 }
 
 // UTF-8 にしたときのバイト数（文字列を作り直さずに数える）
@@ -431,12 +492,6 @@ export class AccountHub extends DurableObject {
     return revs
   }
 
-  // その会員に配る学びのページ（管理者は下書きを含む一覧、一般の会員は公開中のものだけ）。まだ無ければ null
-  sharedBooks(role) {
-    const row = this.one('SELECT body FROM content WHERE name = ?', role === 'admin' ? 'learning-books' : 'learning-books-public')
-    return row ? row.body : null
-  }
-
   activeAdminCount() {
     return Number(this.one("SELECT COUNT(*) AS n FROM members WHERE role = 'admin' AND status = 'active'").n)
   }
@@ -461,14 +516,40 @@ export class AccountHub extends DurableObject {
 
   // ─── 総当たり対策 ───
 
+  // 失敗の回数は、表に書かずにメモリーで数える。会員の保存先はこの1つだけなので、どのリクエストも同じ数え先を見る。
+  // 書き込みの回数（無料プランは1日10万行）を、だれでも起こせる失敗で使い切られないようにするため。
+  // しばらく使われずにメモリーから消えたときは数え直しになるが、そのあいだの試行はもともと上限より少ない
+  recentFailures(key, now) {
+    if (!this.failures) this.failures = new Map()
+    const list = this.failures.get(key)
+    if (!list) return []
+    const recent = list.filter((at) => at > now - FAILURE_WINDOW)
+    if (recent.length) this.failures.set(key, recent)
+    else this.failures.delete(key)
+    return recent
+  }
+
   checkLimit(key, limit, message, now) {
-    if (Math.random() < 0.05) this.sql.exec('DELETE FROM failures WHERE at < ?', now - FAILURE_KEEP)
-    const row = this.one('SELECT COUNT(*) AS n FROM failures WHERE key = ? AND at > ?', key, now - FAILURE_WINDOW)
-    if (Number(row.n) >= limit) throw fail(429, message)
+    if (this.recentFailures(key, now).length >= limit) throw fail(429, message)
   }
 
   noteFailure(key, now) {
-    this.sql.exec('INSERT INTO failures (key, at) VALUES (?, ?)', key, now)
+    const list = this.recentFailures(key, now)
+    list.push(now)
+    this.failures.set(key, list)
+    if (this.failures.size > FAILURE_KEYS_MAX) {
+      for (const [name, times] of this.failures) if (!times.some((at) => at > now - FAILURE_WINDOW)) this.failures.delete(name)
+      if (this.failures.size > FAILURE_KEYS_MAX) this.failures.clear()
+    }
+  }
+
+  // 読み込みのついでの記録（最後に使った日時など）。書けなくても（書き込みの上限に達した日など）ページは表示する
+  touch(query, ...params) {
+    try {
+      this.sql.exec(query, ...params)
+    } catch (error) {
+      console.error('touch failed', error)
+    }
   }
 
   // ─── ログインの確認 ───
@@ -479,11 +560,11 @@ export class AccountHub extends DurableObject {
     const row = this.one(SESSION_QUERY, tokenHash)
     if (!row) throw fail(401, MESSAGES.loginRequired)
     if (row.expires_at <= now || row.status !== 'active') {
-      this.sql.exec('DELETE FROM sessions WHERE token_hash = ?', tokenHash)
+      this.touch('DELETE FROM sessions WHERE token_hash = ?', tokenHash)
       throw fail(401, MESSAGES.loginRequired)
     }
     if (now - row.session_seen_at >= SESSION_TOUCH) {
-      this.sql.exec('UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?', now, now + SESSION_TTL, tokenHash)
+      this.touch('UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?', now, now + SESSION_TTL, tokenHash)
     }
     return {
       id: row.member_id,
@@ -503,7 +584,7 @@ export class AccountHub extends DurableObject {
   }
 
   touchMember(me, now) {
-    if (!me.seenAt || now - me.seenAt >= MEMBER_TOUCH) this.sql.exec('UPDATE members SET last_seen_at = ? WHERE id = ?', now, me.id)
+    if (!me.seenAt || now - me.seenAt >= MEMBER_TOUCH) this.touch('UPDATE members SET last_seen_at = ? WHERE id = ?', now, me.id)
   }
 
   insertSession(prepared, memberId, ua, now) {
@@ -591,21 +672,35 @@ export class AccountHub extends DurableObject {
     }
 
     // 全体の内容: 版が変わったとき（または種類が変わったとき）だけ中身を送る。行がなければ送らない（端末の内容をそのまま使う）
-    // 全件を送るとき（はじめての端末・別の会員の記録が残る端末）と、学びの書を送るとき（中の共通のページが古いことがある）は、内容も送り直す
+    // 全件を送るとき（はじめての端末・別の会員の記録が残る端末）も送り直す。
+    // 学びのページの一覧（大きくなる）はここには入れない。Worker が別のスクリプト（/meguru/shared-books.js?v=版）として読み込ませ、
+    // ブラウザがその版を覚えておく（ページを開くたびに送らない・CPU の上限 10 ms に収める）
     // revs … 内容ごとの版（管理者が保存するときに、どの版をもとに編集したかを添える）
     const contentRev = this.contentRev()
-    const content = { rev: contentRev, revs: this.contentRevs() }
-    if (mode === 'full' || known.contentRev !== contentRev || known.role !== me.role || Object.prototype.hasOwnProperty.call(items, ARCHIVE_KEY)) {
+    const contentRevs = this.contentRevs()
+    const content = { rev: contentRev, revs: contentRevs }
+    if (mode === 'full' || known.contentRev !== contentRev || known.role !== me.role) {
       content.items = {}
-      const books = this.sharedBooks(me.role)
-      if (books !== null) content.items['learning-books'] = books
       const video = this.one("SELECT body FROM content WHERE name = 'video-learning'")
       if (video) content.items['video-learning'] = video.body
     }
 
     const member = { id: me.id, loginId: me.loginId, name: me.name, role: me.role }
-    const json = JSON.stringify({ v: 1, member, progress: { rev: me.progressRev, mode, items, revs }, content, syncVersion: SYNC_VERSION })
-    return { member: memberPublic(me), json }
+    // <script> にそのまま埋め込める形にしてから返す（大きな記録の書き換えを、CPU の上限が 10 ms の Worker でしないように）
+    const json = scriptSafeJson(JSON.stringify({ v: 1, member, progress: { rev: me.progressRev, mode, items, revs }, content, syncVersion: SYNC_VERSION }))
+    // booksRev・videoSiteRev … Worker がページに読み込ませるスクリプトの URL に付ける版（まだ保存されていなければ null）
+    const rev = (name) => (Object.prototype.hasOwnProperty.call(contentRevs, name) ? contentRevs[name] : null)
+    return { member: memberPublic(me), json, booksRev: rev('learning-books'), videoSiteRev: rev('video-site') }
+  }
+
+  // 全員共通の学びのページ（/meguru/shared-books.js）。ログインの確認と読み出しを 1 回で行う。
+  // 管理者には下書きを含む一覧、一般の会員には公開中のものだけ
+  sharedBooksFor(tokenHash, now) {
+    const me = this.session(tokenHash, clock(now))
+    const name = me.role === 'admin' ? 'learning-books' : 'learning-books-public'
+    const row = this.one('SELECT body, rev FROM content WHERE name = ?', name)
+    // body は <script> にそのまま埋め込める形（JSON の配列）
+    return { member: memberPublic(me), body: row ? scriptSafeJson(row.body) : null, rev: row ? Number(row.rev) : null }
   }
 
   // スクリプト・動画などを返す前の確認（Worker が 60 秒覚えておく）
@@ -734,7 +829,7 @@ export class AccountHub extends DurableObject {
       this.sql.exec('DELETE FROM sessions WHERE member_id = ?', member.id)
       this.sql.exec('UPDATE links SET used_at = ?, used_by = ? WHERE id = ?', now, member.id, link.id)
       // 本人と確かめられたので、このIDのログインの失敗の記録は消す（すぐにログインできるように）
-      this.sql.exec('DELETE FROM failures WHERE key = ?', `login-id:${member.login_id}`)
+      if (this.failures) this.failures.delete(`login-id:${member.login_id}`)
       this.insertSession(prepared, member.id, ua, now)
       return this.signedIn(prepared, member.id)
     })
@@ -850,13 +945,8 @@ export class AccountHub extends DurableObject {
       if (input.summary !== undefined) { sets.push('summary = ?', 'summary_at = ?'); params.push(input.summary, now) }
       if (!me.seenAt || now - me.seenAt >= MEMBER_TOUCH) { sets.push('last_seen_at = ?'); params.push(now) }
       if (sets.length) this.sql.exec(`UPDATE members SET ${sets.join(', ')} WHERE id = ?`, ...params, me.id)
-      const reply = { rev, missed, revs, conflicts }
-      // 学びの書をサーバーの値で書き直させるときは、全員共通の学びのページも渡す（端末が入れ直す）
-      if (Object.prototype.hasOwnProperty.call(missed, ARCHIVE_KEY) || Object.prototype.hasOwnProperty.call(conflicts, ARCHIVE_KEY)) {
-        const books = this.sharedBooks(me.role)
-        if (books !== null) reply.books = books
-      }
-      return JSON.stringify(reply)
+      // 学びの書をサーバーの値で書き直したときは、端末が手元の共通の学びのページ（shared-books.js で受け取ったもの）を入れ直す
+      return JSON.stringify({ rev, missed, revs, conflicts })
     })
   }
 
@@ -1047,6 +1137,23 @@ export class AccountHub extends DurableObject {
   }
 
   // 全体管理での保存。entries は [{ name, body(JSON の文字列) }]。まとめて 1 つの版にする
+  // 全体管理の保存（/api/admin/content の本文を、JSON の文字列のまま受け取る）。管理者でなければ、読む前に断る
+  adminPutContentText(tokenHash, text, now) {
+    now = clock(now)
+    this.admin(tokenHash, now)
+    let body
+    try {
+      body = JSON.parse(typeof text === 'string' && text ? text : '{}')
+    } catch {
+      throw fail(400, MESSAGES.badFormat)
+    }
+    if (!isPlainObject(body)) throw fail(400, MESSAGES.badFormat)
+    const entries = contentEntries(body, now)
+    // 編集をはじめたときの内容の版。これより新しい保存があれば断る（古い画面で上書きしない）
+    if (Number.isSafeInteger(body.baseRev) && body.baseRev >= 0) entries[0].baseRev = body.baseRev
+    return this.adminPutContent(tokenHash, entries, now)
+  }
+
   adminPutContent(tokenHash, entries, now) {
     now = clock(now)
     const me = this.admin(tokenHash, now)

@@ -32,7 +32,9 @@ const SESSION_MAX_AGE = 60 * 24 * 60 * 60 // クッキーも 60 日（サーバ�
 const AUTH_CACHE_TTL = 60 * 1000
 const AUTH_CACHE_MAX = 2000
 const SMALL_BODY = 64 * 1024
-const LARGE_BODY = 8 * 1024 * 1024 // 学習の記録（/api/sync）と全体の内容（/api/admin/content）だけ
+const LARGE_BODY = 2.5 * 1024 * 1024 // 学習の記録（/api/sync）だけ（端末は 1 回 2 MB までに分けて送る）
+const CONTENT_BODY = 4 * 1024 * 1024 // 全体の内容（/api/admin/content）。読み解くのは DO
+const SHARED_BOOKS = '/meguru/shared-books.js'
 const RANGE_PATTERN = /^bytes=(\d*)-(\d*)$/
 const MEDIA_PATTERN = /\.(mp4|webm|mp3)$/i
 const MEMBER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
@@ -69,6 +71,8 @@ export default {
       return await serveGated(request, env, url)
     } catch (error) {
       console.error(error)
+      // ページを開いたときは、文字だけの画面ではなく案内のページを出す
+      if (isPageRequest(request)) return messagePage(request, 500, 'ページを表示できませんでした', MESSAGES.serverError)
       return finish(textResponse(MESSAGES.serverError, 500), request)
     }
   },
@@ -182,12 +186,17 @@ function unauthorized(request, url) {
 // 本番にまだ会員の保存先（AccountHub）がないとき
 function notReady(request) {
   if (!isPageRequest(request)) return finish(textResponse(MESSAGES.notReady, 503), request)
+  return messagePage(request, 503, MESSAGES.notReady, 'しばらくしてから、もう一度お試しください。')
+}
+
+// 案内だけのページ（準備中・サーバーの不調）。見出しと説明は、このファイルの決まった文章だけを入れる
+function messagePage(request, status, title, detail) {
   const html = `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>準備中｜めぐるマネーサロン</title>
+<title>${status === 503 ? '準備中' : 'お知らせ'}｜めぐるマネーサロン</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:#061426;color:#f2ead2;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;line-height:1.8;text-align:center}h1{margin:0 0 8px;color:#f2d28a;font-size:1.25rem;font-weight:600}p{margin:0;color:#cdc4ae}</style>
-</head><body><main><h1>${MESSAGES.notReady}</h1><p>しばらくしてから、もう一度お試しください。</p></main></body></html>`
-  return finish(new Response(html, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }), request)
+</head><body><main><h1>${title}</h1><p>${detail}</p></main></body></html>`
+  return finish(new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }), request)
 }
 
 // ─── ファイルの配信 ───
@@ -224,6 +233,7 @@ async function serveGated(request, env, url) {
   const token = sessionToken(request)
   if (!token) return unauthorized(request, url)
   const tokenHash = await hashSessionToken(token)
+  if (url.pathname === SHARED_BOOKS) return serveSharedBooks(request, env, url, tokenHash)
   if (isPageRequest(request) && !MEDIA_PATTERN.test(url.pathname)) return servePage(request, env, url, tokenHash)
   const member = await cachedMember(env, tokenHash)
   if (!member) return unauthorized(request, url)
@@ -264,7 +274,12 @@ async function servePage(request, env, url, tokenHash) {
     return finish(redirect('/'), request)
   }
 
-  const injected = `<script>window.__MEGURU_BOOT__=${scriptSafeJson(boot.json)}</script><script src="/meguru/account-sync.js?v=${SYNC_VERSION}"></script>`
+  // 全員共通の学びのページは、版ごとの URL の別のスクリプトにする（ブラウザが覚えておくので、版が変わったときだけ届く）。
+  // account-sync.js のすぐあと・ページのスクリプトより前に読み込まれ、学びの書に入れる
+  const role = boot.member.role === 'admin' ? 'admin' : 'member'
+  const books = Number.isSafeInteger(boot.booksRev) ? `<script src="${SHARED_BOOKS}?v=${boot.booksRev}-${role}"></script>` : ''
+  // boot.json・result.body は、DO が <script> に埋め込める形にしてある（大きな記録を、ここで書き換えない）
+  const injected = `<script>window.__MEGURU_BOOT__=${boot.json}</script><script src="/meguru/account-sync.js?v=${SYNC_VERSION}"></script>${books}`
   // 会員の記録を埋め込んだページは、ブラウザに残さない（no-store）。no-cache では「戻る」のときに確かめずに使われ、
   // ログアウトや別の会員のログインのあとでも、前の人の画面（と記録）が戻ってきてしまう
   const pageHeaders = {
@@ -277,16 +292,38 @@ async function servePage(request, env, url, tokenHash) {
   response.headers.delete('Content-Length')
   response.headers.delete('ETag')
   response.headers.delete('Last-Modified')
-  const rewritten = new HTMLRewriter()
-    .on('head', { element(element) { element.prepend(injected, { html: true }) } })
-    .transform(response)
-  return finish(rewritten, request)
+  let rewriter = new HTMLRewriter().on('head', { element(element) { element.prepend(injected, { html: true }) } })
+  // 全体管理で保存した動画一覧も、版ごとの URL にする（ページを開くたびに確かめに来ない）
+  if (Number.isSafeInteger(boot.videoSiteRev)) {
+    const src = `${VIDEO_SITE_DATA}?rev=${boot.videoSiteRev}`
+    rewriter = rewriter.on('script[src*="video-site-data.js"]', { element(element) { element.setAttribute('src', src) } })
+  }
+  return finish(rewriter.transform(response), request)
 }
 
-// <script> の中に埋め込める JSON にする（</script> や、古いブラウザで改行とみなされる U+2028・U+2029 を逃がす）
-const SCRIPT_UNSAFE = new RegExp(`[<${String.fromCharCode(0x2028, 0x2029)}]`, 'g')
-function scriptSafeJson(json) {
-  return json.replace(SCRIPT_UNSAFE, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
+// 全員共通の学びのページ（管理者には下書きを含む一覧）。account-sync.js の MeguruAccount.receiveBooks に渡すスクリプト。
+// URL の版（?v=版-種類）が今の版と同じなら、その URL の中身は変わらないので、端末に長く置いてよい
+async function serveSharedBooks(request, env, url, tokenHash) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return finish(textResponse(MESSAGES.notFound, 404), request)
+  let result
+  try {
+    result = await accounts(env).sharedBooksFor(tokenHash, Date.now())
+  } catch (error) {
+    if (parseStoreError(error)?.status === 401) {
+      authCache.delete(tokenHash)
+      return unauthorized(request, url)
+    }
+    throw error
+  }
+  rememberMember(tokenHash, result.member)
+  const role = result.member.role === 'admin' ? 'admin' : 'member'
+  const current = result.rev !== null && url.searchParams.get('v') === `${result.rev}-${role}`
+  const headers = { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': current ? 'private, max-age=31536000, immutable' : 'private, no-cache' }
+  if (request.method === 'HEAD') return finish(new Response(null, { headers }), request)
+  const body = result.body === null
+    ? '// 全員共通の学びのページは、まだ保存されていません。\n'
+    : `window.MeguruAccount&&window.MeguruAccount.receiveBooks&&window.MeguruAccount.receiveBooks(${result.body},${result.rev});\n`
+  return finish(new Response(body, { headers }), request)
 }
 
 function etagMatches(request, etag) {
@@ -329,7 +366,9 @@ async function serveVideoSiteData(request, env, url) {
     return finish(response, request)
   }
   const etag = `"vs-${content.rev}"`
-  const headers = { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'private, no-cache', ETag: etag }
+  // ?rev= が今の版と同じ URL（ページが読み込ませるもの）は中身が変わらないので、端末に長く置いてよい
+  const current = url.searchParams.get('rev') === String(content.rev)
+  const headers = { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': current ? 'private, max-age=31536000, immutable' : 'private, no-cache', ETag: etag }
   if (content.notModified || etagMatches(request, etag)) return finish(new Response(null, { status: 304, headers }), request)
   const body = request.method === 'HEAD' ? null : `window.MEGURU_VIDEO_SITE_DATA = ${content.body};\n`
   return finish(new Response(body, { headers }), request)
@@ -476,14 +515,6 @@ async function sameSecret(a, b) {
     crypto.subtle.digest('SHA-256', encoder.encode(`setup:${b}`)),
   ])
   return crypto.subtle.timingSafeEqual(left, right)
-}
-
-function isHttpsUrl(value) {
-  try {
-    return new URL(value).protocol === 'https:'
-  } catch {
-    return false
-  }
 }
 
 async function requireTokenHash(request) {
@@ -635,11 +666,8 @@ async function routeApi(request, env, url) {
   if (path === '/api/admin/content' && method === 'PUT') {
     // 一般の会員だと分かっていれば、大きな本文を読む前に断る
     if (authCache.get(tokenHash)?.member.role === 'member') throw new ApiError(MESSAGES.adminOnly, 403)
-    const body = await readJson(request, LARGE_BODY)
-    const entries = contentEntries(body, now)
-    // 編集をはじめたときの内容の版。これより新しい保存があれば、DO が断る（古い画面で上書きしない）
-    if (Number.isSafeInteger(body.baseRev) && body.baseRev >= 0) entries[0].baseRev = body.baseRev
-    return json(await stub.adminPutContent(tokenHash, entries, now))
+    // 読み解く・確かめるのは DO（CPU の上限が 30 秒）。Worker（10 ms）では大きな JSON を扱わない
+    return json(await stub.adminPutContentText(tokenHash, await readText(request, CONTENT_BODY), now))
   }
 
   const linkMatch = /^\/api\/admin\/links\/([A-Za-z0-9_-]{1,64})$/.exec(path)
@@ -676,40 +704,3 @@ async function routeApi(request, env, url) {
   throw new ApiError(MESSAGES.notFound, 404)
 }
 
-// 全体管理で保存する内容を確かめ、保存する形（JSON の文字列）にする
-function contentEntries(body, now) {
-  const { name, body: data } = body
-  if (!data || typeof data !== 'object') throw new ApiError('保存する内容の形式が正しくありません。')
-
-  if (name === 'video-site') {
-    if (Array.isArray(data) || data.format !== 'meguru-video-site' || !Array.isArray(data.categories) || !Array.isArray(data.topics) || !Array.isArray(data.tasks)) {
-      throw new ApiError('動画会員サイトのデータの形式が正しくありません。')
-    }
-    return [{ name, body: JSON.stringify(data) }]
-  }
-
-  if (name === 'learning-books') {
-    const valid = Array.isArray(data) && data.every((book) => book && typeof book === 'object' && !Array.isArray(book) && typeof book.id === 'string' && book.id)
-    if (!valid) throw new ApiError('学びのページの一覧の形式が正しくありません。')
-    // 動画の課題から自動で作られるもの（VIDEO-TASK-）は各端末で作るので、保存しない
-    const books = data.filter((book) => !book.id.startsWith('VIDEO-TASK-'))
-    // 一般の会員に配るのは公開中のものだけ。編集中の下書きと管理者のメモは外す
-    const published = books.filter((book) => book.publicationStatus === 'published').map((book) => {
-      const copy = { ...book }
-      delete copy.draft
-      delete copy.adminMemo
-      return copy
-    })
-    return [{ name, body: JSON.stringify(books) }, { name: 'learning-books-public', body: JSON.stringify(published) }]
-  }
-
-  if (name === 'video-learning') {
-    const vimeoUrl = Array.isArray(data) ? undefined : data.vimeoUrl
-    if (typeof vimeoUrl !== 'string' || vimeoUrl.length > 500 || (vimeoUrl !== '' && !isHttpsUrl(vimeoUrl))) {
-      throw new ApiError('動画の URL は https:// から始まる形で入力してください（500文字まで）。')
-    }
-    return [{ name, body: JSON.stringify({ vimeoUrl, updatedAt: new Date(now).toISOString() }) }]
-  }
-
-  throw new ApiError('保存先の指定が正しくありません。')
-}

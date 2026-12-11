@@ -4,6 +4,8 @@
 //   変更時 … Storage.prototype.setItem / removeItem を包み、同期する鍵が変わったら「未送信」の印を付け、まとめて /api/sync へ送る
 //   ほかの端末との食い違い … 鍵ごとに「どの版をもとに変えたか」を添えて送る。サーバーにもっと新しい変更があれば、
 //     サーバーの値を残してこの画面を読み込み直す（開いたままの古い画面が、ほかの端末の進み具合を上書きしないように）
+//   全員共通の学びのページ … Worker がこのすぐあとに読み込ませる /meguru/shared-books.js が receiveBooks で渡してくる。
+//     学びの書（meguru-echo-archive-v1）の catalogBooks に入れる。サーバーへ送る学びの書からは外す（全員分を会員ごとに保存しない）
 //   ログアウト … この端末から会員の記録を消す（共用の端末で、次にログインした人に見えないように）
 // Worker を通らない開発環境（npm run dev）では __MEGURU_BOOT__ が無いので、何もしない（これまでどおり端末だけに保存）。
 // 最初に読み込まれるので、ほかのファイルには頼らない。古い端末でも動くよう ES2019 までの書き方にする（?. や ?? は使わない）。
@@ -31,12 +33,18 @@
   const SCENE_KEY = /^meguru-scene\d+-progress-v1$/
   // ほかの端末で変わっても、この画面を読み込み直さなくてよい鍵（再生位置・既読の印など。画面が古くても困らない）
   const QUIET = new Set(['meguru-video-playback-v1', 'meguru-video-seen-v1', 'meguru-salon-chat-seen-v1'])
-  const MAX_VALUE = 4000000 // サーバーが受け取る1件の上限（4 MB）。超える値は送らず、この端末に残す
-  const BODY_MAX = 7800000 // 1回の送信の上限（サーバーは 8 MB まで）。超える分は次の送信に回す
+  // 急いで送らなくてよい鍵（動画の再生中に数秒ごとに変わる）。ほかの変更と一緒に送るか、ページを離れるとき・3分おきに送る
+  // （無料プランの書き込みの回数を守る）
+  const LAZY = new Set(['meguru-video-playback-v1', 'meguru-video-seen-v1', 'meguru-salon-chat-seen-v1', 'meguru-video-site-progress-v1'])
+  const LAZY_DELAY = 180000
+  const MAX_VALUE = 1000000 // サーバーが受け取る1件の上限（100万文字）。超える値は送らず、この端末に残す
+  const ALONE = 256000 // これより大きい値は、ほかの鍵と一緒にせず単独で送る（大きな値のせいで、ほかの記録が送れなくならないように）
+  const BODY_MAX = 2000000 // 1回の送信の上限（バイト）。超える分は次の送信に回す
   const MAX_ITEMS = 80
   const DEBOUNCE = 4000 // 最後の変更から 4 秒待って送る
   const INTERVAL = 20000 // 変更が続いても、送るのは 20 秒に1回まで（無料プランのリクエスト数を守る）
   const BACKOFF = [30000, 60000, 120000, 240000, 300000]
+  const TOO_LARGE_WAIT = 3600000 // 保存できる量の上限を超えた（413）ときは、1時間おいてから送り直す
   const GENRES = ['financial', 'human', 'relationship', 'experience']
   const ECHO_BOOK = /^(financial|human|relationship|experience)-[123]$/
 
@@ -46,6 +54,9 @@
   const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
   const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key)
   const isRev = (value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+  // 全員共通の学びのページをサーバーで管理しているか（管理者が一度でも保存した）。そのときだけ、送る学びの書から共通のページを外す
+  const booksManaged = isObject(boot.content) && isObject(boot.content.revs) && isRev(boot.content.revs['learning-books'])
+  const isOwnBook = (book) => Boolean(book) && String(book.id).startsWith('VIDEO-TASK-')
 
   // 元の getItem / setItem / removeItem を控えておく。サーバーから届いた値は、この元の関数で書く（「未送信」にしない）
   const proto = Storage.prototype
@@ -106,23 +117,21 @@
 
   // ─── 読み込み時の反映 ───
 
-  // 全員共通の学びのページを、学びの書（meguru-echo-archive-v1）の catalogBooks に入れる。
+  // 全員共通の学びのページ（books は配列）を、学びの書（meguru-echo-archive-v1）の catalogBooks に入れる。
   // 動画のタスクから自動で作ったページ（VIDEO-TASK-*）はこの会員のものなので残す。
   // 学びの書がまだ無い端末（はじめて開く前）では、共通の学びのページだけを入れた最小の学びの書を作る。
   // 動画サイトや各シーンは学びの書の catalogBooks を読むので、作っておかないと公開した内容が届かない。
   // 作るだけなので送信の印（dirty）は付けない。アプリが書き換えたときに、いつもどおり送られる
   // 学びの書が壊れていて読めないときは触らない → false（次のページで入れ直す）
-  function mergeBooks(text) {
-    let books
+  function mergeBooks(books) {
     let archive
-    try { books = JSON.parse(text) } catch { return true }
     if (!Array.isArray(books)) return true
     const raw = rawGet(ARCHIVE_KEY)
     if (raw === null) return put(ARCHIVE_KEY, JSON.stringify({ version: 1, books: [], catalogBooks: books }))
     try { archive = JSON.parse(raw) } catch { return false }
     if (!isObject(archive)) return false
     const local = Array.isArray(archive.catalogBooks) ? archive.catalogBooks : []
-    archive.catalogBooks = books.concat(local.filter((book) => book && String(book.id).startsWith('VIDEO-TASK-')))
+    archive.catalogBooks = books.concat(local.filter(isOwnBook))
     // すでに手に入れたページ（books）も、公開中の内容に直す。会員ごとの記録（手に入れた日・段階・メモなど）はそのまま
     if (Array.isArray(archive.books)) {
       const published = new Map()
@@ -148,6 +157,17 @@
     return put(ARCHIVE_KEY, JSON.stringify(archive))
   }
 
+  // サーバーへ送る形。学びの書からは全員共通の学びのページを外す（各端末が shared-books.js から入れ直す）。
+  // 同じ値からは、いつも同じ文字列になる（サーバーは文字列が同じなら書き込まない）
+  function wireValue(key, value) {
+    if (key !== ARCHIVE_KEY || !booksManaged || typeof value !== 'string') return value
+    try {
+      const archive = JSON.parse(value)
+      if (!isObject(archive) || !Array.isArray(archive.catalogBooks)) return value
+      return JSON.stringify(Object.assign({}, archive, { catalogBooks: archive.catalogBooks.filter(isOwnBook) }))
+    } catch { return value }
+  }
+
   // 控えが無いのに cookie が残り、再読み込みでも直らなかったとき（通常は起きない）は、記録を全件取り直す。
   // ページのスクリプトより先に済ませる必要があるので、ここだけ同期の通信にする
   function pullAll() {
@@ -163,6 +183,7 @@
   }
 
   // 戻り値: true … この会員の控えを保存できた（同期を始める）/ 'reload' … 読み込み直す / false … このページでは同期しない
+  let archiveReplaced = false // このページで、学びの書をサーバーの値にした（共通の学びのページを入れ直す必要がある）
   function applyBoot() {
     const progress = isObject(boot.progress) ? boot.progress : {}
     const content = isObject(boot.content) ? boot.content : {}
@@ -201,6 +222,7 @@
     if (!Number.isInteger(rev) || rev < 0) return false
     const dirty = meta ? meta.dirty : {}
     const known = mode === 'full' ? {} : (meta ? meta.revs : {})
+    if (mode === 'full') archiveReplaced = true // 学びの書を全件で受け取り直した（共通のページを入れ直す）
     if (mode === 'full' && !meta && !Object.keys(items).length) {
       // アカウントができる前の記録が残る端末で、はじめてログインした。この端末の記録を引き継いで送る（サーバーには何も無いので、もとの版は 0）
       for (const key of keysOf(ls)) if (isSynced(key)) dirty[key] = 0
@@ -212,30 +234,29 @@
         if (!isSynced(key)) continue
         const serverRev = isRev(revs[key]) ? revs[key] : null
         if (has(dirty, key)) {
-          if (rawGet(key) === items[key]) delete dirty[key]
-          else if (serverRev !== null && isRev(dirty[key]) && serverRev > dirty[key]) { put(key, items[key]); delete dirty[key] }
+          if (wireValue(key, rawGet(key)) === items[key]) delete dirty[key]
+          else if (serverRev !== null && isRev(dirty[key]) && serverRev > dirty[key]) { put(key, items[key]); delete dirty[key]; if (key === ARCHIVE_KEY) archiveReplaced = true }
           else continue
-        } else {
+        } else if (wireValue(key, rawGet(key)) !== items[key]) {
           put(key, items[key])
+          if (key === ARCHIVE_KEY) archiveReplaced = true
         }
         if (serverRev !== null) known[key] = serverRev
       }
     }
-    // 全員共通の内容。contentRev は、反映できたとき（または反映するものが無いとき）だけ控える。0 なら次のページで届き直す
-    // books … 共通の学びのページがあるか（最後に届いた内容で判断）
+    // 全員共通の内容（シーン2の動画URL）。学びのページは shared-books.js で別に届く（receiveBooks）
     let contentRev = Number(content.rev)
     if (!Number.isInteger(contentRev) || contentRev < 0) contentRev = 0
-    let books = Boolean(meta && meta.books)
     if (contentItems) {
-      books = typeof contentItems['learning-books'] === 'string'
       if (typeof contentItems['video-learning'] === 'string') put('meguru-video-learning-v1', contentItems['video-learning'])
-      if (books && !mergeBooks(contentItems['learning-books'])) contentRev = 0
-    } else {
-      if (meta && Number.isInteger(meta.contentRev) && meta.contentRev > contentRev) contentRev = meta.contentRev
-      // 学びの書が消えた（管理者が進み具合をリセットした など）のに、今回は内容が届いていない。次のページで届き直す
-      if (books && rawGet(ARCHIVE_KEY) === null) contentRev = 0
+    } else if (meta && Number.isInteger(meta.contentRev) && meta.contentRev > contentRev) {
+      contentRev = meta.contentRev
     }
-    const next = { memberId: member.id, rev, contentRev, role: member.role, books, dirty, revs: known }
+    // booksRev … 最後に学びの書へ入れた共通の学びのページの版（同じ版なら、ページを開くたびに入れ直さない）
+    // 種類が変わった（一般の会員 ↔ 管理者）ときも入れ直す（管理者には下書きを含む一覧が届く）
+    const booksRev = !archiveReplaced && meta && meta.role === member.role && isRev(meta.booksRev) ? meta.booksRev : null
+    const booksLen = booksRev !== null && Number.isSafeInteger(meta.booksLen) ? meta.booksLen : null
+    const next = { memberId: member.id, rev, contentRev, role: member.role, booksRev, booksLen, dirty, revs: known }
     if (!saveMeta(next)) return false
     writeCookie(next)
     return true
@@ -252,6 +273,7 @@
   let warned = false
   let lastPushAt = 0
   let pendingSince = 0 // 送っていない変更が最初に起きた時刻（変更が続いても 20 秒で一度送る）
+  let lazySince = 0 // 急がない鍵（LAZY）だけが変わった時刻（3分たったら送る）
   let failures = 0
   let retryAt = 0
 
@@ -280,13 +302,28 @@
     window.location.reload()
   }
 
-  function schedule() {
+  // lazy … 急がない鍵（再生位置など）だけの変更。ほかの変更の送信がすでに決まっていれば、それと一緒に送る
+  function schedule(lazy) {
     if (stopped) return
     const now = Date.now()
-    if (!pendingSince) pendingSince = now
-    const due = Math.max(Math.min(now + DEBOUNCE, pendingSince + INTERVAL), lastPushAt + INTERVAL, retryAt)
+    let due
+    if (lazy) {
+      if (pendingSince) return
+      if (!lazySince) lazySince = now
+      due = Math.max(lazySince + LAZY_DELAY, lastPushAt + INTERVAL, retryAt)
+    } else {
+      if (!pendingSince) pendingSince = now
+      due = Math.max(Math.min(now + DEBOUNCE, pendingSince + INTERVAL), lastPushAt + INTERVAL, retryAt)
+    }
     clearTimeout(timer)
     timer = setTimeout(() => { timer = 0; push() }, Math.max(0, due - now))
+  }
+
+  // 未送信の印が残っている分の送信を決める（起動したとき・送ったあと）
+  function scheduleForDirty() {
+    const meta = ownMeta()
+    const keys = meta ? Object.keys(meta.dirty) : []
+    if (keys.length) schedule(keys.every((key) => LAZY.has(key)))
   }
 
   const byteSize = (text) => (text.length * 3 <= BODY_MAX ? text.length : new Blob([text]).size)
@@ -297,40 +334,64 @@
     clearTimeout(timer)
     const meta = ownMeta()
     if (!meta) { signedOut(); return Promise.resolve(false) }
-    const items = {}
-    const bases = {}
-    const skipped = []
-    let more = false
+    const skipped = [] // 大きすぎて送れない鍵（この端末に残す）
+    const candidates = [] // [鍵, この端末の値, 送る値（学びの書は共通のページを外した形）]
     for (const key of Object.keys(meta.dirty)) {
-      const value = isSynced(key) ? rawGet(key) : undefined
-      if (value === undefined) continue
+      const raw = isSynced(key) ? rawGet(key) : undefined
+      if (raw === undefined) continue
+      const value = wireValue(key, raw)
       if (value !== null && value.length > MAX_VALUE) skipped.push(key)
-      else if (Object.keys(items).length >= MAX_ITEMS) more = true
-      else items[key] = value
+      else candidates.push([key, raw, value])
     }
+    const deferred = new Set() // 今回は収まらないので、次の送信に回す鍵
+    let items
+    let local // 送った時点のこの端末の値（送っているあいだに変わったかを確かめる）
+    let more
     let body = ''
     for (;;) {
+      // 未送信になった順に選ぶ。大きな値（ALONE より大きい）は単独で送る（先頭に来たら、それだけを送る）
+      items = {}
+      local = {}
+      more = false
+      let alone = false
+      for (const [key, raw, value] of candidates) {
+        const count = Object.keys(items).length
+        const big = value !== null && value.length > ALONE
+        if (deferred.has(key) || alone || count >= MAX_ITEMS || (big && count)) { more = true; continue }
+        if (big) alone = true
+        items[key] = value
+        local[key] = raw
+      }
+      const keys = Object.keys(items)
+      if (!keys.length) {
+        if (!deferred.size) break
+        deferred.clear() // 選んだ値が送れないと分かって外れた。回していた鍵を選び直す
+        continue
+      }
       // memberId … この画面の会員。ログインしている会員と違えば、サーバーは受け取らない（409）
       // bases … 鍵ごとの、変更のもとにした版（サーバーにもっと新しい変更があれば、上書きせずに知らせてくる）
-      for (const key of Object.keys(bases)) if (!has(items, key)) delete bases[key]
-      for (const key of Object.keys(items)) if (isRev(meta.dirty[key])) bases[key] = meta.dirty[key]
+      const bases = {}
+      for (const key of keys) if (isRev(meta.dirty[key])) bases[key] = meta.dirty[key]
       body = JSON.stringify({ memberId: member.id, baseRev: meta.rev, items, bases, summary: summary(skipped) })
-      const keys = Object.keys(items)
-      if (!keys.length || byteSize(body) <= BODY_MAX) break
-      // 大きすぎる分は次の送信に回す。1件でも収まらない値は送れないので、この端末に残す
-      const largest = keys.reduce((a, b) => (String(items[b]).length > String(items[a]).length ? b : a))
-      delete items[largest]
-      if (keys.length === 1) skipped.push(largest)
-      else more = true
+      if (byteSize(body) <= BODY_MAX) break
+      if (keys.length === 1) {
+        // 1件でも収まらない値は送れないので、この端末に残す（ほかの鍵は送る）
+        skipped.push(keys[0])
+        candidates.splice(candidates.findIndex((entry) => entry[0] === keys[0]), 1)
+      } else {
+        // 大きすぎる分は次の送信に回す
+        deferred.add(keys.reduce((a, b) => (String(items[b]).length > String(items[a]).length ? b : a)))
+      }
     }
     if (skipped.length && !warned) {
       warned = true
       console.warn('[meguru] 大きすぎる記録は保存先に送れないため、この端末だけに残しています:', skipped.join(', '))
     }
-    if (!Object.keys(items).length) { pendingSince = 0; return Promise.resolve(true) }
+    if (!Object.keys(items).length) { pendingSince = 0; lazySince = 0; return Promise.resolve(true) }
 
     lastPushAt = Date.now()
     pendingSince = 0
+    lazySince = 0
     again = false
     emit('saving')
     let keepalive = false // ページを閉じるときも届くように。ただしブラウザの上限（64 KB）より小さいときだけ
@@ -339,10 +400,10 @@
       .then((response) => {
         if (response.status === 401) { signedOut(); return 'signed-out' }
         if (response.status === 409) { otherMember(); return 'signed-out' }
-        if (!response.ok) throw new Error(`sync ${response.status}`)
+        if (!response.ok) throw Object.assign(new Error(`sync ${response.status}`), { status: response.status })
         return response.json().then((data) => {
           if (!isObject(data)) throw new Error('sync response')
-          saved(items, data)
+          saved(local, data)
           failures = 0
           retryAt = 0
           emit('saved')
@@ -351,20 +412,23 @@
       })
       .catch((error) => {
         // 通信できない・サーバーの不調。未送信の印は残したまま、間をあけて送り直す（30秒、60秒…最長5分）
-        if (/^sync 4/.test(String(error && error.message))) console.warn('[meguru] 記録の保存を断られました:', error.message)
-        retryAt = Date.now() + BACKOFF[Math.min(failures, BACKOFF.length - 1)]
+        // 保存できる量の上限を超えた（413）ときは、すぐには直らないので1時間おく
+        const status = error && error.status
+        if (status >= 400 && status < 500) console.warn('[meguru] 記録の保存を断られました:', error.message)
+        retryAt = Date.now() + (status === 413 ? TOO_LARGE_WAIT : BACKOFF[Math.min(failures, BACKOFF.length - 1)])
         failures += 1
         emit('offline')
         return false
       })
       .then((result) => {
         inFlight = null
-        if (result !== 'signed-out' && (result === false || again || more)) schedule()
+        if (result !== 'signed-out' && (result === false || again || more)) scheduleForDirty()
         return result === true
       })
     return inFlight
   }
 
+  // sent … 送った鍵と、送った時点のこの端末の値
   function saved(sent, data) {
     const meta = ownMeta()
     if (!meta) return
@@ -385,6 +449,7 @@
       const conflict = conflicts[key]
       if (!isSynced(key) || !isObject(conflict)) continue
       put(key, typeof conflict.v === 'string' ? conflict.v : null)
+      if (key === ARCHIVE_KEY) archiveReplaced = true
       if (isRev(conflict.rev)) meta.revs[key] = conflict.rev
       delete meta.dirty[key]
       changed.push(key)
@@ -392,11 +457,17 @@
     // ほかの端末で変わった分を反映する（この端末の未送信の変更が優先。送るときに、どちらが新しいかをサーバーが確かめる）
     for (const key of Object.keys(missed)) {
       if (!isSynced(key) || has(meta.dirty, key)) continue
-      if (rawGet(key) !== missed[key]) { put(key, missed[key]); if (!QUIET.has(key)) changed.push(key) }
+      if (wireValue(key, rawGet(key)) !== missed[key]) {
+        put(key, missed[key])
+        if (key === ARCHIVE_KEY) archiveReplaced = true
+        if (!QUIET.has(key)) changed.push(key)
+      }
       if (isRev(revs[key])) meta.revs[key] = revs[key]
     }
-    // 学びの書をサーバーの値にしたときは、全員共通の学びのページを入れ直す
-    if ((has(conflicts, ARCHIVE_KEY) || has(missed, ARCHIVE_KEY)) && typeof data.books === 'string') mergeBooks(data.books)
+    // 学びの書をサーバーの値にしたときは、このページで受け取った全員共通の学びのページを入れ直す（まだ無ければ次のページで）
+    if (archiveReplaced) {
+      if (latestBooks && mergeBooks(latestBooks.books)) { archiveReplaced = false; markBooks(meta, latestBooks.rev) } else meta.booksRev = null
+    }
     if (Number.isInteger(data.rev) && data.rev >= 0) meta.rev = data.rev
     if (saveMeta(meta)) writeCookie(meta)
     if (changed.length) refreshPage()
@@ -528,7 +599,7 @@
     // 未送信の印には、変更のもとになった版（この端末にあった値の版）を残す。すでに未送信なら、最初の版のまま
     const markDirty = (meta, key) => {
       if (!has(meta.dirty, key)) { meta.dirty[key] = isRev(meta.revs[key]) ? meta.revs[key] : 0; saveMeta(meta) }
-      schedule()
+      schedule(LAZY.has(key))
     }
     proto.setItem = function setItem(key, value) {
       if (this !== ls || arguments.length < 2 || !isSynced(String(key))) return originalSet.apply(this, arguments)
@@ -555,8 +626,7 @@
     window.addEventListener('pagehide', pushNow)
     // 「戻る」で、メモリに残っていた画面がそのまま戻ってきた。そのあいだにログアウト・別の会員のログインがあれば、読み込み直す
     window.addEventListener('pageshow', (event) => { if (event.persisted && !ownMeta()) otherMember() })
-    const meta = ownMeta()
-    if (meta && Object.keys(meta.dirty).length) schedule() // 前のページで送れなかった分・引き継いだ記録
+    scheduleForDirty() // 前のページで送れなかった分・引き継いだ記録
   }
 
   // ─── アプリ・会員ページ向けの窓口 ───
@@ -603,8 +673,7 @@
       if (!done) {
         stopped = wasStopped
         leaving = null
-        const meta = ownMeta()
-        if (!stopped && meta && Object.keys(meta.dirty).length) schedule()
+        if (!stopped) scheduleForDirty()
         throw new Error('ログアウトできませんでした。通信できる場所で、もう一度お試しください。')
       }
       wipeLocal()
@@ -622,6 +691,28 @@
     const result = await api('/api/admin/content', { method: 'PUT', body: { name, body, baseRev: base } })
     if (result && isRev(result.rev)) contentBase[name] = result.rev
     return result
+  }
+
+  // 全員共通の学びのページを受け取る（/meguru/shared-books.js から。ページのスクリプトより前に呼ばれる）。
+  // 前のページと同じ版で、学びの書もそのとき入れたままなら、入れ直さない
+  let latestBooks = null
+  function markBooks(meta, rev) {
+    const raw = rawGet(ARCHIVE_KEY)
+    meta.booksRev = isRev(rev) ? rev : null
+    meta.booksLen = raw === null ? null : raw.length
+  }
+  function receiveBooks(books, rev) {
+    if (!bound || stopped || !Array.isArray(books)) return false
+    latestBooks = { books, rev }
+    const meta = ownMeta()
+    if (!meta) return false
+    const raw = rawGet(ARCHIVE_KEY)
+    if (!archiveReplaced && isRev(rev) && meta.booksRev === rev && raw !== null && meta.booksLen === raw.length) return true
+    if (!mergeBooks(books)) return false
+    archiveReplaced = false
+    markBooks(meta, rev)
+    saveMeta(meta)
+    return true
   }
 
   // ほかの端末の変更を読み込むために読み込み直したときは、画面の下に短く知らせる
@@ -652,6 +743,7 @@
     flush,
     logout,
     saveContent,
+    receiveBooks,
     onStatus(callback) {
       if (typeof callback !== 'function') return () => {}
       listeners.add(callback)

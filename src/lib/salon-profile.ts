@@ -162,6 +162,38 @@ export function salonRoleNameStyle(role: SalonRole): CSSProperties {
   return { '--salon-name-gradient': salonRoleGradient(role) } as CSSProperties
 }
 
+// アイコンとして表示する大きさ（辺の長さ）。これより大きい画像は縮めてから保存する。
+// プロフィール（アバターとロールの画像）は会員の記録としてサーバーに保存されるので、小さく保つ
+const SALON_IMAGE_SIDE = 256
+// アニメーションの GIF は縮めると動かなくなるので、そのまま保存する。そのため小さめの上限にする
+const SALON_GIF_MAX_BYTES = 160 * 1024
+
+// 大きい画像を、辺が SALON_IMAGE_SIDE 以下の画像に縮める（WebP が使えない端末では PNG）。縮められなければ元のまま
+async function shrinkSalonImage(dataUrl: string): Promise<string> {
+  try {
+    const image = new Image()
+    image.src = dataUrl
+    await image.decode()
+    const width = image.naturalWidth
+    const height = image.naturalHeight
+    if (!width || !height) return dataUrl
+    const scale = Math.min(1, SALON_IMAGE_SIDE / Math.max(width, height))
+    if (scale === 1 && dataUrl.length < 120_000) return dataUrl
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(width * scale))
+    canvas.height = Math.max(1, Math.round(height * scale))
+    const context = canvas.getContext('2d')
+    if (!context) return dataUrl
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const webp = canvas.toDataURL('image/webp', 0.86)
+    const smaller = webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png')
+    return smaller.length < dataUrl.length ? smaller : dataUrl
+  } catch {
+    return dataUrl
+  }
+}
+
 export function readSalonImage(file: File): Promise<string> {
   const acceptedTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
   if (!acceptedTypes.includes(file.type)) {
@@ -170,7 +202,10 @@ export function readSalonImage(file: File): Promise<string> {
   if (file.size > SALON_IMAGE_MAX_BYTES) {
     return Promise.reject(new Error('画像は512KB以下にしてください。'))
   }
-  return new Promise((resolve, reject) => {
+  if (file.type === 'image/gif' && file.size > SALON_GIF_MAX_BYTES) {
+    return Promise.reject(new Error('GIF画像は160KB以下にしてください（PNG・JPEG・WebPなら512KBまで選べます）。'))
+  }
+  return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => {
       const image = normalizeImage(reader.result)
@@ -179,5 +214,10 @@ export function readSalonImage(file: File): Promise<string> {
     }
     reader.onerror = () => reject(new Error('画像を読み込めませんでした。別の画像をお試しください。'))
     reader.readAsDataURL(file)
-  })
+  }).then((image) => (file.type === 'image/gif' ? image : shrinkSalonImage(image)))
+    .then((image) => {
+      const normalized = normalizeImage(image)
+      if (!normalized) throw new Error('画像を読み込めませんでした。別の画像をお試しください。')
+      return normalized
+    })
 }
