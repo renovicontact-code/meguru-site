@@ -1080,9 +1080,8 @@
       state.next = () => state.onNext?.()
     } else if (state.step === 'scene4') {
       next.textContent = 'シーン4へ進む'
-      note.textContent = state.firstStoryPage
-        ? 'はじめて獲得した「学びのページ」です。物語の続き（シーン4）で、このページを届けましょう。'
-        : '物語の続き（シーン4）で、「学びのページ」を届けましょう。'
+      // 見出しで「獲得しました」と言っているので、ここでは次にすることだけを短く添える
+      note.textContent = 'シーン4で、このページを届けましょう。'
       state.next = () => window.location.assign(`${siteRoot()}meguru/scene4/index.html`)
     } else if (state.step === 'echo') {
       next.innerHTML = 'エコーに<span class="learning-page-term">「学びのページ」</span>を与える'
@@ -1090,7 +1089,7 @@
       state.next = () => playGiftBinding(state.bookId)
     } else {
       next.textContent = '学びの書で読む'
-      note.textContent = '獲得したページは、「学びの書」からいつでも読み返せます。'
+      note.textContent = 'いつでも読み返せます。'
       state.next = () => window.location.assign(`${siteRoot()}echo-archive/index.html?collection=1`)
     }
     // 説明のない場合は、行ごと出さない（余白も残さない）

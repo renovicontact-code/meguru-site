@@ -641,7 +641,8 @@
       stamp: lessonStamp,
       title: currentEntry.content?.title || currentEntry.title,
       nextLabel,
-      note: '「学びのページ」を獲得しました。物語の続きへ進みましょう。',
+      // 見出し（「学びのページ」を獲得しました！）とボタン（シーン3へ進む）で伝わるので、説明の行は出さない
+      note: '',
       onNext: () => window.location.assign(nextUrl),
     })
     if (!shown) void startCeremony().catch(() => showChestReward())
