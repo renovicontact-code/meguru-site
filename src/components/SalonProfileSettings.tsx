@@ -4,6 +4,7 @@ import type { EchoAvatar } from '../lib/echo'
 import type { SalonProfile, SalonRole, SalonRoleStyle } from '../lib/salon-profile'
 import SalonAvatarPicker from './SalonAvatarPicker'
 import {
+  assertSalonImagesFit,
   createSalonRole,
   getActiveSalonRole,
   readSalonImage,
@@ -74,6 +75,8 @@ export default function SalonProfileSettings({ profile, echoAvatar, storageError
     setImageBusy(target)
     try {
       const image = await readSalonImage(file)
+      if (!activeRole) return
+      assertSalonImagesFit({ ...profile, roles: profile.roles.map((role) => role.id === activeRole.id ? { ...role, icon: image } : role) }, profile)
       updateRole({ icon: image })
     } catch (error) {
       setImageError(error instanceof Error ? error.message : '画像を読み込めませんでした。')

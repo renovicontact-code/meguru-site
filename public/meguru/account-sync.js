@@ -37,14 +37,14 @@
   // （無料プランの書き込みの回数を守る）
   const LAZY = new Set(['meguru-video-playback-v1', 'meguru-video-seen-v1', 'meguru-salon-chat-seen-v1', 'meguru-video-site-progress-v1'])
   const LAZY_DELAY = 180000
-  const MAX_VALUE = 1000000 // サーバーが受け取る1件の上限（100万文字）。超える値は送らず、この端末に残す
-  const ALONE = 256000 // これより大きい値は、ほかの鍵と一緒にせず単独で送る（大きな値のせいで、ほかの記録が送れなくならないように）
-  const BODY_MAX = 2000000 // 1回の送信の上限（バイト）。超える分は次の送信に回す
+  const ALONE = 256000 // これより大きい値（文字数）は、ほかの鍵と一緒にせず単独で送る（大きな値のせいで、ほかの記録が送れなくならないように）
+  const BODY_MAX = 3000000 // 1回の送信の上限（UTF-8 のバイト数）。超える分は次の送信に回す。1件でも超える値は送らず、この端末に残す
   const MAX_ITEMS = 80
   const DEBOUNCE = 4000 // 最後の変更から 4 秒待って送る
   const INTERVAL = 20000 // 変更が続いても、送るのは 20 秒に1回まで（無料プランのリクエスト数を守る）
   const BACKOFF = [30000, 60000, 120000, 240000, 300000]
-  const TOO_LARGE_WAIT = 3600000 // 保存できる量の上限を超えた（413）ときは、1時間おいてから送り直す
+  const TOO_LARGE_WAIT = 3600000 // 保存できる量の上限を超えて断られた鍵は、1時間おいてから送り直す（ページを移っても待つ）
+  const LOGOUT_WAIT = 8000 // ログアウトの前に、未送信の記録を送り切るまで待つ長さ
   const GENRES = ['financial', 'human', 'relationship', 'experience']
   const ECHO_BOOK = /^(financial|human|relationship|experience)-[123]$/
 
@@ -93,6 +93,10 @@
       if (!isObject(meta.dirty)) meta.dirty = {}
       // revs … この端末にある値が、サーバーのどの版か（鍵ごと）。dirty の値は、その変更がもとにした版（古い控えでは true）
       if (!isObject(meta.revs)) meta.revs = {}
+      // sent … 送った値の指紋（鍵ごと）。返事を受け取る前にページを離れた送信を、あとで「この端末の変更」と見分ける
+      if (!isObject(meta.sent)) meta.sent = {}
+      // held … 大きすぎて断られた鍵と、送り直してよい時刻
+      if (!isObject(meta.held)) meta.held = {}
       return meta
     } catch { return null }
   }
@@ -235,7 +239,10 @@
         const serverRev = isRev(revs[key]) ? revs[key] : null
         if (has(dirty, key)) {
           if (wireValue(key, rawGet(key)) === items[key]) delete dirty[key]
-          else if (serverRev !== null && isRev(dirty[key]) && serverRev > dirty[key]) { put(key, items[key]); delete dirty[key]; if (key === ARCHIVE_KEY) archiveReplaced = true }
+          else if (serverRev !== null && meta && Array.isArray(meta.sent[key]) && meta.sent[key].includes(fingerprint(items[key]))) {
+            // サーバーの新しい版は、この端末が前に送った値（返事を受け取る前にページを離れた）。手元の新しい値を、その版をもとに送る
+            dirty[key] = serverRev
+          } else if (serverRev !== null && isRev(dirty[key]) && serverRev > dirty[key]) { put(key, items[key]); delete dirty[key]; if (key === ARCHIVE_KEY) archiveReplaced = true }
           else continue
         } else if (wireValue(key, rawGet(key)) !== items[key]) {
           put(key, items[key])
@@ -256,7 +263,21 @@
     // 種類が変わった（一般の会員 ↔ 管理者）ときも入れ直す（管理者には下書きを含む一覧が届く）
     const booksRev = !archiveReplaced && meta && meta.role === member.role && isRev(meta.booksRev) ? meta.booksRev : null
     const booksLen = booksRev !== null && Number.isSafeInteger(meta.booksLen) ? meta.booksLen : null
-    const next = { memberId: member.id, rev, contentRev, role: member.role, booksRev, booksLen, dirty, revs: known }
+    // sent・held は、まだ未送信の鍵の分だけ引き継ぐ
+    const sent = {}
+    const held = {}
+    if (meta) {
+      for (const key of Object.keys(dirty)) {
+        if (Array.isArray(meta.sent[key])) sent[key] = meta.sent[key]
+        if (meta.held[key]) held[key] = meta.held[key]
+      }
+    }
+    const next = { memberId: member.id, rev, contentRev, role: member.role, booksRev, booksLen, dirty, revs: known, sent, held }
+    // 送信全体が大きすぎて断られたあとの待ち（ほかのページで起きたもの）
+    if (meta && Number.isFinite(meta.retryAt) && meta.retryAt > Date.now() && meta.retryAt <= Date.now() + TOO_LARGE_WAIT) {
+      next.retryAt = meta.retryAt
+      retryAt = meta.retryAt
+    }
     if (!saveMeta(next)) return false
     writeCookie(next)
     return true
@@ -271,6 +292,8 @@
   let bound = false // 起動時にこの会員の控えを保存できた（同期している）
   let again = false // 送信中にまた変更があった
   let warned = false
+  let rebased = false // 自分の前の送信とぶつかったので、新しい版をもとに送り直す
+  const tooBig = new Map() // 1件でも送れない大きさだった鍵と、そのときの値（値が変わるまで送らない）
   let lastPushAt = 0
   let pendingSince = 0 // 送っていない変更が最初に起きた時刻（変更が続いても 20 秒で一度送る）
   let lazySince = 0 // 急がない鍵（LAZY）だけが変わった時刻（3分たったら送る）
@@ -322,11 +345,50 @@
   // 未送信の印が残っている分の送信を決める（起動したとき・送ったあと）
   function scheduleForDirty() {
     const meta = ownMeta()
-    const keys = meta ? Object.keys(meta.dirty) : []
-    if (keys.length) schedule(keys.every((key) => LAZY.has(key)))
+    if (!meta || stopped) return
+    const state = sendable(meta, Date.now())
+    if (state.now) {
+      schedule(Object.keys(meta.dirty).every((key) => LAZY.has(key) || meta.held[key]))
+    } else if (state.wake && !timer) {
+      // 断られた鍵だけが残っている。待ち時間が過ぎたら送り直す
+      timer = setTimeout(() => { timer = 0; push() }, Math.min(Math.max(0, state.wake - Date.now()) + 1000, TOO_LARGE_WAIT + 1000))
+    }
   }
 
-  const byteSize = (text) => (text.length * 3 <= BODY_MAX ? text.length : new Blob([text]).size)
+  // BODY_MAX を超えるか（日本語は 1 文字 3 バイトまでなので、文字数の 3 倍が収まれば数えずに済む）
+  const overBody = (text) => text.length * 3 > BODY_MAX && (text.length > BODY_MAX || new Blob([text]).size > BODY_MAX)
+
+  // 値の指紋（長さと FNV-1a）。同じ値かどうかを、値そのものを控えずに確かめる
+  function fingerprint(value) {
+    if (typeof value !== 'string') return 'null'
+    let hash = 0x811c9dc5
+    for (let i = 0; i < value.length; i += 1) {
+      hash ^= value.charCodeAt(i)
+      hash = Math.imul(hash, 0x01000193)
+    }
+    return `${value.length}:${(hash >>> 0).toString(36)}`
+  }
+
+  // 断られて待っている鍵か（消す変更はいつでも送る）。待ち時間が過ぎた印は外す
+  function isHeld(meta, key, value, now) {
+    const until = meta.held[key]
+    if (!until) return false
+    if (value === null || !(until > now) || until > now + TOO_LARGE_WAIT) { delete meta.held[key]; return false }
+    return true
+  }
+
+  // いま送れる、未送信の鍵があるか。無いときは、待っている鍵の送り直しの時刻（無ければ 0）
+  function sendable(meta, now) {
+    let wake = 0
+    for (const key of Object.keys(meta.dirty)) {
+      if (!isSynced(key)) continue
+      const raw = rawGet(key)
+      if (tooBig.has(key) && tooBig.get(key) === raw) continue
+      if (isHeld(meta, key, raw === null ? null : raw, now)) { wake = wake ? Math.min(wake, meta.held[key]) : meta.held[key]; continue }
+      return { now: true, wake: 0 }
+    }
+    return { now: false, wake }
+  }
 
   function push() {
     if (inFlight) { again = true; return inFlight }
@@ -334,14 +396,17 @@
     clearTimeout(timer)
     const meta = ownMeta()
     if (!meta) { signedOut(); return Promise.resolve(false) }
+    const now = Date.now()
     const skipped = [] // 大きすぎて送れない鍵（この端末に残す）
     const candidates = [] // [鍵, この端末の値, 送る値（学びの書は共通のページを外した形）]
     for (const key of Object.keys(meta.dirty)) {
       const raw = isSynced(key) ? rawGet(key) : undefined
       if (raw === undefined) continue
+      if (tooBig.has(key) && tooBig.get(key) === raw) { skipped.push(key); continue }
+      tooBig.delete(key)
+      if (isHeld(meta, key, raw, now)) { skipped.push(key); continue }
       const value = wireValue(key, raw)
-      if (value !== null && value.length > MAX_VALUE) skipped.push(key)
-      else candidates.push([key, raw, value])
+      if (value !== null && value.length > BODY_MAX) { tooBig.set(key, raw); skipped.push(key) } else candidates.push([key, raw, value])
     }
     const deferred = new Set() // 今回は収まらないので、次の送信に回す鍵
     let items
@@ -373,10 +438,11 @@
       const bases = {}
       for (const key of keys) if (isRev(meta.dirty[key])) bases[key] = meta.dirty[key]
       body = JSON.stringify({ memberId: member.id, baseRev: meta.rev, items, bases, summary: summary(skipped) })
-      if (byteSize(body) <= BODY_MAX) break
+      if (!overBody(body)) break
       if (keys.length === 1) {
-        // 1件でも収まらない値は送れないので、この端末に残す（ほかの鍵は送る）
+        // 1件でも収まらない値は送れないので、この端末に残す（ほかの鍵は送る。値が変わったら、また確かめる）
         skipped.push(keys[0])
+        tooBig.set(keys[0], local[keys[0]])
         candidates.splice(candidates.findIndex((entry) => entry[0] === keys[0]), 1)
       } else {
         // 大きすぎる分は次の送信に回す
@@ -387,7 +453,16 @@
       warned = true
       console.warn('[meguru] 大きすぎる記録は保存先に送れないため、この端末だけに残しています:', skipped.join(', '))
     }
-    if (!Object.keys(items).length) { pendingSince = 0; lazySince = 0; return Promise.resolve(true) }
+    if (!Object.keys(items).length) {
+      pendingSince = 0
+      lazySince = 0
+      saveMeta(meta) // 待ち時間の過ぎた印を外した分
+      scheduleForDirty()
+      return Promise.resolve(true)
+    }
+    // 送る値の指紋を控える（返事を受け取る前にページを離れても、次のページが自分の変更だと分かるように）
+    for (const key of Object.keys(items)) meta.sent[key] = (Array.isArray(meta.sent[key]) ? meta.sent[key] : []).concat(fingerprint(items[key])).slice(-4)
+    saveMeta(meta)
 
     lastPushAt = Date.now()
     pendingSince = 0
@@ -415,14 +490,23 @@
         // 保存できる量の上限を超えた（413）ときは、すぐには直らないので1時間おく
         const status = error && error.status
         if (status >= 400 && status < 500) console.warn('[meguru] 記録の保存を断られました:', error.message)
-        retryAt = Date.now() + (status === 413 ? TOO_LARGE_WAIT : BACKOFF[Math.min(failures, BACKOFF.length - 1)])
+        if (status === 413) {
+          // 送信全体が大きすぎて断られた（ふつうは起きない。鍵ごとの上限は rejected で知らされる）。
+          // 1時間おいてから送り直す。待ちの時刻は meta に残すので、ページを移っても待つ
+          retryAt = Date.now() + TOO_LARGE_WAIT
+          const latest = ownMeta()
+          if (latest) { latest.retryAt = retryAt; saveMeta(latest) }
+        } else {
+          retryAt = Date.now() + BACKOFF[Math.min(failures, BACKOFF.length - 1)]
+        }
         failures += 1
         emit('offline')
         return false
       })
       .then((result) => {
         inFlight = null
-        if (result !== 'signed-out' && (result === false || again || more)) scheduleForDirty()
+        if (result !== 'signed-out' && rebased) { rebased = false; schedule(false) } // 自分の前の送信とぶつかった分は、待たずに送り直す
+        else if (result !== 'signed-out' && (result === false || again || more)) scheduleForDirty()
         return result === true
       })
     return inFlight
@@ -435,8 +519,15 @@
     const revs = isObject(data.revs) ? data.revs : {}
     const conflicts = isObject(data.conflicts) ? data.conflicts : {}
     const missed = isObject(data.missed) ? data.missed : {}
+    const rejected = isObject(data.rejected) ? data.rejected : {}
     const changed = [] // ほかの端末の変更で、この画面の内容が古くなった鍵
+    delete meta.retryAt
+    const mine = {} // この端末が送った値の指紋（鍵ごと。返事を受け取れなかった前の送信を含む）
     for (const key of Object.keys(sent)) {
+      mine[key] = Array.isArray(meta.sent[key]) ? meta.sent[key] : []
+      delete meta.sent[key]
+      // 大きすぎて保存されなかった。この端末に残し、1時間おいてから送り直す
+      if (has(rejected, key)) { meta.held[key] = Date.now() + TOO_LARGE_WAIT; continue }
       if (has(conflicts, key)) continue
       const rev = isRev(revs[key]) ? revs[key] : null
       if (rev !== null) meta.revs[key] = rev
@@ -448,11 +539,22 @@
     for (const key of Object.keys(conflicts)) {
       const conflict = conflicts[key]
       if (!isSynced(key) || !isObject(conflict)) continue
-      put(key, typeof conflict.v === 'string' ? conflict.v : null)
+      const value = typeof conflict.v === 'string' ? conflict.v : null
+      // サーバーの値が、この端末が前に送った値（返事を受け取る前にページを離れた送信）なら、ほかの端末の変更ではない。
+      // 手元の新しい値を残し、サーバーの版をもとにして送り直す
+      if (has(mine, key) && mine[key].includes(fingerprint(value))) {
+        if (isRev(conflict.rev)) {
+          meta.revs[key] = conflict.rev
+          if (wireValue(key, rawGet(key)) === value) delete meta.dirty[key]
+          else if (has(meta.dirty, key)) { meta.dirty[key] = conflict.rev; rebased = true }
+        }
+        continue
+      }
+      put(key, value)
       if (key === ARCHIVE_KEY) archiveReplaced = true
       if (isRev(conflict.rev)) meta.revs[key] = conflict.rev
       delete meta.dirty[key]
-      changed.push(key)
+      if (!QUIET.has(key)) changed.push(key)
     }
     // ほかの端末で変わった分を反映する（この端末の未送信の変更が優先。送るときに、どちらが新しいかをサーバーが確かめる）
     for (const key of Object.keys(missed)) {
@@ -496,6 +598,18 @@
   function flush() {
     if (stopped || !bound) return Promise.resolve(false)
     return inFlight ? inFlight.then(() => push()) : push()
+  }
+
+  // 送れる記録がなくなるまで続けて送る（ログアウトの前。1回では送り切れないことがある）。deadline を過ぎたらやめる
+  async function flushAll(deadline) {
+    for (let round = 0; round < 30; round += 1) {
+      if (stopped || !bound || Date.now() >= deadline) return false
+      if (inFlight) { await inFlight; continue }
+      const meta = ownMeta()
+      if (!meta || !sendable(meta, Date.now()).now) return true
+      if (!(await push())) return false
+    }
+    return false
   }
 
   // ─── 管理画面向けの要約（送信のたびに一緒に送る。壊れた記録があっても、ほかの項目は送る） ───
@@ -657,8 +771,8 @@
   function logout() {
     if (leaving) return leaving
     leaving = (async () => {
-      // 未送信の記録をできるだけ送ってから（最大3秒）、この端末の記録を消す
-      try { await Promise.race([flush(), new Promise((resolve) => setTimeout(resolve, 3000))]) } catch { /* 送れなくても進む */ }
+      // 未送信の記録をできるだけ送ってから（最大8秒）、この端末の記録を消す
+      try { await Promise.race([flushAll(Date.now() + LOGOUT_WAIT), new Promise((resolve) => setTimeout(resolve, LOGOUT_WAIT))]) } catch { /* 送れなくても進む */ }
       const wasStopped = stopped
       stopped = true
       clearTimeout(timer)

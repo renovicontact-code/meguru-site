@@ -27,23 +27,30 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
 // 端末側の public/meguru/account-sync.js との約束の版。あちらの読み込み URL（?v=）にも使う
-export const SYNC_VERSION = 3
+export const SYNC_VERSION = 4
 export const SESSION_TTL = 60 * DAY // 最後に使ってから 60 日でログアウト
 const SESSION_TOUCH = HOUR // ログインの有効期限の延長は 1 時間に 1 回まで（書き込みを減らす）
 const MEMBER_TOUCH = MINUTE // 会員の「最終利用」の更新は 1 分に 1 回まで
-const FAILURE_WINDOW = 15 * MINUTE
-const FAILURE_KEYS_MAX = 20000 // メモリーで覚える失敗の数え先の上限（多すぎるときは古いものから忘れる）
+const FAILURE_WINDOW = 15 * MINUTE // 最初の失敗から 15 分のあいだを数える
+const FAILURE_KEYS_MAX = 20000 // メモリーで覚える失敗の数え先の上限（多すぎるときは、最後の失敗が古いものから忘れる）
+const FAILURE_SAVE_DELAY = 5 * 1000 // 失敗の回数は 5 秒に 1 回まで、まとめて書き残す
+const FAILURE_SAVE_MAX = 3000 // 書き残す数え先の上限（会員の ID・締め出し中のものを先に）
 const LOGIN_ID_LIMIT = 10 // 同じログインIDで 15 分に 10 回まで失敗できる
 const LOGIN_IP_LIMIT = 30 // 同じ接続元から 15 分に 30 回まで
 const LINK_IP_LIMIT = 10 // リンクのコード・初期設定コードは、同じ接続元から 15 分に 10 回まで
+const SETUP_LIMIT = 30 // 初期設定コードは、接続元を問わず全体で 15 分に 30 回まで（接続元を変えながらの総当たりを防ぐ）
+const SETUP_KEY = 'setup'
 export const INVITE_DAYS = [7, 14, 30]
 const DEFAULT_INVITE_DAYS = 14
 const RESET_TTL = 3 * DAY
 const MAX_SYNC_ITEMS = 80
-const MAX_VALUE_LENGTH = 1_000_000 // 1 つの記録の上限（100万文字）。はじめての端末に全件を送るページが、Worker の CPU の上限に収まるように
+// 大きさの上限は、どれも UTF-8 にしたときのバイト数で数える（日本語は 1 文字 3 バイト）
+const MAX_VALUE_BYTES = 3 * 1024 * 1024 // 1 つの記録の上限。端末が 1 回に送る量（3,000,000 バイトまで）に収まるものは受け取る
 const MAX_SUMMARY_LENGTH = 16 * 1024
 const MAX_CONTENT_LENGTH = 8 * 1024 * 1024
-const MAX_BOOKS_LENGTH = 1_000_000 // 学びのページの一覧（下書きを含む）の上限（文字数）。ページを開くたびに端末が読み込む
+// 学びのページの一覧（下書きを含む）の上限。ページを開くたびに端末が読み込み、会員の学びの書（1 つの記録）にも
+// 持っているページの写しが入るので、学びの書が 1 回の送信に収まるように小さめにする（1 ページはおよそ 15 KB）
+const MAX_BOOKS_BYTES = 2_000_000
 
 export const LOGIN_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{2,31}$/
 // ブラウザが作る鍵・クッキーの値・ハッシュは、どれも 32 バイトの base64url（43 文字）
@@ -241,6 +248,13 @@ export function fnv1a(text) {
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const clock = (now) => (Number.isFinite(now) ? now : Date.now())
+// 数え先ごとの失敗の上限（名前の頭で分ける）
+function failureLimit(key) {
+  if (key.startsWith('login-id:')) return LOGIN_ID_LIMIT
+  if (key.startsWith('login-ip:')) return LOGIN_IP_LIMIT
+  if (key === SETUP_KEY) return SETUP_LIMIT
+  return LINK_IP_LIMIT
+}
 // 接続元。IPv6 は同じ /64（ふつうは1つの家・1つの回線）を同じ接続元とみなす（アドレスを変えながらの総当たりを防ぐ）
 function cleanIp(ip) {
   const text = String(ip || 'local').trim().toLowerCase().slice(0, 64)
@@ -304,7 +318,7 @@ function contentEntries(body, now) {
       return copy
     })
     const text = JSON.stringify(books)
-    if (text.length > MAX_BOOKS_LENGTH) throw fail(413, '学びのページの合計が大きすぎるため保存できません（約100万文字まで）。使わなくなったページや下書きを整理してください。')
+    if (utf8Length(text) > MAX_BOOKS_BYTES) throw fail(413, '学びのページの合計が大きすぎるため保存できません（約2MB・日本語でおよそ60万文字まで）。使わなくなったページや下書きを整理してください。')
     return [{ name, body: text }, { name: 'learning-books-public', body: JSON.stringify(published) }]
   }
 
@@ -341,10 +355,17 @@ function utf8Length(text) {
 }
 
 // /api/sync の本文（JSON の文字列のまま Worker から届く）を読む
-function parseSyncBody(text) {
+// 本文は Worker から UTF-8 のバイト列のまま届く（文字列にする手間も DO で受け持つ）
+function decodeBody(input) {
+  if (typeof input === 'string') return input
+  if (input instanceof Uint8Array || input instanceof ArrayBuffer) return new TextDecoder().decode(input)
+  return ''
+}
+
+function parseSyncBody(input) {
   let body
   try {
-    body = JSON.parse(typeof text === 'string' ? text : '')
+    body = JSON.parse(decodeBody(input))
   } catch {
     throw fail(400, MESSAGES.badFormat)
   }
@@ -359,7 +380,6 @@ function parseSyncBody(text) {
   for (const [key, value] of items) {
     if (!isProgressKey(key)) throw fail(400, '保存できない名前の記録が含まれています。')
     if (value !== null && typeof value !== 'string') throw fail(400, MESSAGES.badFormat)
-    if (typeof value === 'string' && value.length > MAX_VALUE_LENGTH) throw fail(413, '大きすぎる記録があるため保存できません。')
   }
   // bases … 鍵ごとの「もとにした版」。無い鍵は確かめない（古い画面から）
   const bases = {}
@@ -516,31 +536,100 @@ export class AccountHub extends DurableObject {
 
   // ─── 総当たり対策 ───
 
-  // 失敗の回数は、表に書かずにメモリーで数える。会員の保存先はこの1つだけなので、どのリクエストも同じ数え先を見る。
-  // 書き込みの回数（無料プランは1日10万行）を、だれでも起こせる失敗で使い切られないようにするため。
-  // しばらく使われずにメモリーから消えたときは数え直しになるが、そのあいだの試行はもともと上限より少ない
-  recentFailures(key, now) {
-    if (!this.failures) this.failures = new Map()
-    const list = this.failures.get(key)
-    if (!list) return []
-    const recent = list.filter((at) => at > now - FAILURE_WINDOW)
-    if (recent.length) this.failures.set(key, recent)
-    else this.failures.delete(key)
-    return recent
+  // 失敗の回数はメモリーで数え、5 秒に 1 回まとめて 1 行に書き残す（kv の failures）。
+  // 失敗ごとに書くと、だれでも起こせる失敗で書き込みの回数（無料プランは 1 日 10 万行）を使い切られる。
+  // 書き残すのは、しばらく使われない DO はメモリーを手放す（10 秒ほどで）ため。間をあけるだけで数え直しにならないように。
+  // 数え方は、最初の失敗から 15 分のあいだの回数（過ぎたら 0 から）。
+  // guard … 登録のある会員のログインID・初期設定コード全体の数え先。数え先が多すぎるときも忘れない
+  failureTable(now) {
+    if (!this.failures) {
+      this.failures = new Map()
+      try {
+        const saved = JSON.parse(this.kvGet('failures') || '[]')
+        if (Array.isArray(saved)) {
+          for (const entry of saved) {
+            if (!Array.isArray(entry) || typeof entry[0] !== 'string' || !Number.isFinite(entry[1]) || !Number.isSafeInteger(entry[2]) || entry[2] < 1) continue
+            if (entry[1] > now - FAILURE_WINDOW) this.failures.set(entry[0], { start: entry[1], count: entry[2], guard: entry[3] === 1 })
+          }
+        }
+        this.failuresSaved = JSON.stringify(saved)
+      } catch {
+        // 読めなければ数え直す
+      }
+    }
+    return this.failures
+  }
+
+  failureCount(key, now) {
+    const table = this.failureTable(now)
+    const entry = table.get(key)
+    if (!entry) return 0
+    if (entry.start <= now - FAILURE_WINDOW) {
+      table.delete(key)
+      return 0
+    }
+    return entry.count
   }
 
   checkLimit(key, limit, message, now) {
-    if (this.recentFailures(key, now).length >= limit) throw fail(429, message)
+    if (this.failureCount(key, now) >= limit) throw fail(429, message)
   }
 
-  noteFailure(key, now) {
-    const list = this.recentFailures(key, now)
-    list.push(now)
-    this.failures.set(key, list)
-    if (this.failures.size > FAILURE_KEYS_MAX) {
-      for (const [name, times] of this.failures) if (!times.some((at) => at > now - FAILURE_WINDOW)) this.failures.delete(name)
-      if (this.failures.size > FAILURE_KEYS_MAX) this.failures.clear()
+  noteFailure(key, now, guard = false) {
+    const table = this.failureTable(now)
+    const entry = this.failureCount(key, now) ? table.get(key) : { start: now, count: 0, guard: false }
+    entry.count += 1
+    if (guard) entry.guard = true
+    // 並び順を「最後に失敗した順」にしておく（多すぎるときに古いものから忘れるため）
+    table.delete(key)
+    table.set(key, entry)
+    if (table.size > FAILURE_KEYS_MAX) this.forgetFailures(now)
+    this.saveFailuresSoon()
+  }
+
+  clearFailures(key) {
+    if (this.failureTable(Date.now()).delete(key)) this.saveFailuresSoon()
+  }
+
+  // 数え先が多すぎるとき。期限の過ぎたもの、上限に達していないもの、締め出し中のものの順に、古いものから忘れる。
+  // guard のついたもの（登録のある会員の ID など）は忘れない（大量の失敗で、ほかの ID の締め出しを解かれないように）
+  forgetFailures(now) {
+    const table = this.failures
+    const target = Math.floor(FAILURE_KEYS_MAX * 0.9)
+    for (const [key, entry] of table) if (entry.start <= now - FAILURE_WINDOW) table.delete(key)
+    for (const [key, entry] of table) {
+      if (table.size <= target) return
+      if (!entry.guard && entry.count < failureLimit(key)) table.delete(key)
     }
+    for (const [key, entry] of table) {
+      if (table.size <= target) return
+      if (!entry.guard) table.delete(key)
+    }
+  }
+
+  saveFailuresSoon() {
+    if (this.failureTimer) return
+    this.failureTimer = setTimeout(() => {
+      this.failureTimer = null
+      this.saveFailures(Date.now())
+    }, FAILURE_SAVE_DELAY)
+  }
+
+  saveFailures(now) {
+    if (!this.failures) return
+    const live = []
+    for (const [key, entry] of this.failures) if (entry.start > now - FAILURE_WINDOW) live.push([key, entry])
+    // 多すぎるときは、会員の ID など（guard）・締め出し中・最近のものの順に残す
+    const rank = ([key, entry]) => (entry.guard ? 0 : entry.count >= failureLimit(key) ? 1 : 2)
+    const kept = live
+      .map((item, index) => ({ item, index }))
+      .sort((a, b) => rank(a.item) - rank(b.item) || b.index - a.index)
+      .slice(0, FAILURE_SAVE_MAX)
+      .map(({ item: [key, entry] }) => [key, entry.start, entry.count, entry.guard ? 1 : 0])
+    const text = JSON.stringify(kept)
+    if (text === this.failuresSaved) return
+    this.touch('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', 'failures', text)
+    this.failuresSaved = text
   }
 
   // 読み込みのついでの記録（最後に使った日時など）。書けなくても（書き込みの上限に達した日など）ページは表示する
@@ -722,7 +811,7 @@ export class AccountHub extends DurableObject {
     const row = LOGIN_ID_PATTERN.test(id) ? this.one('SELECT id, verifier, status FROM members WHERE login_id = ?', id) : null
     const matched = sameText(row ? row.verifier : DUMMY_VERIFIER, verifier || DUMMY_VERIFIER)
     if (!row || !verifier || !matched || row.status !== 'active') {
-      this.noteFailure(idKey, now)
+      this.noteFailure(idKey, now, Boolean(row))
       this.noteFailure(ipKey, now)
       throw fail(401, MESSAGES.wrongLogin)
     }
@@ -739,8 +828,10 @@ export class AccountHub extends DurableObject {
     now = clock(now)
     const limitKey = `link-ip:${cleanIp(ip)}`
     this.checkLimit(limitKey, LINK_IP_LIMIT, MESSAGES.codeLocked, now)
+    this.checkLimit(SETUP_KEY, SETUP_LIMIT, MESSAGES.codeLocked, now)
     if (codeOk !== true) {
       this.noteFailure(limitKey, now)
+      this.noteFailure(SETUP_KEY, now, true)
       throw fail(403, '初期設定コードが違います。')
     }
     const cleanedName = cleanName(name)
@@ -829,7 +920,7 @@ export class AccountHub extends DurableObject {
       this.sql.exec('DELETE FROM sessions WHERE member_id = ?', member.id)
       this.sql.exec('UPDATE links SET used_at = ?, used_by = ? WHERE id = ?', now, member.id, link.id)
       // 本人と確かめられたので、このIDのログインの失敗の記録は消す（すぐにログインできるように）
-      if (this.failures) this.failures.delete(`login-id:${member.login_id}`)
+      this.clearFailures(`login-id:${member.login_id}`)
       this.insertSession(prepared, member.id, ua, now)
       return this.signedIn(prepared, member.id)
     })
@@ -877,7 +968,7 @@ export class AccountHub extends DurableObject {
     this.checkLimit(idKey, LOGIN_ID_LIMIT, MESSAGES.loginLocked, now)
     const row = this.one('SELECT verifier FROM members WHERE id = ?', me.id)
     if (!sameText(row.verifier, current)) {
-      this.noteFailure(idKey, now)
+      this.noteFailure(idKey, now, true)
       throw fail(400, MESSAGES.wrongCurrent)
     }
     this.ctx.storage.transactionSync(() => {
@@ -904,23 +995,22 @@ export class AccountHub extends DurableObject {
     // ログアウトや別の会員のログインのあとに残った古い画面からの送信。いまの会員の記録には入れない
     if (input.memberId !== me.id) throw fail(409, '別の会員の画面です。ページを読み込み直してください。')
     return this.ctx.storage.transactionSync(() => {
-      // 合計の上限。送られてきた鍵は新しい値で数える（octet_length は値を読み出さずに大きさだけを返す）
       const incoming = new Set(input.items.map(([key]) => key))
-      let total = 0
-      for (const row of this.all('SELECT k, octet_length(v) AS n FROM progress WHERE member_id = ? AND v IS NOT NULL', me.id)) {
-        if (!incoming.has(row.k)) total += Number(row.n)
-      }
-      for (const [, value] of input.items) if (typeof value === 'string') total += utf8Length(value)
-      if (total > MAX_PROGRESS_BYTES) throw fail(413, '保存できる記録の量の上限を超えました。管理者にお問い合わせください。')
       const current = Number(this.one('SELECT progress_rev FROM members WHERE id = ?', me.id).progress_rev)
       // 端末の版がサーバーより新しいのは、記録を消したあとだけ。そのときは全部を「まだ知らない」として返す
       const base = input.baseRev <= current ? input.baseRev : 0
       let rev = current
       const revs = {}
       const conflicts = {}
+      // 保存できなかった鍵（too-large … 1 つで上限を超える・full … 会員ごとの合計の上限を超える）。
+      // 送られてきたほかの鍵は保存する。端末は断られた鍵を手元に残し、しばらくおいてから送り直す
+      const rejected = {}
+      const writes = []
       for (const [key, value] of input.items) {
-        // 同じ値なら書き込まない（SQLite の中で比べるので、大きな値も取り出さずに済む）
-        const stored = this.one('SELECT (v IS ?) AS same, rev FROM progress WHERE member_id = ? AND k = ?', value, me.id, key)
+        const size = typeof value === 'string' ? utf8Length(value) : 0
+        if (size > MAX_VALUE_BYTES) { rejected[key] = 'too-large'; continue }
+        // 同じ値なら書き込まない（SQLite の中で比べるので、大きな値も取り出さずに済む。octet_length は大きさだけを返す）
+        const stored = this.one('SELECT (v IS ?) AS same, rev, octet_length(v) AS n FROM progress WHERE member_id = ? AND k = ?', value, me.id, key)
         if (stored && stored.same) { revs[key] = Number(stored.rev); continue }
         // 端末がもとにした版より新しい変更（ほかの端末から）がある。古い画面の内容で上書きせず、サーバーの値を返す
         if (stored && Object.prototype.hasOwnProperty.call(input.bases, key) && Number(stored.rev) > input.bases[key]) {
@@ -928,6 +1018,14 @@ export class AccountHub extends DurableObject {
           conflicts[key] = { v: latest.v, rev: Number(stored.rev) }
           continue
         }
+        writes.push({ key, value, grow: size - (stored ? Number(stored.n) || 0 : 0) })
+      }
+      // 合計の上限。小さくなるもの（消すものを含む）を先に、ほかは送られてきた順に保存し、上限を超える分だけを断る
+      let total = Number(this.one('SELECT COALESCE(SUM(octet_length(v)), 0) AS n FROM progress WHERE member_id = ? AND v IS NOT NULL', me.id).n) || 0
+      writes.sort((a, b) => (a.grow > 0) - (b.grow > 0))
+      for (const { key, value, grow } of writes) {
+        if (grow > 0 && total + grow > MAX_PROGRESS_BYTES) { rejected[key] = 'full'; continue }
+        total += grow
         rev += 1
         this.sql.exec(UPSERT_PROGRESS, me.id, key, value, rev, now)
         revs[key] = rev
@@ -946,7 +1044,7 @@ export class AccountHub extends DurableObject {
       if (!me.seenAt || now - me.seenAt >= MEMBER_TOUCH) { sets.push('last_seen_at = ?'); params.push(now) }
       if (sets.length) this.sql.exec(`UPDATE members SET ${sets.join(', ')} WHERE id = ?`, ...params, me.id)
       // 学びの書をサーバーの値で書き直したときは、端末が手元の共通の学びのページ（shared-books.js で受け取ったもの）を入れ直す
-      return JSON.stringify({ rev, missed, revs, conflicts })
+      return JSON.stringify({ rev, missed, revs, conflicts, rejected })
     })
   }
 
@@ -1138,12 +1236,12 @@ export class AccountHub extends DurableObject {
 
   // 全体管理での保存。entries は [{ name, body(JSON の文字列) }]。まとめて 1 つの版にする
   // 全体管理の保存（/api/admin/content の本文を、JSON の文字列のまま受け取る）。管理者でなければ、読む前に断る
-  adminPutContentText(tokenHash, text, now) {
+  adminPutContentText(tokenHash, input, now) {
     now = clock(now)
     this.admin(tokenHash, now)
     let body
     try {
-      body = JSON.parse(typeof text === 'string' && text ? text : '{}')
+      body = JSON.parse(decodeBody(input) || '{}')
     } catch {
       throw fail(400, MESSAGES.badFormat)
     }

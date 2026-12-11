@@ -166,9 +166,34 @@ export function salonRoleNameStyle(role: SalonRole): CSSProperties {
 // プロフィール（アバターとロールの画像）は会員の記録としてサーバーに保存されるので、小さく保つ
 const SALON_IMAGE_SIDE = 256
 // アニメーションの GIF は縮めると動かなくなるので、そのまま保存する。そのため小さめの上限にする
-const SALON_GIF_MAX_BYTES = 160 * 1024
+const SALON_GIF_MAX_BYTES = 100 * 1024
+// プロフィールの画像（アバターと、すべてのロールの画像）の合計の上限（文字数）。プロフィールは 1 つの記録として
+// サーバーに送られるので、画像が多くても 1 回の送信に余裕をもって収まるようにする
+const SALON_IMAGES_MAX_LENGTH = 800_000
 
-// 大きい画像を、辺が SALON_IMAGE_SIDE 以下の画像に縮める（WebP が使えない端末では PNG）。縮められなければ元のまま
+const imagesLength = (profile: SalonProfile) => (profile.avatar?.length ?? 0) + profile.roles.reduce((sum, role) => sum + (role.icon?.length ?? 0), 0)
+
+// 画像を入れたあとのプロフィールが、合計の上限に収まるか確かめる（超えるときは Error。画面がその文を出す）
+export function assertSalonImagesFit(next: SalonProfile, previous: SalonProfile) {
+  const total = imagesLength(next)
+  if (total > SALON_IMAGES_MAX_LENGTH && total > imagesLength(previous)) {
+    throw new Error('プロフィールの画像の合計が大きすぎます。ほかのロールの画像を外すか、小さな画像（GIF以外）を選んでください。')
+  }
+}
+
+// 透明な部分のある画像か（縮めた画像を JPEG にしてよいかの判断）
+function hasTransparency(context: CanvasRenderingContext2D, width: number, height: number) {
+  try {
+    const data = context.getImageData(0, 0, width, height).data
+    for (let i = 3; i < data.length; i += 4) if (data[i] < 255) return true
+    return false
+  } catch {
+    return true
+  }
+}
+
+// 大きい画像を、辺が SALON_IMAGE_SIDE 以下の画像に縮める（WebP が使えない端末では、透明な部分がなければ JPEG、あれば PNG）。
+// 縮められなければ元のまま
 async function shrinkSalonImage(dataUrl: string): Promise<string> {
   try {
     const image = new Image()
@@ -187,7 +212,9 @@ async function shrinkSalonImage(dataUrl: string): Promise<string> {
     context.imageSmoothingQuality = 'high'
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
     const webp = canvas.toDataURL('image/webp', 0.86)
-    const smaller = webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png')
+    const smaller = webp.startsWith('data:image/webp')
+      ? webp
+      : hasTransparency(context, canvas.width, canvas.height) ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.86)
     return smaller.length < dataUrl.length ? smaller : dataUrl
   } catch {
     return dataUrl
@@ -203,7 +230,7 @@ export function readSalonImage(file: File): Promise<string> {
     return Promise.reject(new Error('画像は512KB以下にしてください。'))
   }
   if (file.type === 'image/gif' && file.size > SALON_GIF_MAX_BYTES) {
-    return Promise.reject(new Error('GIF画像は160KB以下にしてください（PNG・JPEG・WebPなら512KBまで選べます）。'))
+    return Promise.reject(new Error('GIF画像は100KB以下にしてください（PNG・JPEG・WebPなら512KBまで選べます）。'))
   }
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()

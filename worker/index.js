@@ -32,7 +32,7 @@ const SESSION_MAX_AGE = 60 * 24 * 60 * 60 // クッキーも 60 日（サーバ�
 const AUTH_CACHE_TTL = 60 * 1000
 const AUTH_CACHE_MAX = 2000
 const SMALL_BODY = 64 * 1024
-const LARGE_BODY = 2.5 * 1024 * 1024 // 学習の記録（/api/sync）だけ（端末は 1 回 2 MB までに分けて送る）
+const LARGE_BODY = 3.5 * 1024 * 1024 // 学習の記録（/api/sync）だけ（端末は 1 回 3,000,000 バイトまでに分けて送る）
 const CONTENT_BODY = 4 * 1024 * 1024 // 全体の内容（/api/admin/content）。読み解くのは DO
 const SHARED_BOOKS = '/meguru/shared-books.js'
 const RANGE_PATTERN = /^bytes=(\d*)-(\d*)$/
@@ -464,10 +464,11 @@ function signInOut(response, cookies) {
   return withCookies(response, cookies)
 }
 
-// 本文を上限つきで読む（上限を超えたら、そこで読むのをやめる）
-async function readText(request, limit) {
+// 本文を上限つきで読む（上限を超えたら、そこで読むのをやめる）。
+// バイト列のまま返す（数 MB の本文を Worker で文字列にしない。読み解くのは DO）
+async function readBytes(request, limit) {
   if (Number(request.headers.get('Content-Length')) > limit) throw new ApiError(MESSAGES.tooLarge, 413)
-  if (!request.body) return ''
+  if (!request.body) return new Uint8Array(0)
   const reader = request.body.getReader()
   const chunks = []
   let size = 0
@@ -487,7 +488,11 @@ async function readText(request, limit) {
     bytes.set(chunk, offset)
     offset += chunk.byteLength
   }
-  return new TextDecoder().decode(bytes)
+  return bytes
+}
+
+async function readText(request, limit) {
+  return new TextDecoder().decode(await readBytes(request, limit))
 }
 
 async function readJson(request, limit = SMALL_BODY) {
@@ -647,7 +652,7 @@ async function routeApi(request, env, url) {
 
   if (path === '/api/sync' && method === 'POST') {
     // 本文は JSON の文字列のまま DO へ渡す（数 MB になりうるので、Worker では読まない）
-    return json(await stub.sync(tokenHash, await readText(request, LARGE_BODY), now))
+    return json(await stub.sync(tokenHash, await readBytes(request, LARGE_BODY), now))
   }
 
   // ── 管理者だけ（確認は DO が行い、一般の会員には 403） ──
@@ -667,7 +672,7 @@ async function routeApi(request, env, url) {
     // 一般の会員だと分かっていれば、大きな本文を読む前に断る
     if (authCache.get(tokenHash)?.member.role === 'member') throw new ApiError(MESSAGES.adminOnly, 403)
     // 読み解く・確かめるのは DO（CPU の上限が 30 秒）。Worker（10 ms）では大きな JSON を扱わない
-    return json(await stub.adminPutContentText(tokenHash, await readText(request, CONTENT_BODY), now))
+    return json(await stub.adminPutContentText(tokenHash, await readBytes(request, CONTENT_BODY), now))
   }
 
   const linkMatch = /^\/api\/admin\/links\/([A-Za-z0-9_-]{1,64})$/.exec(path)

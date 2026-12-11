@@ -4,7 +4,7 @@ import { Check, ImagePlus, Trash2 } from 'lucide-react'
 import type { EchoAvatar } from '../lib/echo'
 import { useEchoText } from '../lib/echo-name'
 import type { SalonAvatarChoice, SalonProfile } from '../lib/salon-profile'
-import { readSalonImage, SALON_AVATAR_PRESETS, SALON_IMAGE_MAX_BYTES } from '../lib/salon-profile'
+import { assertSalonImagesFit, readSalonImage, SALON_AVATAR_PRESETS, SALON_IMAGE_MAX_BYTES } from '../lib/salon-profile'
 
 type SalonAvatarPickerProps = {
   profile: SalonProfile
@@ -31,7 +31,9 @@ export default function SalonAvatarPicker({ profile, echoAvatar, onChange }: Sal
     setBusy(true)
     try {
       const avatar = await readSalonImage(file)
-      onChange({ ...profile, avatar, avatarChoice: 'image' })
+      const next: SalonProfile = { ...profile, avatar, avatarChoice: 'image' }
+      assertSalonImagesFit(next, profile)
+      onChange(next)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '画像を読み込めませんでした。')
     } finally {
