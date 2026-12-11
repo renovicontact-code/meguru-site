@@ -751,22 +751,23 @@
     border-width: 0.6cqw;
   }
 
+  /* 吹き出しは 390px 幅のスマートフォンで横 44px 以上に */
   .opening-ov-bubble {
     gap: 1cqw;
-    width: 11.8cqw;
-    height: 6.4cqw;
-    border-radius: 3.4cqw;
+    width: 12.4cqw;
+    height: 6.8cqw;
+    border-radius: 3.6cqw;
   }
 
   .opening-ov-bubble::after {
     bottom: -1.1cqw;
-    width: 2.5cqw;
-    height: 2.5cqw;
+    width: 2.6cqw;
+    height: 2.6cqw;
   }
 
   .opening-ov-bubble i {
-    width: 1.55cqw;
-    height: 1.55cqw;
+    width: 1.6cqw;
+    height: 1.6cqw;
   }
 }
 

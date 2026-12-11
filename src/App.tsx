@@ -1234,7 +1234,7 @@ export default function App() {
       )}
       {showNotifyPrompt && <NotificationPrompt avatarSrc={echoAvatar.src} onClose={() => setShowNotifyPrompt(false)} />}
       <div
-        className="app-view"
+        className={`app-view${openingVisible ? ' is-under-opening' : ''}`}
         inert={Boolean(openingVisible || overlayOpen || showNotifyPrompt)}
         aria-hidden={overlayOpen || showNotifyPrompt ? true : undefined}
       >

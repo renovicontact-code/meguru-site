@@ -4,6 +4,14 @@
 .app-view {
   min-height: 100dvh;
 }
+
+/* オープニングが全面をおおっているあいだは、後ろのすみかの CSS アニメーションを止めておく（見えないのに描きなおさない）。
+   オープニングは最後にページを移るので、ここで止めたまま戻すことはない */
+.app-view.is-under-opening *,
+.app-view.is-under-opening *::before,
+.app-view.is-under-opening *::after {
+  animation-play-state: paused !important;
+}
 .archive-route-loading {
   min-height: 100dvh;
   display: grid;

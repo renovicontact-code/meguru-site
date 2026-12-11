@@ -582,6 +582,7 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
     }
     if (clock === 'audio' && ctx && (pausedByVisibility || ctx.state !== 'running')) {
       void ctx.resume().catch(() => {})
+      if (returnCheck) cancelLater(returnCheck)
       returnCheck = later(() => {
         returnCheck = 0
         // 戻れなかった（iPhone などで操作が必要な）ときは、止まった時刻から音なしで続ける

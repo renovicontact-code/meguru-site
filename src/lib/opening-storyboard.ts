@@ -225,10 +225,14 @@ export function openingSpreadStart(index: number): number {
   return OPENING_INTRO_SECONDS + index * OPENING_SPREAD_SECONDS
 }
 
-/** 絵コンテの絵を、サイト内の URL にする（紙だけ・表にない絵は null） */
+/** 絵コンテの絵を、サイト内の URL にする（紙だけは null）。
+ *  最適化した絵の表にない絵は、public に置いてある元のファイルをそのまま使う（白い紙のままにしない） */
 export function openingIllustrationUrl(illustration: string): string | null {
   const file = OPENING_ILLUSTRATION_FILES[illustration]
-  return file ? siteUrl(file) : null
+  if (file) return siteUrl(file)
+  if (!illustration || illustration === 'paper') return null
+  if (import.meta.env.DEV) console.warn('[opening] 最適化した絵の表（OPENING_ILLUSTRATION_FILES）にない絵です。元のファイルを使います:', illustration)
+  return siteUrl(illustration)
 }
 
 const clamp01 = (value: unknown, fallback = 0.5) => (
