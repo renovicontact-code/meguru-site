@@ -605,9 +605,9 @@
   const PAGE_STAGES = [
     ['初級', 'このタスクを完了すると獲得'],
     ['中級', '初級の獲得後、学びの書でこの動画を再復習し、復習の問い（Q4）に答えると獲得'],
-    ['上級', '中級の獲得後、学びの書でもう一度この動画を再復習し、復習の問い（Q5）に答えると獲得'],
+    ['上級', '中級の獲得後、学びの書でこの動画をさらに再復習し、復習の問い（Q5）に答えると獲得'],
   ]
-  // 中級・上級は、物語のシーン5で学びのページの一覧の案内を終えると解放される（それまでは獲得できない）
+  // 中級・上級は、物語のシーン5で「学びの書」の案内を最後まで終えると解放される（それまでは獲得できない）
   function stagesOpen() {
     const api = window.MeguruLearningPages
     return typeof api?.stagesUnlocked === 'function' ? api.stagesUnlocked() : true
@@ -618,7 +618,7 @@
       const sealed = !open && index > 0 && stage <= index
       const status = stage > index ? 'is-done' : sealed ? 'is-sealed' : stage === index ? 'is-next' : ''
       return `<li class="${status} tier-${index + 1}"><b>${label}</b><span>${text}</span><small>${stage > index ? '獲得済み' : sealed ? `${icon.lock}未解放` : stage === index ? '次はここ' : ''}</small></li>`
-    }).join('')}</ol>${open || stage >= 3 ? '' : `<p class="vs-page-sealed">${icon.lock}<span>${esc(window.MeguruLearningPages.STAGES_LOCKED_MESSAGE)}</span></p>`}`
+    }).join('')}</ol>${open || stage >= 3 ? '' : `<p class="vs-page-sealed">${icon.lock}<span>${esc(stage === 2 ? window.MeguruLearningPages.STAGES_LOCKED_MESSAGE.replace('中級・上級', '上級') : window.MeguruLearningPages.STAGES_LOCKED_MESSAGE)}</span></p>`}`
   }
 
   function bookState(task) {

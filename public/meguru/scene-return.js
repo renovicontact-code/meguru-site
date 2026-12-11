@@ -69,7 +69,11 @@
         completed: false, completedAt: undefined,
       }
     } else if (scene === 5) {
-      next = { version: 1, stage: 's1', lineIndex: 0 }
+      // 学びの書の案内を終えた記録（中級・上級の解放）は消さない（戻るで ?restart=1 の画面を読み直したときなど）
+      const finished = current.completed === true || typeof current.tutorialCompletedAt === 'string'
+      next = finished
+        ? { version: 1, stage: 's1', lineIndex: 0, completed: true, completedAt: current.completedAt, tutorialCompletedAt: current.tutorialCompletedAt }
+        : { version: 1, stage: 's1', lineIndex: 0 }
     } else if (scene === 6) {
       next = {
         version: 1,

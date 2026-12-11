@@ -10,7 +10,7 @@
 
   // 中級・上級の学びのページは、物語のシーン5で「学びのページの一覧」の案内を終えてから獲得できる
   // （それまでは初級だけ。シーン5の案内の最後で解放され、動画会員サイトの AI アシスタントが獲得のしかたを案内する）
-  const STAGES_LOCKED_MESSAGE = '中級・上級の学びのページは、物語のシーン5で学びのページの一覧を確認すると解放されます。'
+  const STAGES_LOCKED_MESSAGE = '中級・上級の学びのページは、物語のシーン5で「学びの書」の案内を最後まで終えると解放されます。'
   function readSceneProgress(number) {
     try {
       const value = JSON.parse(window.localStorage.getItem(`meguru-scene${number}-progress-v1`) || 'null')

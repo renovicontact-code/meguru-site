@@ -75,6 +75,13 @@ export function stagesUnlocked(): boolean {
   return typeof api?.stagesUnlocked === 'function' ? api.stagesUnlocked() : true
 }
 
-export function stagesLockedMessage(): string {
-  return window.MeguruLearningPages?.STAGES_LOCKED_MESSAGE ?? '中級・上級の学びのページは、物語のシーン5で学びのページの一覧を確認すると解放されます。'
+/** 中級・上級がまだ解放されていないときの説明。中級まで獲得済み（解放の前に獲得した記録）のときは、上級だけを言う */
+export function stagesLockedMessage(ownedStage = 0): string {
+  const message = window.MeguruLearningPages?.STAGES_LOCKED_MESSAGE ?? '中級・上級の学びのページは、物語のシーン5で「学びの書」の案内を最後まで終えると解放されます。'
+  return ownedStage === 2 ? message.replace('中級・上級', '上級') : message
+}
+
+/** まだ解放されていない段階の呼び名（中級まで獲得済みなら「上級」） */
+export function sealedStagesLabel(ownedStage = 0): string {
+  return ownedStage === 2 ? '上級' : '中級・上級'
 }

@@ -2601,6 +2601,9 @@
 .echo-archive-app .review-section.is-sealed { background: rgba(110, 100, 80, .1); border-top-color: #b4a888; }
 .echo-archive-app .review-section.is-sealed h2 { display: flex; align-items: center; gap: 8px; }
 .echo-archive-app .review-section.is-sealed > p:not(.review-note) { margin: 0 0 8px; font-size: 13px; }
+/* 日々の問いかけの回答のあと：まだ解放されていないので「復習する」の代わりに、理由を書く */
+.echo-archive-app .question-result-sealed { flex: 1 1 auto; display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 10px 12px; border-left: 3px solid #8a7f6a; background: rgba(110, 100, 80, .1); color: #5a5040; font-size: 13px; line-height: 1.7; }
+.echo-archive-app .question-result-sealed svg { flex: none; margin-top: 5px; }
 
 /* エコーへの付与：獲得したページを「与えた／まだ与えていない」で一覧にし、まとめて与える */
 .echo-archive-app .echo-gift-manager { padding-top: 26px; animation: echo-archive-assetContentIn .3s ease-out; }

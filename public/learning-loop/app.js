@@ -635,7 +635,7 @@
     document.querySelector('.unified-video-note').textContent = ownedStage >= 3
       ? '学びのページはすべて獲得済みです。再視聴しても、ページと生命力が重複して増えることはありません。'
       : locked
-        ? `初級の学びのページは獲得済みです。${window.MeguruLearningPages.STAGES_LOCKED_MESSAGE}それまでは、再視聴だけできます。`
+        ? `${ownedStage === 2 ? '中級' : '初級'}まで学びのページを獲得済みです。${ownedStage === 2 ? window.MeguruLearningPages.STAGES_LOCKED_MESSAGE.replace('中級・上級', '上級') : window.MeguruLearningPages.STAGES_LOCKED_MESSAGE}それまでは、再視聴だけできます。`
       : ownedStage > 0
         ? '動画を最後まで再生しなくても、再学習を完了できます。次の復習に回答すると、次の段階の学びのページを獲得できます。'
         : '動画を最後まで再生しなくても、学習を完了できます。完了すると、初級ページ・質問候補・生命力を自動で保存します。'
@@ -645,6 +645,10 @@
     videoError.textContent = ''
     rewardError.textContent = ''
 
+    if (progress.stage === 'review' && locked) {
+      // 中級・上級が解放される前に始めていた再復習（更新の前に開いていた画面など）は、再視聴だけの画面へ戻す
+      if (!persistProgress({ stage: 'video' })) progress = { ...progress, stage: 'video' }
+    }
     if (progress.stage === 'review') {
       renderReview()
       return

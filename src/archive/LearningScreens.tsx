@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2,
-  Clock3, MessageCircleQuestion, PenLine, RotateCcw,
+  Clock3, Lock, MessageCircleQuestion, PenLine, RotateCcw,
 } from 'lucide-react'
 import { formatDate } from './data'
 import { EVALUATION_LABELS, VOLUME_LABELS, acquiredStage, questionFor, questionsThrough } from './learning'
-import { learningPages } from '../lib/learning-pages'
+import { learningPages, stagesLockedMessage } from '../lib/learning-pages'
 import { useEchoText } from '../lib/echo-name'
 import { PageSheet } from './components/Artwork'
 import type { AnswerRecord, AppState, Book, LearningQuestion, QuestionPurpose } from './types'
@@ -79,15 +79,15 @@ export function QuestionScreen({ book, question: liveQuestion, purpose, assignme
             {question.echoResponse && <blockquote className="question-echo-response">{echoText(question.echoResponse)}</blockquote>}
             <fieldset className="self-rating"><legend>自己評価 <span>4段階・任意</span></legend><p>回答を確認する前に、どのくらい答えられたかを振り返ってください。生活や価値観の良し悪しを採点するものではありません。</p><div role="group" aria-label="自己評価を4段階で選択">{RATING_CODES.map((code) => <button type="button" key={code} aria-pressed={savedAnswer?.ratingCode === code} className={savedAnswer?.ratingCode === code ? 'active' : ''} onClick={() => { if (!onUpdate({ ratingCode: code })) setError('自己評価を保存できませんでした。もう一度お試しください。') }}>{labels[code]}</button>)}</div><small>選んだ評価は保存されます。抽選の重みや段階獲得の条件には使いません。</small></fieldset>
             {savedAnswer?.selfRating === 5 && <p className="legacy-rating-note">旧方式の自己評価「5/5」を履歴として保持しています。</p>}
-            <label className="answer-memo" htmlFor="answer-memo"><span><PenLine size={16} />質問ごとのメモ <small>任意</small></span><textarea id="answer-memo" value={memo} onChange={(event) => setMemo(event.target.value)} onBlur={saveMemo} rows={4} maxLength={2000} placeholder="評価理由、間違えたところ、今回気づいたことなどを残せます。" /><small>入力欄から移動すると保存します。メモがなくても次の段階を獲得できます。</small>{memoError && <span className="form-error" role="alert">{memoError}</span>}</label>
+            <label className="answer-memo" htmlFor="answer-memo"><span><PenLine size={16} />質問ごとのメモ <small>任意</small></span><textarea id="answer-memo" value={memo} onChange={(event) => setMemo(event.target.value)} onBlur={saveMemo} rows={4} maxLength={2000} placeholder="評価理由、間違えたところ、今回気づいたことなどを残せます。" /><small>入力欄から移動すると保存します。{canReview ? 'メモがなくても次の段階を獲得できます。' : 'メモは任意です。'}</small>{memoError && <span className="form-error" role="alert">{memoError}</span>}</label>
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="question-result-actions">
-              {canReview && <button className="primary-button ink" onClick={onReview}><RotateCcw size={17} />復習する</button>}
+              {canReview ? <button className="primary-button ink" onClick={onReview}><RotateCcw size={17} />復習する</button> : <p className="question-result-sealed"><Lock size={14} aria-hidden="true" />{stagesLockedMessage(acquiredStage(book))}</p>}
               <button className="secondary-button" onClick={onBack}>{backLabel ?? 'もどる'}<ArrowRight size={17} /></button>
             </div>
           </div>}
         </article>
-        <aside className="question-aside"><MessageCircleQuestion size={28} /><span>ONE QUESTION AT A TIME</span><p>正しさを競うためではなく、自分がどう理解したかを確かめる時間です。復習は、答えられたときにも使えます。</p></aside>
+        <aside className="question-aside"><MessageCircleQuestion size={28} /><span>ONE QUESTION AT A TIME</span><p>正しさを競うためではなく、自分がどう理解したかを確かめる時間です。{canReview ? '復習は、答えられたときにも使えます。' : ''}</p></aside>
       </div>
     </main>
   )

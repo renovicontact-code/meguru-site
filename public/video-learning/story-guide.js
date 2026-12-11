@@ -103,7 +103,8 @@
     }
     if (taskOpen()) {
       if (!isTier(info)) return null
-      return taskSection.dataset.taskId === info.taskId && pageLink() ? 'task' : 'other-task'
+      // 中級・上級の案内は、案内する動画の画面でだけ出す（ほかの動画を学んでいるときは、じゃまをしない）
+      return taskSection.dataset.taskId === info.taskId && pageLink() ? 'task' : null
     }
     if (document.body.classList.contains('is-video-site-open')) return null
     return 'home'
@@ -141,9 +142,6 @@
     if (id === 'filtered') {
       return { intro: [], final: '検索の条件で、ご案内する動画が隠れています。「条件をクリア」を押してください。' }
     }
-    if (id === 'other-task') {
-      return { intro: [], final: '中級・上級の獲得のしかたは、学びのページを獲得した動画でご案内します。「一覧へ戻る」を押してください。' }
-    }
     if (id === 'menu') {
       const row = tierRow(info)
       return {
@@ -158,10 +156,10 @@
     const intro = ['「学びのページ」の欄で、この動画の学びのページの獲得条件を確かめられます。']
     const targets = [steps]
     if (info.stage < 2) {
-      intro.push('中級は、学びの書でこの動画を再復習して、復習の問い（Q4）に答えると獲得できます。', '上級は、中級のあとにもう一度再復習して、復習の問い（Q5）に答えると獲得できます。')
+      intro.push('中級は、学びの書でこの動画を再復習して、復習の問い（Q4）に答えると獲得できます。', '上級は、中級のあと、さらに再復習して、復習の問い（Q5）に答えると獲得できます。')
       targets.push(tier(2), tier(3))
     } else {
-      intro.push('中級は獲得済みです。上級は、学びの書でもう一度この動画を再復習して、復習の問い（Q5）に答えると獲得できます。')
+      intro.push('中級は獲得済みです。上級は、学びの書でこの動画をさらに再復習して、復習の問い（Q5）に答えると獲得できます。')
       targets.push(tier(3))
     }
     intro.push('答えの正しさは、獲得の条件ではありません。思ったことを、そのまま書いてください。')
@@ -222,10 +220,6 @@
       const head = collapsedHeadFor(row)
       if (head) return { element: head, cue: head.querySelector('.ic') || head }
       return { element: row, cue: row.querySelector('.vs-task-status') || row }
-    }
-    if (id === 'other-task') {
-      const back = taskSection?.querySelector('a.vs-back[data-vs-back]')
-      return back ? { element: back, cue: back.querySelector('.ic') || back } : null
     }
     if (id === 'task') {
       const link = pageLink()
@@ -374,7 +368,7 @@
   }
 
   // 画面の上に貼りついているもの（ヘッダー、スマホで動画の画面の上に残る動画）の下端
-  function visibleTop(targetRect) {
+  function visibleTop(target) {
     let top = 0
     if (header) {
       const position = window.getComputedStyle(header).position
@@ -383,10 +377,11 @@
     // スマホでは、動画が画面の上に貼りつく。まだ貼りつく前（ページの上のほう）でも、下へスクロールすると貼りつく位置で数える
     const video = taskOpen() ? taskSection.querySelector('.vs-video-block') : null
     const style = video ? window.getComputedStyle(video) : null
-    // 動画より上にあるもの（「一覧へ戻る」など）は、動画に隠れないので数えない
-    if (video && style.position === 'sticky') {
+    // ページの中で動画より前にあるもの（「一覧へ戻る」など）は、動画に隠れないので数えない（画面の位置ではなく、ページの中の順番で決める）
+    const beforeVideo = Boolean(video && target && !video.contains(target) && (video.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_PRECEDING))
+    if (video && style.position === 'sticky' && !beforeVideo) {
       const rect = video.getBoundingClientRect()
-      if (!targetRect || targetRect.top >= rect.top) top = Math.max(top, Math.min(rect.bottom, (parseFloat(style.top) || 0) + rect.height))
+      top = Math.max(top, Math.min(rect.bottom, (parseFloat(style.top) || 0) + rect.height))
     }
     return top
   }
@@ -398,7 +393,7 @@
   function bringIntoView(element, rect) {
     if (scrolledTo === element) return
     scrolledTo = element
-    const top = visibleTop(rect) + 12
+    const top = visibleTop(element) + 12
     const bottom = visibleBottom() - 12
     if (rect.top >= top && rect.bottom <= bottom) return
     // 見える範囲より背の高いもの（スマホでの獲得条件の一覧など）は、上端をそろえる
@@ -415,7 +410,7 @@
       return
     }
     bringIntoView(target.element, rect)
-    const top = visibleTop(rect)
+    const top = visibleTop(target.element)
     const bottom = visibleBottom()
     // ヘッダーやテロップの裏に回った印は出さない
     const shown = rect.bottom > top + 8 && rect.top < bottom - 8
@@ -470,8 +465,8 @@
 
   function enterStep(id) {
     // 中級・上級の案内を読み終えたあと、動画の画面から離れたら、案内を閉じる
-    // （実践プランニングのフォームや完了の演出で一時的に隠れるだけのときは、閉じない）
-    if (tierExplained && step === 'task' && id !== 'task' && (id !== null || !taskOpen())) {
+    // （実践プランニングのフォームや完了の演出で一時的に隠れるだけのときは、閉じない。隠れているあいだに離れたときは閉じる）
+    if (tierExplained && id !== 'task' && (id !== null || !taskOpen())) {
       tierExplained = false
       tierDone = true
       finish()
