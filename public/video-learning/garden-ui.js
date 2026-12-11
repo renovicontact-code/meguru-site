@@ -412,7 +412,7 @@
       const spinCurve = 3.2
       const startedAt = performance.now()
       const overshoot = 1.15
-      // 回転音：風切り音・一つ分ごとの刻み・回り終えたときの鈴を、下の動きと同じ式・同じ時刻で鳴らす
+      // 回転音（ポン・ポロロロ・ポロロン）を、下の動きと同じ式・同じ時刻で鳴らす
       introSound = window.MeguruStory?.playOrbitIntro?.({
         startedAt,
         delay: delay / 1000,

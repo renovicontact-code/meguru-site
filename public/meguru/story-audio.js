@@ -399,10 +399,10 @@
     return true
   }
 
-  // 学びの庭を開いたときの演出（四つの資産が中心から回りながら軌道へ広がる）に合わせた回転音。
-  //   風切り音 … 資産が手前を通るたびに「ヒュン」とふくらみ、左右を回り、回転が遅くなるにつれて低く静かになる
-  //   刻み     … 資産が一つ分進むたびに小さく鳴る（最初は速く、だんだん間があく）
-  //   鈴       … 回り終えて手前の資産が光るときに鳴る（資産ごとの高さ）
+  // 学びの庭を開いたときの演出（四つの資産が中心から回りながら軌道へ広がる）に合わせた、可愛い音。
+  //   ポン       … 中心に光が灯るとき、泡がはじけるような丸い音
+  //   ポロロロ   … 資産が一つ分進むたびに、はじく音が一つずつ上がっていく（回転がゆるむと間があく）
+  //   ポロロン   … 回り終えて手前の資産が光るとき、オルゴールのような三つの音（資産ごとの高さ）
   // 時刻は演出と同じ式で計算する：回転の残り r = steps × (1 − t)^shape（t は回転の進み 0〜1）。
   // startedAt（performance.now() の値）を渡すと、遅れて鳴らし始めた分を飛ばして演出に合わせる。
   // 戻り値の stop() で、触れて演出を終えたときに音も素早く消す。
@@ -425,104 +425,64 @@
     bus.gain.value = 1
     bus.connect(output)
     const sources = []
+    const semitone = (root, offset) => root * Math.pow(2, offset / 12)
 
-    const smooth = (edge0, edge1, value) => {
-      const x = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)))
-      return x * x * (3 - 2 * x)
-    }
-    // 演出の時刻 s（秒）での回転の様子：残り r と、速さ（最初を 1 とした割合）
-    const spinAt = (s) => {
-      const t = Math.max(0, Math.min(1, (s - spinStart) / duration))
-      return { t, remaining: steps * Math.pow(1 - t, shape), speed: Math.pow(1 - t, shape - 1) }
-    }
-
-    // 風切り音（中心に光が灯るのと同時に少し手前から始め、回り終えるまで）
-    const curveFrom = Math.max(spinStart - 0.12, elapsed + 0.01)
-    if (curveFrom < spinEnd - 0.05) {
-      const length = spinEnd - curveFrom
-      const points = Math.max(64, Math.min(1024, Math.ceil(length * 360)))
-      const amp = new Float32Array(points)
-      const band = new Float32Array(points)
-      const side = new Float32Array(points)
-      for (let index = 0; index < points; index += 1) {
-        const s = curveFrom + (length * index) / (points - 1)
-        const { t, remaining, speed } = spinAt(s)
-        const fadeIn = smooth(spinStart - 0.12, spinStart + 0.1, s)
-        // 資産が手前を通る（残りがちょうど整数になる）たびにふくらむ
-        const pulse = Math.pow(Math.cos(Math.PI * remaining) ** 2, 1.6)
-        const body = 0.12 * (1 - t) + 0.88 * Math.pow(speed, 0.6)
-        amp[index] = Math.max(0.0001, 0.42 * level * fadeIn * body * (0.4 + 0.6 * pulse))
-        band[index] = (420 + 2300 * Math.pow(speed, 0.7)) * (1 + 0.12 * pulse)
-        side[index] = 0.5 * Math.sin((Math.PI / 2) * remaining) * fadeIn
-      }
-      amp[points - 1] = 0.0001
-      side[points - 1] = 0
-      const at = base + curveFrom
-      const frames = Math.max(1, Math.floor(context.sampleRate * (length + 0.06)))
-      const buffer = context.createBuffer(1, frames, context.sampleRate)
-      const data = buffer.getChannelData(0)
-      for (let index = 0; index < frames; index += 1) data[index] = Math.random() * 2 - 1
-      const noise = keep(context.createBufferSource())
-      noise.buffer = buffer
-      const filter = keep(context.createBiquadFilter())
-      filter.type = 'bandpass'
-      filter.Q.value = 1.05
-      filter.frequency.setValueAtTime(band[0], at)
-      filter.frequency.setValueCurveAtTime(band, at, length)
-      const gain = keep(context.createGain())
-      gain.gain.setValueAtTime(amp[0], at)
-      gain.gain.setValueCurveAtTime(amp, at, length)
-      noise.connect(filter)
-      filter.connect(gain)
-      let out = gain
-      if (typeof context.createStereoPanner === 'function') {
-        const pan = keep(context.createStereoPanner())
-        pan.pan.setValueAtTime(side[0], at)
-        pan.pan.setValueCurveAtTime(side, at, length)
-        gain.connect(pan)
-        out = pan
-      }
-      out.connect(bus)
-      noise.start(at)
-      noise.stop(at + length + 0.04)
-      sources.push(noise)
-    }
-
-    const note = (frequency, length, volume, type, s) => {
+    // はじく音：音の頭で少し高いところから落ちて「ポ」、丸い響きが「ン」と消える。
+    // 上の倍音は短く、明るさだけを足す
+    const pluck = (frequency, s, volume, settings = {}) => {
       const at = base + s
       if (at < context.currentTime + 0.005) return
-      const oscillator = keep(context.createOscillator())
-      const gain = keep(context.createGain())
-      oscillator.type = type
-      oscillator.frequency.setValueAtTime(frequency, at)
-      gain.gain.setValueAtTime(0.0001, at)
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, volume * level), at + 0.006)
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
-      oscillator.connect(gain)
-      gain.connect(bus)
-      oscillator.start(at)
-      oscillator.stop(at + length + 0.02)
-      sources.push(oscillator)
+      const length = settings.length ?? 0.42
+      const bend = settings.bend ?? 1.22
+      let out = bus
+      if (settings.pan && typeof context.createStereoPanner === 'function') {
+        const panner = keep(context.createStereoPanner())
+        panner.pan.value = settings.pan
+        panner.connect(bus)
+        out = panner
+      }
+      const voice = (ratio, peak, decay, type) => {
+        const oscillator = keep(context.createOscillator())
+        const gain = keep(context.createGain())
+        oscillator.type = type
+        oscillator.frequency.setValueAtTime(frequency * ratio * bend, at)
+        oscillator.frequency.exponentialRampToValueAtTime(frequency * ratio, at + 0.028)
+        gain.gain.setValueAtTime(0.0001, at)
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak * level), at + 0.004)
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + decay)
+        oscillator.connect(gain)
+        gain.connect(out)
+        oscillator.start(at)
+        oscillator.stop(at + decay + 0.02)
+        sources.push(oscillator)
+      }
+      voice(1, volume, length, 'sine')
+      voice(2, volume * 0.22, length * 0.32, 'sine')
+      voice(3.01, volume * 0.07, length * 0.16, 'triangle')
     }
 
-    // 刻み：資産が一つ分進むたび（残りが steps−1, …, 1 になる時刻）。速いうちは小さく、だんだんはっきり
-    for (let left = steps - 1; left >= 1; left -= 1) {
-      const s = spinStart + duration * (1 - Math.pow(left / steps, 1 / shape))
-      const lateness = 1 - left / steps
-      note(1520 * (1 + 0.04 * (left / steps)), 0.03, 0.05 + 0.035 * lateness, 'triangle', s)
-      note(760, 0.05, 0.04 + 0.03 * lateness, 'sine', s)
-    }
-
-    // 鈴：回り終えて、手前の資産が光るとき
     const root = chimes[options.genre] || chimes.financial
-    note(root, 0.6, 0.06, 'sine', spinEnd)
-    note(root * 1.5, 0.7, 0.032, 'sine', spinEnd + 0.03)
-    note(root * 2, 0.85, 0.016, 'triangle', spinEnd + 0.07)
-    note(root * 3, 0.6, 0.008, 'sine', spinEnd + 0.14)
+
+    // ポン：中心に光が灯るとき（泡がはじけるように、下から上へ跳ねる）
+    pluck(semitone(root, -12), 0.06, 0.09, { bend: 0.72, length: 0.3 })
+
+    // ポロロロ：資産が一つ分進むたび（残りが steps−1, …, 1 になる時刻）。五音音階で上がり、最後の鈴へつながる
+    const ladder = [-12, -10, -8, -5, -3, -1]
+    const notes = []
+    for (let left = steps - 1; left >= 1; left -= 1) notes.push(spinStart + duration * (1 - Math.pow(left / steps, 1 / shape)))
+    notes.forEach((s, index) => {
+      const offset = ladder[Math.min(ladder.length - 1, Math.round((index * (ladder.length - 2)) / Math.max(1, notes.length - 1)))]
+      pluck(semitone(root, offset), s, 0.078 + 0.014 * index, { pan: index % 2 ? 0.3 : -0.3, length: 0.38 })
+    })
+
+    // ポロロン：回り終えて、手前の資産が光るとき（基の音・五度上・一オクターブ上を、オルゴールのように続けて）
+    pluck(root, spinEnd, 0.1, { length: 0.9, bend: 1.12 })
+    pluck(semitone(root, 7), spinEnd + 0.085, 0.06, { length: 0.8, bend: 1.12, pan: 0.2 })
+    pluck(semitone(root, 12), spinEnd + 0.17, 0.05, { length: 1.0, bend: 1.12, pan: -0.15 })
 
     let stopped = false
     const release = () => nodes.forEach((node) => { try { node.disconnect() } catch { /* 停止済み */ } })
-    const cleanupAt = (base + spinEnd + 1.1 - context.currentTime) * 1000
+    const cleanupAt = (base + spinEnd + 1.4 - context.currentTime) * 1000
     const cleanup = window.setTimeout(release, Math.max(400, cleanupAt))
     return {
       stop() {
