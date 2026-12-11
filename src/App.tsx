@@ -499,6 +499,12 @@ export default function App() {
       return true
     }
   })
+  // シーン一覧の「オープニング」（?opening=preview）：登録済みでもオープニングをプレビューで見せる（何も保存しない）
+  const [openingPreview] = useState(() => (
+    sitePathname() === '/' && new URLSearchParams(window.location.search).get('opening') === 'preview'
+  ))
+  // オープニングが前に出ているあいだは、後ろのすみかを静かにしておく（BGM・通知のお願い・操作）。保存の判断は needsPlayerName のまま
+  const openingVisible = needsPlayerName || openingPreview
   const [playerNameError, setPlayerNameError] = useState('')
   const [resetProgressError, setResetProgressError] = useState('')
   const [adminMode, setAdminMode] = useState(initial.adminMode)
@@ -621,7 +627,7 @@ export default function App() {
   const notifyPromptChecked = useRef(false)
   useEffect(() => {
     // エコーの生命力が上がる演出の最中は待つ
-    if (notifyPromptChecked.current || view !== 'home' || needsPlayerName || overlayOpen || vitalityRise) return
+    if (notifyPromptChecked.current || view !== 'home' || openingVisible || overlayOpen || vitalityRise) return
     let cancelled = false
     const timer = window.setTimeout(() => {
       void shouldAskForNotifications().then((ask) => {
@@ -634,7 +640,7 @@ export default function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [view, needsPlayerName, overlayOpen, vitalityRise])
+  }, [view, openingVisible, overlayOpen, vitalityRise])
 
   // 通知：朝夜の文面を端末で作れるよう、エコーの様子をこの端末にだけ置く（サーバーには送らない）
   useEffect(() => {
@@ -663,14 +669,14 @@ export default function App() {
   }, [reduced, archiveOpen])
 
   useEffect(() => {
-    const sanctuaryActive = !needsPlayerName && view === 'home' && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !showSalonLearning && !dragonGiftBook
+    const sanctuaryActive = !openingVisible && view === 'home' && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !showSalonLearning && !dragonGiftBook
     syncSanctuaryBgm(archiveOpen || sanctuaryActive, archiveOpen ? soundOn && archiveSoundOn : soundOn, bgmVolume)
-  }, [archiveOpen, archiveSoundOn, needsPlayerName, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
+  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
 
   useEffect(() => {
-    const learningBookActive = !needsPlayerName && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
+    const learningBookActive = !openingVisible && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
     syncLearningBookBgm(!archiveOpen && learningBookActive, soundOn, bgmVolume)
-  }, [archiveOpen, needsPlayerName, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
+  }, [archiveOpen, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
 
   useEffect(() => {
     window.addEventListener('pointerdown', resumeBackgroundAudio, { passive: true })
@@ -686,8 +692,8 @@ export default function App() {
       if (document.visibilityState === 'hidden') return
       resumeBackgroundAudio()
       const overlayOpen = showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || teachingBook || showTutorial || showSalonLearning || dragonGiftBook
-      const learningBookActive = !needsPlayerName && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
-      syncSanctuaryBgm(archiveOpen || (!needsPlayerName && view === 'home' && !overlayOpen), archiveOpen ? soundOn && archiveSoundOn : soundOn, bgmVolume)
+      const learningBookActive = !openingVisible && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
+      syncSanctuaryBgm(archiveOpen || (!openingVisible && view === 'home' && !overlayOpen), archiveOpen ? soundOn && archiveSoundOn : soundOn, bgmVolume)
       syncLearningBookBgm(!archiveOpen && learningBookActive, soundOn, bgmVolume)
     }
     document.addEventListener('visibilitychange', resume)
@@ -698,7 +704,7 @@ export default function App() {
       window.removeEventListener('pageshow', resume)
       window.removeEventListener('focus', resume)
     }
-  }, [archiveOpen, archiveSoundOn, needsPlayerName, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
+  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
 
   useEffect(() => {
     try {
@@ -1218,17 +1224,18 @@ export default function App() {
 
   return (
     <EchoNameContext.Provider value={displayEchoName}>
-      {needsPlayerName && (
+      {openingVisible && (
         <PlayerNameRegistration
           initialName={salonProfile.displayName}
           error={playerNameError}
           onRegister={registerPlayerName}
+          preview={openingPreview}
         />
       )}
       {showNotifyPrompt && <NotificationPrompt avatarSrc={echoAvatar.src} onClose={() => setShowNotifyPrompt(false)} />}
       <div
         className="app-view"
-        inert={Boolean(needsPlayerName || overlayOpen || showNotifyPrompt)}
+        inert={Boolean(openingVisible || overlayOpen || showNotifyPrompt)}
         aria-hidden={overlayOpen || showNotifyPrompt ? true : undefined}
       >
       {view === 'home' && (
@@ -1263,6 +1270,7 @@ export default function App() {
           adolescentAsset={echoAdolescentAsset}
           theme={sanctuaryTheme}
           reduced={reduced}
+          backgroundPaused={openingVisible}
           soundOn={soundOn}
           customName={echoCustomName}
           financialVitality={financialEchoVitality}

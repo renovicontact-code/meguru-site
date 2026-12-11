@@ -31,7 +31,9 @@ export function migrateBgmVolume(value: unknown) {
 // 2026年12月：BGM全体を30%下げた（0.7）あと、全体を倍にした（1.4）。
 const BGM_OUTPUT_LEVEL = 1.4
 
-function bgmGain(volume: number, base: number) {
+// BGM の基準音量（曲ごとのラウドネス補正）と、プレイヤーの音量設定から、実際のゲインを決める。
+// オープニングなど、このファイルの外で鳴らす BGM も同じ式を使う。
+export function bgmOutputGain(volume: number, base: number) {
   return Math.max(0.0001, base * BGM_OUTPUT_LEVEL * normalizeBgmVolume(volume) / 100)
 }
 
@@ -175,7 +177,7 @@ export function startEvolutionScore(enabled: boolean, offset = 0, bgmVolume = DE
     const master = ctx.createGain()
     const untrackGain = trackScoreGain(ctx, master, SCORE_BGM_BASE_VOLUME)
     master.gain.setValueAtTime(0.0001, now)
-    master.gain.exponentialRampToValueAtTime(bgmGain(bgmVolume, SCORE_BGM_BASE_VOLUME), now + 1.5)
+    master.gain.exponentialRampToValueAtTime(bgmOutputGain(bgmVolume, SCORE_BGM_BASE_VOLUME), now + 1.5)
     master.connect(ctx.destination)
 
     const pad = (frequencies: number[], padOffset: number, duration: number, volume: number) => {
@@ -260,7 +262,7 @@ export function startLearningScore(enabled: boolean, offset = 0, bgmVolume = DEF
     const master = ctx.createGain()
     const untrackGain = trackScoreGain(ctx, master, SCORE_BGM_BASE_VOLUME)
     master.gain.setValueAtTime(0.0001, now)
-    master.gain.exponentialRampToValueAtTime(bgmGain(bgmVolume, SCORE_BGM_BASE_VOLUME * 0.72), now + 1.1)
+    master.gain.exponentialRampToValueAtTime(bgmOutputGain(bgmVolume, SCORE_BGM_BASE_VOLUME * 0.72), now + 1.1)
     master.connect(ctx.destination)
 
     ;[130.81, 196, 261.63, 329.63].forEach((frequency, index) => {
@@ -344,7 +346,7 @@ export function startBirthScore(enabled: boolean, offset = 0, bgmVolume = DEFAUL
     const master = ctx.createGain()
     const untrackGain = trackScoreGain(ctx, master, SCORE_BGM_BASE_VOLUME)
     master.gain.setValueAtTime(0.0001, now)
-    master.gain.exponentialRampToValueAtTime(bgmGain(bgmVolume, SCORE_BGM_BASE_VOLUME), now + 0.8)
+    master.gain.exponentialRampToValueAtTime(bgmOutputGain(bgmVolume, SCORE_BGM_BASE_VOLUME), now + 0.8)
     master.connect(ctx.destination)
 
     const heartbeat = (at: number, volume: number) => {
@@ -618,7 +620,7 @@ export function updateBgmVolume(bgmVolume: number) {
   activeScoreGains.forEach(({ context: scoreContext, gain, base }) => {
     const now = scoreContext.currentTime
     gain.gain.cancelScheduledValues(now)
-    gain.gain.setTargetAtTime(bgmGain(normalized, base), now, 0.08)
+    gain.gain.setTargetAtTime(bgmOutputGain(normalized, base), now, 0.08)
   })
 }
 

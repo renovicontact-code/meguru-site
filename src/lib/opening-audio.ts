@@ -1,0 +1,757 @@
+// オープニングの音（ムービーの曲・名前のループ曲・歓迎の曲）。
+// 絵本のムービーは、ここで作る「時計」だけを見て動く。音が鳴っているあいだは AudioContext の時刻（耳に届いている時刻）、
+// 音が使えないとき（ファイルがない・読めない・ブラウザが音を止めている）は performance.now() の時計で、音なしで同じように進む。
+// - 「サロンに参加する」のタップの中で prepareOpeningAudio() を呼び、音を鳴らせる状態にしてデコードを始める。
+// - 1回のオープニングごとに createOpeningAudioSession() を作り、画面を閉じるときに dispose() する
+//   （React の StrictMode で effect が2回走っても、二重に鳴らない・閉じたあとに鳴り続けない）。
+import { siteUrl } from '@/lib/site-root'
+import { bgmOutputGain, normalizeBgmVolume } from '@/lib/sound'
+import { OPENING_BOOKPLATE_AT, OPENING_NAME_LOOP_OVERLAP, OPENING_NAME_LOOP_SECONDS } from '@/lib/opening-storyboard'
+
+/** オープニングの BGM のラウドネス（LUFS）。作曲側で測った値に合わせて、ここだけを書きかえる。 */
+export const OPENING_BGM_LUFS = -16
+// 旧すみかの BGM（-17.0 LUFS で基準 0.273）と同じ大きさに聴こえるよう、ラウドネスの差から基準音量を決める
+const REFERENCE_LUFS = -17
+const REFERENCE_BASE = 0.273
+export const OPENING_BGM_BASE = REFERENCE_BASE * 10 ** ((REFERENCE_LUFS - OPENING_BGM_LUFS) / 20)
+
+const SETTINGS_KEY = 'meguru-echo-prototype-v1'
+const FILES = {
+  movie: 'meguru/opening/audio/opening-movie.mp3',
+  loop: 'meguru/opening/audio/opening-name-loop.mp3',
+  welcome: 'meguru/opening/audio/opening-welcome.mp3',
+} as const
+export type OpeningAudioTrack = keyof typeof FILES
+const TRACKS = Object.keys(FILES) as OpeningAudioTrack[]
+
+// ムービーの曲は、いまから 0.08 秒後に鳴り始めるように置く
+const START_LEAD = 0.08
+// 始めてから 1.5 秒たっても音が動かなければ、音なしで進める（音のボタンを押すと、もう一度ためす）
+const SUSPEND_GRACE_MS = 1500
+// 音のボタンでためしなおしたときは、取りなおしとデコードのぶん、少し長く待つ
+const RETRY_GRACE_MS = 5000
+// ループ曲の複製は、少し先（1.5 秒先）まで音の時計の上に並べておく
+const PUMP_AHEAD = 1.5
+const PUMP_INTERVAL_MS = 400
+
+type WebkitWindow = Window & { webkitAudioContext?: typeof AudioContext }
+
+let context: AudioContext | null = null
+const rawFiles = new Map<OpeningAudioTrack, Promise<ArrayBuffer | null>>()
+const buffers = new Map<OpeningAudioTrack, AudioBuffer>()
+const decoding = new Map<OpeningAudioTrack, Promise<AudioBuffer | null>>()
+const failed = new Set<OpeningAudioTrack>()
+let warned = false
+
+function warnOnce(detail: unknown) {
+  if (warned) return
+  warned = true
+  console.warn('[opening] BGM を読み込めなかったため、音なしで再生します。', detail)
+}
+
+function ensureContext(): AudioContext | null {
+  if (context) return context
+  const AudioCtor = window.AudioContext || (window as WebkitWindow).webkitAudioContext
+  if (!AudioCtor) return null
+  try {
+    context = new AudioCtor()
+  } catch {
+    return null
+  }
+  return context
+}
+
+function fetchTrack(track: OpeningAudioTrack): Promise<ArrayBuffer | null> {
+  let pending = rawFiles.get(track)
+  if (!pending) {
+    pending = fetch(siteUrl(FILES[track]))
+      .then(async (response) => {
+        const type = response.headers.get('content-type') || ''
+        // 置かれていないファイルに、サイトの HTML が返ってくる場合も「ない」とみなす
+        if (!response.ok || type.includes('text/html')) throw new Error(`${FILES[track]}: ${response.status}`)
+        return await response.arrayBuffer()
+      })
+      .catch((error: unknown) => {
+        // 読めなかったことを覚えておき、音のボタンでためしなおすまでは取りに行かない（同じ 404 をくり返さない）
+        failed.add(track)
+        warnOnce(error)
+        return null
+      })
+    rawFiles.set(track, pending)
+  }
+  return pending
+}
+
+function decodeTrack(track: OpeningAudioTrack): Promise<AudioBuffer | null> {
+  const ready = buffers.get(track)
+  if (ready) return Promise.resolve(ready)
+  const running = decoding.get(track)
+  if (running) return running
+  if (failed.has(track)) return Promise.resolve(null)
+  const ctx = ensureContext()
+  if (!ctx) {
+    failed.add(track)
+    return Promise.resolve(null)
+  }
+  const pending = fetchTrack(track).then((data) => {
+    if (!data) return null
+    return new Promise<AudioBuffer | null>((resolve) => {
+      const done = (buffer: AudioBuffer) => {
+        buffers.set(track, buffer)
+        resolve(buffer)
+      }
+      const fail = (error: unknown) => {
+        failed.add(track)
+        warnOnce(error)
+        resolve(null)
+      }
+      try {
+        // 古い Safari はコールバックだけに対応する。新しいブラウザは Promise も返すので、その失敗も拾っておく
+        const result = ctx.decodeAudioData(data.slice(0), done, fail) as Promise<AudioBuffer> | undefined
+        if (result && typeof result.catch === 'function') result.catch(() => {})
+      } catch (error) {
+        fail(error)
+      }
+    })
+  })
+  decoding.set(track, pending)
+  void pending.then((buffer) => {
+    if (!buffer) decoding.delete(track)
+  })
+  return pending
+}
+
+// 音のボタンでためしなおすときだけ：読めなかった曲を忘れて、取りなおしからやりなおす
+function retryFailedTracks() {
+  TRACKS.forEach((track) => {
+    if (buffers.has(track)) return
+    if (failed.has(track)) {
+      failed.delete(track)
+      rawFiles.delete(track)
+      decoding.delete(track)
+    }
+    void decodeTrack(track)
+  })
+}
+
+// タップの中で音を鳴らせる状態にする（古い iOS では、無音を一度鳴らす必要がある）
+function unlock(ctx: AudioContext) {
+  if (ctx.state !== 'running') void ctx.resume().catch(() => {})
+  try {
+    const source = ctx.createBufferSource()
+    source.buffer = ctx.createBuffer(1, 1, 22050)
+    source.connect(ctx.destination)
+    source.start(0)
+  } catch {
+    // 鳴らせなくても、そのまま進める
+  }
+}
+
+/** 入口の画面を開いたときに呼ぶ：3曲のファイルだけを先に取ってくる（再生の準備はタップのあと） */
+export function preloadOpeningAudio() {
+  TRACKS.forEach((track) => { void fetchTrack(track) })
+}
+
+/** 「サロンに参加する」のタップの中で呼ぶ：音を鳴らせる状態にして、3曲のデコードを始める */
+export function prepareOpeningAudio() {
+  const ctx = ensureContext()
+  if (!ctx) return
+  unlock(ctx)
+  TRACKS.forEach((track) => { void decodeTrack(track) })
+}
+
+/** その曲のデコードが終わったか（失敗した場合も「終わった」とみなす） */
+export function openingAudioSettled(track: OpeningAudioTrack): boolean {
+  return buffers.has(track) || failed.has(track)
+}
+
+/** その曲のデコードが終わる（または失敗する）か、待ち時間が過ぎるまで待つ */
+export function whenOpeningAudioSettled(track: OpeningAudioTrack, timeoutMs: number): Promise<void> {
+  if (openingAudioSettled(track)) return Promise.resolve()
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, timeoutMs)
+    void decodeTrack(track).then(() => {
+      window.clearTimeout(timer)
+      resolve()
+    })
+  })
+}
+
+/** AudioContext の状態（まだ作っていなければ 'none'） */
+export function openingAudioContextState(): string {
+  return context?.state ?? 'none'
+}
+
+function readSoundSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') as { soundOn?: unknown; bgmVolume?: unknown } | null
+    return { soundOn: saved?.soundOn !== false, bgmVolume: normalizeBgmVolume(saved?.bgmVolume) }
+  } catch {
+    return { soundOn: true, bgmVolume: normalizeBgmVolume(undefined) }
+  }
+}
+
+/** プレイヤーの設定で、音が出る設定になっているか（設定がなければ出す） */
+export function readOpeningSoundOn(): boolean {
+  return readSoundSettings().soundOn
+}
+
+function rampParam(param: AudioParam, value: number, at: number, seconds: number) {
+  if (typeof param.cancelAndHoldAtTime === 'function') {
+    param.cancelAndHoldAtTime(at)
+  } else {
+    const current = param.value
+    param.cancelScheduledValues(at)
+    param.setValueAtTime(current, at)
+  }
+  param.linearRampToValueAtTime(value, at + Math.max(0.01, seconds))
+}
+
+export type OpeningAudioStatus = 'idle' | 'starting' | 'playing' | 'silent'
+export type OpeningAudioSnapshot = { status: OpeningAudioStatus; muted: boolean }
+
+export type OpeningAudioSession = {
+  /** 物語の offset 秒から始める（何度呼んでも1回だけ） */
+  start: (offset?: number) => void
+  /** スキップ：ムービーの曲を 0.8 秒で消し、名前のループ曲を 1.0 秒で入れる。時計は 72 秒へ進む */
+  skipToName: () => void
+  /** 名前を決めたとき：ループ曲を 1.2 秒で消し、歓迎の曲を鳴らす */
+  playWelcome: () => void
+  /** すべての音を seconds 秒で消す（このあとは鳴らさない） */
+  fadeOutAll: (seconds: number) => void
+  setMuted: (muted: boolean) => void
+  /** 音のボタン：鳴らせていないときは、もう一度ためして、いまの時刻から合流する */
+  toggleSound: () => void
+  dispose: () => void
+  /** 物語の時刻（秒）。音が鳴っていれば音の時計、そうでなければ代わりの時計 */
+  time: () => number
+  isStarted: () => boolean
+  clockSource: () => 'audio' | 'fallback'
+  activeSources: () => number
+  snapshot: () => OpeningAudioSnapshot
+}
+
+type Voice = { gain: GainNode; sources: Set<AudioBufferSourceNode>; stopped: boolean; timer: number }
+type LoopVoice = Voice & { anchor: number; from: number; next: number }
+
+export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnapshot) => void): OpeningAudioSession {
+  const settings = readSoundSettings()
+  let disposed = false
+  let started = false
+  let ending = false
+  // 'movie'：ムービーの曲（72 秒で名前のループ曲へ受け渡す）、'name'：スキップしたあとのループ曲、'welcome'：歓迎の曲
+  let stage: 'movie' | 'name' | 'welcome' = 'movie'
+  let status: OpeningAudioStatus = 'idle'
+  let muted = !settings.soundOn
+  let clock: 'audio' | 'fallback' = 'fallback'
+  // 音の時計で、物語の 0 秒にあたる時刻
+  let zero = 0
+  // 代わりの時計（performance.now() のミリ秒）で、物語の 0 秒にあたる時刻
+  let zeroMs = performance.now()
+  // 画面が隠れているあいだは、代わりの時計も止めておく
+  let frozenAt: number | null = null
+  let lastTime = Number.NEGATIVE_INFINITY
+  let welcomeAt = 0
+  // この時刻（performance.now()）までに音が動き出したら、自動でいまの時刻から合流する
+  let joinUntil = 0
+  let pausedByVisibility = false
+  // 画面に戻ったときの「戻れたか」の確認（もう一度隠れたら取り消す）
+  let returnCheck = 0
+  // 「音なしにする」予約の世代。新しい猶予を始めたら、前の予約は効かなくする
+  let silentGen = 0
+  let listenedContext: AudioContext | null = null
+  let nodes: { fade: GainNode; mute: GainNode; volume: GainNode } | null = null
+  let movieVoice: Voice | null = null
+  let loopVoice: LoopVoice | null = null
+  const voices = new Set<Voice>()
+  const sources = new Set<AudioBufferSourceNode>()
+  const timers = new Set<number>()
+
+  const notify = () => onChange?.({ status, muted })
+  const later = (callback: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timers.delete(id)
+      callback()
+    }, ms)
+    timers.add(id)
+    return id
+  }
+  const cancelLater = (id: number) => {
+    window.clearTimeout(id)
+    timers.delete(id)
+  }
+
+  // 耳に届いている時刻（出力の遅れを含む）。取れないときは currentTime
+  const audioNow = (ctx: AudioContext) => {
+    if (ctx.state === 'running' && typeof ctx.getOutputTimestamp === 'function') {
+      const stamp = ctx.getOutputTimestamp()
+      if (stamp.contextTime && stamp.performanceTime) {
+        const extrapolated = stamp.contextTime + Math.max(0, performance.now() - stamp.performanceTime) / 1000
+        return Math.min(extrapolated, ctx.currentTime)
+      }
+    }
+    return ctx.currentTime
+  }
+
+  const time = () => {
+    const raw = clock === 'audio' && context
+      ? audioNow(context) - zero
+      : ((frozenAt ?? performance.now()) - zeroMs) / 1000
+    // 同じ時計の上では、時刻を戻さない（境目でテロップがちらつかないように）
+    if (raw > lastTime) lastTime = raw
+    return lastTime
+  }
+
+  const switchToFallback = (t: number) => {
+    clock = 'fallback'
+    zeroMs = performance.now() - t * 1000
+    // 画面が隠れているあいだに切りかえたときは、代わりの時計も止めたままにする
+    frozenAt = document.hidden ? performance.now() : null
+  }
+
+  const ensureNodes = (ctx: AudioContext) => {
+    if (nodes) return nodes
+    const volume = ctx.createGain()
+    volume.gain.value = bgmOutputGain(settings.bgmVolume, OPENING_BGM_BASE)
+    volume.connect(ctx.destination)
+    const mute = ctx.createGain()
+    mute.gain.value = muted ? 0 : 1
+    mute.connect(volume)
+    const fade = ctx.createGain()
+    fade.gain.value = 1
+    fade.connect(mute)
+    nodes = { fade, mute, volume }
+    return nodes
+  }
+
+  const makeVoice = (ctx: AudioContext): Voice => {
+    const gain = ctx.createGain()
+    gain.connect(ensureNodes(ctx).fade)
+    const voice: Voice = { gain, sources: new Set(), stopped: false, timer: 0 }
+    voices.add(voice)
+    return voice
+  }
+
+  const playSource = (ctx: AudioContext, voice: Voice, buffer: AudioBuffer, at: number, offset: number, stopAt?: number, through?: GainNode) => {
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.connect(through ?? voice.gain)
+    source.start(at, Math.max(0, Math.min(offset, buffer.duration)))
+    if (stopAt !== undefined) source.stop(stopAt)
+    voice.sources.add(source)
+    sources.add(source)
+    source.onended = () => {
+      voice.sources.delete(source)
+      sources.delete(source)
+      try {
+        source.disconnect()
+        through?.disconnect()
+      } catch {
+        // 切りはなし済み
+      }
+    }
+  }
+
+  const stopVoice = (voice: Voice | null, fadeSeconds = 0) => {
+    if (!voice || voice.stopped) return
+    voice.stopped = true
+    window.clearInterval(voice.timer)
+    voices.delete(voice)
+    const stopAll = () => {
+      voice.sources.forEach((source) => {
+        try { source.stop() } catch { /* 停止済み */ }
+      })
+      try { voice.gain.disconnect() } catch { /* 切りはなし済み */ }
+    }
+    const ctx = context
+    if (!ctx || fadeSeconds <= 0 || ctx.state !== 'running') {
+      stopAll()
+      return
+    }
+    rampParam(voice.gain.gain, 0, ctx.currentTime, fadeSeconds)
+    later(stopAll, fadeSeconds * 1000 + 80)
+  }
+
+  const stopAllVoices = () => {
+    Array.from(voices).forEach((voice) => stopVoice(voice, 0))
+    movieVoice = null
+    loopVoice = null
+  }
+
+  // ループ曲：複製を 12.0 秒ごとに音の時計の上へ置き、末尾の 0.6 秒で次の複製へ受け渡す（ceremony-audio.js と同じ）
+  const pumpLoop = (ctx: AudioContext, voice: LoopVoice) => {
+    if (voice.stopped || disposed || ctx.state !== 'running') return
+    const buffer = buffers.get('loop')
+    if (!buffer) {
+      // デコードが終わったら、次の呼び出しで並べる
+      void decodeTrack('loop')
+      return
+    }
+    const overlap = OPENING_NAME_LOOP_OVERLAP
+    const length = Math.max(1, Math.min(OPENING_NAME_LOOP_SECONDS, buffer.duration - overlap))
+    for (;;) {
+      const copyStart = voice.anchor + voice.next * length
+      if (copyStart > ctx.currentTime + PUMP_AHEAD) break
+      const index = voice.next
+      voice.next += 1
+      const copyEnd = copyStart + length + overlap
+      const earliest = Math.max(voice.from, ctx.currentTime + 0.02)
+      if (copyEnd <= earliest + 0.05) continue
+      const at = Math.max(copyStart, earliest)
+      const offset = at - copyStart
+      const env = ctx.createGain()
+      // 頭：最初の複製（ムービーの曲からの受け渡し・スキップ）はそのまま、2つめからは 0.6 秒で入る
+      if (index === 0 || offset >= overlap) {
+        env.gain.setValueAtTime(1, at)
+      } else {
+        env.gain.setValueAtTime(offset / overlap, at)
+        env.gain.linearRampToValueAtTime(1, copyStart + overlap)
+      }
+      // 末尾：次の複製へ 0.6 秒で受け渡す
+      const fadeFrom = copyStart + length
+      if (at < fadeFrom) env.gain.setValueAtTime(1, fadeFrom)
+      else env.gain.setValueAtTime(Math.max(0, 1 - (at - fadeFrom) / overlap), at)
+      env.gain.linearRampToValueAtTime(0, copyEnd)
+      env.connect(voice.gain)
+      playSource(ctx, voice, buffer, at, offset, copyEnd + 0.05, env)
+    }
+  }
+
+  const startLoop = (ctx: AudioContext, anchor: number, from: number, entryFade: number): LoopVoice => {
+    const base = makeVoice(ctx)
+    const voice: LoopVoice = Object.assign(base, {
+      anchor,
+      from,
+      next: Math.max(0, Math.floor((from - anchor) / OPENING_NAME_LOOP_SECONDS) - 1),
+    })
+    if (entryFade > 0) {
+      const at = Math.max(from, ctx.currentTime)
+      voice.gain.gain.setValueAtTime(0, at)
+      voice.gain.gain.linearRampToValueAtTime(1, at + entryFade)
+    }
+    pumpLoop(ctx, voice)
+    voice.timer = window.setInterval(() => pumpLoop(ctx, voice), PUMP_INTERVAL_MS)
+    return voice
+  }
+
+  // 物語の fromT 秒からあとを、音の時計の上に並べる（zero は決めてあること）。
+  // 途中から合流するときは entryFade 秒かけて入り、いきなり大きな音から始めない
+  const scheduleFrom = (ctx: AudioContext, fromT: number, entryFade = 0) => {
+    const fromA = Math.max(zero + fromT, ctx.currentTime + 0.02)
+    const position = fromA - zero
+    const fadeIn = (voice: Voice) => {
+      if (entryFade <= 0) return
+      voice.gain.gain.setValueAtTime(0, fromA)
+      voice.gain.gain.linearRampToValueAtTime(1, fromA + entryFade)
+    }
+    if (stage === 'movie') {
+      const movie = buffers.get('movie')
+      if (movie && position < movie.duration - 0.05) {
+        movieVoice = makeVoice(ctx)
+        fadeIn(movieVoice)
+        playSource(ctx, movieVoice, movie, fromA, position)
+      }
+      // 72.0 秒ちょうど（音の時計）から、名前のループ曲へ受け渡す
+      loopVoice = startLoop(ctx, zero + OPENING_BOOKPLATE_AT, fromA, position > OPENING_BOOKPLATE_AT ? Math.max(entryFade, 0.8) : 0)
+    } else if (stage === 'name') {
+      loopVoice = startLoop(ctx, zero + OPENING_BOOKPLATE_AT, fromA, Math.max(entryFade, 0.8))
+    } else {
+      const welcome = buffers.get('welcome')
+      const into = position - welcomeAt
+      if (welcome && into < welcome.duration - 0.1) {
+        const voice = makeVoice(ctx)
+        fadeIn(voice)
+        playSource(ctx, voice, welcome, fromA, Math.max(0, into))
+      }
+    }
+  }
+
+  const neededTrack = (t: number): OpeningAudioTrack => {
+    if (stage === 'welcome') return 'welcome'
+    if (stage === 'name' || t >= OPENING_BOOKPLATE_AT - 0.5) return 'loop'
+    return 'movie'
+  }
+
+  // 猶予のあいだに音が動かなければ、音なしにする。画面が隠れているあいだは決めず、戻ったときに猶予をやりなおす
+  const goSilentLater = (ms: number) => {
+    const token = ++silentGen
+    later(() => {
+      if (token !== silentGen || disposed || status === 'playing' || document.hidden) return
+      status = 'silent'
+      notify()
+    }, ms)
+  }
+
+  // 代わりの時計で進んでいるところへ、音の時計で合流する（時刻は飛ばさない）
+  const tryJoin = () => {
+    // 画面が隠れているあいだは合流しない（裏で曲を鳴らさない）。戻ったときに、もう一度ためす
+    if (disposed || ending || !started || status === 'playing' || document.hidden) return
+    const ctx = context ?? ensureContext()
+    if (!ctx) {
+      status = 'silent'
+      notify()
+      return
+    }
+    listen(ctx)
+    if (ctx.state !== 'running') {
+      // 動き出したら statechange で、もう一度ためす（猶予のあいだだけ）
+      void ctx.resume().catch(() => {})
+      return
+    }
+    const t = time()
+    const track = neededTrack(t)
+    if (!buffers.has(track)) {
+      void decodeTrack(track).then((buffer) => { if (buffer) tryJoin() })
+      return
+    }
+    stopAllVoices()
+    zero = audioNow(ctx) - t
+    clock = 'audio'
+    status = 'playing'
+    scheduleFrom(ctx, t + START_LEAD, 0.5)
+    notify()
+  }
+
+  // 最初の再生：ムービーの曲を ctx.currentTime + 0.08 - offset に置く
+  const joinFresh = (ctx: AudioContext, offset: number) => {
+    stopAllVoices()
+    zero = ctx.currentTime + START_LEAD - offset
+    lastTime = Number.NEGATIVE_INFINITY
+    clock = 'audio'
+    status = 'playing'
+    scheduleFrom(ctx, offset)
+    notify()
+  }
+
+  const onState = () => {
+    const ctx = context
+    if (!ctx || disposed || !started) return
+    if (ctx.state === 'running') {
+      // 画面が隠れているあいだに音が動き出したら（戻りかけてまた隠れたときなど）、止めなおす
+      if (document.hidden && clock === 'audio' && !ending) {
+        pausedByVisibility = true
+        void ctx.suspend().catch(() => {})
+        return
+      }
+      pausedByVisibility = false
+      if (status !== 'playing' && !ending && performance.now() < joinUntil) tryJoin()
+      return
+    }
+    // 電話の着信などで音の時計が止まったら、代わりの時計で続ける（すぐに戻れば、また合流する）
+    if (status === 'playing' && clock === 'audio' && !pausedByVisibility && !ending) {
+      const t = time()
+      stopAllVoices()
+      switchToFallback(t)
+      status = 'starting'
+      joinUntil = performance.now() + SUSPEND_GRACE_MS
+      void ctx.resume().catch(() => {})
+      goSilentLater(SUSPEND_GRACE_MS)
+      notify()
+    }
+  }
+
+  const listen = (ctx: AudioContext) => {
+    if (listenedContext === ctx) return
+    listenedContext?.removeEventListener('statechange', onState)
+    listenedContext = ctx
+    ctx.addEventListener('statechange', onState)
+  }
+
+  // 画面が隠れているあいだは止めておき、戻ったら同じ時刻から続ける
+  const onVisibility = () => {
+    if (!started || disposed || ending) return
+    const ctx = context
+    if (document.hidden) {
+      // 戻ったときの確認は、また隠れたら取り消す（隠れているあいだに「戻れなかった」と決めない）
+      if (returnCheck) {
+        cancelLater(returnCheck)
+        returnCheck = 0
+      }
+      if (clock === 'audio' && ctx) {
+        // 戻りかけ（resume の途中）でも止める。止めたあとで動き出したら onState が止めなおす
+        pausedByVisibility = true
+        void ctx.suspend().catch(() => {})
+      } else if (clock === 'fallback' && frozenAt === null) {
+        frozenAt = performance.now()
+      }
+      return
+    }
+    if (frozenAt !== null) {
+      zeroMs += performance.now() - frozenAt
+      frozenAt = null
+    }
+    if (clock === 'audio' && ctx && (pausedByVisibility || ctx.state !== 'running')) {
+      void ctx.resume().catch(() => {})
+      returnCheck = later(() => {
+        returnCheck = 0
+        // 戻れなかった（iPhone などで操作が必要な）ときは、止まった時刻から音なしで続ける
+        if (document.hidden || disposed || !context || context.state === 'running' || clock !== 'audio') return
+        pausedByVisibility = false
+        const t = time()
+        stopAllVoices()
+        switchToFallback(t)
+        status = 'silent'
+        notify()
+      }, SUSPEND_GRACE_MS)
+    } else if (clock === 'fallback' && status === 'starting') {
+      // 隠れているあいだは合流も「音なし」の判断も止めていたので、ここで猶予をやりなおす
+      joinUntil = performance.now() + SUSPEND_GRACE_MS
+      goSilentLater(SUSPEND_GRACE_MS)
+      tryJoin()
+    }
+  }
+
+  const applyMute = () => {
+    const ctx = context
+    if (!ctx || !nodes) return
+    rampParam(nodes.mute.gain, muted ? 0 : 1, ctx.currentTime, 0.25)
+  }
+
+  const session: OpeningAudioSession = {
+    start(offset = 0) {
+      if (disposed || started) return
+      started = true
+      const from = Math.max(0, offset)
+      stage = from >= OPENING_BOOKPLATE_AT ? 'name' : 'movie'
+      lastTime = Number.NEGATIVE_INFINITY
+      switchToFallback(from)
+      status = 'starting'
+      joinUntil = performance.now() + SUSPEND_GRACE_MS
+      document.addEventListener('visibilitychange', onVisibility)
+      const ctx = context ?? ensureContext()
+      if (ctx) listen(ctx)
+      if (ctx && ctx.state === 'running' && buffers.has(neededTrack(from))) {
+        joinFresh(ctx, from)
+      } else {
+        tryJoin()
+        goSilentLater(SUSPEND_GRACE_MS)
+        notify()
+      }
+      // 暗転のあいだにタブを離れていたら、始めた時刻で止めておく（裏でムービーを進めない）
+      if (document.hidden) onVisibility()
+    },
+    skipToName() {
+      if (disposed || !started || stage !== 'movie') return
+      stage = 'name'
+      const ctx = context
+      if (clock === 'audio' && ctx && ctx.state === 'running' && status === 'playing') {
+        stopVoice(movieVoice, 0.8)
+        movieVoice = null
+        stopVoice(loopVoice, 0)
+        const anchor = ctx.currentTime + 0.03
+        zero = anchor - OPENING_BOOKPLATE_AT
+        loopVoice = startLoop(ctx, anchor, anchor, 1.0)
+        return
+      }
+      stopAllVoices()
+      switchToFallback(OPENING_BOOKPLATE_AT)
+      // 音の時計が止まっていたとき（戻ったばかりで動いていない など）：猶予を始めなおし、
+      // このタップの中の resume で動き出したら statechange で合流する。動かなければ「音なし」へ
+      if (status !== 'silent') {
+        status = 'starting'
+        joinUntil = performance.now() + SUSPEND_GRACE_MS
+        goSilentLater(SUSPEND_GRACE_MS)
+      }
+      notify()
+      tryJoin()
+    },
+    playWelcome() {
+      if (disposed || !started || stage === 'welcome') return
+      stage = 'welcome'
+      welcomeAt = time()
+      const ctx = context
+      if (clock !== 'audio' || !ctx || ctx.state !== 'running') return
+      stopVoice(loopVoice, 1.2)
+      loopVoice = null
+      stopVoice(movieVoice, 0.8)
+      movieVoice = null
+      const play = (buffer: AudioBuffer) => {
+        if (disposed || ending || stage !== 'welcome' || !context || clock !== 'audio') return
+        const into = time() - welcomeAt
+        // 読み込みが遅れたときは、名前を決めた瞬間から大きく遅れてまでは鳴らさない
+        if (into > 1.2) return
+        playSource(context, makeVoice(context), buffer, context.currentTime + 0.02, Math.max(0, into))
+      }
+      const buffer = buffers.get('welcome')
+      if (buffer) play(buffer)
+      else void decodeTrack('welcome').then((loaded) => { if (loaded) play(loaded) })
+    },
+    fadeOutAll(seconds) {
+      if (disposed) return
+      ending = true
+      const ctx = context
+      if (!ctx || !nodes) {
+        stopAllVoices()
+        return
+      }
+      rampParam(nodes.fade.gain, 0, ctx.currentTime, seconds)
+      later(stopAllVoices, seconds * 1000 + 100)
+    },
+    setMuted(next) {
+      if (disposed) return
+      muted = next
+      applyMute()
+      notify()
+    },
+    toggleSound() {
+      if (disposed) return
+      // ボタンの表示どおりに動く：「音を消す」と出ているとき（鳴っている・始める前・音が出る設定のまま合流を待っている）は、
+      // 消す・出すを切りかえるだけ（待っているあいだに消したら、あとで合流しても消えたまま）
+      if (!started || status === 'playing' || (status === 'starting' && !muted)) {
+        session.setMuted(!muted)
+        return
+      }
+      // 「音を出す」と出ているとき（鳴らせていない・消したまま待っている）：このタップの中で音を動かし、
+      // 読めなかった曲は取りなおして、いまの時刻から合流する
+      const ctx = ensureContext()
+      if (!ctx) return
+      unlock(ctx)
+      listen(ctx)
+      muted = false
+      applyMute()
+      retryFailedTracks()
+      status = 'starting'
+      joinUntil = performance.now() + RETRY_GRACE_MS
+      notify()
+      tryJoin()
+      goSilentLater(RETRY_GRACE_MS)
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      timers.forEach((id) => window.clearTimeout(id))
+      timers.clear()
+      voices.forEach((voice) => window.clearInterval(voice.timer))
+      sources.forEach((source) => {
+        try { source.stop() } catch { /* 停止済み */ }
+        try { source.disconnect() } catch { /* 切りはなし済み */ }
+      })
+      sources.clear()
+      voices.forEach((voice) => {
+        try { voice.gain.disconnect() } catch { /* 切りはなし済み */ }
+      })
+      voices.clear()
+      if (nodes) {
+        try {
+          nodes.fade.disconnect()
+          nodes.mute.disconnect()
+          nodes.volume.disconnect()
+        } catch {
+          // 切りはなし済み
+        }
+        nodes = null
+      }
+      listenedContext?.removeEventListener('statechange', onState)
+      listenedContext = null
+      document.removeEventListener('visibilitychange', onVisibility)
+      // 画面を隠したときに止めた AudioContext は、次に使えるよう戻しておく
+      if (pausedByVisibility && context) void context.resume().catch(() => {})
+    },
+    time,
+    isStarted: () => started,
+    clockSource: () => clock,
+    activeSources: () => sources.size,
+    snapshot: () => ({ status, muted }),
+  }
+  return session
+}

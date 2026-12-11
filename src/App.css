@@ -19641,6 +19641,14 @@ html.motion-reduced .salon-role-name.is-holographic { animation: none; }
   cursor: pointer;
 }
 
+/* オープニング（プレビュー）：シーンの一覧の前に、全体管理と同じく横いっぱいで置く */
+.scene-playback-opening {
+  width: 100%;
+  margin-bottom: 6px;
+  border-color: rgba(242, 210, 138, 0.3);
+  background: rgba(242, 210, 138, 0.08);
+}
+
 @keyframes scenePlaybackMenuIn {
   from { opacity: 0; transform: translateY(-6px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -19820,219 +19828,12 @@ html.motion-reduced .habitat-area-cue { animation: none; }
 html.motion-reduced .player-name-join-curtain { display: none; }
 html.motion-reduced .player-name-join-curtain{display: none;}
 
-.player-name-registration-entry-curtain {
-  position: fixed;
-  z-index: 0;
-  inset: 0;
-  background: #000;
-  pointer-events: none;
-  animation: player-name-curtain-dissolve 1200ms ease-in-out forwards;
-}
-
-.player-name-registration-panel { position: relative; z-index: 1; }
-.player-name-registration.is-intro-entering .player-name-registration-panel { animation: player-name-panel-arrive 1200ms ease-in-out both; }
-.player-name-registration.is-intro-entering:not(.is-intro-ready) .player-name-registration-caret { display: none; }
-
-@keyframes player-name-curtain-dissolve {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
-@keyframes player-name-panel-arrive {
-  from { opacity: 0; transform: translateY(12px); filter: blur(7px); }
-  to { opacity: 1; transform: translateY(0); filter: blur(0); }
-}
-
-html.motion-reduced .player-name-registration-entry-curtain { display: none; }
-html.motion-reduced .player-name-registration.is-intro-entering .player-name-registration-panel { animation: none; }
-
-/* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
-html.motion-reduced .player-name-registration-entry-curtain { display: none; }
-html.motion-reduced .player-name-registration.is-intro-entering .player-name-registration-panel { animation: none; }
-
-.player-name-registration-panel {
-  width: min(520px, 100%);
-  padding: clamp(26px, 5vw, 44px);
-  border: 1px solid rgba(242, 210, 138, 0.34);
-  color: #f0eee6;
-  background: rgba(5, 32, 22, 0.94);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.34);
-  text-align: center;
-}
-.player-name-registration-kicker { color: #f2d28a; font-size: 11px; letter-spacing: .2em; }
-.player-name-registration-icon { margin-top: 20px; color: #f2d28a; }
-.player-name-registration-panel h1 { margin: 12px 0; color: #f2ead2; font-size: clamp(24px, 5vw, 34px); font-weight: 400; line-height: 1.55; }
-.player-name-registration-panel > p { margin: 0 0 22px; color: #bdccbf; font-size: 13px; line-height: 1.85; }
-.player-name-registration-panel > label { display: block; margin: 0 0 7px; text-align: left; color: #f2d28a; font-size: 12px; }
-.player-name-registration-panel > label small { color: #afc5b6; }
-.player-name-registration-panel > input {
-  display: block;
-  width: 100%;
-  min-height: 52px;
-  padding: 11px 14px;
-  border: 1px solid rgba(242, 210, 138, 0.42);
-  border-radius: 4px;
-  color: #f4ecd8;
-  background: rgba(255, 252, 237, 0.08);
-  font: inherit;
-  font-size: 18px;
-}
-.player-name-registration-panel > input:focus { outline: 2px solid rgba(242, 210, 138, 0.36); outline-offset: 2px; }
-.player-name-registration-submit {
-  display: inline-flex;
-  min-height: 50px;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  width: 100%;
-  margin-top: 16px;
-  padding: 12px 18px;
-  border: 1px solid #ead9a6;
-  border-radius: 4px;
-  color: #173624;
-  background: #f0dfad;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.player-name-registration-submit:hover { background: #fff0c4; }
-.player-name-registration-error { margin: 10px 0 0; color: #f2b39b; font-size: 13px; }
-.player-name-registration-panel > small { display: block; margin-top: 14px; color: #9db4a4; font-size: 11px; }
-
-
-/* 名前登録のデジタル端末表示。 */
-.player-name-registration-terminal { position: relative; border-color: rgba(134, 214, 255, 0.42); box-shadow: 0 0 0 1px rgba(134, 214, 255, 0.08), 0 28px 80px rgba(0, 0, 0, 0.36); }
-.player-name-registration-terminal::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(0deg, transparent 0, transparent 3px, rgba(134, 214, 255, 0.025) 4px);
-  pointer-events: none;
-}
-.player-name-registration-terminal > * { position: relative; z-index: 1; }
-.player-name-registration-terminal-bar {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: -12px -12px 22px;
-  padding: 9px 10px;
-  border-bottom: 1px solid rgba(134, 214, 255, 0.18);
-  color: #a7c3c9;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 10px;
-  letter-spacing: .08em;
-}
-.terminal-dot { width: 9px; height: 9px; border-radius: 50%; }
-.terminal-dot.is-red { background: #db8074; }
-.terminal-dot.is-yellow { background: #e2c66e; }
-.terminal-dot.is-green { background: #78b98c; }
-.player-name-registration-terminal-title { margin-left: 4px; }
-.player-name-registration-status { margin-left: auto; color: #86d8a5; }
-.player-name-registration-kicker { display: inline-flex; align-items: center; gap: 8px; color: #86d8ff; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; letter-spacing: .18em; }
-.player-name-registration-typewriter { min-height: 2.9em; color: #e7f5ed; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Yu Mincho", "Hiragino Mincho ProN", monospace; }
-.player-name-registration-caret { margin-left: 4px; color: #86d8ff; animation: player-name-caret-blink 900ms steps(1) infinite; }
-.player-name-registration-loading { color: #86c9d8; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
-.player-name-registration-confirm > p { color: #d2dfd2; font-size: 16px; line-height: 1.8; }
-.player-name-registration-confirm strong { color: #f2d28a; font-weight: 500; }
-.player-name-registration-confirm-actions { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
-.player-name-registration-edit { min-height: 44px; padding: 8px 12px; border: 1px solid rgba(242, 210, 138, .28); color: #d2dfd2; background: transparent; font: inherit; cursor: pointer; }
-.player-name-registration-edit:hover { background: rgba(242, 210, 138, .08); }
-@keyframes player-name-caret-blink { 0%, 48% { opacity: 1; } 49%, 100% { opacity: 0; } }
-html.motion-reduced .player-name-registration-caret { animation: none; }
-@media (max-width: 520px) {
-  .player-name-registration-confirm-actions { grid-template-columns: 1fr; }
-}
-
-
-/* 初回登録のスタート画面と、白背景でも読める名前入力欄。 */
-.player-name-registration-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  margin-top: 4px;
-}
-
-.player-name-registration-form > label {
-  color: #f2d28a;
-  font-size: 13px;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.player-name-registration-form > label small {
-  color: #afc5b6;
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.player-name-registration-form > input {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  min-height: 52px;
-  padding: 11px 14px;
-  border: 1px solid rgba(242, 210, 138, 0.62);
-  border-radius: 4px;
-  color: #173624;
-  -webkit-text-fill-color: #173624;
-  caret-color: #173624;
-  background: #f8f4e8;
-  font: inherit;
-  font-size: 18px;
-  font-weight: 500;
-  color-scheme: light;
-}
-
-.player-name-registration-form > input::placeholder {
-  color: #66766a;
-  -webkit-text-fill-color: #66766a;
-  opacity: 1;
-}
-
-.player-name-registration-form > input:focus {
-  outline: 2px solid #86d8ff;
-  outline-offset: 2px;
-}
-
-.player-name-registration-form > input:-webkit-autofill,
-.player-name-registration-form > input:-webkit-autofill:hover,
-.player-name-registration-form > input:-webkit-autofill:focus {
-  -webkit-text-fill-color: #173624;
-  box-shadow: 0 0 0 1000px #f8f4e8 inset;
-}
-
-.player-name-registration-form > .player-name-registration-submit {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 520px) {
-  .player-name-registration-form {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-
-  .player-name-registration-form > label,
-  .player-name-registration-form > label small {
-    display: block;
-    white-space: normal;
-  }
-}
-
-
 /* ウェルカム表示のあとは、独立した黒レイヤーの実フェード完了後にシーン1へ遷移する。 */
 .player-name-registration.is-dissolving-to-scene1 {
   pointer-events: none;
 }
 
 /* 物語開始の黒幕フェードは、サイト内の静止設定（html.motion-reduced）のときだけ省く。 */
-
-.player-name-registration-departure-note {
-  margin: 12px 0 0;
-  color: #9db4a4;
-  font-size: 12px;
-  line-height: 1.8;
-}
 
 
 /* 日本語のセリフ・テロップ・操作文字を、背景から読み取りやすい太さに統一する。 */

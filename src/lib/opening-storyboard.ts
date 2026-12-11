@@ -1,0 +1,285 @@
+// オープニング（学びの書がひらいて、絵本のムービー → 「あなたの名前を教えて」）の絵コンテ。
+// 絵コンテの JSON（OPENING_STORYBOARD）はそのまま差し替えられるよう、下の定数は自己完結した値だけで書く。
+// 画像の URL や、テロップを一列に並べたものは、定数の外（ファイルの最後）で組み立てる。
+import { siteUrl } from '@/lib/site-root'
+
+export type OpeningCaption = { text: string; start: number; end: number }
+export type OpeningCamera = 'push-in' | 'pull-out' | 'pan-left' | 'pan-right' | 'drift' | 'still'
+export type OpeningOverlay = 'none' | 'glow' | 'learning-pages' | 'four-assets' | 'echo-forms' | 'community' | 'circulation'
+
+export type OpeningSpread = {
+  id: string
+  purpose?: string
+  // 絵本に描く絵（OPENING_ILLUSTRATION_FILES のキー）。'paper' は紙だけ
+  illustration: string
+  // カメラの寄りの中心（0〜1）
+  focus: { x: number; y: number }
+  camera: OpeningCamera
+  overlay: OpeningOverlay
+  // 重ねる絵が出る時刻（見開きの始まりからの秒）。なければ決まった間隔で出す
+  overlayTimes?: number[]
+  // 四つの財産の下に小さく添える名前（絵コンテで指定したときだけ）
+  overlayLabels?: string[]
+  // 見開きの始まりからの秒
+  captions: OpeningCaption[]
+  musicMood?: string
+}
+
+export type OpeningNamePage = {
+  bookplateLabel: string
+  title: string
+  hint: string
+  placeholder: string
+  submitLabel: string
+  emptyError: string
+  confirmTemplate: string
+  confirmYes: string
+  confirmNo: string
+  welcomeTitleTemplate: string
+  welcomeCaption: string
+}
+
+export type OpeningStoryboard = {
+  voice?: string
+  // 物語の 0 秒からの秒
+  intro: { captions: OpeningCaption[] }
+  spreads: OpeningSpread[]
+  namePage: OpeningNamePage
+  rationale?: string
+}
+
+// 音楽は 80 BPM・4/4（1小節 = 3.0 秒）。この格子に合わせて作曲されている。
+export const OPENING_BAR_SECONDS = 3
+export const OPENING_INTRO_SECONDS = 9
+export const OPENING_SPREAD_SECONDS = 9
+// 蔵書票（名前を書く札）が上がってくる時刻。名前のループ曲もこの時刻ちょうどに始まる
+export const OPENING_BOOKPLATE_AT = 72
+// ページをめくる時刻 T の 0.7 秒前からめくり始め、0.5 秒後にめくり終える
+export const OPENING_FLIP_BEFORE = 0.7
+export const OPENING_FLIP_AFTER = 0.5
+// 重ねた絵は、めくる時刻の 0.9 秒前までに消しておく（めくっている紙に半分だけ残らないように）
+export const OPENING_OVERLAY_CLEAR_BEFORE = 0.9
+export const OPENING_OVERLAY_FADE_SECONDS = 0.6
+// 始まりの 9 秒（閉じた本 → 光 → 表紙がひらく → 最初の絵）
+export const OPENING_INTRO_TIMING = {
+  bookIn: [0.3, 2.2],
+  lightGather: [3.0, 6.0],
+  coverOpen: [6.0, 7.4],
+  bloomAt: 7.0,
+  firstPageIn: [8.0, 9.0],
+} as const
+// 名前のループ曲：12.0 秒ごとに次の複製を重ね、末尾の 0.6 秒で受け渡す
+export const OPENING_NAME_LOOP_SECONDS = 12
+export const OPENING_NAME_LOOP_OVERLAP = 0.6
+
+// 絵コンテの絵 → サイトに置いた最適化済みの絵（横 1280px の WebP）
+export const OPENING_ILLUSTRATION_FILES: Record<string, string> = {
+  'learning-story/01-meeting.webp': 'meguru/opening/pages/meeting.webp',
+  'learning-story/02-learning.webp': 'meguru/opening/pages/learning.webp',
+  'learning-story/03-sharing.webp': 'meguru/opening/pages/sharing.webp',
+  'learning-story/04-realizing.webp': 'meguru/opening/pages/realizing.webp',
+  'evolution-prelude/01-unwell.webp': 'meguru/opening/pages/unwell.webp',
+  'evolution-prelude/02-learning-power.webp': 'meguru/opening/pages/learning-power.webp',
+  'evolution-prelude/03-growing-radiance.webp': 'meguru/opening/pages/radiance.webp',
+  'meguru/assets/illustrations/01-awakening.webp': 'meguru/opening/pages/awakening.webp',
+  'salon/atelier-landscape.webp': 'meguru/opening/pages/atelier.webp',
+  'salon/atelier-desk-landscape.webp': 'meguru/opening/pages/atelier-desk.webp',
+  'quadrant2/second-quadrant-garden.webp': 'meguru/opening/pages/garden.webp',
+  'video-learning/assets/emblem-wall.webp': 'meguru/opening/pages/emblem.webp',
+  'learning-library/background-landscape.webp': 'meguru/opening/pages/library.webp',
+}
+
+// 水彩ではない（厚塗りの）絵。絵本の水彩の絵となじむよう、ごく軽く色をおさえる
+export const OPENING_PAINTERLY_ILLUSTRATIONS: readonly string[] = [
+  'salon/atelier-landscape.webp',
+  'salon/atelier-desk-landscape.webp',
+  'quadrant2/second-quadrant-garden.webp',
+  'video-learning/assets/emblem-wall.webp',
+  'learning-library/background-landscape.webp',
+]
+
+export const OPENING_STORYBOARD: OpeningStoryboard = {
+  intro: {
+    captions: [
+      { text: 'しずかな夜の庭に、\n一冊の本がある。', start: 1, end: 4.4 },
+      { text: 'その名は、学びの書。\nいま、そっと表紙がひらく。', start: 4.8, end: 8.6 },
+    ],
+  },
+  spreads: [
+    {
+      id: 'salon',
+      purpose: '夜の庭で表紙がひらくと、ページに水彩の夜明けがひろがる（本の外は夜、本の中は朝）。最初にサロンの名前と「お金と暮らしを学ぶ場所」であることを名乗り、続けて「めぐる」の意味（学びは暮らしへ、暮らしは次の学びへ）を先に示す。カメラは朝の光へゆっくり寄る。光のあとの最初のページを、写真のような紋章ではなく水彩の絵にする。',
+      illustration: 'meguru/assets/illustrations/01-awakening.webp',
+      focus: { x: 0.65, y: 0.55 },
+      camera: 'push-in',
+      overlay: 'none',
+      captions: [
+        { text: 'お金と暮らしを学ぶ、\nめぐるマネーサロン。', start: 0.9, end: 4.5 },
+        { text: '学びは、暮らしへ。\n暮らしは、次の学びへ。', start: 4.8, end: 8.2 },
+      ],
+      musicMood: '夜明け。7.0秒の光のあと、9.0秒の小節の頭でオルゴールが主題をはじめて歌う。弦はうすく、ハープは根音だけ。へ長調、mp。ゆっくりと、景色がひらけていく驚きを。',
+    },
+    {
+      id: 'pages',
+      purpose: 'めぐりの入口は動画のレッスン。見終えるたびに学びのページ（初級・中級・上級）が生まれ、学びの書にたまっていくことを、本から一枚ずつ立ちのぼる紙で見せる。1枚目の紙はテロップBと同じ4.5秒に出し、3枚とも7.5秒（重ねた絵が消えはじめる時刻）より前に出きる。カメラは右へ振り、スタンドのスマートフォン（レッスン動画）を最後まで画面に収める。',
+      illustration: 'learning-story/02-learning.webp',
+      focus: { x: 0.85, y: 0.5 },
+      camera: 'pan-right',
+      overlay: 'learning-pages',
+      overlayTimes: [4.5, 5.25, 6],
+      captions: [
+        { text: 'はじまりは、\n動画のレッスンから。', start: 0.9, end: 4.2 },
+        { text: '見終えるたびに、\n学びの書にページがふえる。', start: 4.5, end: 8.2 },
+      ],
+      musicMood: 'やさしく、興味しんしん。主題のつづきで高いファまで上り、ハープが4分音符で歩きだす。学びのページが立ちのぼる22.5／23.25／24.0秒（見開き内4.5／5.25／6.0）に、小さなガラスのきらめきを一つずつ、拍の上で。',
+    },
+    {
+      id: 'companion',
+      purpose: 'ページを渡すと育つ、ふしぎな相棒（名前は出さない）。育つにつれて姿が変わることも、相棒を主語にした前の文につなげて伝える。金の光の粒がページから相棒へ立ちのぼる。focus x を0.2にして、相棒の顔が本のとじ目にかからず右ページに収まるようにした。',
+      illustration: 'learning-story/03-sharing.webp',
+      focus: { x: 0.2, y: 0.45 },
+      camera: 'drift',
+      overlay: 'glow',
+      overlayTimes: [1.5],
+      captions: [
+        { text: '集めたページを渡すと、\nふしぎな相棒が育つ。', start: 0.9, end: 4.5 },
+        { text: '育つにつれて、\nすがたも変わっていく。', start: 4.8, end: 8.2 },
+      ],
+      musicMood: 'あたたかく、やわらかく。27.0秒の偽終止（Dm）から木管が中間部の旋律を歌い、ハープの8分音符とはじく低音が支える。28.5秒から金の粒が立ちのぼるのに合わせて少しふくらみ、「すがたも変わっていく」で落ち着く。',
+    },
+    {
+      id: 'assets',
+      purpose: '「豊かさは、お金だけじゃない」。「お金」の語と同時に金貨（金融資産）、続く「自分の力・つながり・経験」の語に合わせてガラスの芽（人的資産）・花のハート（関係資産）・折り鶴（経験資産）が拍の上で出る。お金を増やす話にはせず、人生を支える四つの資産として見せる。',
+      illustration: 'paper',
+      focus: { x: 0.5, y: 0.5 },
+      camera: 'still',
+      overlay: 'four-assets',
+      overlayTimes: [2.25, 4.5, 5.25, 6],
+      captions: [
+        { text: '豊かさは、\nお金だけじゃない。', start: 0.9, end: 4.2 },
+        { text: '自分の力も、つながりも、\n経験も、大切な資産。', start: 4.5, end: 8.2 },
+      ],
+      musicMood: '澄んで、前向きに。Am7→Dm7→Gm7→C7と下りながら主題の再現へ向かう。アイコンが出る38.25／40.5／41.25／42.0秒（金貨・芽・花のハート・折り鶴）に、やわらかな鐘を一つずつ。42.0秒からオルゴールが旋律に重なる。',
+    },
+    {
+      id: 'daily',
+      purpose: '一日二回、集めたページから問いかけが届き（日々の問いかけ）、学びをふりかえれることを伝える。ふりかえるたびに学びが暮らしの中で芽を出す、を芽のある庭に重ね、「学びは暮らしへ」をもう一度感じさせる。この庭はシーン1で目を覚ます庭と同じ場所で、物語への橋にもなる。芽が切れないよう focus を (0.8, 0.55) にして芽へ寄る。',
+      illustration: 'quadrant2/second-quadrant-garden.webp',
+      focus: { x: 0.8, y: 0.55 },
+      camera: 'push-in',
+      overlay: 'none',
+      captions: [
+        { text: '一日二回、集めたページから\n問いかけが届く。', start: 0.9, end: 4.3 },
+        { text: 'ふりかえるたび、\n学びは暮らしの中で芽を出す。', start: 4.6, end: 8.2 },
+      ],
+      musicMood: 'いちばん明るい日なた。45.0秒で主題が戻り、弦がふくらみ、木管の対旋律が主題と反対向きに動く。にぎやかすぎず、毎日の暮らしのように安定した歩みで、カメラが芽に寄っていく。',
+    },
+    {
+      id: 'together',
+      purpose: 'ひとりで学ぶのではないこと。チャットで仲間と語りあい、ワークショップでみんなで考えあう。はじめ方と続け方を一緒に考える場であることを「はじめるのも、続けるのも、ひとりじゃない」にこめる。主宰の名前は出さない。アバターと吹き出しは前半のテロップのあいだに拍の上で入る。',
+      illustration: 'salon/atelier-landscape.webp',
+      focus: { x: 0.5, y: 0.45 },
+      camera: 'pull-out',
+      overlay: 'community',
+      overlayTimes: [1.5, 2.25, 3, 3.75],
+      captions: [
+        { text: 'チャットで語りあい、\nワークショップで考えあう。', start: 0.9, end: 4.5 },
+        { text: 'はじめるのも、続けるのも、\nひとりじゃない。', start: 4.8, end: 8.2 },
+      ],
+      musicMood: 'いちばんあたたかく、にぎやか。木管の対旋律が主題の10度下で寄りそい、会話のように受けこたえる。アバターが入る55.5／56.25／57.0／57.75秒は拍の上で、はじく低音が軽く弾む。仲間と一緒にいる夕暮れの気分。',
+    },
+    {
+      id: 'your-turn',
+      purpose: '亀の紋章を見せたまま「急がなくていい。亀のように、一歩ずつ。」と、あせらせない言葉を置く。67.5秒に円い矢印の輪が描かれ、69.0秒に曲が主和音へ戻るところで「あなたの番がめぐってきた」が読まれる。めぐりが見る人に届いたところで、72.0秒に蔵書票の「あなたの名前を教えて」へそのままつなぐ。',
+      illustration: 'video-learning/assets/emblem-wall.webp',
+      focus: { x: 0.5, y: 0.45 },
+      camera: 'push-in',
+      overlay: 'circulation',
+      overlayTimes: [4.5],
+      captions: [
+        { text: '急がなくていい。\n亀のように、一歩ずつ。', start: 0.9, end: 4.5 },
+        { text: 'さあ、\nあなたの番がめぐってきた。', start: 4.8, end: 8.2 },
+      ],
+      musicMood: 'いちばん歌う。65.25秒ごろ主題の最高音（高いファ）を長くのばし、67.5秒に輪が描かれはじめ、69.0秒、「めぐってきた」が読まれるところで主和音Fに着地する（旋律は主題が始まったラに戻る＝めぐる）。そのまま72.0秒までのばし、同じ和音から名前のループへ切れ目なく渡す。',
+    },
+  ],
+  namePage: {
+    bookplateLabel: 'この本の持ち主',
+    title: 'あなたの名前を教えて',
+    hint: 'この本は、きょうからあなたのもの。',
+    placeholder: 'ニックネームでもいいよ',
+    submitLabel: '書きこむ',
+    emptyError: 'まだ白紙のまま。名前を書いてみて。',
+    confirmTemplate: '持ち主は「{name}」さん、これでいい？',
+    confirmYes: 'はじめる',
+    confirmNo: '書きなおす',
+    welcomeTitleTemplate: 'ようこそ、{name}さん',
+    welcomeCaption: 'そっと目をとじて。\nあなたの物語が、はじまる。',
+  },
+}
+
+/* ---------- ここから下は、上の絵コンテから組み立てる値 ---------- */
+
+/** 見開き index（0 始まり）が始まる、物語の時刻（秒） */
+export function openingSpreadStart(index: number): number {
+  return OPENING_INTRO_SECONDS + index * OPENING_SPREAD_SECONDS
+}
+
+/** 絵コンテの絵を、サイト内の URL にする（紙だけ・表にない絵は null） */
+export function openingIllustrationUrl(illustration: string): string | null {
+  const file = OPENING_ILLUSTRATION_FILES[illustration]
+  return file ? siteUrl(file) : null
+}
+
+const clamp01 = (value: unknown, fallback = 0.5) => (
+  typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback
+)
+
+export type OpeningSpreadView = OpeningSpread & {
+  index: number
+  start: number
+  url: string | null
+  painterly: boolean
+  focusX: number
+  focusY: number
+}
+
+// 蔵書票の時刻までに始まる見開きだけを使う（音楽の格子は固定なので、7 見開きまで）
+export const OPENING_SPREADS: OpeningSpreadView[] = OPENING_STORYBOARD.spreads
+  .filter((_, index) => openingSpreadStart(index) < OPENING_BOOKPLATE_AT)
+  .map((spread, index) => ({
+    ...spread,
+    index,
+    start: openingSpreadStart(index),
+    url: openingIllustrationUrl(spread.illustration),
+    painterly: OPENING_PAINTERLY_ILLUSTRATIONS.includes(spread.illustration),
+    focusX: clamp01(spread.focus?.x),
+    focusY: clamp01(spread.focus?.y),
+  }))
+
+export type OpeningTimedCaption = OpeningCaption & { key: string }
+
+// 始まりのテロップと、各見開きのテロップを、物語の時刻で一列に並べたもの
+export const OPENING_CAPTIONS: OpeningTimedCaption[] = [
+  ...OPENING_STORYBOARD.intro.captions.map((caption, index) => ({ ...caption, key: `intro-${index}` })),
+  ...OPENING_SPREADS.flatMap((spread) => spread.captions.map((caption, index) => ({
+    text: caption.text,
+    start: spread.start + caption.start,
+    end: spread.start + caption.end,
+    key: `${spread.id}-${spread.index}-${index}`,
+  }))),
+].sort((a, b) => a.start - b.start)
+
+// 名前の終わりに「さん」「様」がついていたら、文面の「{name}さん」と重ならないように外す（保存する名前はそのまま）
+const OPENING_NAME_HONORIFIC = /\s*(?:さん|さま|様)$/u
+
+/** 文面に入れるための名前（「山田さん」→「山田」。外すと空になるときはそのまま） */
+export function openingNameForText(name: string): string {
+  const trimmed = name.trim()
+  return trimmed.replace(OPENING_NAME_HONORIFIC, '').trim() || trimmed
+}
+
+/** 文面の {name} を名前に置きかえる */
+export function fillOpeningTemplate(template: string, name: string): string {
+  return template.split('{name}').join(openingNameForText(name))
+}

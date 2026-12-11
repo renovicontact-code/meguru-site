@@ -1,115 +1,56 @@
 import { siteUrl } from '@/lib/site-root'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, BookOpen, Check, UserRound } from 'lucide-react'
-import { SALON_DISPLAY_NAME_MAX_LENGTH } from '../lib/salon-profile'
-import { playDigitalAcquire, playDigitalPop, playDigitalTick } from '../lib/digital-audio'
+import { ArrowRight } from 'lucide-react'
+import { playDigitalPop } from '../lib/digital-audio'
+import { preloadOpeningAudio, prepareOpeningAudio } from '../lib/opening-audio'
+import { preloadOpeningEntry } from '../lib/opening-assets'
+import OpeningStorybook from './OpeningStorybook'
 
 type PlayerNameRegistrationProps = {
   initialName: string
   error: string
   onRegister: (name: string) => boolean
+  /** シーン一覧の「オープニング」から見るプレビュー。名前も進み具合も保存せず、最後はトップへ戻る */
+  preview?: boolean
 }
 
-function useTypewriter(text: string, active: boolean) {
-  const [output, setOutput] = useState('')
-  const [done, setDone] = useState(false)
+const SCENE1_URL = 'meguru/scene2/index.html?start=scene1'
 
-  useLayoutEffect(() => {
-    if (!active) {
-      setOutput('')
-      setDone(false)
-      return
-    }
-    setOutput('')
-    setDone(false)
-    let index = 0
-    const timer = window.setInterval(() => {
-      index += 1
-      setOutput(text.slice(0, index))
-      if (index % 3 === 0) playDigitalTick()
-      if (index >= text.length) {
-        window.clearInterval(timer)
-        setDone(true)
-      }
-    }, 42)
-    return () => window.clearInterval(timer)
-  }, [text, active])
-
-  return { output, done }
-}
-
-export default function PlayerNameRegistration({ initialName, error, onRegister }: PlayerNameRegistrationProps) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const welcomeSoundPlayed = useRef(false)
+// 入口（サロンに参加する）→ 暗転 → 学びの書のオープニング（絵本のムービー → 蔵書票に名前） → 暗転 → シーン1
+export default function PlayerNameRegistration({ initialName, error, onRegister, preview = false }: PlayerNameRegistrationProps) {
   const joinCurtainRef = useRef<HTMLDivElement>(null)
   const departureCurtainRef = useRef<HTMLDivElement>(null)
-  const [phase, setPhase] = useState<'entry' | 'intro' | 'input' | 'confirm' | 'welcome'>('entry')
+  const [phase, setPhase] = useState<'entry' | 'opening'>('entry')
   const [joinStage, setJoinStage] = useState<'idle' | 'fade-out' | 'hold' | 'fade-in'>('idle')
-  const [introReady, setIntroReady] = useState(false)
-  const [value, setValue] = useState(initialName === 'あなた' ? '' : initialName)
-  const [inputError, setInputError] = useState('')
-  const [confirmedName, setConfirmedName] = useState('')
   const [departing, setDeparting] = useState(false)
   const joining = joinStage !== 'idle'
-  const heading = phase === 'entry'
-    ? ''
-    : phase === 'intro'
-      ? 'はじめまして。'
-      : phase === 'input'
-        ? 'お名前を教えてください。'
-        : phase === 'confirm'
-          ? 'この名前でよろしいですか？'
-          : `ようこそ、${confirmedName}様`
-  const typewriterActive = phase === 'intro'
-    ? introReady
-    : phase === 'input' ? joinStage === 'idle' : phase !== 'entry'
-  const { output, done } = useTypewriter(heading, typewriterActive)
+  // 暗転があけはじめたら、オープニングの時計を動かす
+  const revealed = phase === 'opening' && (joinStage === 'fade-in' || joinStage === 'idle')
+  const destination = preview ? '' : SCENE1_URL
 
+  // 入口の画面を開いたときから、学びの書の絵と曲を読みこんでおく
   useEffect(() => {
-    if (phase !== 'intro') return
-    const reduced = document.documentElement.classList.contains('motion-reduced')
-    // ディゾルブ完了イベントを優先し、環境によってイベントが来ない場合だけ時間で補完する。
-    const timer = window.setTimeout(() => setIntroReady(true), reduced ? 0 : 1300)
-    return () => window.clearTimeout(timer)
-  }, [phase])
-
-  useEffect(() => {
-    if (phase === 'input' && done) inputRef.current?.focus({ preventScroll: true })
-  }, [phase, done])
-
-  useEffect(() => {
-    if (phase !== 'welcome' || welcomeSoundPlayed.current) return
-    welcomeSoundPlayed.current = true
-    playDigitalAcquire()
-  }, [phase])
-
-  useEffect(() => {
-    if (phase !== 'welcome' || !done) return
-    // OSの「動作を減らす」だけが有効な場合でも、すみかがフル設定なら
-    // 物語開始の暗転は省略しない。サイト内で静止設定を選んだときだけ即時遷移にする。
-    const siteReduced = document.documentElement.classList.contains('motion-reduced')
-    if (siteReduced) {
-      const navigationTimer = window.setTimeout(() => {
-        window.location.replace(siteUrl('meguru/scene2/index.html?start=scene1'))
-      }, 3000)
-      return () => window.clearTimeout(navigationTimer)
-    }
-    // 歓迎文を読み切って3秒間保持するまでは、暗転レイヤー自体を生成しない。
-    const fadeTimer = window.setTimeout(() => setDeparting(true), 3000)
-    return () => window.clearTimeout(fadeTimer)
-  }, [phase, done])
+    preloadOpeningAudio()
+    preloadOpeningEntry()
+  }, [])
 
   useEffect(() => {
     if (!departing) return
+    const navigate = () => {
+      window.location.replace(siteUrl(destination))
+    }
+    // OSの「動作を減らす」だけが有効な場合でも、すみかがフル設定なら
+    // 物語開始の暗転は省略しない。サイト内で静止設定を選んだときだけ即時遷移にする。
+    if (document.documentElement.classList.contains('motion-reduced')) {
+      const navigationTimer = window.setTimeout(navigate, 400)
+      return () => window.clearTimeout(navigationTimer)
+    }
     const element = departureCurtainRef.current
     if (!element) return
     let active = true
     let frame = 0
     let fallbackTimer = 0
-    const navigate = () => {
-      window.location.replace(siteUrl('meguru/scene2/index.html?start=scene1'))
-    }
     const started = performance.now()
     element.style.opacity = '0'
     const step = (now: number) => {
@@ -133,7 +74,7 @@ export default function PlayerNameRegistration({ initialName, error, onRegister 
       window.cancelAnimationFrame(frame)
       window.clearTimeout(fallbackTimer)
     }
-  }, [departing])
+  }, [departing, destination])
 
   useEffect(() => {
     if (!joining) return
@@ -168,8 +109,8 @@ export default function PlayerNameRegistration({ initialName, error, onRegister 
       if (!active) return
       await animateOpacity(0, 1, 600)
       if (!active) return
-      // 完全に黒くなったフレームのあとで、背面だけを入力パネルへ切り替える。
-      setPhase('input')
+      // 完全に黒くなったフレームのあとで、背面だけをオープニングへ切り替える。
+      setPhase('opening')
       setJoinStage('hold')
       await new Promise<void>((resolve) => { holdTimer = window.setTimeout(resolve, 1000) })
       if (!active) return
@@ -186,44 +127,37 @@ export default function PlayerNameRegistration({ initialName, error, onRegister 
   }, [joining])
 
   const joinSalon = () => {
-    if (joining) return
+    if (joining || phase !== 'entry') return
+    // このタップの中で音を鳴らせる状態にする（ブラウザは、タップのあとでないと曲を鳴らさない）
+    prepareOpeningAudio()
     playDigitalPop()
     const reduced = document.documentElement.classList.contains('motion-reduced')
     if (reduced) {
-      setPhase('input')
+      setPhase('opening')
       return
     }
     setJoinStage('fade-out')
   }
 
-  const submit = () => {
-    playDigitalPop()
-    const name = value.trim()
-    if (!name) {
-      setInputError('お名前を入力してください。')
-      inputRef.current?.focus()
-      return
-    }
-    setInputError('')
-    setConfirmedName(name)
-    setPhase('confirm')
-  }
+  // 蔵書票の「はい」：プレビューでは何も保存しない
+  const confirmName = useCallback((name: string) => {
+    if (preview) return true
+    if (!onRegister(name)) return false
+    // 歓迎表示の途中で閉じても、次回はシーン1の先頭へ戻る。
+    try { localStorage.setItem('meguru-active-scene-v1', JSON.stringify({ scene: 2, updatedAt: new Date().toISOString() })) } catch { /* シーン2側でも同じ状態を記録する */ }
+    return true
+  }, [onRegister, preview])
 
-  const confirm = () => {
-    playDigitalPop()
-    if (onRegister(confirmedName)) {
-      // 歓迎表示の途中で閉じても、次回はシーン1の先頭へ戻る。
-      try { localStorage.setItem('meguru-active-scene-v1', JSON.stringify({ scene: 2, updatedAt: new Date().toISOString() })) } catch { /* シーン2側でも同じ状態を記録する */ }
-      setPhase('welcome')
-    }
-  }
+  // 歓迎の光がひろがったら、暗転してシーン1へ（プレビューはトップへ）
+  const finishOpening = useCallback(() => setDeparting(true), [])
 
   return (
     <main
-      className={`player-name-registration${phase === 'entry' ? ' is-entry' : ''}${phase === 'intro' ? ' is-intro-entering' : ''}${introReady ? ' is-intro-ready' : ''}${joining ? ' is-joining' : ''}${departing ? ' is-dissolving-to-scene1' : ''}`}
+      className={`player-name-registration${phase === 'entry' ? ' is-entry' : ' is-opening'}${joining ? ' is-joining' : ''}${departing ? ' is-dissolving-to-scene1' : ''}`}
       data-join-stage={joinStage}
       aria-busy={joining}
-      aria-labelledby={phase === 'entry' ? 'player-name-entry-title' : 'player-name-registration-title'}
+      aria-labelledby={phase === 'entry' ? 'player-name-entry-title' : undefined}
+      aria-label={phase === 'entry' ? undefined : 'めぐるマネーサロンのオープニング'}
     >
       {phase === 'entry' && (
         <section className="player-name-entry">
@@ -235,77 +169,18 @@ export default function PlayerNameRegistration({ initialName, error, onRegister 
           </button>
         </section>
       )}
+      {phase === 'opening' && (
+        <OpeningStorybook
+          revealed={revealed}
+          preview={preview}
+          initialName={initialName}
+          error={error}
+          onConfirmName={confirmName}
+          onFinished={finishOpening}
+        />
+      )}
       {joining && createPortal(<div ref={joinCurtainRef} className={`player-name-join-curtain is-${joinStage}`} aria-hidden="true" />, document.body)}
       {departing && createPortal(<div ref={departureCurtainRef} className="player-name-join-curtain player-name-departure-curtain" aria-hidden="true" />, document.body)}
-      {phase === 'intro' && <div className="player-name-registration-entry-curtain" aria-hidden="true" />}
-      <section
-        className="player-name-registration-panel player-name-registration-terminal"
-        hidden={phase === 'entry'}
-        onAnimationEnd={(event) => {
-          if (event.animationName === 'player-name-panel-arrive') setIntroReady(true)
-        }}
-      >
-        <div className="player-name-registration-terminal-bar" aria-hidden="true">
-          <span className="terminal-dot is-red" />
-          <span className="terminal-dot is-yellow" />
-          <span className="terminal-dot is-green" />
-          <span className="player-name-registration-terminal-title">PLAYER REGISTRATION</span>
-          <span className="player-name-registration-status">ONLINE</span>
-        </div>
-        <div className="player-name-registration-kicker">
-          <UserRound size={24} strokeWidth={1.4} aria-hidden="true" />
-          <span>WELCOME</span>
-        </div>
-        <h1 id="player-name-registration-title" className="player-name-registration-typewriter" aria-label={phase === 'intro' && !introReady ? '' : heading}>
-          {output}<span className="player-name-registration-caret" aria-hidden="true">▋</span>
-        </h1>
-        {phase === 'intro' && introReady && !done && <p className="player-name-registration-loading">接続しています…</p>}
-        {phase === 'intro' && done && (
-          <button type="button" className="player-name-registration-submit" onClick={() => { playDigitalPop(); setPhase('input') }}>
-            スタート <ArrowRight size={17} aria-hidden="true" />
-          </button>
-        )}
-
-        {phase === 'input' && done && !joining && (
-          <div className="player-name-registration-form">
-            <input
-              ref={inputRef}
-              id="player-name-input"
-              type="text"
-              value={value}
-              maxLength={SALON_DISPLAY_NAME_MAX_LENGTH}
-              autoComplete="name"
-              placeholder="例：山田 太郎"
-              aria-label="お名前"
-              onChange={(event) => { setValue(event.target.value); setInputError('') }}
-              onKeyDown={(event) => {
-                // 入力中のEnterでは進めず、IMEの変換確定だけは通常どおり使えるようにする。
-                if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault()
-              }}
-              aria-describedby="player-name-error"
-            />
-            <button type="button" className="player-name-registration-submit" onClick={submit}>
-              <BookOpen size={18} aria-hidden="true" /> この名前で確認する <ArrowRight size={17} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-
-        {phase === 'confirm' && done && (
-          <div className="player-name-registration-confirm">
-            <p>登録する名前：<strong>{confirmedName}</strong></p>
-            <div className="player-name-registration-confirm-actions">
-              <button type="button" className="player-name-registration-submit" onClick={confirm}><Check size={18} aria-hidden="true" /> 確定する</button>
-              <button type="button" className="player-name-registration-edit" onClick={() => { playDigitalPop(); setPhase('input') }}>修正する</button>
-            </div>
-          </div>
-        )}
-
-        {phase === 'welcome' && done && (
-          <p className="player-name-registration-departure-note">まもなく、物語がはじまります。</p>
-        )}
-
-        {(inputError || error) && <p id="player-name-error" className="player-name-registration-error" role="alert">{inputError || error}</p>}
-      </section>
     </main>
   )
 }

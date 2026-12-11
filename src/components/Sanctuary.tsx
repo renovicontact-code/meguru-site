@@ -2,7 +2,7 @@ import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { ArrowRight, BookMarked, CircleHelp, CirclePlay, Egg, Film, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings, Sparkles, Sprout, X } from 'lucide-react'
+import { ArrowRight, BookMarked, BookOpen, CircleHelp, CirclePlay, Egg, Film, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings, Sparkles, Sprout, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
 import DragonVitalCard from './DragonVitalCard'
@@ -144,6 +144,8 @@ type SanctuaryProps = {
   adolescentAsset: GenreId | null
   theme: SanctuaryTheme
   reduced: boolean
+  // オープニングが前に出ているあいだは、見えない後ろの空と光の動きを止める（オープニングの動きを軽くする）
+  backgroundPaused?: boolean
   soundOn: boolean
   customName: string | null
   financialVitality: number
@@ -669,7 +671,7 @@ function usePlaceAlerts() {
 
 const alertCount = (count: number) => (count > 99 ? '99+' : String(count))
 
-export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, form, rebelType, adolescentAsset, theme, reduced, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onEvolveEcho, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
+export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, form, rebelType, adolescentAsset, theme, reduced, backgroundPaused = false, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onEvolveEcho, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
   const weakDragonCompanion = dragonCompanion && !eggReceived && !evolved
@@ -1306,7 +1308,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
 
   return (
     <main ref={rootRef} style={habitatVitalityStyle} className={`sanctuary sanctuary-habitat theme-${theme} ${eggReceived ? 'has-egg' : 'is-awaiting-egg'} ${weakDragonCompanion ? 'has-weak-dragon' : ''} ${showStoryBook ? 'has-story-book' : ''} ${weakDragonCompanion && dragonVitality >= 100 ? 'is-dragon-recovered' : ''} ${evolved ? 'has-evolved' : ''} ${stage >= 2 ? 'is-fully-evolved' : ''} ${responding ? 'is-responding' : ''}`}>
-      <AtmosphereCanvas reduced={reduced} theme={theme} />
+      <AtmosphereCanvas reduced={reduced || backgroundPaused} theme={theme} />
       <FluidSceneArtwork
         className="habitat-lakeside"
         landscapeSrc={siteUrl('meguru/assets/morning-garden.webp')}
@@ -1314,7 +1316,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         objectPositionY={54}
         onLayout={handleArtworkLayout}
       />
-      <SanctuaryLightCanvas reduced={reduced} />
+      <SanctuaryLightCanvas reduced={reduced || backgroundPaused} />
       <div className="habitat-desk-layer" ref={deskLayerRef}>
         <div className="habitat-companion" style={weakDragonLayout ?? (evolved && echoFeetShift ? { translate: `0 ${echoFeetShift}px` } : undefined)}>
           {eggReceived && (
@@ -1548,11 +1550,20 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       {sceneMenuOpen && (
         <div className="scene-playback-sheet">
           <div className="scene-playback" ref={sceneMenuRef}>
-          <nav id="scene-playback-menu" className="scene-playback-menu" aria-label="シーン1〜10の個別再生">
+          <nav id="scene-playback-menu" className="scene-playback-menu" aria-label="オープニングとシーン1〜10の個別再生">
             <div className="scene-playback-menu-head">
               <span className="scene-playback-menu-title">シーンを個別再生</span>
               <button type="button" className="scene-playback-close" onClick={() => { setSceneMenuOpen(false); sceneMenuTriggerRef.current?.focus({ preventScroll: true }) }} aria-label="シーンの個別再生を閉じる"><X size={18} aria-hidden="true" /></button>
             </div>
+            <a
+              className="scene-playback-link scene-playback-opening"
+              href={siteUrl('?opening=preview')}
+              aria-label="オープニングを個別再生する"
+              onClick={() => setSceneMenuOpen(false)}
+            >
+              <span>オープニング</span>
+              <BookOpen size={15} strokeWidth={1.5} aria-hidden="true" />
+            </a>
             <div className="scene-playback-grid">
               {STORY_SCENE_LINKS.map(({ scene, href }) => (
                 <a
