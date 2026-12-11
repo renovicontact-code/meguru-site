@@ -1578,7 +1578,9 @@
       const { id } = site.learningBookFor(data, task)
       const owned = books.find((book) => book.id === id)
       const stage = owned ? api.acquiredStage(owned) : 0
-      return stage >= 1 && stage <= 2 ? stage : 0
+      if (stage < 1 || stage > 2) return 0
+      // 次の段階の復習問題（Q4・Q5）が登録されていないページ（動画の概要から自動で作ったページなど）は案内しない
+      return (owned.questions || []).some((question) => Number(question.number) === stage + 3) ? stage : 0
     }
     const route = parseHash()
     const ordered = ASSET_IDS.flatMap((asset) => site.categoriesForAsset(data, asset).flatMap((category) => site.orderedTasks(data, category.id)))

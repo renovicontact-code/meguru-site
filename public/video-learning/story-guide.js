@@ -21,7 +21,6 @@
   const playToggle = document.getElementById('play-toggle')
   const playbackControls = document.getElementById('playback-controls')
   const ceremony = document.getElementById('chest-ceremony')
-  const celebrate = document.getElementById('vs-celebrate')
   const header = document.querySelector('.video-site-header')
   if (typeof ui?.storyGuide !== 'function' || !home || !stage || !openButton || !menuSection || !menuRoot || !lesson || !playToggle) return
 
@@ -95,7 +94,8 @@
   function currentStep(info) {
     if (ceremony && !ceremony.hidden) return null
     // 完了の演出や、実践プランニングのフォームを開いているあいだは、案内を出さない
-    if (visible(celebrate) || document.body.classList.contains('is-embed-open')) return null
+    // （完了の演出は、はじめて完了したときに作られるので、毎回さがす）
+    if (visible(document.getElementById('vs-celebrate')) || document.body.classList.contains('is-embed-open')) return null
     if (document.body.classList.contains('is-video-player-open')) return lesson.hidden || isTier(info) ? null : 'lesson'
     if (!menuSection.hidden) {
       if (menuSection.dataset.asset !== info.asset) return 'other-asset'
@@ -374,7 +374,7 @@
   }
 
   // 画面の上に貼りついているもの（ヘッダー、スマホで動画の画面の上に残る動画）の下端
-  function visibleTop() {
+  function visibleTop(targetRect) {
     let top = 0
     if (header) {
       const position = window.getComputedStyle(header).position
@@ -383,9 +383,10 @@
     // スマホでは、動画が画面の上に貼りつく。まだ貼りつく前（ページの上のほう）でも、下へスクロールすると貼りつく位置で数える
     const video = taskOpen() ? taskSection.querySelector('.vs-video-block') : null
     const style = video ? window.getComputedStyle(video) : null
+    // 動画より上にあるもの（「一覧へ戻る」など）は、動画に隠れないので数えない
     if (video && style.position === 'sticky') {
       const rect = video.getBoundingClientRect()
-      top = Math.max(top, Math.min(rect.bottom, (parseFloat(style.top) || 0) + rect.height))
+      if (!targetRect || targetRect.top >= rect.top) top = Math.max(top, Math.min(rect.bottom, (parseFloat(style.top) || 0) + rect.height))
     }
     return top
   }
@@ -397,7 +398,7 @@
   function bringIntoView(element, rect) {
     if (scrolledTo === element) return
     scrolledTo = element
-    const top = visibleTop() + 12
+    const top = visibleTop(rect) + 12
     const bottom = visibleBottom() - 12
     if (rect.top >= top && rect.bottom <= bottom) return
     // 見える範囲より背の高いもの（スマホでの獲得条件の一覧など）は、上端をそろえる
@@ -414,7 +415,7 @@
       return
     }
     bringIntoView(target.element, rect)
-    const top = visibleTop()
+    const top = visibleTop(rect)
     const bottom = visibleBottom()
     // ヘッダーやテロップの裏に回った印は出さない
     const shown = rect.bottom > top + 8 && rect.top < bottom - 8
@@ -469,7 +470,8 @@
 
   function enterStep(id) {
     // 中級・上級の案内を読み終えたあと、動画の画面から離れたら、案内を閉じる
-    if (tierExplained && step === 'task' && id !== 'task') {
+    // （実践プランニングのフォームや完了の演出で一時的に隠れるだけのときは、閉じない）
+    if (tierExplained && step === 'task' && id !== 'task' && (id !== null || !taskOpen())) {
       tierExplained = false
       tierDone = true
       finish()
@@ -521,6 +523,7 @@
   function finish() {
     if (finished) return
     finished = true
+    tierExplained = false
     info = null
     enterStep(null)
   }

@@ -27,14 +27,18 @@ const ownedItem = query('.collection-list-item:not(.is-unstarted)')
 
 type Props = {
   reduced: boolean
+  /** シーン一覧から見返しているとき。案内を終えても中級・上級は解放しないので、解放の話はしない */
+  preview?: boolean
   selectedId?: string
   onSelect: (id?: string) => void
   onSound: (kind: 'tap' | 'paper' | 'type') => void
   onFinish: (where: 'home' | 'stay') => void
 }
 
-export default function ArchiveTutorial({ reduced, selectedId, onSelect, onSound, onFinish }: Props) {
+export default function ArchiveTutorial({ reduced, preview = false, selectedId, onSelect, onSound, onFinish }: Props) {
   const echoText = useEchoText()
+  // この案内を終えると、中級・上級が解放される（まだ解放されておらず、見返しでもないとき）
+  const [announceUnlock] = useState(() => !preview && !stagesUnlocked())
   const onSelectRef = useRef(onSelect)
   useEffect(() => { onSelectRef.current = onSelect })
   // 案内は短く：一覧 → ページを選ぶ → 段階 → 日々の問いかけ → おしまい（2026年12月に半分ほどへ短くした）
@@ -54,9 +58,9 @@ export default function ArchiveTutorial({ reduced, selectedId, onSelect, onSound
     {
       id: 'stages',
       target: query('.collection-cards'),
-      lines: () => stagesUnlocked()
-        ? ['復習するたびに、初級・中級・上級と書き足されていくよ。']
-        : ['復習するたびに、初級・中級・上級と書き足されていくよ。', '中級と上級には、いまは鍵がかかっているんだ。この案内を終えると、獲得できるようになるよ。'],
+      lines: () => announceUnlock
+        ? ['復習するたびに、初級・中級・上級と書き足されていくよ。', '中級と上級には、いまは鍵がかかっているんだ。この案内を終えると、獲得できるようになるよ。']
+        : ['復習するたびに、初級・中級・上級と書き足されていくよ。'],
     },
     {
       id: 'daily',
@@ -69,9 +73,9 @@ export default function ArchiveTutorial({ reduced, selectedId, onSelect, onSound
       id: 'end',
       final: true,
       // 中級・上級は、この案内を終えたときに解放される。解放のあとは、動画サイトでAIアシスタントが獲得のしかたを案内する
-      lines: () => stagesUnlocked()
-        ? ['すみかの「＋」から、いつでもここをひらけるよ。']
-        : ['これで、中級・上級の学びのページも獲得できるようになるよ。', '次に動画サイトをひらくと、AIアシスタントが中級・上級の獲得のしかたを案内してくれるよ。', 'すみかの「＋」から、いつでもここをひらけるよ。'],
+      lines: () => announceUnlock
+        ? ['これで、中級・上級の学びのページも獲得できるようになるよ。', '次に動画サイトをひらくと、AIアシスタントが中級・上級の獲得のしかたを案内してくれるよ。', 'すみかの「＋」から、いつでもここをひらけるよ。']
+        : ['すみかの「＋」から、いつでもここをひらけるよ。'],
     },
   ]).current
 

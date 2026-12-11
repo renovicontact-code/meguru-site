@@ -653,10 +653,12 @@ type Props = {
   onGiveEchoPages?: (giftIds: string[]) => EchoGiftResult | null
   /** シーン5：学びのページの一覧を、エコーが案内する */
   tutorial?: boolean
+  /** シーン一覧から見返しているとき（案内を終えても、中級・上級は解放しない） */
+  tutorialPreview?: boolean
   onTutorialFinish?: (where: 'home' | 'stay') => void
 }
 
-export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, initialScreen = 'home', storyLearning = false, onStoryLearningComplete, storyTask = 'first', echoGifts, onGiveEchoPages, tutorial = false, onTutorialFinish }: Props) {
+export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, initialScreen = 'home', storyLearning = false, onStoryLearningComplete, storyTask = 'first', echoGifts, onGiveEchoPages, tutorial = false, tutorialPreview = false, onTutorialFinish }: Props) {
   const { state, setState, reset } = usePersistentState()
   const nextStoryTask = storyTask === 'next'
   const storyStorageKey = nextStoryTask ? SCENE4_STORAGE_KEY : SCENE3_STORAGE_KEY
@@ -1032,6 +1034,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
       {tutorialOpen && screen === 'collection' && bookIntro === 'done' && (
         <ArchiveTutorial
           reduced={reduced}
+          preview={tutorialPreview}
           selectedId={collectionBookId}
           onSelect={setCollectionBookId}
           onSound={sound}

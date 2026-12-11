@@ -66,7 +66,12 @@
 
   let progress = PREVIEW_MODE ? { stage: 's1', lineIndex: 0 } : readJson(STORAGE_KEY)
   function writeProgress(patch) {
-    progress = { ...progress, ...patch, version: 1, updatedAt: new Date().toISOString() }
+    // 学びの書の案内を終えた記録（中級・上級の解放）は、古い画面（戻るで表示した画面など）から上書きしない
+    const stored = PREVIEW_MODE ? {} : readJson(STORAGE_KEY)
+    const finished = stored.completed === true || typeof stored.tutorialCompletedAt === 'string'
+      ? { completed: true, completedAt: stored.completedAt, tutorialCompletedAt: stored.tutorialCompletedAt }
+      : {}
+    progress = { ...progress, ...patch, ...finished, version: 1, updatedAt: new Date().toISOString() }
     if (PREVIEW_MODE) return
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)) } catch { /* 現在の画面は継続 */ }
   }

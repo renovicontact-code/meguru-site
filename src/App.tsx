@@ -102,6 +102,8 @@ const PROGRESS_STORAGE_KEYS = [
   'meguru-vitality-rise-v1',
   'meguru-video-site-progress-v1',
   'meguru-quadrant2-v1',
+  // 動画サイトのAIアシスタントの案内（最初の動画・中級と上級の獲得）を読んだ記録。最初からやり直すと、案内も最初から出す
+  'meguru-video-story-guide-seen-v1',
 ] as const
 
 const VITALITY_RISE_KEY = 'meguru-vitality-rise-v1'
@@ -1250,6 +1252,7 @@ export default function App() {
             echoGifts={archiveEchoGifts}
             onGiveEchoPages={giveArchivePagesToEcho}
             tutorial={scene5Tutorial}
+            tutorialPreview={scene5TutorialPreview}
             onTutorialFinish={finishScene5Tutorial}
           />
         </Suspense>
