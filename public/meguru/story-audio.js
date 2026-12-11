@@ -399,107 +399,6 @@
     return true
   }
 
-  // 学びの庭を開いたときの演出（四つの資産が中心から回りながら軌道へ広がる）に合わせた、可愛い音。
-  //   ポン       … 中心に光が灯るとき、泡がはじけるような丸い音
-  //   ポロロロ   … 資産が一つ分進むたびに、はじく音が一つずつ上がっていく（回転がゆるむと間があく）
-  //   ポロロン   … 回り終えて手前の資産が光るとき、オルゴールのような三つの音（資産ごとの高さ）
-  // 時刻は演出と同じ式で計算する：回転の残り r = steps × (1 − t)^shape（t は回転の進み 0〜1）。
-  // startedAt（performance.now() の値）を渡すと、遅れて鳴らし始めた分を飛ばして演出に合わせる。
-  // 戻り値の stop() で、触れて演出を終えたときに音も素早く消す。
-  function orbitIntroGraph(context, output, options = {}) {
-    const delay = Math.max(0, Number(options.delay) || 0)
-    const duration = Math.max(0.4, Math.min(4, Number(options.duration) || 1.55))
-    const steps = Math.max(1, Math.min(12, Math.round(Number(options.steps) || 6)))
-    const shape = Math.max(1.5, Math.min(6, Number(options.shape) || 3.2))
-    const level = Math.max(0, Math.min(1, options.level ?? 1))
-    const chimes = { financial: 783.99, human: 659.25, relationship: 880, experience: 987.77 }
-    const startedAt = Number(options.startedAt)
-    // 演出が始まってから経った時間（秒）。この分は鳴らさずに飛ばす
-    const elapsed = Number.isFinite(startedAt) ? Math.max(0, (performance.now() - startedAt) / 1000) : 0
-    const base = context.currentTime + 0.02 - elapsed
-    const spinStart = delay
-    const spinEnd = delay + duration
-    const nodes = []
-    const keep = (node) => { nodes.push(node); return node }
-    const bus = keep(context.createGain())
-    bus.gain.value = 1
-    bus.connect(output)
-    const sources = []
-    const semitone = (root, offset) => root * Math.pow(2, offset / 12)
-
-    // はじく音：音の頭で少し高いところから落ちて「ポ」、丸い響きが「ン」と消える。
-    // 上の倍音は短く、明るさだけを足す
-    const pluck = (frequency, s, volume, settings = {}) => {
-      const at = base + s
-      if (at < context.currentTime + 0.005) return
-      const length = settings.length ?? 0.42
-      const bend = settings.bend ?? 1.22
-      let out = bus
-      if (settings.pan && typeof context.createStereoPanner === 'function') {
-        const panner = keep(context.createStereoPanner())
-        panner.pan.value = settings.pan
-        panner.connect(bus)
-        out = panner
-      }
-      const voice = (ratio, peak, decay, type) => {
-        const oscillator = keep(context.createOscillator())
-        const gain = keep(context.createGain())
-        oscillator.type = type
-        oscillator.frequency.setValueAtTime(frequency * ratio * bend, at)
-        oscillator.frequency.exponentialRampToValueAtTime(frequency * ratio, at + 0.028)
-        gain.gain.setValueAtTime(0.0001, at)
-        gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak * level), at + 0.004)
-        gain.gain.exponentialRampToValueAtTime(0.0001, at + decay)
-        oscillator.connect(gain)
-        gain.connect(out)
-        oscillator.start(at)
-        oscillator.stop(at + decay + 0.02)
-        sources.push(oscillator)
-      }
-      voice(1, volume, length, 'sine')
-      voice(2, volume * 0.22, length * 0.32, 'sine')
-      voice(3.01, volume * 0.07, length * 0.16, 'triangle')
-    }
-
-    const root = chimes[options.genre] || chimes.financial
-
-    // ポン：中心に光が灯るとき（泡がはじけるように、下から上へ跳ねる）
-    pluck(semitone(root, -12), 0.06, 0.09, { bend: 0.72, length: 0.3 })
-
-    // ポロロロ：資産が一つ分進むたび（残りが steps−1, …, 1 になる時刻）。五音音階で上がり、最後の鈴へつながる
-    const ladder = [-12, -10, -8, -5, -3, -1]
-    const notes = []
-    for (let left = steps - 1; left >= 1; left -= 1) notes.push(spinStart + duration * (1 - Math.pow(left / steps, 1 / shape)))
-    notes.forEach((s, index) => {
-      const offset = ladder[Math.min(ladder.length - 1, Math.round((index * (ladder.length - 2)) / Math.max(1, notes.length - 1)))]
-      pluck(semitone(root, offset), s, 0.078 + 0.014 * index, { pan: index % 2 ? 0.3 : -0.3, length: 0.38 })
-    })
-
-    // ポロロン：回り終えて、手前の資産が光るとき（基の音・五度上・一オクターブ上を、オルゴールのように続けて）
-    pluck(root, spinEnd, 0.1, { length: 0.9, bend: 1.12 })
-    pluck(semitone(root, 7), spinEnd + 0.085, 0.06, { length: 0.8, bend: 1.12, pan: 0.2 })
-    pluck(semitone(root, 12), spinEnd + 0.17, 0.05, { length: 1.0, bend: 1.12, pan: -0.15 })
-
-    let stopped = false
-    const release = () => nodes.forEach((node) => { try { node.disconnect() } catch { /* 停止済み */ } })
-    const cleanupAt = (base + spinEnd + 1.4 - context.currentTime) * 1000
-    const cleanup = window.setTimeout(release, Math.max(400, cleanupAt))
-    return {
-      stop() {
-        if (stopped) return
-        stopped = true
-        window.clearTimeout(cleanup)
-        const now = context.currentTime
-        try {
-          bus.gain.cancelScheduledValues(now)
-          bus.gain.setValueAtTime(bus.gain.value, now)
-          bus.gain.linearRampToValueAtTime(0, now + 0.08)
-        } catch { /* 停止済み */ }
-        sources.forEach((source) => { try { source.stop(now + 0.1) } catch { /* 開始前・停止済み */ } })
-        window.setTimeout(release, 160)
-      },
-    }
-  }
   // ORBIT-SOUND-END
 
   function playOrbitRotate(options = {}) {
@@ -516,30 +415,77 @@
     return orbitTickGraph(context, masterGain, options)
   }
 
-  // 学びの庭を開いたときの、資産が回りながら広がる演出の音。
+  // 学びの庭を開いたときの、資産が回りながら広がる演出の音（カリンバの「ポロ・ポロ・ポロ…ポロン」、約 2 秒）。
+  // 音は音声ファイル（tools/video-site-audio/render_orbit_intro.py で作る）。ファイルの 0 秒が演出の始まりにあたり、
+  // startedAt（performance.now() の値）からの遅れの分だけ先から鳴らして、演出とずれないようにする。
+  // ファイルは preloadOrbitIntro で先に読みこんでおく（音声の経路は作らないので、操作の前でもよい）。
+  const ORBIT_INTRO_LEVEL = 0.38   // ファイル（-18 LUFS）を、資産を選ぶ音よりひかえめな大きさにする
+  const orbitIntroFiles = new Map()
+
+  function preloadOrbitIntro(src) {
+    if (!src || orbitIntroFiles.has(src)) return
+    orbitIntroFiles.set(src, fetch(src).then((response) => (response.ok ? response.arrayBuffer() : null)).catch(() => null))
+  }
+
+  function decodeAudio(context, bytes) {
+    // Safari の古い版は Promise を返さないので、呼び返しの形で使う
+    return new Promise((resolve) => {
+      try {
+        const result = context.decodeAudioData(bytes.slice(0), resolve, () => resolve(null))
+        result?.catch?.(() => resolve(null))
+      } catch {
+        resolve(null)
+      }
+    })
+  }
+
   // ページに触れる前は、ブラウザが音を許していないことがある（iPhone など）。そのときは少しだけ待ち、
   // 間に合わなければ鳴らさない（あとで触れたときに、遅れて鳴りださないようにする）。
   // 戻り値の stop() で止められる。音を出せないときは null。
   function playOrbitIntro(options = {}) {
-    if (document.hidden) return null
+    if (document.hidden || !options.src) return null
+    preloadOrbitIntro(options.src)
     const created = !audioContext
     const context = ensureAudio()
     if (!context || !masterGain || context.state === 'closed') return null
-    let graph = null
+    const startedAt = Number.isFinite(Number(options.startedAt)) ? Number(options.startedAt) : performance.now()
     let cancelled = false
+    let started = false
     let waiting = 0
-    const begin = () => {
-      if (cancelled || graph || context.state !== 'running' || document.hidden) return
+    let source = null
+    let gain = null
+
+    const begin = async () => {
+      if (cancelled || started || context.state !== 'running' || document.hidden) return
+      started = true
       window.clearTimeout(waiting)
       context.removeEventListener?.('statechange', begin)
-      graph = orbitIntroGraph(context, masterGain, options)
+      const bytes = await orbitIntroFiles.get(options.src)
+      const buffer = bytes && !cancelled ? await decodeAudio(context, bytes) : null
+      if (!buffer || cancelled || context.state !== 'running') return
+      // 演出が始まってからの時間。終わりかけなら鳴らさない
+      const offset = Math.max(0, (performance.now() - startedAt) / 1000 + 0.01)
+      if (offset > buffer.duration - 0.5) return
+      source = context.createBufferSource()
+      source.buffer = buffer
+      gain = context.createGain()
+      const level = ORBIT_INTRO_LEVEL * Math.max(0, Math.min(1.5, options.level ?? 1))
+      const at = context.currentTime + 0.01
+      // 途中から鳴らすときは、音の途中で「プツッ」といわないよう、ごく短く立ち上げる
+      gain.gain.setValueAtTime(offset > 0.03 ? 0 : level, at)
+      if (offset > 0.03) gain.gain.linearRampToValueAtTime(level, at + 0.02)
+      source.connect(gain)
+      gain.connect(masterGain)
+      source.onended = () => { try { source.disconnect(); gain.disconnect() } catch { /* 停止済み */ } }
+      source.start(at, offset)
     }
+
     if (context.state === 'running') begin()
     else {
       context.addEventListener?.('statechange', begin)
       waiting = window.setTimeout(() => {
         context.removeEventListener?.('statechange', begin)
-        if (graph || context.state === 'running') return
+        if (started || context.state === 'running') return
         cancelled = true
         // このために作った音声経路が動かないままなら片づける（操作の前に経路を作らない、という約束を守る）
         if (created && audioContext === context) {
@@ -554,7 +500,14 @@
         cancelled = true
         window.clearTimeout(waiting)
         context.removeEventListener?.('statechange', begin)
-        graph?.stop()
+        if (!source || !gain) return
+        const now = context.currentTime
+        try {
+          gain.gain.cancelScheduledValues(now)
+          gain.gain.setValueAtTime(gain.gain.value, now)
+          gain.gain.linearRampToValueAtTime(0, now + 0.08)
+          source.stop(now + 0.1)
+        } catch { /* 停止済み */ }
       },
     }
   }
@@ -1361,6 +1314,7 @@
     playEggReceive,
     playOrbitRotate,
     playOrbitIntro,
+    preloadOrbitIntro,
     playOrbitTick,
     playOrbitDecide,
     startSandstorm,

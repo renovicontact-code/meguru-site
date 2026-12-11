@@ -237,7 +237,9 @@
     let introFrame = 0
     let introTimers = []
     let introAnimations = []
-    // 演出に合わせた回転音（story-audio.js の playOrbitIntro）。触れて演出を終えたら止める
+    // 演出に合わせた回転音（story-audio.js の playOrbitIntro）。触れて演出を終えたら止める。
+    // 音のファイルの 0 秒が演出の始まり（下の startedAt）にあたる（tools/video-site-audio/render_orbit_intro.py）
+    const introSoundSrc = './assets/orbit-intro.mp3?v=20261211-poro'
     let introSound = null
     const count = validGenres.length
     const orbitCenter = stage.querySelector('.asset-orbit-center')
@@ -358,6 +360,7 @@
     }
 
     function prepareIntro() {
+      window.MeguruStory?.preloadOrbitIntro?.(introSoundSrc)
       introSpread = 0
       introFade = 0
       section.classList.add('is-intro-pending')
@@ -412,15 +415,9 @@
       const spinCurve = 3.2
       const startedAt = performance.now()
       const overshoot = 1.15
-      // 回転音（ポン・ポロロロ・ポロロン）を、下の動きと同じ式・同じ時刻で鳴らす
-      introSound = window.MeguruStory?.playOrbitIntro?.({
-        startedAt,
-        delay: delay / 1000,
-        duration: duration / 1000,
-        steps: spin,
-        shape: spinCurve,
-        genre: validGenres[active],
-      }) || null
+      // 回転音（カリンバの「ポロ・ポロ・ポロ…ポロン」）。回り始め（0.18 秒）から、手前の資産が光る瞬間（1.73 秒）に
+      // 最後の「ロン」が来るように作ってあるので、演出の始まりの時刻を渡して合わせる
+      introSound = window.MeguruStory?.playOrbitIntro?.({ startedAt, src: introSoundSrc }) || null
       const frame = (now) => {
         const t = Math.min(1, Math.max(0, (now - startedAt - delay) / duration))
         const back = 1 + (overshoot + 1) * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2)
