@@ -77,6 +77,26 @@ function RichField({ label, hint, value, onChange, placeholder, rows = 5 }: { la
   )
 }
 
+// 動画ごとの、Googleドライブから取り込んだ学びのページの枚数（learning-books/index.js。管理画面を開いたときだけ読み込む）
+type DriveCatalog = { books?: { id: string; video: string }[] }
+const driveCatalog = () => (window as unknown as { MEGURU_LEARNING_CATALOG?: DriveCatalog }).MEGURU_LEARNING_CATALOG
+function useDrivePages(): Map<string, string[]> {
+  const [catalog, setCatalog] = useState<DriveCatalog | undefined>(driveCatalog)
+  useEffect(() => {
+    if (catalog) return
+    const script = document.createElement('script')
+    script.src = siteUrl('learning-books/index.js')
+    script.onload = () => setCatalog(driveCatalog())
+    document.head.appendChild(script)
+    return () => { script.onload = null }
+  }, [catalog])
+  return useMemo(() => {
+    const ids = new Map<string, string[]>()
+    for (const book of catalog?.books ?? []) ids.set(String(book.video), [...(ids.get(String(book.video)) ?? []), book.id])
+    return ids
+  }, [catalog])
+}
+
 function Check({ checked, onChange, children }: { checked: boolean; onChange: (value: boolean) => void; children: ReactNode }) {
   return <label className="vsm-check"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>{children}</span></label>
 }
@@ -91,11 +111,12 @@ function emptyTaskForm(categoryId: string, sortOrder: number): TaskForm {
   }
 }
 
-function TaskEditor({ data, task, initialCategory, books, onCancel, onSave }: {
+function TaskEditor({ data, task, initialCategory, books, drivePages, onCancel, onSave }: {
   data: VideoSiteData
   task: VideoSiteTask | null
   initialCategory: string
   books: Book[]
+  drivePages: Map<string, string[]>
   onCancel: () => void
   onSave: (form: TaskForm) => string | null
 }) {
@@ -107,6 +128,8 @@ function TaskEditor({ data, task, initialCategory, books, onCancel, onSave }: {
   const set = <K extends keyof TaskForm>(name: K, value: TaskForm[K]) => { setError(''); setForm((current) => ({ ...current, [name]: value })) }
   const topics = form.categoryId ? api.topicsForCategory(data, form.categoryId) : []
   const video = api.vimeo(form.vimeoEmbedCode)
+  // 会員が受け取るGoogleドライブのページ（選んだページと同じものは数えない）
+  const driveCount = video ? (drivePages.get(video.id) ?? []).filter((id) => id !== form.learningBookId).length : 0
   const googleForm = api.formUrl(form.googleFormEmbedCode)
   const embed = googleForm ? '' : api.embedSrc(form.googleFormEmbedCode)
   const autoEstimate = (() => {
@@ -189,11 +212,11 @@ function TaskEditor({ data, task, initialCategory, books, onCancel, onSave }: {
       <div className="vsm-grid">
         <label className="vsm-field"><span className="vsm-label">獲得する「学びのページ」</span>
           <select value={form.learningBookId} onChange={(event) => set('learningBookId', event.target.value)}>
-            <option value="">動画の概要から自動で作る</option>
+            <option value="">{video && drivePages.get(video.id)?.length ? `この動画のGoogleドライブのページ（${drivePages.get(video.id)?.length}枚）` : '動画の概要から自動で作る'}</option>
             {publishedBooks.map((book) => <option key={book.id} value={book.id}>{book.title}（{book.id}）</option>)}
             {form.learningBookId && !publishedBooks.some((book) => book.id === form.learningBookId) && <option value={form.learningBookId}>{form.learningBookId}（このブラウザでは未登録）</option>}
           </select>
-          <small className="vsm-hint">会員が「学習を完了する」を押したときに、エコーの本に加わるページです。</small>
+          <small className="vsm-hint">会員が「学習を完了する」を押したときに、エコーの本に加わるページです。{driveCount ? (form.learningBookId ? `選んだページのほかに、この動画のGoogleドライブのページ${driveCount}枚も渡します。` : 'この動画のGoogleドライブのページをすべて渡します。') : ''}</small>
         </label>
         <label className="vsm-field"><span className="vsm-label">表示順（数値が小さいほど上に表示）</span><input type="number" inputMode="numeric" value={form.sortOrder} onChange={(event) => set('sortOrder', event.target.value)} /></label>
       </div>
@@ -293,6 +316,7 @@ function CategoryEditor({ data, category, onCancel, onSave }: { data: VideoSiteD
 
 export default function VideoSiteManager({ books, reduced, createRequest }: { books: Book[]; reduced: boolean; createRequest: number }) {
   const api = videoSite()
+  const drivePages = useDrivePages()
   // 会員機能があるとき（Worker を通したページ）は、保存するたびにサーバーへ送り、全員の画面に反映する。
   // ないとき（開発環境）は、これまでどおりこのブラウザの下書きに保存し、公開用ファイルを書き出して公開する
   const shared = api.shared === true && typeof api.lastSave === 'function'
@@ -615,7 +639,7 @@ export default function VideoSiteManager({ books, reduced, createRequest }: { bo
       {error && !editing && <p className="video-manager-error" role="alert">{error}</p>}
 
       <div id="vsm-panel" role="tabpanel" aria-labelledby={`vsm-tab-${tab}`} className="vsm-panel" key={tab}>
-        {editing?.kind === 'task' && <TaskEditor key={key(editing.id) || 'new'} data={data} task={editingTask} initialCategory={categoryFilter !== 'all' ? categoryFilter : ''} books={books} onCancel={() => setEditing(null)} onSave={saveTask} />}
+        {editing?.kind === 'task' && <TaskEditor key={key(editing.id) || 'new'} data={data} task={editingTask} initialCategory={categoryFilter !== 'all' ? categoryFilter : ''} books={books} drivePages={drivePages} onCancel={() => setEditing(null)} onSave={saveTask} />}
         {editing?.kind === 'topic' && <TopicEditor key={key(editing.id) || 'new'} data={data} topic={editingTopic} initialCategory={selectedTopicCategory} onCancel={() => setEditing(null)} onSave={saveTopic} />}
         {editing?.kind === 'category' && <CategoryEditor key={key(editing.id) || 'new'} data={data} category={editingCategory} onCancel={() => setEditing(null)} onSave={saveCategory} />}
 
@@ -638,6 +662,7 @@ export default function VideoSiteManager({ books, reduced, createRequest }: { bo
                 {group.rows.map(({ task, number, category, topic, siblings }, index) => {
                   const position = siblings.findIndex((item) => api.sameId(item.id, task.id))
                   const book = task.learningBookId ? books.find((item) => item.id === task.learningBookId) : null
+                  const driveCount = (drivePages.get(api.vimeo(task.vimeoEmbedCode)?.id ?? '') ?? []).filter((id) => id !== task.learningBookId).length
                   return (
                     <article className={`video-admin-item vsm-item${recent === `task:${key(task.id)}` ? ' is-list-updated' : ''}`} key={key(task.id)} style={{ '--video-index': Math.min(index, 8), '--vsm-color': category?.iconColor ?? '#dfc58b' } as CSSProperties} onAnimationEnd={(event) => { if (event.animationName === 'video-assignment-flash') setRecent('') }}>
                       <span className="video-admin-number vsm-number">{String(number).padStart(2, '0')}</span>
@@ -648,7 +673,7 @@ export default function VideoSiteManager({ books, reduced, createRequest }: { bo
                           <span className="vsm-chip"><Clock size={12} />{task.estimatedTimeLabel ? `手動設定: ${task.estimatedTimeLabel}` : `所要時間: 自動計算${api.estimatedDisplay(data, task) ? `（${api.estimatedDisplay(data, task)}）` : ''}`}</span>
                           {api.vimeo(task.vimeoEmbedCode) ? <span className="vsm-chip ok"><Video size={12} />Vimeo動画あり</span> : <span className="vsm-chip ng"><Video size={12} />動画未設定</span>}
                           {task.googleFormEmbedCode.trim() && <span className="vsm-chip ok"><ClipboardList size={12} />フォームあり</span>}
-                          <span className="vsm-chip">学びのページ: {book ? book.title : task.learningBookId || '概要から自動作成'}</span>
+                          <span className="vsm-chip">学びのページ: {book || task.learningBookId ? `${book ? book.title : task.learningBookId}${driveCount ? `　ほかGoogleドライブ ${driveCount}枚` : ''}` : driveCount ? `Googleドライブ ${driveCount}枚` : '概要から自動作成'}</span>
                         </div>
                       </div>
                       <div className="video-admin-item-actions">

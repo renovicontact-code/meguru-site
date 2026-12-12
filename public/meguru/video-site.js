@@ -545,24 +545,77 @@
 
   // ─── 学びのページ ───
 
-  // タスクで獲得する「学びのページ」。管理画面で既存の学びのページを選んでいればそれを、なければ動画の概要から作る
-  function learningBookFor(data, task) {
+  // 学びのページの一覧（learning-books/index.js が入れる window.MEGURU_LEARNING_CATALOG）。
+  // Googleドライブ「学びのページ｜修正版」から取り込んだページで、video（Vimeo の動画ID）でタスクと結び付く。
+  // 中身は learning-books/pages/<id>.json にあり、獲得するときに読み込む（全ページを毎回読み込まない）
+  const SCRIPT_URL = (document.currentScript && document.currentScript.src) || window.location.href
+  const PAGE_ID = /^ECHO-V\d{6,}-\d{2}$/
+  function catalogEntries() {
+    const books = window.MEGURU_LEARNING_CATALOG?.books
+    if (!Array.isArray(books)) return []
+    return books.filter((entry) => entry && PAGE_ID.test(String(entry.id)) && /^\d{6,}$/.test(String(entry.video)) && typeof entry.rev === 'string')
+  }
+  function catalogEntry(id) {
+    return catalogEntries().find((entry) => entry.id === id) || null
+  }
+  // 学びのページの一覧を読み込めたか（読み込めていないと、動画のページが分からない）
+  function catalogLoaded() {
+    return Array.isArray(window.MEGURU_LEARNING_CATALOG?.books)
+  }
+
+  // 学びの書（会員の記録）を読む。読めなければ空
+  function readArchive() {
     const api = window.MeguruLearningPages
-    const category = findCategory(data, task.categoryId)
+    try {
+      const raw = JSON.parse(storage()?.getItem('meguru-echo-archive-v1') || '{}')
+      return api ? api.migrateArchive(raw) : raw
+    } catch {
+      return {}
+    }
+  }
+
+  // タスクで獲得する「学びのページ」（1つの動画に複数あることもある）。順番は、
+  //   ① 管理画面でタスクに選んだ学びのページ（learningBookId）
+  //   ② 学びのページの一覧で、その動画のページ（書IDの順）
+  //   ③ どちらもなければ、動画の概要から作るページ（VIDEO-TASK-<タスクID>）
+  // を並べる。戻り値の各要素 … { id, book, entry }
+  //   book … ③のときだけ、作ったページ（獲得するときに学びの書へ入れる）
+  //   entry … ②のページで、中身を読み込む必要があるもの（物語の最初のページは learning-pages.js にあるので null）
+  function learningBooksFor(data, task, archive) {
+    const api = window.MeguruLearningPages
+    const pages = []
+    const seen = new Set()
+    const add = (item) => {
+      if (!item || seen.has(item.id)) return
+      seen.add(item.id)
+      pages.push(item)
+    }
+    const known = () => {
+      const state = archive || readArchive()
+      return [...(state.catalogBooks || []), ...(state.books || [])]
+    }
     const linkedId = String(task.learningBookId || '').trim()
     if (linkedId && api) {
-      let archive = {}
-      try { archive = api.migrateArchive(JSON.parse(storage()?.getItem('meguru-echo-archive-v1') || '{}')) } catch { archive = {} }
-      const linked = [...(archive.catalogBooks || []), ...(archive.books || [])].find((book) => book.id === linkedId)
-        || (linkedId === INITIAL_BOOK_ID ? api.cloneDefaultBook() : null)
-      if (linked && linked.publicationStatus !== 'draft') return { id: linked.id, book: null }
+      const entry = catalogEntry(linkedId)
+      const linked = known().find((book) => book.id === linkedId)
+      if (linked && linked.publicationStatus !== 'draft') add({ id: linked.id, book: null, entry: entry && !entry.builtIn && linked.catalog === 'drive' ? entry : null })
+      else if (linkedId === INITIAL_BOOK_ID) add({ id: linkedId, book: null, entry: null })
+      else if (entry) add({ id: entry.id, book: null, entry: entry.builtIn ? null : entry })
     }
     const video = vimeo(task.vimeoEmbedCode)
+    if (video && api) {
+      for (const entry of catalogEntries().filter((item) => item.video === video.id).sort((a, b) => a.id.localeCompare(b.id))) {
+        add({ id: entry.id, book: null, entry: entry.builtIn ? null : entry })
+      }
+    }
+    if (pages.length) return pages
+    const category = findCategory(data, task.categoryId)
     const body = plainText(task.description) || `${task.title}の動画で学んだ内容です。`
     const summary = body.split(/\n+/)[0].slice(0, 140)
     const id = `VIDEO-TASK-${String(task.id).replace(/[^A-Za-z0-9_-]/g, '')}`
-    return {
+    return [{
       id,
+      entry: null,
       book: {
         id,
         title: task.title,
@@ -581,7 +634,40 @@
         publicationStatus: 'published',
         adminMemo: '動画会員サイトのタスクから自動で作成した学びのページ',
       },
-    }
+    }]
+  }
+
+  // これまでの呼び出し方（1つだけ）。複数あるときは最初のページ
+  function learningBookFor(data, task, archive) {
+    return learningBooksFor(data, task, archive)[0]
+  }
+
+  // 学びのページの中身を読み込む（同じページは一度だけ）。読み込めなければ例外
+  const loadedPages = new Map()
+  function loadCatalogPage(entry) {
+    if (!entry || entry.builtIn) return Promise.reject(new Error('読み込むページがありません'))
+    const key = `${entry.id}@${entry.rev}`
+    if (loadedPages.has(key)) return loadedPages.get(key)
+    const url = new URL(`../learning-books/pages/${encodeURIComponent(entry.id)}.json?v=${encodeURIComponent(entry.rev)}`, SCRIPT_URL)
+    // 通信が止まったままにならないよう、20秒で打ち切る（打ち切ったら、次に頼まれたとき読み込み直す）
+    const controller = typeof AbortController === 'function' ? new AbortController() : null
+    const timer = controller ? setTimeout(() => controller.abort(), 20000) : 0
+    const request = fetch(url.href, { credentials: 'same-origin', headers: { Accept: 'application/json' }, ...(controller ? { signal: controller.signal } : {}) })
+      .then((response) => {
+        if (!response.ok) throw new Error(`学びのページを読み込めませんでした（${response.status}）`)
+        return response.json()
+      })
+      .then((book) => {
+        const valid = book && typeof book === 'object' && book.id === entry.id && book.catalog === 'drive'
+          && Array.isArray(book.volumes) && book.volumes.length === 3 && Array.isArray(book.questions) && book.questions.length === 5
+        if (!valid) throw new Error('学びのページの形式が正しくありません')
+        return book
+      })
+      .finally(() => clearTimeout(timer))
+    loadedPages.set(key, request)
+    // 失敗したときは、次に頼まれたとき読み込み直す
+    request.catch(() => { if (loadedPages.get(key) === request) loadedPages.delete(key) })
+    return request
   }
 
   // ─── 読み込み（CSV / JSON）と書き出し ───
@@ -736,6 +822,11 @@
     isCompleted,
     categoryPercent,
     learningBookFor,
+    learningBooksFor,
+    catalogEntries,
+    catalogLoaded,
+    catalogEntry,
+    loadCatalogPage,
     parseCsv,
     importFiles,
     exportJson,

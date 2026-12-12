@@ -82,6 +82,9 @@ function createDraft(book: ManagedBook | undefined, initialGenre: GenreId): Edit
     taughtStage: source?.taughtStage,
     pageAcquisitions: source?.pageAcquisitions,
     publicationStatus: source?.publicationStatus ?? 'draft',
+    // Googleドライブから取り込んだページの印（直して保存しても残す。古いページの移し替えと区別するため）
+    catalog: source?.catalog,
+    catalogRev: source?.catalogRev,
     volumes: stages.map((stage) => {
       const volume = source ? volumeFor(source, stage) : blankVolume(stage)
       const useInitialDefaults = source?.id === learningPages().INITIAL_LEARNING_BOOK_ID && volume.clozePhrases === undefined

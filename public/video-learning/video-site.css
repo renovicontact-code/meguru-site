@@ -281,6 +281,21 @@ body.is-embed-open { overflow: hidden; }
 .vs-page-sealed { display: flex; align-items: flex-start; gap: 7px; margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; color: #f2d28a; background: rgba(242, 210, 138, .07); font-size: 13px; line-height: 1.7; }
 .vs-page-sealed .ic { flex: none; width: 15px; height: 15px; margin-top: 4px; }
 .vs-page .video-learning-error { grid-column: 1 / -1; margin: 0; }
+/* 1つの動画に学びのページが複数あるとき：ページごとの題名と獲得した段階 */
+/* ページが何枚かある動画：一覧を横いっぱいに広げ、ボタンは一覧の下に並べる */
+.vs-page.has-list { grid-template-columns: 1fr; }
+.vs-page.has-list .vs-page-actions { justify-content: flex-start; }
+.vs-page-list { display: grid; gap: 4px; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid rgba(242, 210, 138, .18); list-style: none; }
+.vs-page-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 4px 2px; }
+.vs-page-list a, .vs-page-list-title { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: var(--text); font-size: 14px; line-height: 1.6; text-decoration: none; }
+.vs-page-list a:hover span, .vs-page-list a:focus-visible span { text-decoration: underline; text-underline-offset: 3px; }
+.vs-page-list-title { color: rgba(240, 232, 216, .66); }
+.vs-page-list .ic { flex: none; width: 15px; height: 15px; }
+.vs-page-list small { flex: none; padding: 1px 8px; border: 1px solid rgba(220, 210, 190, .3); border-radius: 3px; color: rgba(240, 232, 216, .66); font-size: 12px; white-space: nowrap; }
+.vs-page-list li.is-owned small { border-color: #c4513a; color: #fff4e6; background: #a73a2b; }
+.vs-page-list li.is-owned small.tier-2 { border-color: #8fd6c4; color: #082a22; background: #8fd6c4; }
+.vs-page-list li.is-owned small.tier-3 { border-color: #c9a6f0; color: #1f0b3a; background: #c9a6f0; }
+.vs-complete-toggle:disabled, .vs-page-actions .primary[aria-busy="true"] { cursor: progress; }
 .vs-next { display: flex; justify-content: flex-end; margin-top: 18px; }
 .vs-next-button { min-height: 48px; padding-inline: 20px; border-color: rgba(var(--vs-rgb), .6); color: var(--text); }
 .vs-missing { text-align: center; }

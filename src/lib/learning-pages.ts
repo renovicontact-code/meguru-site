@@ -41,7 +41,8 @@ export interface LearningPagesApi {
   migrateArchive: (state: AppState) => AppState
   currentSlot: (now?: Date) => LearningSlot
   ensureDailyAssignment: (state: AppState, now?: Date, random?: () => number) => DailyResult
-  acquireInitialPage: (state: AppState, now?: Date, bookId?: string) => AcquireResult
+  acquireInitialPage: (state: AppState, now?: Date, bookId?: string, options?: { sourceBook?: Book }) => AcquireResult
+  refreshCatalogPages: (state: AppState, fresh: Book[]) => { state: AppState; changed: boolean }
   beginReview: (state: AppState, bookId: string, now?: Date, originQuestionId?: string) => ReviewStartResult
   /** 中級・上級がまだ解放されていないときの説明 */
   STAGES_LOCKED_MESSAGE: string

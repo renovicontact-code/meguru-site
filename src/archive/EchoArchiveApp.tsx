@@ -453,6 +453,7 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
 
   const book = current.book
   const videoTitle = book.videoTitle || book.title
+  const sharedVideoTitles = new Set(entries.map((entry) => entry.book.videoTitle || '').filter((title, index, all) => title && all.indexOf(title) !== index))
   return (
     <main className={`collection-screen screen ${hold ? 'is-holding' : ''} ${explicit ? 'has-selection' : ''}`} id="main-content">
       <section className="collection-heading">
@@ -485,7 +486,8 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
           {visible.length ? (
             <ol className="collection-list" key={filter}>
               {visible.map((entry, index) => {
-                const title = entry.book.videoTitle || entry.book.title
+                // 同じ動画のページが何枚かあるときは、動画名ではなくページのタイトルで見分けられるようにする
+                const title = entry.book.videoTitle && !sharedVideoTitles.has(entry.book.videoTitle) ? entry.book.videoTitle : entry.book.title
                 const isCurrent = entry.book.id === book.id
                 return (
                   <li key={entry.book.id} style={{ '--i': index } as CSSProperties}>

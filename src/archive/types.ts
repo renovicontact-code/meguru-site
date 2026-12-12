@@ -80,6 +80,10 @@ export interface Book {
   publicationStatus?: PublicationStatus
   /** 公開済み教材とは別に保持する編集下書き。 */
   draft?: Book
+  /** 学びのページの一覧（public/learning-books）から取り込んだページ。'drive' … Googleドライブの修正版 */
+  catalog?: 'drive'
+  /** 取り込んだ中身の版。一覧の版が変わると、獲得済みの写しも新しい中身になる */
+  catalogRev?: string
 }
 
 export interface AnswerRecord {

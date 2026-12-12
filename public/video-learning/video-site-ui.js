@@ -250,17 +250,44 @@
     } catch { /* 一覧の開閉を覚えておけないだけで、表示は続ける */ }
   }
 
+  // 学びの書（会員の記録）を読む。読めなければ空
+  function readArchive() {
+    const api = window.MeguruLearningPages
+    try { return api.migrateArchive(JSON.parse(localStorage.getItem('meguru-echo-archive-v1') || '{}')) } catch { return {} }
+  }
+
+  // タスクで受け取れる「学びのページ」（1つの動画に複数あることもある）。
+  // 物語の途中（動画を1つしか見られないあいだ）は、物語で使う最初のページだけ。ほかのページは、物語を進めたあとに受け取れる
+  function pagesFor(task, archive) {
+    const pages = site.learningBooksFor(data, task, archive)
+    return storyLocked() ? pages.slice(0, 1) : pages
+  }
+
+  // ページごとの獲得段階と、タスク全体の段階（いちばん低いページの段階。まだ受け取っていないページがあれば 0）
+  function pageStates(task, archive = readArchive()) {
+    const api = window.MeguruLearningPages
+    const owned = archive.books || []
+    const pages = pagesFor(task, archive).map((page) => {
+      // page.book は、動画の概要から作るページ（自動ページ）の中身。受け取ったページの写しは owned に分けて持つ（上書きしない）
+      const ownedBook = owned.find((item) => item.id === page.id)
+      const known = ownedBook || [...(archive.catalogBooks || [])].find((item) => item.id === page.id)
+      return { ...page, owned: ownedBook, stage: ownedBook ? api.acquiredStage(ownedBook) : 0, title: known?.title || page.entry?.title || page.book?.title || '' }
+    })
+    // 段階は、受け取ったページのうちいちばん低い段階（まだ受け取っていないページは「残りを受け取る」で示すので、ここには数えない）
+    const received = pages.filter((page) => page.stage >= 1)
+    const stage = received.length ? Math.min(...received.map((page) => page.stage)) : 0
+    // 学びの書で開くページ：いちばん段階の低い、受け取ったページ（再復習で次に進めるページ）
+    const target = received.find((page) => page.stage === stage)?.id || ''
+    return { pages, stage, target, missing: pages.filter((page) => page.stage < 1) }
+  }
+
   // 一覧を描くあいだだけ、学びの書の記録を一度だけ読む（動画ごとに読み直さない）
   let ownedBooksCache = null
   function ownedPageStage(task) {
     const api = window.MeguruLearningPages
     if (!api) return 0
-    if (!ownedBooksCache) {
-      try { ownedBooksCache = api.migrateArchive(JSON.parse(localStorage.getItem('meguru-echo-archive-v1') || '{}')).books || [] } catch { ownedBooksCache = [] }
-    }
-    const { id } = site.learningBookFor(data, task)
-    const owned = ownedBooksCache.find((book) => book.id === id)
-    return owned ? api.acquiredStage(owned) : 0
+    if (!ownedBooksCache) ownedBooksCache = readArchive()
+    return pageStates(task, ownedBooksCache).stage
   }
 
   // 学びのページを、初級・中級・上級のどこまで獲得しているかを、3つの印で見せる
@@ -621,15 +648,46 @@
     }).join('')}</ol>${open || stage >= 3 ? '' : `<p class="vs-page-sealed">${icon.lock}<span>${esc(stage === 2 ? window.MeguruLearningPages.STAGES_LOCKED_MESSAGE.replace('中級・上級', '上級') : window.MeguruLearningPages.STAGES_LOCKED_MESSAGE)}</span></p>`}`
   }
 
+  // owned … このタスクのページをすべて受け取った / some … 1枚以上受け取った / stage … 受け取ったページのいちばん低い段階
   function bookState(task) {
     const api = window.MeguruLearningPages
-    if (!api) return { owned: false, id: '' }
-    const { id } = site.learningBookFor(data, task)
-    let archive = {}
-    try { archive = api.migrateArchive(JSON.parse(localStorage.getItem('meguru-echo-archive-v1') || '{}')) } catch { archive = {} }
-    const owned = (archive.books || []).find((book) => book.id === id)
-    const stage = owned ? api.acquiredStage(owned) : 0
-    return { owned: stage >= 1, stage, id }
+    if (!api) return { owned: false, some: false, id: '', target: '', stage: 0, pages: [], missing: [] }
+    const state = pageStates(task)
+    return {
+      owned: state.pages.length > 0 && !state.missing.length,
+      some: state.pages.some((page) => page.stage >= 1),
+      stage: state.stage,
+      id: state.pages[0]?.id || '',
+      target: state.target,
+      pages: state.pages,
+      missing: state.missing,
+    }
+  }
+
+  function pageCopy(page, done) {
+    const count = page.pages.length
+    if (page.owned) return count > 1 ? `この動画の学びのページ${count}枚が、エコーの本に加わっています。` : 'エコーの本に加わっています。'
+    if (done && page.some) return `まだ受け取っていないページが${page.missing.length}枚あります。受け取ると、エコーの本に加わります。`
+    if (done) return count > 1 ? `この動画の学びのページ${count}枚を、まだ受け取っていません。受け取ると、エコーの本に加わります。` : 'まだ受け取っていません。受け取ると、エコーの本に加わります。'
+    if (page.some) return `「タスクを完了する」を押すと、まだ受け取っていない${page.missing.length}枚がエコーの本に加わります。`
+    return count > 1 ? `「タスクを完了する」を押すと、この動画の学びのページ${count}枚がエコーの本に加わります。` : '「タスクを完了する」を押すと、エコーの本に加わります。'
+  }
+
+  // 「学びのページ」の欄：複数のページがあるときは、ページごとの段階と、学びの書で読むリンクを並べる
+  function pageListHtml(page) {
+    if (page.pages.length < 2) return ''
+    const href = (id) => `../echo-archive/index.html?collection=1&amp;page=${encodeURIComponent(id)}`
+    return `<ol class="vs-page-list" aria-label="この動画の学びのページ（${page.pages.length}枚）">${page.pages.map((item) => {
+      const label = item.stage > 0 ? `${PAGE_STAGES[Math.min(3, item.stage) - 1][0]}まで獲得` : '未獲得'
+      const title = esc(item.title || item.id)
+      return `<li class="${item.stage > 0 ? 'is-owned' : ''}">${item.stage > 0 ? `<a href="${href(item.id)}">${icon.book}<span>${title}</span></a>` : `<span class="vs-page-list-title">${icon.lock}<span>${title}</span></span>`}<small class="tier-${Math.max(1, Math.min(3, item.stage))}">${label}</small></li>`
+    }).join('')}</ol>`
+  }
+
+  // 学びのページの中身を先に読み込んでおく（完了したとき、すぐに受け取れるように）。失敗しても、完了するときにもう一度読む
+  function prefetchPages(task) {
+    if (!window.MeguruLearningPages) return
+    for (const page of pageStates(task).missing) if (page.entry) site.loadCatalogPage(page.entry).catch(() => {})
   }
 
   function renderTask(task) {
@@ -673,6 +731,7 @@
     document.querySelector('[data-vs-back]')?.addEventListener('click', () => { void savePosition(true) })
     nextShown = { id: null, shown: false }
     renderTaskDynamic(task)
+    prefetchPages(task)
     window.scrollTo({ top: 0, behavior: 'instant' })
     revealItems(taskRoot)
     motion?.videoEntrance(taskRoot.querySelector('.vs-video-frame'))
@@ -722,16 +781,17 @@
           <button type="button" class="secondary vs-complete-toggle${!done && watched ? ' is-ready' : ''}" id="vs-complete-toggle">${done ? `${icon.circle}未完了に戻す` : `${icon.check}タスクを完了する`}</button>
         </div>
       </section>
-      <section class="panel vs-page${page.owned ? ' is-owned' : ''}" aria-labelledby="vs-page-title" data-motion-item>
+      <section class="panel vs-page${page.owned ? ' is-owned' : ''}${page.pages.length > 1 ? ' has-list' : ''}" aria-labelledby="vs-page-title" data-motion-item>
         <div class="vs-page-copy">
           <h2 id="vs-page-title">${icon.sparkle}<span>「学びのページ」</span></h2>
-          <p>${page.owned ? 'エコーの本に加わっています。' : done ? 'まだ受け取っていません。受け取ると、エコーの本に加わります。' : '「タスクを完了する」を押すと、エコーの本に加わります。'}</p>
+          <p>${pageCopy(page, done)}</p>
           ${pageSteps(page.stage || 0)}
+          ${pageListHtml(page)}
         </div>
         <div class="vs-page-actions">
-          ${page.owned
-            ? `<span class="vs-page-owned">${icon.check}${PAGE_STAGES[Math.min(3, page.stage || 1) - 1][0]}まで獲得済み</span><a class="secondary" href="../echo-archive/index.html?collection=1&amp;page=${encodeURIComponent(page.id)}">${icon.book}${(page.stage || 1) < 3 && stagesOpen() ? '学びの書で読む・再復習する' : '学びの書で読む'}</a>`
-            : done ? '<button type="button" class="primary" id="vs-acquire">「学びのページ」を受け取る</button>' : ''}
+          ${page.owned ? `<span class="vs-page-owned">${icon.check}${page.pages.length > 1 ? `${page.pages.length}枚とも` : ''}${PAGE_STAGES[Math.min(3, page.stage || 1) - 1][0]}まで獲得済み</span>` : ''}
+          ${!page.owned && done ? `<button type="button" class="primary" id="vs-acquire">${page.some ? `残りの「学びのページ」を受け取る（${page.missing.length}枚）` : '「学びのページ」を受け取る'}</button>` : ''}
+          ${page.some ? `<a class="secondary" href="../echo-archive/index.html?collection=1&amp;page=${encodeURIComponent(page.target || page.id)}">${icon.book}${(page.stage || 1) < 3 && stagesOpen() ? '学びの書で読む・再復習する' : '学びの書で読む'}</a>` : ''}
         </div>
         <p class="video-learning-error" id="vs-acquire-error" role="alert"></p>
       </section>
@@ -848,10 +908,70 @@
     }
   }
 
+  // タスクを完了し、まだ受け取っていない「学びのページ」を受け取る。
+  // 学びのページの一覧のページは、中身をまず読み込む（読み込めなければ、完了も受け取りもしない）
+  // 読み込み中の動画（ほかの動画は、そのあいだも完了できる）
+  const completing = new Set()
   function completeTask(task) {
-    if (celebration) return
+    const id = String(task.id)
+    if (celebration || completing.has(id)) return
     const api = window.MeguruLearningPages
-    const acquire = Boolean(api) && !bookState(task).owned
+    // 学びのページの一覧（learning-books/index.js）を読み込めていないときは、どのページを渡すか分からないので、完了しない
+    if (api && !site.catalogLoaded()) {
+      const message = '「学びのページ」の一覧を読み込めませんでした。ページを読み込み直してから、もう一度お試しください。'
+      const target = document.getElementById('vs-acquire-error')
+      if (target) target.textContent = message
+      showToast(message)
+      return
+    }
+    const pending = api ? pageStates(task).missing : []
+    const loads = pending.filter((page) => page.entry)
+    const errorText = document.getElementById('vs-acquire-error')
+    if (errorText) errorText.textContent = ''
+    if (!loads.length) {
+      finishTask(task, pending, new Map())
+      return
+    }
+    completing.add(id)
+    setPageBusy(true)
+    Promise.all(loads.map((page) => site.loadCatalogPage(page.entry).then((book) => [page.id, book])))
+      .then((loaded) => {
+        completing.delete(id)
+        // 読み込んでいるあいだに別の画面へ移ったときは、何もしない（戻ってからもう一度完了できる）
+        if (!currentTask || String(currentTask.id) !== id) return
+        setPageBusy(false)
+        finishTask(task, pending, new Map(loaded))
+      }, () => {
+        completing.delete(id)
+        if (!currentTask || String(currentTask.id) !== id) return
+        setPageBusy(false)
+        const message = '「学びのページ」を読み込めませんでした。通信の状態を確かめて、もう一度お試しください。'
+        const target = document.getElementById('vs-acquire-error')
+        if (target) target.textContent = message
+        showToast(message)
+      })
+  }
+
+  // 学びのページを読み込んでいるあいだは、完了・受け取りのボタンを押せないようにする
+  function setPageBusy(busy) {
+    for (const id of ['vs-complete-toggle', 'vs-acquire']) {
+      const button = document.getElementById(id)
+      if (!button) continue
+      button.disabled = busy
+      button.setAttribute('aria-busy', String(busy))
+      if (busy && !button.dataset.label) {
+        button.dataset.label = button.innerHTML
+        button.textContent = '「学びのページ」を読み込んでいます…'
+      } else if (!busy && button.dataset.label) {
+        button.innerHTML = button.dataset.label
+        delete button.dataset.label
+      }
+    }
+  }
+
+  function finishTask(task, pending, loaded) {
+    const api = window.MeguruLearningPages
+    const acquire = Boolean(api) && pending.length > 0
     const step = storyNextStep()
     const archiveRaw = localStorage.getItem(ARCHIVE_KEY)
     const progressRaw = localStorage.getItem(site.PROGRESS_KEY)
@@ -861,33 +981,40 @@
     let bookId = ''
     let content = null
     let firstStoryPage = false
+    let acquiredCount = 0
     try {
       const now = new Date()
       const iso = now.toISOString()
       if (acquire) {
-        const { id, book } = site.learningBookFor(data, task)
-        bookId = id
         let archive = api.migrateArchive(JSON.parse(archiveRaw || '{}'))
-        if (book && !(archive.catalogBooks || []).some((item) => item.id === id)) {
-          archive = { ...archive, catalogBooks: [{ ...book, discoveredAt: iso }, ...(archive.catalogBooks || [])] }
+        const acquiredIds = []
+        for (const page of pending) {
+          // 動画の概要から作ったページは、これまでどおり学びの書の一覧（catalogBooks）にも入れる
+          if (page.book && !(archive.catalogBooks || []).some((item) => item.id === page.id)) {
+            archive = { ...archive, catalogBooks: [{ ...page.book, discoveredAt: iso }, ...(archive.catalogBooks || [])] }
+          }
+          const acquired = api.acquireInitialPage(archive, now, page.id, { sourceBook: loaded.get(page.id) })
+          if (acquired.error || !acquired.book) throw new Error(acquired.error || '学びのページを保存できません')
+          archive = acquired.state
+          acquiredIds.push(page.id)
         }
-        const acquired = api.acquireInitialPage(archive, now, id)
-        if (acquired.error || !acquired.book) throw new Error(acquired.error || '学びのページを保存できません')
-        localStorage.setItem(ARCHIVE_KEY, JSON.stringify(acquired.state))
-        const saved = api.migrateArchive(JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}')).books?.find((item) => item.id === id)
-        if (!saved || api.acquiredStage(saved) < 1) throw new Error('学びのページの保存確認に失敗')
-        content = pageContentFor(id, task)
+        localStorage.setItem(ARCHIVE_KEY, JSON.stringify(archive))
+        const saved = api.migrateArchive(JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}')).books || []
+        if (acquiredIds.some((id) => !saved.some((item) => item.id === id && api.acquiredStage(item) >= 1))) throw new Error('学びのページの保存確認に失敗')
+        bookId = acquiredIds[0]
+        acquiredCount = acquiredIds.length
+        content = pageContentFor(bookId, task)
         // シーン3のあと、最初に獲得したページを、シーン4で届けるページにする
         const scene4 = readStore(SCENE4_KEY)
         if (step === 'scene4' && scene4.learningCompleted !== true) {
           localStorage.setItem(SCENE4_KEY, JSON.stringify({
             ...scene4,
             version: 1,
-            contentId: id,
+            contentId: bookId,
             learningCompleted: true,
             learningCompletedAt: iso,
             pageReceived: true,
-            pageId: `learning-page-${id}`,
+            pageId: `learning-page-${bookId}`,
             pageReceivedAt: iso,
             fromVideoSiteTask: String(task.id),
             ...(content ? { learningContent: content } : {}),
@@ -910,8 +1037,9 @@
       showToast(message)
       return
     }
+    ownedBooksCache = null
     void savePosition(true)
-    const state = { task, acquired: acquire, step, bookId, firstStoryPage, content, animations: [], done: false }
+    const state = { task, acquired: acquire, acquiredCount, step, bookId, firstStoryPage, content, animations: [], done: false }
     celebration = state
     renderTaskDynamic(task)
     // 動画を止めてから、完了の印と「学びのページ」の演出を始める
@@ -1076,7 +1204,8 @@
   }
 
   function setCelebrationActions(root, state) {
-    root.querySelector('[data-celebrate-book]').textContent = state.story ? state.title : state.content?.title || state.task.title
+    const bookTitle = state.story ? state.title : state.content?.title || state.task.title
+    root.querySelector('[data-celebrate-book]').textContent = !state.story && state.acquiredCount > 1 ? `${bookTitle}　ほか${state.acquiredCount - 1}枚` : bookTitle
     root.querySelector('.vs-celebrate-kicker').textContent = state.story ? '動画学習お疲れ様でした' : 'タスク完了・動画学習お疲れ様でした'
     root.querySelector('.vs-celebrate-done').innerHTML = `${icon.check}${state.story ? '学習完了' : 'タスク完了'}`
     const note = root.querySelector('[data-celebrate-note]')
@@ -1571,16 +1700,20 @@
     try { raw = window.localStorage.getItem('meguru-echo-archive-v1') || '' } catch { raw = '' }
     const hash = window.location.hash
     if (tierCache && tierCache.raw === raw && tierCache.hash === hash && tierCache.data === data) return tierCache.value
-    let books = []
-    try { books = api.migrateArchive(JSON.parse(raw || '{}')).books || [] } catch { books = [] }
+    let archive = {}
+    try { archive = api.migrateArchive(JSON.parse(raw || '{}')) } catch { archive = {} }
+    const books = archive.books || []
+    // 動画のページのうち、初級か中級まで獲得していて、次の段階の復習問題（Q4・Q5）があるもののいちばん低い段階
+    // （復習問題のないページ（動画の概要から自動で作ったページなど）は案内しない）
     const stageOf = (task) => {
       if (!task || !isPlayable(task)) return 0
-      const { id } = site.learningBookFor(data, task)
-      const owned = books.find((book) => book.id === id)
-      const stage = owned ? api.acquiredStage(owned) : 0
-      if (stage < 1 || stage > 2) return 0
-      // 次の段階の復習問題（Q4・Q5）が登録されていないページ（動画の概要から自動で作ったページなど）は案内しない
-      return (owned.questions || []).some((question) => Number(question.number) === stage + 3) ? stage : 0
+      const stages = site.learningBooksFor(data, task, archive).map((page) => {
+        const owned = books.find((book) => book.id === page.id)
+        const stage = owned ? api.acquiredStage(owned) : 0
+        if (stage < 1 || stage > 2) return 0
+        return (owned.questions || []).some((question) => Number(question.number) === stage + 3) ? stage : 0
+      }).filter(Boolean)
+      return stages.length ? Math.min(...stages) : 0
     }
     const route = parseHash()
     const ordered = ASSET_IDS.flatMap((asset) => site.categoriesForAsset(data, asset).flatMap((category) => site.orderedTasks(data, category.id)))
@@ -1600,7 +1733,31 @@
     return value
   }
 
+  // 学びのページの一覧の中身が新しくなっていたら（rev が変わったら）、獲得済みのページの写しを新しい中身にする。
+  // 画面を開いたときに一度だけ、裏で読み込む。読み込めなかったページは、次に開いたときにもう一度試す
+  async function refreshOwnedPages() {
+    const api = window.MeguruLearningPages
+    if (!api?.refreshCatalogPages || typeof site.catalogEntry !== 'function') return
+    const stale = (readArchive().books || []).filter((book) => {
+      if (book.catalog !== 'drive') return false
+      const entry = site.catalogEntry(book.id)
+      return entry && !entry.builtIn && entry.rev !== book.catalogRev
+    })
+    if (!stale.length) return
+    const results = await Promise.allSettled(stale.slice(0, 40).map((book) => site.loadCatalogPage(site.catalogEntry(book.id))))
+    const fresh = results.filter((result) => result.status === 'fulfilled').map((result) => result.value)
+    if (!fresh.length || celebration || completing.size) return
+    try {
+      // 読み込んでいるあいだの変更を消さないよう、書く直前に読み直す
+      const { state, changed } = api.refreshCatalogPages(JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}'), fresh)
+      if (!changed) return
+      localStorage.setItem(ARCHIVE_KEY, JSON.stringify(state))
+      ownedBooksCache = null
+    } catch { /* 古い中身のまま表示を続ける */ }
+  }
+
   window.MeguruVideoSiteUI = Object.freeze({ openAsset, route, storyGuide, tierGuide, celebrate: celebrateStory, stopVideoThen })
   syncStoryProgress()
   navigateRoute()
+  void refreshOwnedPages()
 })()

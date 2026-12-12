@@ -286,13 +286,17 @@
 
   function migrateArchive(input) {
     const archive = input && typeof input === 'object' ? input : {}
-    const oldBook = [...(archive.books || []), ...(archive.catalogBooks || [])].find((book) => book.id === LEGACY_LEARNING_BOOK_ID)
-    const mapId = (id) => id === LEGACY_LEARNING_BOOK_ID ? INITIAL_LEARNING_BOOK_ID : id
-    const mapQuestionId = (id) => typeof id === 'string' && id.startsWith(`${LEGACY_LEARNING_BOOK_ID}-Q`)
+    // 古い最初のページ（旧ID）だけを移す。Googleドライブから取り込んだ同じIDのページ（catalog: 'drive'）は、別のページなので移さない
+    const isLegacy = (book) => Boolean(book) && book.id === LEGACY_LEARNING_BOOK_ID && book.catalog !== 'drive'
+    const oldBook = [...(archive.books || []), ...(archive.catalogBooks || [])].find(isLegacy)
+    // 回答・日々の問い・復習の記録は、古いページを持っているときだけ移す（取り込んだページの記録は、そのまま）
+    const legacyOwned = (archive.books || []).some(isLegacy)
+    const mapId = (id) => legacyOwned && id === LEGACY_LEARNING_BOOK_ID ? INITIAL_LEARNING_BOOK_ID : id
+    const mapQuestionId = (id) => legacyOwned && typeof id === 'string' && id.startsWith(`${LEGACY_LEARNING_BOOK_ID}-Q`)
       ? `${INITIAL_LEARNING_BOOK_ID}-Q${id.slice(`${LEGACY_LEARNING_BOOK_ID}-Q`.length)}`
       : id
     const migrateBook = (book, owned) => {
-      if (book.id !== LEGACY_LEARNING_BOOK_ID) return owned ? normalizeOwnedBook(book) : book
+      if (!isLegacy(book)) return owned ? normalizeOwnedBook(book) : book
       const base = clone(DEFAULT_BOOK)
       const migrated = {
         ...base,
@@ -309,7 +313,7 @@
       return owned ? normalizeOwnedBook(migrated) : { ...migrated, acquiredStage: undefined, taughtStage: undefined, sharedAt: undefined, pageAcquisitions: undefined }
     }
     const migrateQuestionSnapshot = (answer) => {
-      if (answer.bookId !== LEGACY_LEARNING_BOOK_ID) return answer
+      if (!legacyOwned || answer.bookId !== LEGACY_LEARNING_BOOK_ID) return answer
       const oldQuestionId = answer.questionId
       const legacyQuestion = oldBook?.questions?.find((item) => item.id === oldQuestionId)
       return {
@@ -377,13 +381,20 @@
     return { state: { ...archive, dailyAssignments: assignments }, assignment, changed: true }
   }
 
-  function acquireInitialPage(input, now = new Date(), bookId = INITIAL_LEARNING_BOOK_ID) {
+  // options.sourceBook … 学びのページの一覧（learning-books/pages/<id>.json）から読み込んだページ。
+  //   全員共通の学びのページ（catalogBooks）に同じページがあれば、そちら（管理者が直した内容）を使う。
+  //   読み込んだページは catalogBooks に写さない（会員の学びの書には、獲得したページの写しだけを置く）
+  function acquireInitialPage(input, now = new Date(), bookId = INITIAL_LEARNING_BOOK_ID, options = {}) {
     const archive = migrateArchive(input)
     const owned = (archive.books || []).find((book) => book.id === bookId)
     if (owned && acquiredStage(owned) >= 1 && owned.pageAcquisitions?.some((item) => item.stage === 1)) {
       return { state: archive, book: owned, acquired: false, changed: false }
     }
-    const sourceBook = (archive.catalogBooks || []).find((book) => book.id === bookId) || owned || (bookId === INITIAL_LEARNING_BOOK_ID ? DEFAULT_BOOK : null)
+    const given = options && options.sourceBook && options.sourceBook.id === bookId ? options.sourceBook : null
+    const shared = (archive.catalogBooks || []).find((book) => book.id === bookId)
+    // 管理者が下書きにしている共通の写し（管理者にだけ届く）より、公開中の一覧のページを使う
+    const sharedUsable = shared && shared.publicationStatus !== 'draft' ? shared : null
+    const sourceBook = sharedUsable || given || shared || owned || (bookId === INITIAL_LEARNING_BOOK_ID ? DEFAULT_BOOK : null)
     if (!sourceBook) return { state: archive, book: null, acquired: false, changed: false, error: '学びの項目が見つかりません' }
     if (sourceBook.publicationStatus === 'draft') return { state: archive, book: null, acquired: false, changed: false, error: 'この学びはまだ公開されていません' }
     const timestamp = now.toISOString()
@@ -401,10 +412,37 @@
       publicationStatus: 'published',
     })
     const books = owned ? archive.books.map((item) => item.id === bookId ? book : item) : [book, ...(archive.books || [])]
-    const catalogBooks = (archive.catalogBooks || []).some((item) => item.id === bookId)
-      ? archive.catalogBooks
+    const catalogBooks = shared || (given && sourceBook === given)
+      ? archive.catalogBooks || []
       : [{ ...clone(sourceBook), acquiredStage: undefined, taughtStage: undefined, sharedAt: undefined, pageAcquisitions: undefined }, ...(archive.catalogBooks || [])]
     return { state: { ...archive, books, catalogBooks }, book, acquired: true, changed: true }
+  }
+
+  // 学びのページの一覧（learning-books）の中身が新しくなったとき、獲得済みのページの写しを新しい中身に置き換える。
+  // 会員ごとの記録（獲得した日・段階・メモ・振り返りなど）はそのまま。全員共通の学びのページ（catalogBooks）にある
+  // ページは管理者が直した内容なので、ここでは触らない。fresh … 読み込んだページの配列
+  function refreshCatalogPages(input, fresh) {
+    const archive = migrateArchive(input)
+    const latest = new Map((fresh || []).filter((book) => book && typeof book.id === 'string' && book.catalog === 'drive').map((book) => [book.id, book]))
+    const shared = new Set((archive.catalogBooks || []).map((book) => book.id))
+    let changed = false
+    const books = (archive.books || []).map((owned) => {
+      const source = latest.get(owned.id)
+      if (!source || shared.has(owned.id) || owned.catalog !== 'drive' || owned.catalogRev === source.catalogRev) return owned
+      changed = true
+      return normalizeOwnedBook({
+        ...clone(source),
+        discoveredAt: owned.discoveredAt,
+        sharedAt: owned.sharedAt,
+        note: owned.note,
+        reflections: owned.reflections,
+        acquiredStage: owned.acquiredStage,
+        taughtStage: owned.taughtStage,
+        pageAcquisitions: owned.pageAcquisitions,
+        updatedAt: owned.updatedAt,
+      })
+    })
+    return { state: changed ? { ...archive, books } : archive, changed }
   }
 
   function beginReview(input, bookId, now = new Date(), originQuestionId) {
@@ -546,6 +584,7 @@
     currentSlot,
     ensureDailyAssignment,
     acquireInitialPage,
+    refreshCatalogPages,
     beginReview,
     markRelearned,
     STAGES_LOCKED_MESSAGE,
