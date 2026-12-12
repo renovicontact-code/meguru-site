@@ -171,9 +171,11 @@ const coverTurn = (p: number) => {
 }
 // 本の箱のすべり：表紙が真横になるころにはほぼ真ん中へ戻す（細い画面で、ひらいた本の左が切れないように）
 const COVER_SLIDE_END = 0.78
-// 表紙の回転軸（本の箱の 49.6%）と、軸から表紙のふちまでの長さ（表紙の幅 63.27% × (1 − 0.157)）
+// 表紙の回転軸（本の箱の 49.6%）と、軸から表紙のふちまでの長さ（表紙の幅 57.17% × (1 − 0.09556)）
 const COVER_HINGE_X = 49.6
-const COVER_REACH = 63.27 * (1 - 0.157)
+const COVER_REACH = 57.17 * (1 - 0.09556)
+// 閉じた本（背表紙から表紙のはしまで）が画面の真ん中にくるよう、本の箱を左へずらす量（%）
+const COVER_CENTER_SHIFT = 22.72
 // 見開き（.opening-pages）の左はしと幅（本の箱の %）
 const PAGES_LEFT = 8.98
 const PAGES_WIDTH = 82.04
@@ -422,7 +424,7 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
 
   // 閉じた本は、表紙が真ん中にくるよう左へずらしておき、ひらきながら戻す
   put(els.book, 'opacity', bookIn.toFixed(3))
-  put(els.book, 'transform', reduced ? 'none' : `translate3d(${(-21.3 * (1 - slide)).toFixed(3)}%, 0, 0) scale(${(0.92 + 0.08 * bookIn).toFixed(4)})`)
+  put(els.book, 'transform', reduced ? 'none' : `translate3d(${(-COVER_CENTER_SHIFT * (1 - slide)).toFixed(3)}%, 0, 0) scale(${(0.92 + 0.08 * bookIn).toFixed(4)})`)
   put(els.halo, 'opacity', (bookIn * (0.62 + 0.38 * gather) * (1 - 0.48 * settle)).toFixed(3))
   put(els.halo, 'transform', `translate(-50%, -50%) scale(${(0.84 + 0.1 * bookIn + 0.24 * gather - 0.14 * settle).toFixed(4)})`)
 

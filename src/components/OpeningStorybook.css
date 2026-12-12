@@ -377,14 +377,16 @@
 
 /* ---------- 表紙 ---------- */
 
+/* 正面から見た閉じた本（背表紙つき）。背と表紙のさかい目（絵の 9.556%）を、ひらいた本のとじ目（49.6%）に合わせる。
+   高さは、ひらいた本（上 17・とじ目の下 562）と同じにする（ひらき始めに、下から見開きがのぞかないように） */
 .opening-cover-hinge {
   position: absolute;
   z-index: 4;
-  left: 39.68%;
-  top: 0;
-  width: 63.27%;
-  height: 100.35%;
-  transform-origin: 15.7% 50%;
+  left: 44.13%;
+  top: 2.92%;
+  width: 57.17%;
+  height: 96.16%;
+  transform-origin: 9.556% 50%;
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
   will-change: transform;
@@ -419,7 +421,7 @@
 
 /* 「動きを減らす」：表紙は回さず、閉じた本の位置に置いてフェードで消す */
 .opening-storybook.is-reduced .opening-cover-hinge {
-  transform: translateX(-33.665%);
+  transform: translateX(-39.74%);
 }
 
 /* ---------- 光：表紙に集まる粒、ひらいたときの光 ---------- */
