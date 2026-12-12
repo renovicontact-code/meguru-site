@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { useLocation, useNavigate } from 'react-router'
 import './App.css'
 import Sanctuary, { fluidBlend } from './components/Sanctuary'
-import { SANCTUARY_ART_SIZE, sanctuaryArtRect, sanctuaryCoverPositionY } from './lib/sanctuary-cover'
+import { sanctuaryArtRect, sanctuaryCoverPositionY } from './lib/sanctuary-cover'
 import { SALON_CHAT_BACKDROP } from './lib/salon-chat'
 import Quadrant2List from './components/Quadrant2List'
 import CreateBook from './components/CreateBook'
@@ -168,11 +168,10 @@ const CHAT_PAVILION_POINT = { x: 330, y: 1180 }
 const CHAT_ZOOM_STEPS = [{ scale: 2, pan: 0.55 }, { scale: 3.1, pan: 1 }] as const
 
 // 絵が画面にどう置かれているか（cover・横は中央・縦は sanctuaryCoverPositionY）から、寄る点・運ぶ量・引く点を決める。
-// 運ぶ量は、どの段階でも絵のはしが画面に入らない範囲におさめる
+// 運ぶ量は、どの段階でも絵のはしが画面に入らない範囲におさめる。絵は画面と同じ大きさの箱に cover で切りぬかれて
+// （箱の外の部分は描かれずに）拡大・移動されるので、はみ出しを考えるのは絵全体ではなく、この箱（0〜画面の幅・高さ）
 function chatJourneyStyles(width: number, height: number): { origin: CSSProperties; destination: CSSProperties; glow: CSSProperties } {
   const { scale, left, top } = sanctuaryArtRect(width, height)
-  const artWidth = SANCTUARY_ART_SIZE.width * scale
-  const artHeight = SANCTUARY_ART_SIZE.height * scale
   const path = { x: left + CHAT_PATH_POINT.x * scale, y: top + CHAT_PATH_POINT.y * scale }
   const pan = (want: number, at: number, start: number, size: number, screen: number) => {
     let low = -Infinity
@@ -183,8 +182,8 @@ function chatJourneyStyles(width: number, height: number): { origin: CSSProperti
     }
     return low > high ? 0 : Math.min(high, Math.max(low, want))
   }
-  const panX = pan(width / 2 - path.x, path.x, left, artWidth, width)
-  const panY = pan(height / 2 - path.y, path.y, top, artHeight, height)
+  const panX = pan(width / 2 - path.x, path.x, 0, width, width)
+  const panY = pan(height / 2 - path.y, path.y, 0, height, height)
   const clampTo = (value: number, from: number, to: number) => Math.min(to, Math.max(from, value))
   const arriveX = clampTo(left + CHAT_PAVILION_POINT.x * scale, width * 0.12, width * 0.88)
   const arriveY = clampTo(top + CHAT_PAVILION_POINT.y * scale, height * 0.12, height * 0.92)
@@ -208,7 +207,19 @@ function SceneJourney({ destination, reduced, onComplete }: { destination: Scene
   completeRef.current = onComplete
   const chat = destination === 'salon'
   const video = destination === 'video'
-  const [chatStyles] = useState(() => (chat ? chatJourneyStyles(window.innerWidth, window.innerHeight) : null))
+  const [chatStyles, setChatStyles] = useState(() => (chat ? chatJourneyStyles(window.innerWidth, window.innerHeight) : null))
+
+  // 途中で画面を回したり窓の大きさを変えたりしても、寄る点と運ぶ量を今の大きさで決めなおす（絵のはしが画面に入らないように）
+  useEffect(() => {
+    if (!chat) return
+    const update = () => setChatStyles(chatJourneyStyles(window.innerWidth, window.innerHeight))
+    window.addEventListener('resize', update)
+    window.addEventListener('orientationchange', update)
+    return () => {
+      window.removeEventListener('resize', update)
+      window.removeEventListener('orientationchange', update)
+    }
+  }, [chat])
 
   useEffect(() => {
     const still = reduced

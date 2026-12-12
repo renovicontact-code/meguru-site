@@ -491,6 +491,8 @@ type FrameEls = {
   rays: HTMLElement | null
   flash: HTMLElement | null
   riffle: HTMLElement | null
+  // 表紙がひらくときの光の粒の入れもの
+  sparks: HTMLElement | null
   // ぱらぱらめくれる紙が下のページに落とす影の入れもの（右半分・左半分）
   riffleCastRight: HTMLElement | null
   riffleCastLeft: HTMLElement | null
@@ -536,6 +538,7 @@ function collectFrameEls(root: HTMLElement): FrameEls {
     rays: one('.opening-rays'),
     flash: one('.opening-flash'),
     riffle: one('.opening-riffle'),
+    sparks: one('.opening-open-sparks'),
     riffleCastRight: one('.opening-riffle-cast.is-right'),
     riffleCastLeft: one('.opening-riffle-cast.is-left'),
     leaves: Array.from(root.querySelectorAll<HTMLElement>('[data-opening-riffle]')).map((leaf) => ({
@@ -835,6 +838,10 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
     put(els.rays, 'transform', `translate(-50%, -50%) scale(${(0.72 + 0.34 * easeOut(span(6.3, 7.6, t))).toFixed(4)})`)
   }
   fade(els.flash, 0.42 * bell(span(6.62, 7.4, t), 0.36))
+  // 光の粒は CSS の時計で消えていくが、片づける時刻（SPARKS_UNTIL）は物語の時計で決まる。
+  // タップで早送りしたときに、まだ消えきっていない粒が一度に消えないよう、終わりの少し前から物語の時計でも薄めておく
+  // （ふつうの速さでは、このころにはどの粒もほとんど消えている）
+  put(els.sparks, 'opacity', (1 - easeInOut(span(SPARKS_FADE_FROM, SPARKS_UNTIL, t))).toFixed(3))
 
   // 最初の見開きの絵：最後の一枚がめくれはじめたところで、その下に入る（めくれる紙の裏にも同じ絵がある）
   const artIn = easeInOut(span(INTRO.firstPageIn[0], INTRO.firstPageIn[1], t)).toFixed(3)
@@ -993,6 +1000,8 @@ const OPEN_SPARKS: OpenSpark[] = [
 ]
 // 光の粒を置いておく時刻：最後の粒（最初の見開きの上を漂うほこり）が消えおわるまで
 const SPARKS_UNTIL = Math.max(...OPEN_SPARKS.map((spark) => spark.at + spark.duration)) + 0.05
+// 光の粒を物語の時計でも薄めはじめる時刻（早送りのときだけ効く）
+const SPARKS_FADE_FROM = SPARKS_UNTIL - 1
 
 // ぱらぱらとめくれる紙の、面ごとの絵の置き方。紙一枚は見開きの半分（L）で、内側（とじ目から RIFFLE_FOLD・L）と外側に折れる。
 // from：その面の左はしが見開きのどこ（L を 1 とした位置）にあたるか、width：面の幅（L を 1 として）。絵は見開きの大きさ（2L）のまま置く

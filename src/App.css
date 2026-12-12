@@ -19794,11 +19794,15 @@ html.is-scene-journey-arrival .dragon-salon {
 }
 
 /* ズームであずまやへ着いたときは、あずまやの絵をそのまま見せておき、チャットルームの窓が出てくるのに合わせて、
-   背景を読みやすい明るさへ少しだけ落ちつかせる（ズームの最後の絵 → この背景の始まりが、同じ見え方になるように） */
+   背景を読みやすい明るさへ少しだけ落ちつかせる（ズームの最後の絵 → この背景の始まりが、同じ見え方になるように）。
+   チャットルームが最初に描かれる時点（html 側の到着クラスはその前に付く）から同じアニメーションを始め、
+   あとで .is-scene-journey-arrived が付いても同じ値なので、始めなおさずにそのまま続く（暗い → 明るい → 暗いのちらつきを出さない） */
+html.is-scene-journey-arrival .dragon-salon.is-discord-salon .dragon-salon-backdrop img,
 .dragon-salon.is-discord-salon.is-scene-journey-arrived .dragon-salon-backdrop img {
   animation: chatBackdropImageSettle 900ms 160ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
 }
 
+html.is-scene-journey-arrival .dragon-salon.is-discord-salon .dragon-salon-backdrop::after,
 .dragon-salon.is-discord-salon.is-scene-journey-arrived .dragon-salon-backdrop::after {
   animation: chatBackdropVeilIn 900ms 160ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
 }
@@ -19812,7 +19816,9 @@ html.is-scene-journey-arrival .dragon-salon {
 }
 
 html.motion-reduced .dragon-salon.is-scene-journey-arrived .dragon-salon-backdrop img,
-html.motion-reduced .dragon-salon.is-scene-journey-arrived .dragon-salon-backdrop::after {
+html.motion-reduced .dragon-salon.is-scene-journey-arrived .dragon-salon-backdrop::after,
+html.motion-reduced.is-scene-journey-arrival .dragon-salon .dragon-salon-backdrop img,
+html.motion-reduced.is-scene-journey-arrival .dragon-salon .dragon-salon-backdrop::after {
   animation: none;
 }
 
@@ -21295,7 +21301,7 @@ html.motion-reduced .salon-avatar-option:hover .salon-avatar-face {
 .is-discord-salon .discord-date-divider > span,
 .is-discord-salon .discord-message-meta > strong:not(.salon-role-name),
 .is-discord-salon .discord-message-meta > time,
-.is-discord-salon .discord-message-body > p,
+.is-discord-salon .discord-message-text,
 .is-discord-salon .salon-format-hint,
 .is-discord-salon .discord-composer-note {
   text-shadow: 0 1px 2px rgba(3, 10, 20, 0.75);
