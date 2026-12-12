@@ -6,7 +6,7 @@
 // ・requestAnimationFrame は1本だけ。見開き・テロップ・めくり・重ねる絵の数のような「切りかわる値」だけを React の state にし、
 //   表紙の角度・カメラ・めくっている紙の角度のような「なめらかに動く値」は、要素の style へ直接書く（毎フレーム描きなおさない）。
 // ・サイトの「動きを減らす」設定（html.motion-reduced）では、カメラもめくりも止め、フェードだけで同じ時間割を進める。
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { Volume2, VolumeX } from 'lucide-react'
 import { siteUrl } from '@/lib/site-root'
 import { SALON_DISPLAY_NAME_MAX_LENGTH } from '@/lib/salon-profile'
@@ -176,6 +176,11 @@ const COVER_HINGE_X = 49.6
 const COVER_REACH = 57.17 * (1 - 0.09556)
 // 閉じた本（背表紙から表紙のはしまで）が画面の真ん中にくるよう、本の箱を左へずらす量（%）
 const COVER_CENTER_SHIFT = 22.72
+// 閉じた本が降りてくる高さ（本の箱の高さの %）と、降りはじめの傾き（deg）
+const BOOK_FALL = 80
+const BOOK_FALL_TILT = 4
+// 降りてくる本の上下の位置（本の箱の高さの %）。tb：ページが明るくなってからの秒
+const bookFallY = (tb: number) => -BOOK_FALL * (1 - easeOut(span(OPENING_INTRO_TIMING.bookIn[0], OPENING_INTRO_TIMING.bookIn[1], tb)))
 // 見開き（.opening-pages）の左はしと幅（本の箱の %）
 const PAGES_LEFT = 8.98
 const PAGES_WIDTH = 82.04
@@ -415,16 +420,18 @@ function put(element: HTMLElement | null, property: string, value: string) {
 
 // t：物語の時刻、boost：曲を待つあいだに本がもう見えていたぶん（本のあらわれだけを先へ進める）
 function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, flip: number) {
-  const bookIn = easeOut(span(INTRO.bookIn[0], INTRO.bookIn[1], t + boost))
+  const tb = t + boost
+  const bookIn = easeOut(span(INTRO.bookIn[0], INTRO.bookIn[1], tb))
   const gather = easeInOut(span(INTRO.lightGather[0], INTRO.lightGather[1], t))
   const [coverFrom, coverTo] = INTRO.coverOpen
   const turn = coverTurn(span(coverFrom, coverTo, t))
   const slide = easeInOut(span(coverFrom, coverFrom + (coverTo - coverFrom) * COVER_SLIDE_END, t))
   const settle = easeInOut(span(INTRO.bloomAt, INTRO.firstPageIn[1], t))
 
-  // 閉じた本は、表紙が真ん中にくるよう左へずらしておき、ひらきながら戻す
-  put(els.book, 'opacity', bookIn.toFixed(3))
-  put(els.book, 'transform', reduced ? 'none' : `translate3d(${(-COVER_CENTER_SHIFT * (1 - slide)).toFixed(3)}%, 0, 0) scale(${(0.92 + 0.08 * bookIn).toFixed(4)})`)
+  // 閉じた本は、上からきらきら降りてきて、ゆっくり速さを落として止まる。
+  // 表紙が真ん中にくるよう左へずらしておき、ひらきながら戻す
+  put(els.book, 'opacity', (reduced ? bookIn : easeOut(span(INTRO.bookIn[0], INTRO.bookIn[0] + 0.6, tb))).toFixed(3))
+  put(els.book, 'transform', reduced ? 'none' : `translate3d(${(-COVER_CENTER_SHIFT * (1 - slide)).toFixed(3)}%, ${bookFallY(tb).toFixed(3)}%, 0) rotate(${(-BOOK_FALL_TILT * (1 - bookIn)).toFixed(3)}deg) scale(${(0.92 + 0.08 * bookIn).toFixed(4)})`)
   put(els.halo, 'opacity', (bookIn * (0.62 + 0.38 * gather) * (1 - 0.48 * settle)).toFixed(3))
   put(els.halo, 'transform', `translate(-50%, -50%) scale(${(0.84 + 0.1 * bookIn + 0.24 * gather - 0.14 * settle).toFixed(4)})`)
 
@@ -433,6 +440,7 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
     if (reduced) {
       const fade = span(INTRO.coverOpen[0], INTRO.coverOpen[0] + 0.6, t)
       put(els.hinge, 'opacity', (1 - fade).toFixed(3))
+      put(els.hinge, '--opening-glints', '0')
       put(els.open, 'opacity', fade.toFixed(3))
       put(els.pages, 'opacity', fade.toFixed(3))
       put(els.open, 'clip-path', 'none')
@@ -441,6 +449,8 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
       const angle = -180 * turn
       const openIn = span(coverFrom + 0.12, coverFrom + 0.6, t).toFixed(3)
       put(els.hinge, 'transform', `rotateY(${angle.toFixed(2)}deg)`)
+      // 本の金の飾りが、降りてくるときから表紙がひらきはじめるまで、ときどききらめく
+      put(els.hinge, '--opening-glints', (span(0.3, 0.7, tb) * (1 - span(coverFrom, coverFrom + 0.25, t))).toFixed(3))
       // 真横（90度）を過ぎたら隠し、裏返った表紙を見せない。光から離れるほど暗くなる
       put(els.hinge, 'opacity', angle > -89.5 ? '1' : '0')
       put(els.coverShade, 'opacity', (0.5 * clamp01(turn * 2)).toFixed(3))
@@ -453,9 +463,13 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
       put(els.open, 'clip-path', `inset(-8% -8% -8% ${edge.toFixed(2)}%)`)
       put(els.pages, 'clip-path', `inset(-2% -2% -2% ${Math.max(0, ((edge - PAGES_LEFT) / PAGES_WIDTH) * 100).toFixed(2)}%)`)
     }
-    // 光が集まる：表紙の上を、ゆっくり光が横切る
-    put(els.shine, 'opacity', (span(3.2, 3.7, t) * (1 - span(5.2, 5.8, t))).toFixed(3))
-    put(els.shine, 'background-position', `${(125 - 160 * easeInOut(span(3.2, 5.7, t))).toFixed(2)}% 0`)
+    // 降りてくるあいだと、光が集まるときに、表紙の上を光が横切る
+    const gatherFrom = INTRO.lightGather[0] + 0.1
+    const fallShine = reduced ? 0 : span(0.45, 0.8, tb) * (1 - span(1.7, 2.1, tb))
+    const gatherShine = span(gatherFrom, gatherFrom + 0.4, t) * (1 - span(5.25, 5.75, t))
+    const sweep = fallShine > 0 && t < gatherFrom ? span(0.45, 2.0, tb) : span(gatherFrom, 5.7, t)
+    put(els.shine, 'opacity', Math.max(fallShine, gatherShine).toFixed(3))
+    put(els.shine, 'background-position', `${(125 - 160 * easeInOut(sweep)).toFixed(2)}% 0`)
   } else {
     put(els.open, 'opacity', '1')
     put(els.pages, 'opacity', '1')
@@ -527,14 +541,57 @@ const BACKDROP_MOTES: CSSProperties[] = Array.from({ length: 18 }, (_, index) =>
   }
 })
 
-// 表紙に光が集まるときの粒（閉じた本は左へずらしてあるので、表紙の中心は本の箱の 71.3%）
+// 表紙に光が集まるときの粒（閉じた本は左へずらしてあるので、本の中心は本の箱の 72.7%）
 const INTRO_MOTES = Array.from({ length: 9 }, (_, index) => ({
-  x: `${(71.3 + Math.sin(index * 2.2) * 19).toFixed(1)}%`,
+  x: `${(72.7 + Math.sin(index * 2.2) * 19).toFixed(1)}%`,
   y: `${(62 + (index % 4) * 7).toFixed(1)}%`,
   rise: `${-(16 + (index * 7) % 14)}cqw`,
   size: index % 3 === 0 ? 5 : 3,
-  at: INTRO.lightGather[0] + index * 0.32,
+  at: INTRO.lightGather[0] + index * 0.18,
 }))
+
+// 本が上から降りてくるときに、通ったあとに残る光（本の箱の %。降りてくる本は左へずらしてあり、本のはしは 21.4% と 78.6%）。
+// at：ページが明るくなってからの秒。その時刻の本の位置（bookFallY）に出す
+const FALL_TRAIL = Array.from({ length: 40 }, (_, index) => {
+  const at = INTRO.bookIn[0] + 0.03 + index * 0.042
+  const side = index % 3
+  const x = side === 0 ? 19.4 + ((index * 17) % 7) : side === 1 ? 74.6 + ((index * 13) % 7) : 26 + ((index * 37) % 48)
+  const y = bookFallY(at) + (side === 2 ? (index * 7) % 9 : 8 + ((index * 29) % 72))
+  return {
+    x: `${x.toFixed(1)}%`,
+    y: `${y.toFixed(1)}%`,
+    dx: `${((index % 2 ? 1 : -1) * (0.5 + (index % 4) * 0.6)).toFixed(1)}cqw`,
+    dy: `${(2 + (index % 5) * 0.8).toFixed(1)}cqw`,
+    size: 16 + ((index * 5) % 19),
+    at,
+    duration: 1.0 + ((index * 7) % 6) * 0.1,
+  }
+})
+// 本が止まったときに、本のまわりからはじける光
+const FALL_BURST = Array.from({ length: 16 }, (_, index) => {
+  const angle = (index / 16) * Math.PI * 2 + 0.3
+  return {
+    x: `${(50 + Math.cos(angle) * 30).toFixed(1)}%`,
+    y: `${(51 + Math.sin(angle) * 46).toFixed(1)}%`,
+    dx: `${(Math.cos(angle) * 9).toFixed(1)}cqw`,
+    dy: `${(Math.sin(angle) * 9).toFixed(1)}cqw`,
+    size: 22 + (index % 3) * 8,
+    at: 1.45 + (index % 5) * 0.05,
+    duration: 1.2,
+  }
+})
+const FALL_SPARKLES = [...FALL_TRAIL, ...FALL_BURST]
+// 表紙の金の飾りの上のきらめき（表紙の絵の %）：四つの角、硬貨、亀の頭、矢印、背の帯
+const COVER_GLINTS = [
+  { x: '92%', y: '6.5%', size: 30, delay: '0.1s' },
+  { x: '16%', y: '93%', size: 24, delay: '0.65s' },
+  { x: '93%', y: '94.5%', size: 26, delay: '1.2s' },
+  { x: '16%', y: '5.5%', size: 22, delay: '1.65s' },
+  { x: '50%', y: '33%', size: 34, delay: '0.35s' },
+  { x: '75%', y: '42%', size: 20, delay: '0.95s' },
+  { x: '58%', y: '19%', size: 18, delay: '1.45s' },
+  { x: '5%', y: '6%', size: 18, delay: '1.9s' },
+]
 
 const BLOOM_SPARKS = Array.from({ length: 16 }, (_, index) => ({
   x: `${Math.round(Math.sin(index * 2.39) * 44)}%`,
@@ -652,6 +709,40 @@ function PageFlip({ from }: { from: number }) {
       </div>
     </div>
   )
+}
+
+// 降りてくる本のまわりの光。ページが明るくなったときに置き、at の時刻にきらめかせる
+function FallSparkles() {
+  return (
+    <div className="opening-fall-sparkles" aria-hidden="true">
+      {FALL_SPARKLES.map((spark, index) => (
+        <i
+          key={index}
+          style={{
+            '--x': spark.x,
+            '--y': spark.y,
+            '--dx': spark.dx,
+            '--dy': spark.dy,
+            '--s': `${spark.size}px`,
+            animationDelay: `${spark.at.toFixed(3)}s`,
+            animationDuration: `${spark.duration.toFixed(2)}s`,
+          } as CSSProperties}
+        />
+      ))}
+    </div>
+  )
+}
+
+// テロップのいちばん長い行の字数（[[ ]] と、折り返してよい所の印 U+200B は数えない）。細い画面で、長い行を少しだけ小さくするのに使う
+function captionLongestLine(text: string): number {
+  return Math.max(...text.replace(/\[\[|\]\]|\u200b/g, '').split('\n').map((line) => Array.from(line).length))
+}
+
+// テロップの [[…]] は、色をつけて目立たせる
+function captionNodes(text: string): ReactNode {
+  const parts = text.split(/\[\[(.+?)\]\]/)
+  if (parts.length === 1) return text
+  return parts.map((part, index) => (index % 2 ? <span key={index} className="opening-caption-mark">{part}</span> : part))
 }
 
 function IntroMotes({ t0 }: { t0: number }) {
@@ -1250,6 +1341,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       <div className="opening-stage" aria-hidden="true">
         <div className="opening-book-wrap">
           <div className="opening-halo"><i /></div>
+          {revealed && !reduced && startOffset < 1 && (stage === 'loading' || stage === 'movie') && view.cover && <FallSparkles />}
           <div className="opening-book">
             <img className="opening-book-open" src={siteUrl(OPENING_BOOK_OPEN)} alt="" draggable={false} />
             <div className="opening-pages">
@@ -1269,6 +1361,13 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
                 <img className="opening-cover-face" src={siteUrl(OPENING_BOOK_COVER)} alt="" draggable={false} />
                 <i className="opening-cover-shade" />
                 <i className="opening-cover-shine" />
+                {!reduced && (
+                  <span className="opening-cover-glints">
+                    {COVER_GLINTS.map((glint, index) => (
+                      <i key={index} style={{ '--x': glint.x, '--y': glint.y, '--s': `${glint.size}px`, animationDelay: glint.delay } as CSSProperties} />
+                    ))}
+                  </span>
+                )}
               </div>
             )}
             {stage === 'movie' && view.introMotes !== null && <IntroMotes t0={view.introMotes} />}
@@ -1282,8 +1381,13 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
           const caption = OPENING_CAPTIONS[index]
           const out = index !== view.caption
           return (
-            <p key={caption.key} className={`opening-caption ${out ? 'is-out' : 'is-in'}`} aria-hidden={out || undefined}>
-              {caption.text}
+            <p
+              key={caption.key}
+              className={`opening-caption ${out ? 'is-out' : 'is-in'}`}
+              style={{ '--opening-caption-chars': captionLongestLine(caption.text) } as CSSProperties}
+              aria-hidden={out || undefined}
+            >
+              {captionNodes(caption.text)}
             </p>
           )
         })}

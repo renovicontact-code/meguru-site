@@ -4,6 +4,7 @@
 import { siteUrl } from '@/lib/site-root'
 
 // hold：タップで進む絵本で、このテロップを見せたまま止めておく時刻（start と同じ数え方）。なければ決まった規則で決める
+// text の [[…]] は、色をつけて目立たせる語（例：[[学びの書]]）
 export type OpeningCaption = { text: string; start: number; end: number; hold?: number }
 export type OpeningCamera = 'push-in' | 'pull-out' | 'pan-left' | 'pan-right' | 'drift' | 'still'
 export type OpeningOverlay = 'none' | 'glow' | 'learning-pages' | 'four-assets' | 'echo-forms' | 'community' | 'circulation'
@@ -61,10 +62,10 @@ export const OPENING_FLIP_AFTER = 0.5
 // 重ねた絵は、めくる時刻の 0.9 秒前までに消しておく（めくっている紙に半分だけ残らないように）
 export const OPENING_OVERLAY_CLEAR_BEFORE = 0.9
 export const OPENING_OVERLAY_FADE_SECONDS = 0.6
-// 始まりの 9 秒（閉じた本 → 光 → 表紙がひらく → 最初の絵）
+// 始まりの 9 秒（閉じた本が上からきらきら降りてくる → 光 → 表紙がひらく → 最初の絵）
 export const OPENING_INTRO_TIMING = {
-  bookIn: [0.3, 2.2],
-  lightGather: [3.0, 6.0],
+  bookIn: [0.2, 2.0],
+  lightGather: [4.3, 6.0],
   coverOpen: [6.0, 7.4],
   bloomAt: 7.0,
   firstPageIn: [8.0, 9.0],
@@ -83,6 +84,10 @@ export const OPENING_ILLUSTRATION_FILES: Record<string, string> = {
   'evolution-prelude/02-learning-power.webp': 'meguru/opening/pages/learning-power.webp',
   'evolution-prelude/03-growing-radiance.webp': 'meguru/opening/pages/radiance.webp',
   'meguru/assets/illustrations/01-awakening.webp': 'meguru/opening/pages/awakening.webp',
+  // トップページの朝の庭（縦長の絵から、小屋と池のあたりを横長に切りだしたもの）
+  'meguru/assets/morning-garden.webp': 'meguru/opening/pages/morning-garden.webp',
+  // サロンの小屋の机と、動画を映すガラスのモニター
+  'meguru/assets/wall-emblem-monitor.webp': 'meguru/opening/pages/desk-monitor.webp',
   'salon/atelier-landscape.webp': 'meguru/opening/pages/atelier.webp',
   'salon/atelier-desk-landscape.webp': 'meguru/opening/pages/atelier-desk.webp',
   'quadrant2/second-quadrant-garden.webp': 'meguru/opening/pages/garden.webp',
@@ -92,6 +97,8 @@ export const OPENING_ILLUSTRATION_FILES: Record<string, string> = {
 
 // 水彩ではない（厚塗りの）絵。絵本の水彩の絵となじむよう、ごく軽く色をおさえる
 export const OPENING_PAINTERLY_ILLUSTRATIONS: readonly string[] = [
+  'meguru/assets/morning-garden.webp',
+  'meguru/assets/wall-emblem-monitor.webp',
   'salon/atelier-landscape.webp',
   'salon/atelier-desk-landscape.webp',
   'quadrant2/second-quadrant-garden.webp',
@@ -102,78 +109,84 @@ export const OPENING_PAINTERLY_ILLUSTRATIONS: readonly string[] = [
 export const OPENING_STORYBOARD: OpeningStoryboard = {
   intro: {
     captions: [
-      // 閉じた本があらわれきったところ（光が集まりはじめる前）で止める
-      { text: 'しずかな夜の庭に、\n一冊の本がある。', start: 1, end: 4.4, hold: 2.7 },
+      // 本が降りてきて、止まったところで止める
+      { text: 'これは、[[学びの書]]。', start: 1.6, end: 3.1, hold: 2.6 },
+      // 光が集まりはじめる前に止める
+      { text: 'これから資産形成を開始する\nあなたをサポートしてくれます。', start: 3.4, end: 4.5, hold: 4.0 },
       // 光が集まりきって、表紙がひらく直前で止める（タップすると表紙がひらく）
-      { text: 'その名は、学びの書。\nいま、そっと表紙がひらく。', start: 4.8, end: 8.6, hold: 5.8 },
+      { text: 'それでは、\u200b一緒に見ていきましょう。', start: 4.8, end: 8.6, hold: 5.8 },
     ],
   },
   spreads: [
     {
       id: 'salon',
-      purpose: '夜の庭で表紙がひらくと、ページに水彩の夜明けがひろがる（本の外は夜、本の中は朝）。最初にサロンの名前と「お金と暮らしを学ぶ場所」であることを名乗り、続けて「めぐる」の意味（学びは暮らしへ、暮らしは次の学びへ）を先に示す。カメラは朝の光へゆっくり寄る。光のあとの最初のページを、写真のような紋章ではなく水彩の絵にする。',
-      illustration: 'meguru/assets/illustrations/01-awakening.webp',
-      focus: { x: 0.65, y: 0.55 },
+      purpose: '夜の庭で表紙がひらくと、ページにトップページと同じ朝の庭（サロンの小屋・池・芝生）がひろがる（本の外は夜、本の中は朝）。最初にサロンの名前と「資産形成を学び、行動の習慣を作る場所」であることを名乗り、続けて、学べるだけでなく、それを毎日実践するための環境があることを示す。カメラはサロンの小屋へゆっくり寄る。',
+      illustration: 'meguru/assets/morning-garden.webp',
+      focus: { x: 0.55, y: 0.5 },
       camera: 'push-in',
       overlay: 'none',
       captions: [
-        { text: 'お金と暮らしを学ぶ、\nめぐるマネーサロン。', start: 0.9, end: 4.5 },
-        { text: '学びは、暮らしへ。\n暮らしは、次の学びへ。', start: 4.8, end: 8.2 },
+        { text: '資産形成を学び、行動の習慣を作る\nめぐるマネーサロン。', start: 0.9, end: 4.5 },
+        { text: '資産形成の学びができるだけではなく、\nそれを毎日実践するための環境があります。', start: 4.8, end: 8.2 },
       ],
       musicMood: '夜明け。7.0秒の光のあと、9.0秒の小節の頭でオルゴールが主題をはじめて歌う。弦はうすく、ハープは根音だけ。へ長調、mp。ゆっくりと、景色がひらけていく驚きを。',
     },
     {
       id: 'pages',
-      purpose: 'めぐりの入口は動画のレッスン。見終えるたびに学びのページ（初級・中級・上級）が生まれ、学びの書にたまっていくことを、本から一枚ずつ立ちのぼる紙で見せる。1枚目の紙はテロップBと同じ4.5秒に出し、3枚とも7.5秒（重ねた絵が消えはじめる時刻）より前に出きる。カメラは右へ振り、スタンドのスマートフォン（レッスン動画）を最後まで画面に収める。',
-      illustration: 'learning-story/02-learning.webp',
-      focus: { x: 0.85, y: 0.5 },
-      camera: 'pan-right',
+      purpose: 'まずは動画で学ぶ。サロンの小屋の机に置いた、動画を映すガラスのモニターを見せる。見終えるたびに学びのページ（初級・中級・上級）が生まれ、学びの書にたまっていくことを、本から一枚ずつ立ちのぼる紙で見せる。1枚目の紙はテロップBと同じ4.5秒に出し、3枚とも7.5秒（重ねた絵が消えはじめる時刻）より前に出きる。カメラはモニターへゆっくり寄る。',
+      illustration: 'meguru/assets/wall-emblem-monitor.webp',
+      focus: { x: 0.4, y: 0.55 },
+      camera: 'push-in',
       overlay: 'learning-pages',
       overlayTimes: [4.5, 5.25, 6],
       captions: [
-        { text: 'はじまりは、\n動画のレッスンから。', start: 0.9, end: 4.2 },
+        { text: 'まずは、動画で学習しよう。', start: 0.9, end: 4.2 },
         { text: '見終えるたびに、\n学びの書にページがふえる。', start: 4.5, end: 8.2 },
       ],
       musicMood: 'やさしく、興味しんしん。主題のつづきで高いファまで上り、ハープが4分音符で歩きだす。学びのページが立ちのぼる22.5／23.25／24.0秒（見開き内4.5／5.25／6.0）に、小さなガラスのきらめきを一つずつ、拍の上で。',
     },
     {
       id: 'companion',
-      purpose: 'ページを渡すと育つ、ふしぎな相棒（名前は出さない）。育つにつれて姿が変わることも、相棒を主語にした前の文につなげて伝える。金の光の粒がページから相棒へ立ちのぼる。focus x を0.2にして、相棒の顔が本のとじ目にかからず右ページに収まるようにした。',
+      purpose: '集めたページは取っておくように、と伝える。そのページは、いつか誰かを救う道具になる（相棒の名前やしくみはここでは出さない）。「誰かを救う道具」に色をつける。金の光の粒がページから相棒へ立ちのぼる。focus x を0.2にして、相棒の顔が本のとじ目にかからず右ページに収まるようにした。',
       illustration: 'learning-story/03-sharing.webp',
       focus: { x: 0.2, y: 0.45 },
       camera: 'drift',
       overlay: 'glow',
       overlayTimes: [1.5],
       captions: [
-        { text: '集めたページを渡すと、\nふしぎな相棒が育つ。', start: 0.9, end: 4.5 },
-        { text: '育つにつれて、\nすがたも変わっていく。', start: 4.8, end: 8.2 },
+        { text: '集めたページは、\u200b取っておいて。', start: 0.9, end: 4.5 },
+        { text: 'きっと[[誰かを救う道具]]になるから。', start: 4.8, end: 8.2 },
       ],
-      musicMood: 'あたたかく、やわらかく。27.0秒の偽終止（Dm）から木管が中間部の旋律を歌い、ハープの8分音符とはじく低音が支える。28.5秒から金の粒が立ちのぼるのに合わせて少しふくらみ、「すがたも変わっていく」で落ち着く。',
+      musicMood: 'あたたかく、やわらかく。27.0秒の偽終止（Dm）から木管が中間部の旋律を歌い、ハープの8分音符とはじく低音が支える。28.5秒から金の粒が立ちのぼるのに合わせて少しふくらみ、「誰かを救う道具になるから」で落ち着く。',
     },
     {
       id: 'assets',
-      purpose: '「豊かさは、お金だけじゃない」。「お金」の語と同時に金貨（金融資産）、続く「自分の力・つながり・経験」の語に合わせて力こぶの腕とストップウォッチ（人的資産）・握手とハート（関係資産）・旗の立つ山（経験資産）が拍の上で出る。お金を増やす話にはせず、人生を支える四つの資産として見せる。',
+      purpose: '「豊かさは、お金だけじゃない」のあと、サロンで扱う四つの資産を一つずつ説明する。金融資産→人的資産→関係資産→経験資産の順に、それぞれのテロップが出るのと同時に、その資産の絵（金貨・力こぶの腕とストップウォッチ・握手とハート・旗の立つ山）が出る。',
       illustration: 'paper',
       focus: { x: 0.5, y: 0.5 },
       camera: 'still',
       overlay: 'four-assets',
-      overlayTimes: [2.25, 4.5, 5.25, 6],
+      // 四つの資産の絵は、それぞれの説明のテロップが出るのと同時に出す
+      overlayTimes: [2.35, 3.75, 5.15, 6.55],
       captions: [
-        { text: '豊かさは、\nお金だけじゃない。', start: 0.9, end: 4.2 },
-        { text: '自分の力も、つながりも、\n経験も、大切な資産。', start: 4.5, end: 8.2 },
+        { text: '豊かさは、\nお金だけじゃない。', start: 0.9, end: 2.0 },
+        { text: 'お金を守る、稼ぐ、\n増やす『金融資産』', start: 2.3, end: 3.4 },
+        { text: '健康や習慣管理、\nAI活用スキルなどの『人的資産』', start: 3.7, end: 4.8 },
+        { text: '他者の力を借りる力、\n大切な人を良い方向へ導く『関係資産』', start: 5.1, end: 6.2 },
+        { text: '時間やお金を\nどのように使うか考える『経験資産』', start: 6.5, end: 8.2 },
       ],
-      musicMood: '澄んで、前向きに。Am7→Dm7→Gm7→C7と下りながら主題の再現へ向かう。アイコンが出る38.25／40.5／41.25／42.0秒（金貨・腕・握手のハート・山）に、やわらかな鐘を一つずつ。42.0秒からオルゴールが旋律に重なる。',
+      musicMood: '澄んで、前向きに。Am7→Dm7→Gm7→C7と下りながら主題の再現へ向かう。38.25／40.5／41.25／42.0秒（金貨・腕・握手のハート・山が出るころ）に、やわらかな鐘を一つずつ。42.0秒からオルゴールが旋律に重なる。絵本はタップで進むので、鐘と絵はぴったりそろわなくてよい。',
     },
     {
       id: 'daily',
-      purpose: '一日二回、集めたページから問いかけが届き（日々の問いかけ）、学びをふりかえれることを伝える。ふりかえるたびに学びが暮らしの中で芽を出す、を芽のある庭に重ね、「学びは暮らしへ」をもう一度感じさせる。この庭はシーン1で目を覚ます庭と同じ場所で、物語への橋にもなる。芽が切れないよう focus を (0.8, 0.55) にして芽へ寄る。',
+      purpose: '毎日の習慣化を進めることで、あなたの庭（芽のある庭）が育っていくことを伝え、闇雲な努力より正しい選択を積み重ねよう、と呼びかける。この庭はシーン1で目を覚ます庭と同じ場所で、物語への橋にもなる。芽が切れないよう focus を (0.8, 0.55) にして芽へ寄る。',
       illustration: 'quadrant2/second-quadrant-garden.webp',
       focus: { x: 0.8, y: 0.55 },
       camera: 'push-in',
       overlay: 'none',
       captions: [
-        { text: '一日二回、集めたページから\n問いかけが届く。', start: 0.9, end: 4.3 },
-        { text: 'ふりかえるたび、\n学びは暮らしの中で芽を出す。', start: 4.6, end: 8.2 },
+        { text: '毎日習慣化を進めることで、\nあなたの庭が育っていきます。', start: 0.9, end: 4.3 },
+        { text: '闇雲な努力よりも、\n正しい選択を積み重ねていきましょう。', start: 4.6, end: 8.2 },
       ],
       musicMood: 'いちばん明るい日なた。45.0秒で主題が戻り、弦がふくらみ、木管の対旋律が主題と反対向きに動く。にぎやかすぎず、毎日の暮らしのように安定した歩みで、カメラが芽に寄っていく。',
     },

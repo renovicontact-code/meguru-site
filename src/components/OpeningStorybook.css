@@ -424,6 +424,78 @@
   transform: translateX(-39.74%);
 }
 
+/* ---------- 降りてくる本のきらめき ---------- */
+
+.opening-fall-sparkles {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 粒の大きさは --s。本が大きく見える広い画面では、粒も同じだけ大きくする */
+.opening-fall-sparkles,
+.opening-cover-glints {
+  --opening-sparkle-scale: 1;
+}
+
+@media (min-width: 720px) and (min-height: 600px) {
+  .opening-fall-sparkles,
+  .opening-cover-glints {
+    --opening-sparkle-scale: 1.5;
+  }
+}
+
+.opening-fall-sparkles i,
+.opening-cover-glints i {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: calc(var(--s, 14px) * var(--opening-sparkle-scale));
+  height: calc(var(--s, 14px) * var(--opening-sparkle-scale));
+  isolation: isolate;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 四つの角の星と、そのうしろのやわらかい光 */
+.opening-fall-sparkles i::before,
+.opening-cover-glints i::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, #fffbef 0 20%, #ffe9ad 42%, #f2c463 72%);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+
+.opening-fall-sparkles i::after,
+.opening-cover-glints i::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -80%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 242, 200, 0.85), rgba(255, 218, 140, 0.3) 38%, transparent 70%);
+}
+
+.opening-fall-sparkles i {
+  animation-name: opening-fall-twinkle;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+}
+
+/* 本の金の飾りのきらめき（opacity は降りはじめに上げ、表紙がひらきはじめたら下げる） */
+.opening-cover-glints {
+  position: absolute;
+  inset: 0;
+  opacity: var(--opening-glints, 0);
+  pointer-events: none;
+}
+
+.opening-cover-glints i {
+  animation: opening-glint 2.2s ease-in-out infinite both;
+}
+
 /* ---------- 光：表紙に集まる粒、ひらいたときの光 ---------- */
 
 .opening-intro-motes {
@@ -961,7 +1033,8 @@
   padding-left: 0.06em;
   color: #f2ead2;
   font-family: var(--font-serif);
-  font-size: clamp(17px, 2.3vw, 24px);
+  /* いちばん長い行が、細い画面でも一行に収まるようにする（--opening-caption-chars：その行の字数） */
+  font-size: min(clamp(17px, 2.3vw, 24px), calc((100vw - 34px) / (var(--opening-caption-chars, 12) * 1.08)));
   line-height: 1.7;
   letter-spacing: 0.06em;
   text-align: center;
@@ -973,6 +1046,12 @@
 
 .opening-caption.is-in {
   animation: opening-caption-in 0.5s ease-out both;
+}
+
+/* テロップの中で色をつけて目立たせる語（[[学びの書]] など） */
+.opening-caption-mark {
+  color: #f6cf72;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 0 14px rgba(246, 196, 92, 0.55);
 }
 
 .opening-caption.is-out {
@@ -1565,6 +1644,17 @@
 
 @keyframes opening-spin {
   to { transform: rotate(360deg); }
+}
+
+@keyframes opening-fall-twinkle {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(0deg); }
+  28% { opacity: 1; transform: translate(-50%, -50%) scale(1.15) rotate(30deg); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.25) rotate(90deg); }
+}
+
+@keyframes opening-glint {
+  0%, 60%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(0deg); }
+  78% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(45deg); }
 }
 
 @keyframes opening-caption-in {
