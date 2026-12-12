@@ -1058,13 +1058,30 @@
   animation: opening-caption-out 0.4s ease-in both;
 }
 
+/* 歓迎のテロップは、本が閉じていくところで出す（「動きを減らす」では、閉じた本へ切りかわるところで） */
+.opening-captions .opening-caption.is-welcome {
+  animation-delay: 3.8s;
+}
+
+.opening-storybook.is-reduced .opening-captions .opening-caption.is-welcome {
+  animation-delay: 1.9s;
+}
+
 /* ---------- 蔵書票（名前の札） ---------- */
 
 .opening-storybook.is-stage-name .opening-book-wrap,
-.opening-storybook.is-stage-confirm .opening-book-wrap,
-.opening-storybook.is-stage-welcome .opening-book-wrap,
-.opening-storybook.is-stage-leaving .opening-book-wrap {
+.opening-storybook.is-stage-confirm .opening-book-wrap {
   filter: brightness(0.55) saturate(0.9);
+}
+
+/* 歓迎：札をしまうころ（2.6 秒）に、暗くしていた本を元の明るさへ戻し、閉じていく本を見せる */
+.opening-storybook.is-stage-welcome .opening-book-wrap {
+  animation: opening-book-undim 0.9s ease-in-out 2.6s backwards;
+}
+
+.opening-storybook.is-reduced.is-stage-welcome .opening-book-wrap {
+  animation-delay: 1.4s;
+  animation-duration: 0.6s;
 }
 
 .opening-storybook.is-glowing .opening-book-wrap {
@@ -1391,20 +1408,6 @@
   animation: opening-nib 1.5s cubic-bezier(0.45, 0.05, 0.4, 1) 0.2s both;
 }
 
-/* 歓迎の言葉（縦長の画面でだけ、札の中・名前の下に見せる） */
-.opening-bookplate-dedication {
-  display: none;
-  margin: 14px 0 0;
-  color: #4a3f2a;
-  font-family: var(--font-serif);
-  font-size: 15px;
-  line-height: 1.75;
-  letter-spacing: 0.06em;
-  white-space: pre-line;
-  word-break: keep-all;
-  animation: opening-fade-in 0.8s ease-out 1.4s both;
-}
-
 .opening-bookplate-sparkles {
   position: absolute;
   inset: -22px;
@@ -1434,6 +1437,17 @@
 .opening-bookplate-sparkles i:nth-child(10) { left: -1%; top: 72%; animation-delay: 0.6s; width: 8px; height: 8px; }
 .opening-bookplate-sparkles i:nth-child(11) { left: 1%; top: 40%; animation-delay: 1.4s; }
 .opening-bookplate-sparkles i:nth-child(12) { left: 44%; top: -3%; animation-delay: 2s; width: 7px; height: 7px; }
+
+/* 歓迎：名前を書いて少し読めたら、札を本の中へしまう（このあと表紙が閉じる） */
+.opening-bookplate.is-welcome,
+.opening-bookplate.is-leaving {
+  animation: opening-card-tuck 0.7s cubic-bezier(0.55, 0, 0.7, 0.45) 2.6s both;
+}
+
+.opening-storybook.is-reduced .opening-bookplate.is-welcome,
+.opening-storybook.is-reduced .opening-bookplate.is-leaving {
+  animation: opening-card-fade-out 0.5s ease-in 1.4s both;
+}
 
 .opening-storybook.is-glowing .opening-bookplate {
   box-shadow: 0 0 90px rgba(255, 240, 200, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.6);
@@ -1512,19 +1526,6 @@
     padding-bottom: max(12px, calc(var(--opening-vv-height, var(--opening-vh)) - var(--opening-top) - var(--opening-lead) - var(--opening-book-h) - var(--opening-slack)));
   }
 
-  /* 歓迎の言葉は札の中、名前の下に書く（下の帯の文は読み上げのために残し、見た目だけ隠す） */
-  .opening-bookplate-dedication {
-    display: block;
-  }
-
-  .opening-caption.is-welcome {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
 @media (max-height: 560px) {
@@ -1665,6 +1666,21 @@
 @keyframes opening-caption-out {
   from { opacity: 1; }
   to { opacity: 0; }
+}
+
+@keyframes opening-card-tuck {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(4vh) scale(0.6); }
+}
+
+@keyframes opening-card-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes opening-book-undim {
+  from { filter: brightness(0.55) saturate(0.9); }
+  to { filter: none; }
 }
 
 @keyframes opening-card-rise {

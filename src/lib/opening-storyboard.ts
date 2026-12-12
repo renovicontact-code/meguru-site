@@ -230,7 +230,7 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
     confirmYes: 'はじめる',
     confirmNo: '書きなおす',
     welcomeTitleTemplate: 'ようこそ、{name}さん',
-    welcomeCaption: 'そっと目をとじて。\nあなたの物語が、はじまる。',
+    welcomeCaption: 'いよいよ、\u200bあなたの資産形成が始まります。',
   },
 }
 

@@ -112,10 +112,14 @@ const CAPTION_FADE_OUT = 0.4
 const SKIP_VISIBLE_AT = 1.5
 // 曲のデコードが間に合わないときに、閉じた本のまま待つ最長の時間
 const HOLD_MAX_MS = 6000
-// 歓迎：名前を書きおえて（約 1.6 秒）から 3 秒ほど読めるようにして、光へ
-const WELCOME_GLOW_MS = 4600
-const WELCOME_FINISH_MS = 5800
-const WELCOME_FINISH_REDUCED_MS = 3200
+// 歓迎（秒は「はじめる」を押してから）：名前を書きおえ（0.2〜1.7）、少し読めたら札を本へしまい（2.6〜3.3、CSS）、
+// 表紙を閉じて（3.0〜4.4）、閉じた本にテロップを添える（3.8、CSS）。閉じた本の飾りがきらめいてから光へ
+const WELCOME_CLOSE = [3.0, 4.4] as const
+const WELCOME_GLOW_MS = 5900
+const WELCOME_FINISH_MS = 7200
+// 「動きを減らす」：札を消し（1.4〜1.9、CSS）、ひらいた本から閉じた本へフェードで切りかえる
+const WELCOME_REDUCED_CLOSE = [1.6, 2.2] as const
+const WELCOME_FINISH_REDUCED_MS = 4200
 
 /* ---------- タップで進む絵本の時計 ---------- */
 
@@ -171,6 +175,7 @@ const coverTurn = (p: number) => {
 }
 // 本の箱のすべり：表紙が真横になるころにはほぼ真ん中へ戻す（細い画面で、ひらいた本の左が切れないように）
 const COVER_SLIDE_END = 0.78
+const coverSlide = (t: number) => easeInOut(span(OPENING_INTRO_TIMING.coverOpen[0], OPENING_INTRO_TIMING.coverOpen[0] + (OPENING_INTRO_TIMING.coverOpen[1] - OPENING_INTRO_TIMING.coverOpen[0]) * COVER_SLIDE_END, t))
 // 表紙の回転軸（本の箱の 49.6%）と、軸から表紙のふちまでの長さ（表紙の幅 57.17% × (1 − 0.09556)）
 const COVER_HINGE_X = 49.6
 const COVER_REACH = 57.17 * (1 - 0.09556)
@@ -419,13 +424,58 @@ function put(element: HTMLElement | null, property: string, value: string) {
 }
 
 // t：物語の時刻、boost：曲を待つあいだに本がもう見えていたぶん（本のあらわれだけを先へ進める）
+// 表紙のひらき具合を、表紙がひらく時刻の目盛り（6.0〜7.4 秒）の上の t で書く（閉じるときは、この目盛りを逆にたどる）
+function writeCoverAt(els: FrameEls, t: number) {
+  const [coverFrom, coverTo] = INTRO.coverOpen
+  const turn = coverTurn(span(coverFrom, coverTo, t))
+  const angle = -180 * turn
+  const openIn = span(coverFrom + 0.12, coverFrom + 0.6, t).toFixed(3)
+  put(els.hinge, 'transform', `rotateY(${angle.toFixed(2)}deg)`)
+  // 真横（90度）を過ぎたら隠し、裏返った表紙を見せない。光から離れるほど暗くなる
+  put(els.hinge, 'opacity', angle > -89.5 ? '1' : '0')
+  put(els.coverShade, 'opacity', (0.5 * clamp01(turn * 2)).toFixed(3))
+  put(els.open, 'opacity', openIn)
+  put(els.pages, 'opacity', openIn)
+  // ひらいた本の左半分（表紙の裏にあたるところ）は、表紙が真横を過ぎてから、倒れていく表紙のふちに合わせてとじ目から外へあらわす。
+  // 閉じた本を左へずらしているあいだは左半分を出さないので、細い画面でも本の左はしが画面の外で切れて見えない。
+  // 上・右・下の負の余白は、本の落とす影を残すため
+  const edge = angle > -90 ? COVER_HINGE_X : Math.max(0, COVER_HINGE_X + COVER_REACH * Math.cos((angle * Math.PI) / 180))
+  put(els.open, 'clip-path', `inset(-8% -8% -8% ${edge.toFixed(2)}%)`)
+  put(els.pages, 'clip-path', `inset(-2% -2% -2% ${Math.max(0, ((edge - PAGES_LEFT) / PAGES_WIDTH) * 100).toFixed(2)}%)`)
+}
+
+// 歓迎で本を閉じる（s：「はじめる」を押してからの秒）。表紙がひらいたときの動きを逆にたどり、閉じた本を真ん中へ戻す。
+// 閉じおえたら、表紙の金の飾りがまたきらめき、表紙の上を光が横切る
+function writeClose(els: FrameEls, s: number, reduced: boolean) {
+  if (!els.hinge) return
+  if (reduced) {
+    const fade = span(WELCOME_REDUCED_CLOSE[0], WELCOME_REDUCED_CLOSE[1], s)
+    put(els.hinge, 'opacity', fade.toFixed(3))
+    put(els.open, 'opacity', (1 - fade).toFixed(3))
+    put(els.pages, 'opacity', (1 - fade).toFixed(3))
+    put(els.open, 'clip-path', 'none')
+    put(els.pages, 'clip-path', 'none')
+    return
+  }
+  const [coverFrom, coverTo] = INTRO.coverOpen
+  const close = span(WELCOME_CLOSE[0], WELCOME_CLOSE[1], s)
+  const tc = coverTo - (coverTo - coverFrom) * close
+  writeCoverAt(els, tc)
+  put(els.book, 'opacity', '1')
+  put(els.book, 'transform', `translate3d(${(-COVER_CENTER_SHIFT * (1 - coverSlide(tc))).toFixed(3)}%, 0, 0)`)
+  put(els.halo, 'opacity', (0.52 + 0.3 * easeInOut(close)).toFixed(3))
+  const closedAt = WELCOME_CLOSE[1]
+  put(els.hinge, '--opening-glints', span(closedAt, closedAt + 0.5, s).toFixed(3))
+  put(els.shine, 'opacity', (span(closedAt + 0.1, closedAt + 0.4, s) * (1 - span(closedAt + 1.0, closedAt + 1.4, s))).toFixed(3))
+  put(els.shine, 'background-position', `${(125 - 160 * easeInOut(span(closedAt + 0.1, closedAt + 1.4, s))).toFixed(2)}% 0`)
+}
+
 function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, flip: number) {
   const tb = t + boost
   const bookIn = easeOut(span(INTRO.bookIn[0], INTRO.bookIn[1], tb))
   const gather = easeInOut(span(INTRO.lightGather[0], INTRO.lightGather[1], t))
-  const [coverFrom, coverTo] = INTRO.coverOpen
-  const turn = coverTurn(span(coverFrom, coverTo, t))
-  const slide = easeInOut(span(coverFrom, coverFrom + (coverTo - coverFrom) * COVER_SLIDE_END, t))
+  const coverFrom = INTRO.coverOpen[0]
+  const slide = coverSlide(t)
   const settle = easeInOut(span(INTRO.bloomAt, INTRO.firstPageIn[1], t))
 
   // 閉じた本は、上からきらきら降りてきて、ゆっくり速さを落として止まる。
@@ -446,22 +496,9 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
       put(els.open, 'clip-path', 'none')
       put(els.pages, 'clip-path', 'none')
     } else {
-      const angle = -180 * turn
-      const openIn = span(coverFrom + 0.12, coverFrom + 0.6, t).toFixed(3)
-      put(els.hinge, 'transform', `rotateY(${angle.toFixed(2)}deg)`)
+      writeCoverAt(els, t)
       // 本の金の飾りが、降りてくるときから表紙がひらきはじめるまで、ときどききらめく
       put(els.hinge, '--opening-glints', (span(0.3, 0.7, tb) * (1 - span(coverFrom, coverFrom + 0.25, t))).toFixed(3))
-      // 真横（90度）を過ぎたら隠し、裏返った表紙を見せない。光から離れるほど暗くなる
-      put(els.hinge, 'opacity', angle > -89.5 ? '1' : '0')
-      put(els.coverShade, 'opacity', (0.5 * clamp01(turn * 2)).toFixed(3))
-      put(els.open, 'opacity', openIn)
-      put(els.pages, 'opacity', openIn)
-      // ひらいた本の左半分（表紙の裏にあたるところ）は、表紙が真横を過ぎてから、倒れていく表紙のふちに合わせてとじ目から外へあらわす。
-      // 閉じた本を左へずらしているあいだは左半分を出さないので、細い画面でも本の左はしが画面の外で切れて見えない。
-      // 上・右・下の負の余白は、本の落とす影を残すため
-      const edge = angle > -90 ? COVER_HINGE_X : Math.max(0, COVER_HINGE_X + COVER_REACH * Math.cos((angle * Math.PI) / 180))
-      put(els.open, 'clip-path', `inset(-8% -8% -8% ${edge.toFixed(2)}%)`)
-      put(els.pages, 'clip-path', `inset(-2% -2% -2% ${Math.max(0, ((edge - PAGES_LEFT) / PAGES_WIDTH) * 100).toFixed(2)}%)`)
     }
     // 降りてくるあいだと、光が集まるときに、表紙の上を光が横切る
     const gatherFrom = INTRO.lightGather[0] + 0.1
@@ -975,6 +1012,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const yesRef = useRef<HTMLButtonElement>(null)
   const sessionRef = useRef<OpeningAudioSession | null>(null)
   const elsRef = useRef<FrameEls | null>(null)
+  // 歓迎が始まった時刻（performance.now()）。本を閉じる動きの時計
+  const welcomeStartRef = useRef(0)
   const viewRef = useRef(view)
   const stageRef = useRef(stage)
   const skipRef = useRef(false)
@@ -1013,6 +1052,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     const t = stage === 'movie' ? lastTimeRef.current : stage === 'loading' ? 0 : Math.max(OPENING_BOOKPLATE_AT, lastTimeRef.current)
     const boost = stage === 'loading' ? 0 : boostRef.current
     writeFrame(els, t, reduced, boost, stage === 'movie' ? view.flip : -1)
+    // 歓迎：ひらいた本の絵で上書きしたままにせず、閉じていく途中（閉じた本）を書きなおす
+    if (stage === 'welcome' || stage === 'leaving') writeClose(els, (performance.now() - welcomeStartRef.current) / 1000, reduced)
   }, [stage, view, reduced])
 
   // 暗転があけたら始める。曲がまだ読めていなければ、閉じた本のまま最大 6 秒待つ（?openingAt では待たない）
@@ -1215,7 +1256,25 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     }
   }, [cardOpen])
 
-  // 歓迎：名前が書かれ、3 秒ほど読めたら光へ。光がひろがったら暗転へ引きつぐ
+  // 歓迎：本を閉じる動き。閉じおえて、表紙の上を光が横切りおえたら止める（きらめきは CSS で続く）
+  useEffect(() => {
+    if (stage !== 'welcome' && stage !== 'leaving') return
+    const until = reduced ? WELCOME_REDUCED_CLOSE[1] + 0.1 : WELCOME_CLOSE[1] + 1.5
+    let frame = 0
+    const tick = () => {
+      const root = rootRef.current
+      const s = (performance.now() - welcomeStartRef.current) / 1000
+      if (root) {
+        const els = elsRef.current ?? collectFrameEls(root)
+        writeClose(els, s, reduced)
+      }
+      if (s < until) frame = window.requestAnimationFrame(tick)
+    }
+    frame = window.requestAnimationFrame(tick)
+    return () => window.cancelAnimationFrame(frame)
+  }, [stage, reduced])
+
+  // 歓迎：名前を書き、札をしまって本を閉じ、閉じた本にテロップを添えたら光へ。光がひろがったら暗転へ引きつぐ
   useEffect(() => {
     if (stage !== 'welcome') return
     const timers: number[] = []
@@ -1294,6 +1353,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     session?.playWelcome()
     // 歓迎の曲が鳴らせないときだけ、いつもの「決まった」音を鳴らす
     if (!playing) playUiPhrase(soundOn, 'saved')
+    welcomeStartRef.current = performance.now()
     setStage('welcome')
   }
 
@@ -1356,7 +1416,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
               {flipping && !reduced && <PageFlip from={view.flip} />}
             </div>
             {stage === 'movie' && view.overlay && <Overlay state={view.overlay} reduced={reduced} />}
-            {view.cover && (
+            {(view.cover || welcome) && (
               <div className="opening-cover-hinge">
                 <img className="opening-cover-face" src={siteUrl(OPENING_BOOK_COVER)} alt="" draggable={false} />
                 <i className="opening-cover-shade" />
@@ -1391,7 +1451,11 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
             </p>
           )
         })}
-        {welcome && <p key="welcome" className="opening-caption is-in is-welcome">{NAME_PAGE.welcomeCaption}</p>}
+        {welcome && (
+          <p key="welcome" className="opening-caption is-in is-welcome" style={{ '--opening-caption-chars': captionLongestLine(NAME_PAGE.welcomeCaption) } as CSSProperties}>
+            {captionNodes(NAME_PAGE.welcomeCaption)}
+          </p>
+        )}
       </div>
 
       {cardOpen && (
@@ -1464,8 +1528,6 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
                 <i className="opening-bookplate-nib" aria-hidden="true" />
               </p>
             )}
-            {/* 縦長の画面では、歓迎の言葉を札の中（名前の下）に見せる。読み上げは下の帯のテロップにまかせる */}
-            {welcome && <p className="opening-bookplate-dedication" aria-hidden="true">{NAME_PAGE.welcomeCaption}</p>}
           </form>
         </div>
       )}
