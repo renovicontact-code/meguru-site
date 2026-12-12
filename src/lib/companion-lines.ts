@@ -83,7 +83,7 @@ export const ECHO_TAP_LINES: Record<FinancialEchoVitalityStateId, readonly strin
 }
 
 // 元気いっぱい（76〜100）のときにふれたら、一言に合わせて表情の絵（src/lib/echo-art.ts の echoExpressionArt）に変える。
-// 問いかけ・考えごと・豆知識は「考えている表情」、それ以外のうれしい一言は「笑顔」。
+// 問いかけ・考えごと・豆知識は「考えている表情」、静かでやさしい一言は「いつもの顔」、それ以外のうれしい一言は「笑顔」。
 // 表情の絵は生命力100％の姿にしかないので、しょんぼり以下の一言には付けない（いつもの絵のまま）。
 const ECHO_THINKING_LINES = new Set<string>([
   '「ねえねえ、今日はどんなことを学んだの？」',
@@ -98,9 +98,27 @@ const ECHO_THINKING_LINES = new Set<string>([
   '「今日は、どんなことを見つけた？ 君の話を聞きたいな。」',
 ])
 
-export function echoLineExpression(line: string | null | undefined, state: FinancialEchoVitalityStateId): 'smile' | 'think' | null {
+// いつもの顔のまま話す、静かでやさしい一言
+const ECHO_CALM_LINES = new Set<string>([
+  '「君の手、あったかいね。ずっとこうしていたいな」',
+  '「今日の君、なんだかいい顔してる」',
+  '「君が来ると、この庭の空気までやわらかくなるよ」',
+  '「君の話を聞くと、心のページが一枚ふえる感じがする」',
+  '「君と一緒なら、どんな難しい話もこわくないよ」',
+  '「ここだけの話、君の声がいちばん落ちつくんだ」',
+  '「君が学んだことは、ちゃんとここにしまってあるからね」',
+  '「一緒に、ゆっくり大きくなろうね」',
+  '「君がいると、時間がたつのがあっという間だね」',
+])
+
+/** ふれたときの顔。normal は、いつもの絵のまま（表情の絵に変えない）。null は表情なし（元気いっぱい以外）。 */
+export type EchoTapFace = 'smile' | 'think' | 'normal'
+
+export function echoLineExpression(line: string | null | undefined, state: FinancialEchoVitalityStateId): EchoTapFace | null {
   if (!line || state !== 'normal') return null
-  return ECHO_THINKING_LINES.has(line) ? 'think' : 'smile'
+  if (ECHO_THINKING_LINES.has(line)) return 'think'
+  if (ECHO_CALM_LINES.has(line)) return 'normal'
+  return 'smile'
 }
 
 // 卵にはまだ生命力がないので、ふれた回数（ぬくもり）で反応が変わる。ふれるほど、中の子が元気に、ちょっとおどけて応える。

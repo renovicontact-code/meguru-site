@@ -1061,8 +1061,10 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       }
       setEchoLine(spoken)
     }
-    // 元気いっぱいのときは、一言に合わせて笑顔・考えている表情に変え、少したったら、いつもの顔に戻す。
-    const face = financialEcho ? echoLineExpression(spoken, vitalityState.id) : null
+    // 元気いっぱいのときは、一言に合わせて笑顔・考えている表情・いつもの顔のどれかにし、少したったら、いつもの顔に戻す。
+    // いつもの顔の一言では、前にふれたときの表情が残っていても、すぐいつもの絵に戻す。
+    const tapFace = financialEcho ? echoLineExpression(spoken, vitalityState.id) : null
+    const face = tapFace === 'smile' || tapFace === 'think' ? tapFace : null
     setEchoFace(face)
     if (faceTimer.current) window.clearTimeout(faceTimer.current)
     faceTimer.current = face ? window.setTimeout(() => setEchoFace(null), ECHO_FACE_MS) : null

@@ -111,7 +111,7 @@
 | `public/echo-art/infant/<形態>-<段階>.webp` | 幼児期 4形態 × 生命力4段階 |
 | `public/echo-art/rebel/<タイプ>-<段階>.webp` | 反抗期 12タイプ × 生命力4段階 |
 | `public/echo-art/adolescent/<タイプ>-<資産>-<段階>.webp` | 思春期 12タイプ × 4資産 × 生命力4段階 |
-| `public/echo-art/<infant・rebel・adolescent>/<上と同じ名前>-smile.webp`・`-think.webp` | 生命力100％の表情（Drive の `05_…_笑顔`・`06_…_考えている表情`）。すみかでエコーにふれたとき、生命力76〜100なら一言に合わせて約3秒この絵になる（問いかけ・考えごとは考えている表情、それ以外は笑顔） |
+| `public/echo-art/<infant・rebel・adolescent>/<上と同じ名前>-smile.webp`・`-think.webp` | 生命力100％の表情（Drive の `05_…_笑顔`・`06_…_考えている表情`）。すみかでエコーにふれたとき、生命力76〜100なら一言に合わせて約3秒この絵になる（問いかけ・考えごとは考えている表情、静かでやさしい一言はいつもの顔のまま、それ以外は笑顔） |
 | `public/meguru/assets/avatars/echo-art/*.webp` | アバター用の顔の切り抜き（生命力100％の絵から、256px） |
 
 - Drive の PNG を、長い辺 720px の WebP（品質80）にしてあります。
