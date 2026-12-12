@@ -7,6 +7,7 @@ import type { GenreId } from './data'
 //   public/echo-art/rebel/<反抗期のタイプ>-<段階>.webp           … 12タイプ × 生命力4段階
 //   public/echo-art/adolescent/<タイプ>-<資産>-<段階>.webp       … 12タイプ × 4資産 × 生命力4段階
 // 段階：1＝生命力100％（76〜100）、2＝75％以下（51〜75）、3＝50％以下（26〜50）、4＝25％以下（0〜25）
+// 表情（生命力100％の絵だけ）：<上と同じ名前>-smile.webp（05 笑顔）と <上と同じ名前>-think.webp（06 考えている表情）
 
 export type EchoVitalityLevel = 1 | 2 | 3 | 4
 export type EchoRebelTypeId =
@@ -130,5 +131,31 @@ export function preloadEchoArt(selection: Omit<EchoArtSelection, 'vitality'>) {
   for (const vitality of [100, 75, 50, 25]) {
     const image = new Image()
     image.src = echoArt({ ...selection, vitality }).src
+  }
+}
+
+// すみかでエコーにふれたときの表情。Drive の「05_…_生命力100％_笑顔」「06_…_生命力100％_考えている表情」。
+// 表情の絵は生命力100％（76〜100）の姿にだけあるので、それより弱っているときは null（いつもの絵のまま）。
+export type EchoExpression = 'smile' | 'think'
+export const ECHO_EXPRESSION_LABELS: Record<EchoExpression, string> = { smile: '笑顔', think: '考えている表情' }
+
+export function echoExpressionArt(selection: EchoArtSelection, expression: EchoExpression): EchoArt | null {
+  const base = echoArt(selection)
+  if (base.level !== 1) return null
+  return {
+    ...base,
+    src: base.src.replace(/-1\.webp$/, `-${expression}.webp`),
+    alt: base.alt.replace(/（[^）]*）$/, `（${ECHO_EXPRESSION_LABELS[expression]}）`),
+  }
+}
+
+// ふれた瞬間に表情が変わるよう、いまの姿の表情の絵を先に読み込む。
+export function preloadEchoExpressions(selection: Omit<EchoArtSelection, 'vitality'>) {
+  if (typeof Image === 'undefined') return
+  for (const expression of ['smile', 'think'] as const) {
+    const art = echoExpressionArt({ ...selection, vitality: 100 }, expression)
+    if (!art) continue
+    const image = new Image()
+    image.src = art.src
   }
 }

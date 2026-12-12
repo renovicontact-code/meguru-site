@@ -82,6 +82,27 @@ export const ECHO_TAP_LINES: Record<FinancialEchoVitalityStateId, readonly strin
   ],
 }
 
+// 元気いっぱい（76〜100）のときにふれたら、一言に合わせて表情の絵（src/lib/echo-art.ts の echoExpressionArt）に変える。
+// 問いかけ・考えごと・豆知識は「考えている表情」、それ以外のうれしい一言は「笑顔」。
+// 表情の絵は生命力100％の姿にしかないので、しょんぼり以下の一言には付けない（いつもの絵のまま）。
+const ECHO_THINKING_LINES = new Set<string>([
+  '「ねえねえ、今日はどんなことを学んだの？」',
+  '「さっきね、雲がお金のかたちに見えたんだ。……気のせいかな」',
+  '「知ってる？　学びって、使うほど増えるんだって。お財布とは逆だね」',
+  '「ぼんやり空を見るのも、立派な休けいだよね？」',
+  '「はっ、寝てないよ！　目を閉じて考えごとしてただけ」',
+  '「明日の君は、今日の君より少しだけ物知りなんだよ」',
+  '「ねえ、君の『好き』をひとつ教えて？」',
+  '「小さな学びも、積み重なれば大きな宝物になるんだって」',
+  // 元気な段階になって最初にふれたときの一言（FINANCIAL_ECHO_VITALITY_STATES の normal.quote）
+  '「今日は、どんなことを見つけた？ 君の話を聞きたいな。」',
+])
+
+export function echoLineExpression(line: string | null | undefined, state: FinancialEchoVitalityStateId): 'smile' | 'think' | null {
+  if (!line || state !== 'normal') return null
+  return ECHO_THINKING_LINES.has(line) ? 'think' : 'smile'
+}
+
 // 卵にはまだ生命力がないので、ふれた回数（ぬくもり）で反応が変わる。ふれるほど、中の子が元気に、ちょっとおどけて応える。
 export type EggWarmth = 'calm' | 'playful' | 'silly'
 

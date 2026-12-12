@@ -10,12 +10,13 @@ import DragonWhisper from './DragonWhisper'
 import type { GenreId, Memory } from '../lib/data'
 import type { EchoStage, FinancialEchoVitalityReaction, FinancialEchoVitalityStateId } from '../lib/echo'
 import { echoAppearance, echoName as getEchoName, financialEchoVitalityState } from '../lib/echo'
-import type { EchoRebelTypeId } from '../lib/echo-art'
+import type { EchoExpression, EchoRebelTypeId } from '../lib/echo-art'
+import { echoExpressionArt, preloadEchoExpressions } from '../lib/echo-art'
 import { useEchoText } from '../lib/echo-name'
 import type { SanctuaryTheme } from '../lib/sanctuary'
 import { dragonVitalityAppearance } from '../lib/sanctuary'
 import { playCompanionTouchSound, playPlaceMenuSound, playVitalityRiseSound, soundUnlocked } from '../lib/sound'
-import { createLinePicker, ECHO_TAP_LINES, EGG_TAP_LINES, eggWarmth } from '../lib/companion-lines'
+import { createLinePicker, ECHO_TAP_LINES, echoLineExpression, EGG_TAP_LINES, eggWarmth } from '../lib/companion-lines'
 import './CompanionTouch.css'
 import { newVideoCount } from '../lib/video-news'
 import { SALON_CHAT_SEEN_EVENT, salonChatUnread } from '../lib/salon-chat'
@@ -185,6 +186,10 @@ const ECHO_STAGE_GROWTH: Record<number, number> = { 1: 1, 2: 1.3, 3: 1.6 }
 const ECHO_DRAGON_HEIGHT_RATIO = 0.5
 // 大きくなっても、名前が画面上端のロゴ・ボタンの帯にかからないよう、エコーの枠の上端はここより下に置く。
 const ECHO_MIN_TOP = 96
+// ふれたときの表情（笑顔・考えている表情）を見せておく時間。そのあと、いつもの顔に戻す。
+const ECHO_FACE_MS = 3200
+// 読み込めなかった表情の絵（公開先にまだ無いときなど）。ふれるたびに読み直して絵がちらつかないようにする。
+const failedEchoFaceSrcs = new Set<string>()
 // どの画面でも、いちばん大きい段階（思春期）まで成長が見えるよう、この倍率まで入る大きさを上限にする。
 const ECHO_MAX_GROWTH = Math.max(...Object.values(ECHO_STAGE_GROWTH))
 // はじめのドラゴンの絵（1351×1164）は、芝生の枠の横幅いっぱいに置かれる。
@@ -708,6 +713,11 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const eggTouches = useRef(0)
   // ふれるたびに、同じ一言でもセリフを出し直す（数秒で消えたセリフも、次にふれたら出る）
   const [whisperTap, setWhisperTap] = useState(0)
+  // 元気いっぱい（生命力76〜100）のときにふれると、一言に合わせて少しのあいだ笑顔・考えている表情の絵に変わる
+  const [echoFace, setEchoFace] = useState<EchoExpression | null>(null)
+  const faceTimer = useRef<number | null>(null)
+  // 表情の絵を見せているあいだは、足もとの位置をいつもの絵で測ったままにする（表情で足もとが動かないように）
+  const lastBaseInk = useRef<ArtInk | null>(null)
   // エコーの大きさと、その頭の上に置く名前の位置（実際の画面の大きさから決める）
   const echoButtonRef = useRef<HTMLButtonElement | null>(null)
   const echoNameRef = useRef<HTMLSpanElement | null>(null)
@@ -756,6 +766,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
 
   useEffect(() => () => {
     if (responseTimer.current) window.clearTimeout(responseTimer.current)
+    if (faceTimer.current) window.clearTimeout(faceTimer.current)
     if (placeMenuTimer.current) window.clearTimeout(placeMenuTimer.current)
     if (lockedNoteTimer.current) window.clearTimeout(lockedNoteTimer.current)
   }, [])
@@ -927,7 +938,10 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       const buttonBox = button.getBoundingClientRect()
       // 絵は枠の中に contain で上下中央に置かれる。描かれている部分の上端と下端（足もと）の、枠の中での位置（割合）。
       const image = eggImgRef.current
-      const ink = image ? measureArtInk(image) : null
+      // 表情の絵を見せている間は、直前にいつもの絵で測った位置を使う（測れていなければ、枠いっぱいとして扱う）
+      const showingFace = Boolean(image?.dataset.face)
+      const ink = image ? (showingFace ? lastBaseInk.current : measureArtInk(image)) : null
+      if (!showingFace && ink) lastBaseInk.current = ink
       let inkTop = 0
       let inkBottom = 1
       if (image && ink) {
@@ -1026,24 +1040,32 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     // 生命力0の金融エコーは、弱ったドラゴンと同じ小さな身じろぎで応える。
     playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: financialEcho && financialVitality === 0 ? 'sleepy' : 'echo', reduced })
     playCompanionTouchSound(soundOn, financialEcho && financialVitality === 0 ? 'sleepy' : 'echo', financialEcho ? financialVitality : undefined)
+    let spoken: string | null = null
     if (financialEcho && financialVitality === 0) {
       // 生命力0では、触れた動きだけを返し、セリフは表示しない。
       setLatchedVitalityText(null)
       setEchoLine(null)
     } else if (financialEcho && financialVitalityReaction) {
       // 生命力の変化メッセージが届いているときは、最初のタップでそれを見せる
-      setLatchedVitalityText(financialVitalityReaction.text)
+      spoken = financialVitalityReaction.text
+      setLatchedVitalityText(spoken)
       quoteShownFor.current = vitalityState.id
       onFinancialVitalityReactionSeen()
     } else {
       setLatchedVitalityText(null)
       if (quoteShownFor.current !== vitalityState.id) {
         quoteShownFor.current = vitalityState.id
-        setEchoLine(vitalityState.quote)
+        spoken = vitalityState.quote
       } else {
-        setEchoLine(pickLine(`echo-${vitalityState.id}`, ECHO_TAP_LINES[vitalityState.id]))
+        spoken = pickLine(`echo-${vitalityState.id}`, ECHO_TAP_LINES[vitalityState.id])
       }
+      setEchoLine(spoken)
     }
+    // 元気いっぱいのときは、一言に合わせて笑顔・考えている表情に変え、少したったら、いつもの顔に戻す。
+    const face = financialEcho ? echoLineExpression(spoken, vitalityState.id) : null
+    setEchoFace(face)
+    if (faceTimer.current) window.clearTimeout(faceTimer.current)
+    faceTimer.current = face ? window.setTimeout(() => setEchoFace(null), ECHO_FACE_MS) : null
     setResponding(true)
     if (responseTimer.current) window.clearTimeout(responseTimer.current)
     responseTimer.current = window.setTimeout(() => setResponding(false), 1600)
@@ -1083,6 +1105,19 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const artVitality = (risePhase === 'before' || risePhase === 'rising') && vitalityRise ? vitalityRise.before : companionVitality
   // 段階（幼児期・反抗期・思春期）× 形態・タイプ・資産 × 生命力4段階の絵を見せる。
   const currentEchoAppearance = echoAppearance(stage, form, { rebelType, asset: adolescentAsset, vitality: financialEcho ? artVitality : financialVitality })
+  // ふれたときの表情の絵（生命力100％の姿だけ。生命力が上がる演出のあいだは、いつもの絵のまま）
+  const echoFaceCandidate = financialEcho && echoFace && risePhase === 'idle' && stage >= 1
+    ? echoExpressionArt({ stage: stage as 1 | 2 | 3, form, rebelType, asset: adolescentAsset, vitality: artVitality }, echoFace)
+    : null
+  // 一度読めなかった表情の絵は、次にふれたときも出そうとしない（いつもの絵のまま）
+  const echoFaceArt = echoFaceCandidate && !failedEchoFaceSrcs.has(echoFaceCandidate.src) ? echoFaceCandidate : null
+  const echoFaceStage = financialEcho && stage >= 1 ? stage as 1 | 2 | 3 : null
+  const echoFaceReady = echoFaceStage !== null && artVitality >= 76
+  // 元気いっぱいのあいだは、ふれた瞬間に表情が変わるよう、いまの姿の表情の絵を先に読み込んでおく
+  useEffect(() => {
+    if (!echoFaceReady || echoFaceStage === null) return
+    preloadEchoExpressions({ stage: echoFaceStage, form, rebelType, asset: adolescentAsset })
+  }, [echoFaceReady, echoFaceStage, form, rebelType, adolescentAsset])
   // STATUS は、ドラゴンのカードと同じく、姿が変わるときに新しい状態へ切り替える
   const echoVitalStatus = ECHO_VITAL_STATUS[financialEchoVitalityState(artVitality).id]
   const dragonAppearance = dragonVitalityAppearance(artVitality)
@@ -1352,16 +1387,28 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                   key={financialEcho ? currentEchoAppearance.src : 'egg'}
                   ref={eggImgRef}
                   className={`habitat-echo-image ${evolved ? '' : 'is-egg'}`}
-                  src={currentEchoAppearance.src}
-                  alt={echoText(currentEchoAppearance.alt)}
+                  src={echoFaceArt?.src ?? currentEchoAppearance.src}
+                  alt={echoText(echoFaceArt?.alt ?? currentEchoAppearance.alt)}
                   draggable="false"
                   data-vitality={financialEcho ? financialVitality : undefined}
                   data-vitality-state={financialEcho ? vitalityState.id : undefined}
-                  onLoad={evolved ? (event) => setEchoArtLoaded(event.currentTarget.currentSrc || event.currentTarget.src) : undefined}
+                  data-face={echoFaceArt ? echoFace ?? undefined : undefined}
+                  onLoad={evolved ? (event) => {
+                    // 表情の絵が読み込まれても、足もとはいつもの絵で測ったままにする
+                    if (event.currentTarget.dataset.face) return
+                    setEchoArtLoaded(event.currentTarget.currentSrc || event.currentTarget.src)
+                  } : undefined}
                   onError={financialEcho ? (event) => {
+                    const image = event.currentTarget
+                    // 表情の絵が読めなかったときは、いつもの絵に戻す
+                    if (image.dataset.face) {
+                      const faceSrc = image.getAttribute('src')
+                      if (faceSrc) failedEchoFaceSrcs.add(faceSrc)
+                      setEchoFace(null)
+                      return
+                    }
                     // 生命力別画像が公開環境にまだ無い場合でも、いまの段階の姿（生命力100％）が消えないようにする。
                     const fallback = echoAppearance(stage, form, { rebelType, asset: adolescentAsset }).src
-                    const image = event.currentTarget
                     if (!image.src.endsWith(fallback)) image.src = fallback
                   } : undefined}
                 />
@@ -1513,6 +1560,22 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
           <button type="button" className="icon-text-button habitat-round-button" onClick={onTutorial} aria-label="使い方とチュートリアルを開く" title="使い方">
             <CircleHelp size={18} strokeWidth={1.8} aria-hidden="true" /><span>使い方</span>
           </button>
+          {/* 管理者だけ：右上から全体管理（会員管理・動画・学びの書など）へすぐ移れる。一般の会員には出さない。 */}
+          {onOverallManagement && (
+            <button
+              type="button"
+              className="icon-text-button habitat-round-button habitat-admin-button"
+              title="管理"
+              aria-label="全体管理を開く（管理者だけに表示）"
+              onClick={() => {
+                if (placeMenuOpen) closePlaceMenu(false, false)
+                setSceneMenuOpen(false)
+                onOverallManagement()
+              }}
+            >
+              <LayoutDashboard size={17} strokeWidth={1.8} aria-hidden="true" /><span>管理</span>
+            </button>
+          )}
           {/* 設定は「＋」の中ではなく、右上に常に出しておく。 */}
           <button
             type="button"

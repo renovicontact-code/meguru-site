@@ -3,6 +3,8 @@
 //   echo-art/rebel/<反抗期のタイプ>-<段階>.webp           … 12タイプ × 生命力4段階
 //   echo-art/adolescent/<タイプ>-<資産>-<段階>.webp       … 12タイプ × 4資産 × 生命力4段階
 // 段階：1＝生命力100％（76〜100）、2＝75％以下（51〜75）、3＝50％以下（26〜50）、4＝25％以下（0〜25）
+// 表情（生命力100％の絵だけ）：<上と同じ名前>-smile.webp（笑顔）・<上と同じ名前>-think.webp（考えている表情）
+//   MeguruEchoArt.art({ ..., expression: 'smile' | 'think' }) … 生命力76〜100のときだけ表情の絵になる（それ以外はいつもの絵）
 //
 //   MeguruEchoArt.art({ stage, form, type, asset, vitality }) … { src, alt, name, level, levelLabel }
 //   MeguruEchoArt.rebelTypeFor(form, saved) … 保存済みのタイプがその形態のものなら、それを返す（無ければ null）
@@ -61,7 +63,19 @@
     return types[Math.min(types.length - 1, Math.floor(Math.random() * types.length))]
   }
 
-  function art({ stage = 1, form, type = null, asset = null, vitality = 100 } = {}) {
+  const EXPRESSIONS = Object.freeze({ smile: '笑顔', think: '考えている表情' })
+
+  function art(options = {}) {
+    const base = baseArt(options)
+    const expression = options.expression
+    if (!EXPRESSIONS[expression] || base.level !== 1) return base
+    return Object.assign({}, base, {
+      src: base.src.replace(/-1\.webp$/, `-${expression}.webp`),
+      alt: base.alt.replace(/（[^）]*）$/, `（${EXPRESSIONS[expression]}）`),
+    })
+  }
+
+  function baseArt({ stage = 1, form, type = null, asset = null, vitality = 100 } = {}) {
     const formId = formOf(form)
     const info = FORMS[formId]
     const level = vitalityLevel(vitality)

@@ -20587,6 +20587,12 @@ html .sanctuary-habitat .sanctuary-header-actions .icon-text-button.habitat-roun
   }
   html .sanctuary-habitat .sanctuary-header-actions .icon-text-button.habitat-round-button:not(.habitat-act-link) > span { display: none; }
 }
+/* 管理者だけに出す「管理」：ほかの丸いボタンと同じ形で、金色の縁で管理者用とわかるようにする */
+html .sanctuary-habitat .sanctuary-header-actions .icon-text-button.habitat-round-button.habitat-admin-button {
+  border-color: rgba(242, 210, 138, .72);
+  color: #ffe9b0;
+  background: linear-gradient(180deg, rgba(58, 44, 14, .62), rgba(7, 24, 44, .62));
+}
 .scene-playback-sheet {
   place-items: start end;
   padding: 68px max(16px, var(--habitat-desktop-gutter, 16px)) 16px 14px;
