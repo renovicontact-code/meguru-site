@@ -1,10 +1,12 @@
 // オープニング：闇の中に学びの書があらわれてひらき、絵本のムービーで「めぐるマネーサロン」を紹介してから、
 // 蔵書票（この本の持ち主）に名前を書いてもらう。
-// ・時間はすべて、音の時計ひとつ（opening-audio.ts の session.time()）から決める。音が使えないときも同じ時計で、音なしで進む。
+// ・絵本はタップで進む。絵も文字も「絵本の時計」ひとつ（物語の時刻）から決め、この時計はテロップを一つ見せるごとに止まって、
+//   画面のタップ（Enter・スペース・→）を待つ。止まる前にタップしたら、止まる時刻まで早送りして、そのまま次へ進む。
+//   曲（opening-audio.ts）は絵本の時計とは別に流れ、72 秒で名前のループ曲へ渡る。読みおえたら蔵書票の音にそろえる。
 // ・requestAnimationFrame は1本だけ。見開き・テロップ・めくり・重ねる絵の数のような「切りかわる値」だけを React の state にし、
 //   表紙の角度・カメラ・めくっている紙の角度のような「なめらかに動く値」は、要素の style へ直接書く（毎フレーム描きなおさない）。
 // ・サイトの「動きを減らす」設定（html.motion-reduced）では、カメラもめくりも止め、フェードだけで同じ時間割を進める。
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from 'react'
 import { Volume2, VolumeX } from 'lucide-react'
 import { siteUrl } from '@/lib/site-root'
 import { SALON_DISPLAY_NAME_MAX_LENGTH } from '@/lib/salon-profile'
@@ -15,6 +17,7 @@ import {
   OPENING_CAPTIONS,
   OPENING_FLIP_AFTER,
   OPENING_FLIP_BEFORE,
+  OPENING_HOLD_AFTER_START,
   OPENING_INTRO_SECONDS,
   OPENING_INTRO_TIMING,
   OPENING_OVERLAY_CLEAR_BEFORE,
@@ -84,6 +87,12 @@ type View = {
 type DebugHandle = {
   time: () => number
   readonly phase: string
+  /** テロップを見せたまま、タップを待っているか */
+  waiting: () => boolean
+  /** 画面をタップしたのと同じ */
+  advance: () => void
+  /** 曲の時計（絵本の時計とは別に進む） */
+  musicTime: () => number
   audioState: () => string
   activeSources: () => number
   clockSource: () => 'audio' | 'fallback'
@@ -107,6 +116,48 @@ const HOLD_MAX_MS = 6000
 const WELCOME_GLOW_MS = 4600
 const WELCOME_FINISH_MS = 5800
 const WELCOME_FINISH_REDUCED_MS = 3200
+
+/* ---------- タップで進む絵本の時計 ---------- */
+
+// 止まる前にタップしたときの早送りの速さ
+const TAP_FAST = 4
+// 続けてのタップ（二度押し）で、二つ先まで進まないように
+const TAP_DEBOUNCE_MS = 350
+// 蔵書票が出てから、札のタップと送信を受けはじめるまで
+const NAME_ARM_MS = 700
+
+// t：物語の時刻、next：次に止まるテロップ（OPENING_CAPTIONS の番号）、passing：止まる前にタップされて、早送りで通りすぎるところ
+type StoryClock = { t: number; lastNow: number | null; next: number; passing: boolean }
+
+function firstHoldFrom(t: number): number {
+  const index = OPENING_CAPTIONS.findIndex((caption) => caption.hold >= t)
+  return index < 0 ? OPENING_CAPTIONS.length : index
+}
+
+function createStoryClock(t: number): StoryClock {
+  return { t, lastNow: null, next: firstHoldFrom(t), passing: false }
+}
+
+// 1 フレームぶん進める。画面が隠れていたあとなどで間があいても、0.1 秒より多くは進めない（飛ばない）
+function stepStoryClock(clock: StoryClock, now: number): { t: number; waiting: boolean } {
+  const dt = clock.lastNow === null ? 0 : Math.min(0.1, Math.max(0, (now - clock.lastNow) / 1000))
+  clock.lastNow = now
+  const hold = OPENING_CAPTIONS[clock.next]?.hold
+  if (hold !== undefined && !clock.passing && clock.t >= hold) return { t: clock.t, waiting: true }
+  let t = clock.t + dt * (clock.passing ? TAP_FAST : 1)
+  if (hold !== undefined && t >= hold) {
+    if (clock.passing) {
+      clock.next += 1
+      clock.passing = false
+    } else {
+      t = hold
+    }
+  }
+  clock.t = t
+  // 早送りで止まり場所を通りすぎたときは、もう次の止まり場所で比べる（通りすぎた所で一瞬「待ち」にしない）
+  const nextHold = OPENING_CAPTIONS[clock.next]?.hold
+  return { t, waiting: nextHold !== undefined && !clock.passing && t >= nextHold }
+}
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 const span = (from: number, to: number, t: number) => clamp01((t - from) / (to - from))
@@ -813,6 +864,9 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const [view, setView] = useState<View>(() => deriveView(startOffset >= 1 ? startOffset : 0, reduced, null))
   const [audio, setAudio] = useState<OpeningAudioSnapshot>(() => ({ status: 'idle', muted: !readOpeningSoundOn() }))
   const [skipVisible, setSkipVisible] = useState(false)
+  // テロップを見せたままタップを待っているか・これまでに進めた回数（最初だけ「タップで次へ」と書く）
+  const [waiting, setWaiting] = useState(false)
+  const [taps, setTaps] = useState(0)
   const [skipped, setSkipped] = useState(false)
   const [glowing, setGlowing] = useState(false)
   const [value, setValue] = useState(initialName === 'あなた' ? '' : initialName)
@@ -832,6 +886,9 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const stageRef = useRef(stage)
   const skipRef = useRef(false)
   const lastTimeRef = useRef(0)
+  const clockRef = useRef<StoryClock>(createStoryClock(startOffset))
+  const waitingRef = useRef(false)
+  const lastTapRef = useRef(0)
   const boostRef = useRef(0)
   const revealedAtRef = useRef(0)
   const phaseRef = useRef('loading')
@@ -877,6 +934,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       if (cancelled || session.isStarted()) return
       boostRef.current = startOffset >= 1 ? 0 : (performance.now() - revealedAtRef.current) / 1000
       lastTimeRef.current = startOffset
+      clockRef.current = createStoryClock(startOffset)
       session.start(startOffset)
       if (startOffset >= OPENING_BOOKPLATE_AT) {
         const final = deriveView(OPENING_BOOKPLATE_AT, reduced, null)
@@ -909,9 +967,14 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         writeFrame(els, 0, reduced, (performance.now() - revealedAtRef.current) / 1000, -1)
         return
       }
-      const t = session.time()
-      lastTimeRef.current = t
       if (stageRef.current !== 'movie') return
+      const step = stepStoryClock(clockRef.current, performance.now())
+      const t = step.t
+      lastTimeRef.current = t
+      if (step.waiting !== waitingRef.current) {
+        waitingRef.current = step.waiting
+        setWaiting(step.waiting)
+      }
       const next = deriveView(t, reduced, viewRef.current)
       if (!sameView(next, viewRef.current)) {
         viewRef.current = next
@@ -924,7 +987,11 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       }
       writeFrame(els, t, reduced, boostRef.current, viewRef.current.flip)
       if (t >= OPENING_BOOKPLATE_AT) {
+        // 読みおえた：曲がまだムービーの曲なら、名前のループ曲へ受け渡す（もう渡っていれば、そのまま）
+        session.skipToName()
         stageRef.current = 'name'
+        waitingRef.current = false
+        setWaiting(false)
         setStage('name')
       }
     }
@@ -943,24 +1010,75 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     setView(final)
     setSkipped(true)
     setSkipVisible(false)
+    waitingRef.current = false
+    setWaiting(false)
     setStage('name')
   }, [reduced])
 
+  // 次へ：テロップを見せて止まっているときは先へ進め、止まる前なら止まる時刻まで早送りして、そのまま進める。
+  // ページをめくっているあいだなど、テロップが出たばかり（0.5 秒まで）のタップは受けない
+  const advance = useCallback(() => {
+    if (stageRef.current !== 'movie' || !sessionRef.current?.isStarted()) return
+    const clock = clockRef.current
+    const caption = OPENING_CAPTIONS[clock.next]
+    const now = performance.now()
+    if (!caption || clock.passing || clock.t < caption.start + OPENING_HOLD_AFTER_START) return
+    if (now - lastTapRef.current < TAP_DEBOUNCE_MS) return
+    lastTapRef.current = now
+    if (clock.t >= caption.hold) clock.next += 1
+    else clock.passing = true
+    waitingRef.current = false
+    setWaiting(false)
+    setTaps((count) => count + 1)
+  }, [])
+
+  // 「次へ」のボタンをキーボードで押したときは、次のテロップでボタンがまた出たところへ選択を戻す
+  // （押すとボタンが消えて、選択が画面のいちばん上へ飛んでしまうため）
+  const cueKeyboardRef = useRef(false)
+  const pressCue = useCallback((event: MouseEvent<HTMLButtonElement>) => {
+    cueKeyboardRef.current = event.detail === 0
+    advance()
+  }, [advance])
+  const cueRef = useCallback((element: HTMLButtonElement | null) => {
+    if (!element || !cueKeyboardRef.current) return
+    const active = document.activeElement
+    if (!active || active === document.body) element.focus({ preventScroll: true })
+  }, [])
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || stageRef.current !== 'movie') return
+      if (stageRef.current !== 'movie') return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        skip()
+        return
+      }
+      if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'ArrowRight' && event.key !== 'PageDown') return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, select')) return
+      // ボタン（スキップ・音・次へ）を選んでいるときの Enter・スペースは、そのボタンのもの。→ と PageDown はいつでも次へ
+      if ((event.key === 'Enter' || event.key === ' ') && target?.closest('button, a')) return
       event.preventDefault()
-      skip()
+      if (!event.repeat) advance()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [skip])
+  }, [skip, advance])
 
   // 見ている見開きの次の絵を、先に読みこんでおく
   useEffect(() => {
     preloadOpeningSpread(Math.max(0, view.section))
     preloadOpeningSpread(view.section + 1)
   }, [view.section])
+
+  // 蔵書票が出てすぐ（0.7 秒）は、札へのタップと送信を受けない（絵本を読み進めてきた指・Enter が勢いで当たらないように）
+  const [nameArmed, setNameArmed] = useState(false)
+  useEffect(() => {
+    if (stage !== 'name') return
+    setNameArmed(false)
+    const id = window.setTimeout(() => setNameArmed(true), NAME_ARM_MS)
+    return () => window.clearTimeout(id)
+  }, [stage])
 
   // 蔵書票が出たら入力欄へ（キーボードが勝手に開かないよう、スマートフォンでは札そのものへ）、確認では「はい」へ
   useEffect(() => {
@@ -1028,11 +1146,11 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   useEffect(() => {
     if (import.meta.env.DEV) {
       const handle: DebugHandle = {
-        time: () => {
-          const session = sessionRef.current
-          return session?.isStarted() ? session.time() : startOffset
-        },
+        time: () => (sessionRef.current?.isStarted() ? clockRef.current.t : startOffset),
         get phase() { return phaseRef.current },
+        waiting: () => waitingRef.current,
+        advance,
+        musicTime: () => sessionRef.current?.time() ?? 0,
         audioState: () => openingAudioContextState(),
         activeSources: () => sessionRef.current?.activeSources() ?? 0,
         clockSource: () => sessionRef.current?.clockSource() ?? 'fallback',
@@ -1042,7 +1160,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         if (window.__openingDebug === handle) delete window.__openingDebug
       }
     }
-  }, [startOffset])
+  }, [startOffset, advance])
 
   const soundOn = !audio.muted
   const soundActive = soundOn && audio.status !== 'silent'
@@ -1051,6 +1169,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const submitName = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (stage !== 'name') return
+    // 絵本を Enter・タップで読み進めてきた勢いの一押しで、白紙のまま送らない
+    if (!nameArmed) return
     const name = value.trim()
     if (!name) {
       setInputError(NAME_PAGE.emptyError)
@@ -1093,6 +1213,12 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       ref={rootRef}
       className={`opening-storybook is-stage-${stage}${reduced ? ' is-reduced' : ''}${skipped ? ' is-skipped' : ''}${glowing ? ' is-glowing' : ''}${revealed ? ' is-revealed' : ''}`}
       style={ROOT_STYLE}
+      onClick={(event) => {
+        // 絵本の上のどこをタップしても次へ（ボタンや蔵書票の上は除く）
+        if (stage !== 'movie') return
+        if ((event.target as HTMLElement).closest('button, a, input, textarea, select, form')) return
+        advance()
+      }}
     >
       <div className="opening-backdrop" aria-hidden="true">
         {!reduced && BACKDROP_MOTES.map((style, index) => <i key={index} style={style} />)}
@@ -1107,7 +1233,11 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
           <button
             type="button"
             className="opening-pill opening-sound"
-            onClick={() => sessionRef.current?.toggleSound()}
+            onClick={(event) => {
+              sessionRef.current?.toggleSound()
+              // マウス・指で押したあとは、ボタンにとどまらない（スペース・Enter を絵本の「次へ」に戻す）
+              if (event.detail > 0) event.currentTarget.blur()
+            }}
             aria-label={soundActive ? '音を消す' : '音を出す'}
           >
             {soundActive ? <Volume2 size={18} strokeWidth={1.6} aria-hidden="true" /> : <VolumeX size={18} strokeWidth={1.6} aria-hidden="true" />}
@@ -1162,7 +1292,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         <div className="opening-bookplate-layer" ref={layerRef}>
           <form
             ref={formRef}
-            className={`opening-bookplate is-${stage}`}
+            className={`opening-bookplate is-${stage}${stage === 'name' && !nameArmed ? ' is-arming' : ''}`}
             aria-labelledby="opening-bookplate-title"
             onSubmit={submitName}
             noValidate
@@ -1232,6 +1362,13 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
             {welcome && <p className="opening-bookplate-dedication" aria-hidden="true">{NAME_PAGE.welcomeCaption}</p>}
           </form>
         </div>
+      )}
+
+      {stage === 'movie' && waiting && (
+        <button type="button" className="opening-next" ref={cueRef} onClick={pressCue}>
+          <span>{taps === 0 ? 'タップで次へ' : '次へ'}</span>
+          <i aria-hidden="true" />
+        </button>
       )}
 
       <div className="opening-glow" aria-hidden="true" />

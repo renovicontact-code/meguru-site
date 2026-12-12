@@ -3,7 +3,8 @@
 // 画像の URL や、テロップを一列に並べたものは、定数の外（ファイルの最後）で組み立てる。
 import { siteUrl } from '@/lib/site-root'
 
-export type OpeningCaption = { text: string; start: number; end: number }
+// hold：タップで進む絵本で、このテロップを見せたまま止めておく時刻（start と同じ数え方）。なければ決まった規則で決める
+export type OpeningCaption = { text: string; start: number; end: number; hold?: number }
 export type OpeningCamera = 'push-in' | 'pull-out' | 'pan-left' | 'pan-right' | 'drift' | 'still'
 export type OpeningOverlay = 'none' | 'glow' | 'learning-pages' | 'four-assets' | 'echo-forms' | 'community' | 'circulation'
 
@@ -101,8 +102,10 @@ export const OPENING_PAINTERLY_ILLUSTRATIONS: readonly string[] = [
 export const OPENING_STORYBOARD: OpeningStoryboard = {
   intro: {
     captions: [
-      { text: 'しずかな夜の庭に、\n一冊の本がある。', start: 1, end: 4.4 },
-      { text: 'その名は、学びの書。\nいま、そっと表紙がひらく。', start: 4.8, end: 8.6 },
+      // 閉じた本があらわれきったところ（光が集まりはじめる前）で止める
+      { text: 'しずかな夜の庭に、\n一冊の本がある。', start: 1, end: 4.4, hold: 2.7 },
+      // 光が集まりきって、表紙がひらく直前で止める（タップすると表紙がひらく）
+      { text: 'その名は、学びの書。\nいま、そっと表紙がひらく。', start: 4.8, end: 8.6, hold: 5.8 },
     ],
   },
   spreads: [
@@ -261,16 +264,39 @@ export const OPENING_SPREADS: OpeningSpreadView[] = OPENING_STORYBOARD.spreads
     focusY: clamp01(spread.focus?.y),
   }))
 
-export type OpeningTimedCaption = OpeningCaption & { key: string }
+export type OpeningTimedCaption = { text: string; start: number; end: number; hold: number; key: string; spread: number }
 
-// 始まりのテロップと、各見開きのテロップを、物語の時刻で一列に並べたもの
+/* ---------- タップで進む絵本 ----------
+   絵本は、テロップを一つ見せるごとに物語の時計を止め、画面をタップ（Enter・スペース・→）するまで待つ。
+   止める時刻は、テロップが消えはじめる 0.35 秒前。重ねた絵のある見開きでは、重ねた絵が消えはじめる前（見開きの 7.3 秒）までに止め、
+   読んでいるあいだに絵が消えないようにする。テロップが出きる（0.5 秒）より前には止めない。 */
+export const OPENING_HOLD_BEFORE_END = 0.35
+export const OPENING_HOLD_AFTER_START = 0.5
+const OPENING_HOLD_LATEST_WITH_OVERLAY = OPENING_SPREAD_SECONDS - OPENING_OVERLAY_CLEAR_BEFORE - OPENING_OVERLAY_FADE_SECONDS - 0.2
+
+function captionHold(caption: OpeningCaption, overlay: boolean): number {
+  const latest = overlay ? Math.min(caption.end - OPENING_HOLD_BEFORE_END, OPENING_HOLD_LATEST_WITH_OVERLAY) : caption.end - OPENING_HOLD_BEFORE_END
+  const given = typeof caption.hold === 'number' && Number.isFinite(caption.hold) ? caption.hold : latest
+  return Math.max(caption.start + OPENING_HOLD_AFTER_START, Math.min(given, caption.end - 0.05))
+}
+
+// 始まりのテロップと、各見開きのテロップを、物語の時刻で一列に並べたもの（spread：始まりは -1）
 export const OPENING_CAPTIONS: OpeningTimedCaption[] = [
-  ...OPENING_STORYBOARD.intro.captions.map((caption, index) => ({ ...caption, key: `intro-${index}` })),
+  ...OPENING_STORYBOARD.intro.captions.map((caption, index) => ({
+    text: caption.text,
+    start: caption.start,
+    end: caption.end,
+    hold: captionHold(caption, false),
+    key: `intro-${index}`,
+    spread: -1,
+  })),
   ...OPENING_SPREADS.flatMap((spread) => spread.captions.map((caption, index) => ({
     text: caption.text,
     start: spread.start + caption.start,
     end: spread.start + caption.end,
+    hold: spread.start + captionHold(caption, spread.overlay !== 'none'),
     key: `${spread.id}-${spread.index}-${index}`,
+    spread: spread.index,
   }))),
 ].sort((a, b) => a.start - b.start)
 

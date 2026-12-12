@@ -871,6 +871,76 @@
   box-shadow: 0 0 0.8cqw rgba(170, 230, 160, 0.7);
 }
 
+/* ---------- タップで次へ ---------- */
+
+/* 絵本はタップで進むので、絵本のあいだは画面全体が押せる */
+.opening-storybook.is-stage-movie {
+  cursor: pointer;
+}
+
+/* 画面いっぱいがタップの的なので、Android Chrome がタップのたびに画面全体を灰色に光らせないようにする */
+.opening-storybook {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 蔵書票が出てすぐは、勢いのタップを受けない */
+.opening-bookplate.is-arming {
+  pointer-events: none;
+}
+
+/* テロップを見せて止まっているときだけ、右下に「次へ」の合図を出す（画面のどこをタップしても進む） */
+.opening-next {
+  position: absolute;
+  z-index: 4;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 4px);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 0 15px 0 16px;
+  border: 1px solid rgba(242, 210, 138, 0.3);
+  border-radius: 999px;
+  color: #f5e6b8;
+  background: rgba(7, 24, 44, 0.44);
+  box-shadow: 0 6px 18px rgba(3, 12, 24, 0.2);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  animation: opening-fade-in 0.5s ease-out both;
+}
+
+.opening-next:hover {
+  color: #fff4d7;
+  background: rgba(13, 38, 62, 0.72);
+}
+
+.opening-next:focus-visible {
+  outline: 2px solid #f2d28a;
+  outline-offset: 3px;
+}
+
+.opening-next i {
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  animation: opening-next-bob 1.4s ease-in-out infinite;
+}
+
+.opening-storybook.is-reduced .opening-next i {
+  animation: none;
+}
+
+@keyframes opening-next-bob {
+  0%, 100% { translate: 0 -2px; }
+  50% { translate: 0 2px; }
+}
+
 /* ---------- テロップ ---------- */
 
 .opening-captions {

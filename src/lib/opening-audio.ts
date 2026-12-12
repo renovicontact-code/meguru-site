@@ -1,5 +1,7 @@
 // オープニングの音（ムービーの曲・名前のループ曲・歓迎の曲）。
-// 絵本のムービーは、ここで作る「時計」だけを見て動く。音が鳴っているあいだは AudioContext の時刻（耳に届いている時刻）、
+// 絵本はタップで進むので、絵本の時計（OpeningStorybook.tsx）とこの音の時計は別に進む。曲は 72 秒で名前のループ曲へ渡り、
+// 絵本を読みおえたら skipToName() で蔵書票の音にそろえる。
+// 以下は音の時計の説明。音が鳴っているあいだは AudioContext の時刻（耳に届いている時刻）、
 // 音が使えないとき（ファイルがない・読めない・ブラウザが音を止めている）は performance.now() の時計で、音なしで同じように進む。
 // - 「サロンに参加する」のタップの中で prepareOpeningAudio() を呼び、音を鳴らせる状態にしてデコードを始める。
 // - 1回のオープニングごとに createOpeningAudioSession() を作り、画面を閉じるときに dispose() する
@@ -213,7 +215,8 @@ export type OpeningAudioSnapshot = { status: OpeningAudioStatus; muted: boolean 
 export type OpeningAudioSession = {
   /** 物語の offset 秒から始める（何度呼んでも1回だけ） */
   start: (offset?: number) => void
-  /** スキップ：ムービーの曲を 0.8 秒で消し、名前のループ曲を 1.0 秒で入れる。時計は 72 秒へ進む */
+  /** 蔵書票へ（スキップ・絵本を読みおえたとき）：ムービーの曲を 0.8 秒で消し、名前のループ曲を 1.0 秒で入れる。時計は 72 秒へ進む。
+   *  曲がもう名前のループ曲へ渡っているときは、そのまま流しつづける */
   skipToName: () => void
   /** 名前を決めたとき：ループ曲を 1.2 秒で消し、歓迎の曲を鳴らす */
   playWelcome: () => void
@@ -633,6 +636,13 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
     },
     skipToName() {
       if (disposed || !started || stage !== 'movie') return
+      // 絵本をゆっくり読んで、ムービーの曲がもう名前のループ曲へ渡っているときは、そのまま流しつづける。
+      // 渡す直前（1.5 秒以内：ループ曲の頭はもう 72 秒ちょうどに並べてある）も、並べたとおりに受け渡す（つなぎ目で音を落とさない）
+      const nearHandover = clock === 'audio' && status === 'playing' && loopVoice !== null && time() >= OPENING_BOOKPLATE_AT - PUMP_AHEAD
+      if (time() >= OPENING_BOOKPLATE_AT || nearHandover) {
+        stage = 'name'
+        return
+      }
       stage = 'name'
       const ctx = context
       if (clock === 'audio' && ctx && ctx.state === 'running' && status === 'playing') {
