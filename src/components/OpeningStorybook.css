@@ -154,6 +154,7 @@
   border-radius: 50%;
   opacity: 0;
   transform: translate(-50%, -50%) scale(0.84);
+  will-change: transform, opacity;
 }
 
 .opening-halo > i {
@@ -377,25 +378,185 @@
 
 /* ---------- 表紙 ---------- */
 
-/* 正面から見た閉じた本（背表紙つき）。背と表紙のさかい目（絵の 9.556%）を、ひらいた本のとじ目（49.6%）に合わせる。
-   高さは、ひらいた本（上 17・とじ目の下 562）と同じにする（ひらき始めに、下から見開きがのぞかないように） */
-.opening-cover-hinge {
+/* 表紙をまるごと入れる箱。カメラ（perspective-origin）は画面の真ん中に置き、本の箱がすべるぶんを JS で戻す */
+.opening-coverbox {
+  --opening-cover-left: 44.13%;
+  --opening-cover-top: 2.92%;
+  --opening-cover-width: 57.17%;
+  --opening-cover-height: 96.16%;
   position: absolute;
   z-index: 4;
-  left: 44.13%;
-  top: 2.92%;
-  width: 57.17%;
-  height: 96.16%;
-  transform-origin: 9.556% 50%;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
+  inset: 0;
+  perspective: 190cqw;
+  perspective-origin: 72.72% 44%;
+  pointer-events: none;
+}
+
+/* 閉じた本の影・すきまからもれる光・きらめきは、閉じた本（背表紙つきの表紙の絵）の位置に置く。
+   ぼかしは動かない子に置き、毎フレーム変える不透明度は外の箱にだけ書く（ぼかしを描きなおさない） */
+.opening-cover-ground,
+.opening-cover-seam,
+.opening-cover-glints {
+  position: absolute;
+  left: var(--opening-cover-left);
+  top: var(--opening-cover-top);
+  width: var(--opening-cover-width);
+  height: var(--opening-cover-height);
+  pointer-events: none;
+}
+
+.opening-cover-ground,
+.opening-cover-seam,
+.opening-cover-shadow,
+.opening-cover-leak {
+  will-change: opacity;
+}
+
+.opening-cover-ground span,
+.opening-cover-seam span,
+.opening-cover-shadow > span,
+.opening-cover-ground i,
+.opening-cover-seam i,
+.opening-cover-shadow i {
+  position: absolute;
+  inset: 0;
+}
+
+.opening-cover-ground > span {
+  filter: blur(1.3cqw);
+}
+
+.opening-cover-ground i,
+.opening-cover-seam i {
+  -webkit-mask: var(--opening-cover) 0 0 / 100% 100% no-repeat;
+  mask: var(--opening-cover) 0 0 / 100% 100% no-repeat;
+}
+
+.opening-cover-ground i {
+  background: rgba(0, 4, 12, 0.6);
+  transform: translateY(2.4cqw);
+}
+
+/* 左へ倒れた表紙の影（ひらいた本の左半分と同じ影。とじ目より右は、ひらいた本の影がある） */
+.opening-cover-shadow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  clip-path: inset(-20% 50.4% -20% -20%);
+}
+
+.opening-cover-shadow > span {
+  filter: blur(1.5cqw);
+}
+
+.opening-cover-shadow i {
+  background: rgba(0, 4, 12, 0.55);
+  transform: translateY(2.6cqw);
+  -webkit-mask: var(--opening-book-open) 0 0 / 100% 100% no-repeat;
+  mask: var(--opening-book-open) 0 0 / 100% 100% no-repeat;
+}
+
+/* 本のすきまからもれる光：閉じた本の形を少し大きくぼかして、うしろに置く（光が集まるあいだは、ゆっくり脈打つ） */
+.opening-cover-seam {
+  opacity: 0;
+}
+
+.opening-cover-seam > span {
+  will-change: opacity;
+  animation: opening-seam-pulse 1.7s ease-in-out infinite;
+}
+
+.opening-cover-seam > span > span {
+  filter: blur(0.8cqw);
+}
+
+.opening-cover-seam i {
+  inset: -1.4% -1.1%;
+  background: linear-gradient(90deg, #ffe6a6, #fff4d2 70%, #fffbe9);
+}
+
+/* 表紙が少し浮いたすきま（小口）からあふれる光 */
+.opening-cover-leak {
+  position: absolute;
+  left: 97.5%;
+  top: 5%;
+  width: 9%;
+  height: 90%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.opening-cover-leak > i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(50% 50% at 30% 50%, rgba(255, 251, 232, 0.95), rgba(255, 232, 170, 0.5) 45%, rgba(255, 220, 140, 0.12) 75%, transparent);
+  filter: blur(0.6cqw);
+}
+
+/* 背：とじ目（49.6%）を軸に、表紙が持ちあがるにつれて本の下へまわりこむ */
+.opening-cover-spine {
+  position: absolute;
+  left: var(--opening-cover-left);
+  top: var(--opening-cover-top);
+  width: 5.463%;
+  height: var(--opening-cover-height);
+  overflow: hidden;
+  transform-origin: 100% 50%;
   will-change: transform;
 }
 
-.opening-cover-face {
+.opening-cover-spine > img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1046.46%;
+  height: 100%;
+}
+
+.opening-cover-spine-shade {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  will-change: opacity;
+  background: linear-gradient(90deg, #06080c, #1a1520);
+  -webkit-mask: var(--opening-cover) 0 0 / 1046.46% 100% no-repeat;
+  mask: var(--opening-cover) 0 0 / 1046.46% 100% no-repeat;
+}
+
+/* 回る板（背を除いた表紙）：とじ目から外へ 51.70%。表に表紙の絵、裏に見返し（ひらいた本の左半分と同じ形） */
+.opening-cover-hinge {
+  position: absolute;
+  left: 49.6%;
+  top: var(--opening-cover-top);
+  width: 51.7%;
+  height: var(--opening-cover-height);
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.opening-cover-front,
+.opening-cover-back {
+  position: absolute;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+/* 表：表紙の絵を背ごと置き、背のぶん（左の 9.556%）は切って隠す（背は別に描く） */
+.opening-cover-front {
+  left: -10.566%;
+  top: 0;
+  width: 110.566%;
+  height: 100%;
+  clip-path: inset(-30% -30% -30% 9.556%);
+}
+
+.opening-cover-front > img {
+  display: block;
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 2.4cqw 2.6cqw rgba(0, 4, 12, 0.55));
 }
 
 .opening-cover-shade,
@@ -404,24 +565,359 @@
   inset: 0;
   opacity: 0;
   pointer-events: none;
+  will-change: opacity;
   -webkit-mask: var(--opening-cover) 0 0 / 100% 100% no-repeat;
   mask: var(--opening-cover) 0 0 / 100% 100% no-repeat;
 }
 
 .opening-cover-shade {
-  background: #08100c;
+  background: linear-gradient(90deg, #0b0f14 10%, #1b1420);
 }
 
+/* つやの帯（表紙の 2.6 倍の幅）。帯を横へ動かすだけで、表紙の上を光が横切る */
 .opening-cover-shine {
-  background: linear-gradient(115deg, transparent 32%, rgba(255, 246, 214, 0.8) 46%, rgba(255, 233, 170, 0.34) 53%, transparent 66%) no-repeat;
-  background-size: 260% 100%;
-  background-position: 125% 0;
-  mix-blend-mode: screen;
+  overflow: hidden;
 }
 
-/* 「動きを減らす」：表紙は回さず、閉じた本の位置に置いてフェードで消す */
-.opening-storybook.is-reduced .opening-cover-hinge {
-  transform: translateX(-39.74%);
+.opening-cover-shine > i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 260%;
+  height: 100%;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 248, 222, 0.62) 46%, rgba(255, 236, 182, 0.26) 53%, transparent 66%);
+  transform: translate3d(-76.92%, 0, 0);
+  will-change: transform;
+}
+
+/* 紋章のひらめき：硬貨（表紙の絵の 48.27%, 40.79%）の上に、やわらかい光・四つの角の星・ひろがる光の輪 */
+.opening-cover-flare {
+  position: absolute;
+  left: 48.27%;
+  top: 40.79%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.opening-cover-flare > i {
+  position: absolute;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.opening-cover-flare > .is-glow {
+  left: -26cqw;
+  top: -26cqw;
+  width: 52cqw;
+  height: 52cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 252, 236, 0.9), rgba(255, 232, 166, 0.5) 16%, rgba(242, 196, 99, 0.14) 38%, transparent 64%);
+}
+
+.opening-cover-flare > .is-ring {
+  left: -9cqw;
+  top: -9cqw;
+  width: 18cqw;
+  height: 18cqw;
+  border-radius: 50%;
+  border: 0.45cqw solid rgba(255, 240, 196, 0.9);
+  box-shadow: 0 0 2cqw rgba(255, 224, 150, 0.7), inset 0 0 1.6cqw rgba(255, 224, 150, 0.5);
+}
+
+.opening-cover-flare > .is-star {
+  left: -11cqw;
+  top: -11cqw;
+  width: 22cqw;
+  height: 22cqw;
+  background: radial-gradient(circle, #fffdf3 0 9%, #ffeeb8 22%, rgba(255, 214, 120, 0.6) 46%, transparent 70%);
+  clip-path: polygon(50% 0, 55% 45%, 100% 50%, 55% 55%, 50% 100%, 45% 55%, 0 50%, 45% 45%);
+}
+
+/* 裏（見返し）：ひらいた本の左半分（本の箱の 0〜49.6%、上から下まで）と同じ大きさ・位置。左へ倒れきると、ひらいた本とぴったり重なる */
+.opening-cover-back {
+  left: 0;
+  top: -3.0366%;
+  width: 95.938%;
+  height: 103.99%;
+  transform: rotateY(180deg);
+}
+
+/* 影は表紙の外（.opening-cover-shadow）に置く（回る面にぼかしを置くと、毎フレーム描きなおすことになる） */
+.opening-cover-back-book,
+.opening-cover-back-clip {
+  position: absolute;
+  inset: 0;
+}
+
+.opening-cover-back-clip {
+  overflow: hidden;
+}
+
+.opening-cover-back-paper,
+.opening-cover-inside {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+}
+
+.opening-cover-back-paper {
+  width: 201.6%;
+}
+
+.opening-cover-inside {
+  width: 100%;
+}
+
+/* 閉じるとき：最後の見開き（見開きの範囲）を、裏の上の同じ位置に置く（裏からはみ出す右半分は見えない） */
+.opening-cover-carry {
+  position: absolute;
+  left: 18.105%;
+  top: 5.1%;
+  width: 165.403%;
+  height: 82.95%;
+}
+
+.opening-cover-inside-light,
+.opening-cover-inside-shade {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+  -webkit-mask: var(--opening-book-open) 0 0 / 201.6% 100% no-repeat;
+  mask: var(--opening-book-open) 0 0 / 201.6% 100% no-repeat;
+}
+
+/* ページからあふれる光を受ける（光は、とじ目の側から） */
+.opening-cover-inside-light {
+  background: radial-gradient(95% 75% at 100% 48%, rgba(255, 248, 226, 0.75), rgba(255, 232, 172, 0.3) 50%, transparent 85%);
+}
+
+.opening-cover-inside-shade {
+  background: linear-gradient(90deg, rgba(18, 10, 6, 0.6), rgba(18, 10, 6, 0.25));
+}
+
+/* 表紙の板の厚み：ふちから本のほうへ直角に立てる（真上を向いたとき、ふちが細い帯に見える） */
+.opening-cover-edge {
+  position: absolute;
+  left: 100%;
+  top: 1.6%;
+  width: 1.1cqw;
+  height: 96.8%;
+  transform-origin: 0 50%;
+  transform: rotateY(90deg);
+  will-change: opacity;
+  border-radius: 0.3cqw;
+  background: linear-gradient(90deg, #fbe3c2, #eab7c6 30%, #d495ab 70%, #b97d96);
+}
+
+/* 「動きを減らす」：表紙は回さず、閉じた本の位置（真ん中）に置いてフェードで消す */
+.opening-storybook.is-reduced .opening-coverbox {
+  transform: translateX(-22.72%);
+}
+
+/* ---------- 表紙がひらくときの光 ---------- */
+
+/* ページの光：見開きの上に。はじめは右のページ（表紙の下）から、ひらいた本に引きつぐころは見開き全体へ。
+   光は紙のふちで消えるようにして、紙の形のマスクはかけない（大きなマスクは重いので） */
+.opening-page-glow {
+  position: absolute;
+  z-index: 3;
+  left: 8.98%;
+  top: 5.1%;
+  width: 82.04%;
+  height: 82.95%;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.opening-page-glow > i {
+  position: absolute;
+  inset: 0;
+}
+
+.opening-page-glow > .is-right {
+  background: radial-gradient(44% 70% at 75% 47%, rgba(255, 251, 236, 0.92), rgba(255, 236, 182, 0.5) 45%, rgba(255, 224, 154, 0.1) 78%, transparent);
+}
+
+.opening-page-glow > .is-wide {
+  opacity: 0;
+  will-change: opacity;
+  background: radial-gradient(64% 72% at 50% 47%, rgba(255, 251, 236, 0.85), rgba(255, 236, 182, 0.45) 45%, rgba(255, 224, 154, 0.08) 78%, transparent);
+}
+
+/* 本のうしろの光の筋：描いておいた筋の絵を二枚、逆向きにゆっくり回して、ちらちらと揺らす */
+.opening-rays {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  top: 46%;
+  width: 150%;
+  aspect-ratio: 1;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.72);
+  will-change: transform, opacity;
+}
+
+.opening-rays > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+.opening-rays > img {
+  animation: opening-spin 56s linear infinite;
+}
+
+/* ひらめき：表紙が真上を過ぎるころ、とじ目のあたりがふわっと明るくなる */
+.opening-flash {
+  position: absolute;
+  z-index: 8;
+  left: 49.6%;
+  top: 46%;
+  width: 125%;
+  aspect-ratio: 1.3;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  will-change: opacity;
+  background: radial-gradient(closest-side, rgba(255, 252, 238, 1), rgba(255, 238, 196, 0.55) 34%, rgba(255, 226, 160, 0.14) 66%, transparent);
+}
+
+/* ---------- ページがぱらぱらとめくれる ---------- */
+
+.opening-riffle {
+  position: absolute;
+  z-index: 6;
+  left: 8.98%;
+  top: 5.1%;
+  width: 82.04%;
+  height: 82.95%;
+  perspective: 250cqw;
+  perspective-origin: 50% 46.9%;
+  pointer-events: none;
+}
+
+/* 下のページに落ちる影：見開きの右半分・左半分からはみ出さないように切りぬき、紙のふちの位置へ動かす（JS）。
+   右では影の濃い側が左、左では右（とじ目を越えて、紙の下になる側から離れていく向き） */
+.opening-riffle-cast {
+  position: absolute;
+  top: 0.6%;
+  width: 50%;
+  height: 98.8%;
+  overflow: hidden;
+}
+
+.opening-riffle-cast.is-right {
+  left: 50%;
+}
+
+.opening-riffle-cast.is-left {
+  left: 0;
+}
+
+.opening-riffle-cast > i {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.opening-riffle-cast.is-right > i {
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, rgba(40, 24, 8, 0.5), rgba(40, 24, 8, 0.2) 12%, rgba(40, 24, 8, 0.06) 28%, transparent 40%);
+}
+
+.opening-riffle-cast.is-left > i {
+  transform-origin: 100% 50%;
+  background: linear-gradient(270deg, rgba(40, 24, 8, 0.5), rgba(40, 24, 8, 0.2) 12%, rgba(40, 24, 8, 0.06) 28%, transparent 40%);
+}
+
+/* めくれている紙だけを出す（display は JS で書く） */
+.opening-riffle-leaf {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 50%;
+  height: 100%;
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.opening-riffle-face {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  overflow: hidden;
+  will-change: transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+/* 内側（とじ目から 55%。外側の下へ少しもぐらせて、折れ目にすきまを見せない） */
+.opening-riffle-face.is-inner {
+  left: 0;
+  width: 55.4%;
+}
+
+.opening-riffle-outer {
+  position: absolute;
+  top: 0;
+  left: 55%;
+  width: 45%;
+  height: 100%;
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.opening-riffle-outer > .opening-riffle-face {
+  left: 0;
+  width: 100%;
+}
+
+.opening-riffle-face.is-back {
+  transform: rotateY(180deg);
+}
+
+/* 面のかげ：面と同じ大きさで、紙の形のマスクを紙と同じ位置に合わせ（マスクは JSX で指定）、不透明度だけを動かす。
+   濃淡は紙一枚を通して、とじ目の側が濃く、ふちへ向かって薄い（内側の右はしと外側の左はしは同じ濃さで、折れ目でつながる）。
+   裏は、下のページの光を受けて少し金色がかる */
+.opening-riffle-shade {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  /* transform も添えて、紙が回って見かけの大きさが変わっても描きなおさない */
+  will-change: transform, opacity;
+}
+
+/* 表：内側（左がとじ目）・外側（右がふち） */
+.opening-riffle-face.is-inner.is-front .opening-riffle-shade {
+  background: linear-gradient(90deg, rgba(44, 26, 8, 0.62), rgba(56, 36, 16, 0.4));
+}
+
+.opening-riffle-outer > .opening-riffle-face.is-front .opening-riffle-shade {
+  background: linear-gradient(90deg, rgba(56, 36, 16, 0.4), rgba(70, 48, 24, 0.2));
+}
+
+/* 裏：左右が入れかわる（内側は右がとじ目、外側は左がふち） */
+.opening-riffle-face.is-inner.is-back .opening-riffle-shade {
+  background: linear-gradient(270deg, rgba(70, 40, 6, 0.56), rgba(92, 60, 18, 0.36));
+}
+
+.opening-riffle-outer > .opening-riffle-face.is-back .opening-riffle-shade {
+  background: linear-gradient(270deg, rgba(92, 60, 18, 0.36), rgba(110, 76, 30, 0.16));
 }
 
 /* ---------- 降りてくる本のきらめき ---------- */
@@ -435,19 +931,22 @@
 
 /* 粒の大きさは --s。本が大きく見える広い画面では、粒も同じだけ大きくする */
 .opening-fall-sparkles,
-.opening-cover-glints {
+.opening-cover-glints,
+.opening-open-sparks {
   --opening-sparkle-scale: 1;
 }
 
 @media (min-width: 720px) and (min-height: 600px) {
   .opening-fall-sparkles,
-  .opening-cover-glints {
+  .opening-cover-glints,
+  .opening-open-sparks {
     --opening-sparkle-scale: 1.5;
   }
 }
 
 .opening-fall-sparkles i,
-.opening-cover-glints i {
+.opening-cover-glints i,
+.opening-open-sparks i {
   position: absolute;
   left: var(--x);
   top: var(--y);
@@ -460,7 +959,8 @@
 
 /* 四つの角の星と、そのうしろのやわらかい光 */
 .opening-fall-sparkles i::before,
-.opening-cover-glints i::before {
+.opening-cover-glints i::before,
+.opening-open-sparks i::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -469,7 +969,8 @@
 }
 
 .opening-fall-sparkles i::after,
-.opening-cover-glints i::after {
+.opening-cover-glints i::after,
+.opening-open-sparks i::after {
   content: '';
   position: absolute;
   z-index: -1;
@@ -486,10 +987,7 @@
 
 /* 本の金の飾りのきらめき（opacity は降りはじめに上げ、表紙がひらきはじめたら下げる） */
 .opening-cover-glints {
-  position: absolute;
-  inset: 0;
   opacity: var(--opening-glints, 0);
-  pointer-events: none;
 }
 
 .opening-cover-glints i {
@@ -516,72 +1014,33 @@
   animation: opening-mote-rise 2.6s ease-out both;
 }
 
-.opening-bloom {
-  --opening-bloom: 0;
-  --opening-bloom-rise: 0;
+/* 表紙がひらくときの光の粒（星は降りてくる本のきらめきと同じ形、丸い粒はやわらかく漂う） */
+.opening-open-sparks {
   position: absolute;
-  z-index: 6;
+  z-index: 7;
   inset: 0;
   pointer-events: none;
 }
 
-.opening-bloom-light {
-  position: absolute;
-  left: 49.6%;
-  top: 46%;
-  width: 92%;
-  aspect-ratio: 1.25;
-  mix-blend-mode: screen;
-  transform: translate(-50%, -50%);
+.opening-open-sparks i {
+  animation-name: opening-fall-twinkle;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
 }
 
-.opening-bloom-light::before {
-  content: '';
-  position: absolute;
-  inset: 0;
+.opening-open-sparks i.is-dot {
+  animation-name: opening-open-mote;
+}
+
+.opening-open-sparks i.is-dot::before {
+  clip-path: none;
   border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(255, 249, 222, 0.95), rgba(242, 210, 138, 0.55) 26%, rgba(242, 210, 138, 0.12) 55%, transparent 72%);
-  opacity: var(--opening-bloom);
-  transform: scale(calc(0.25 + 0.9 * var(--opening-bloom-rise)));
+  background: radial-gradient(circle, #fffdf2 0 34%, #ffe8ae 60%, rgba(242, 196, 99, 0) 72%);
 }
 
-.opening-bloom-light i {
-  position: absolute;
-  left: 50%;
-  bottom: 50%;
-  width: 16%;
-  height: 95%;
-  background: linear-gradient(to top, rgba(255, 244, 205, 0.8), rgba(242, 210, 138, 0.24) 55%, transparent);
-  clip-path: polygon(42% 100%, 58% 100%, 100% 0, 0 0);
-  opacity: calc(var(--opening-bloom) * 0.8);
-  transform-origin: 50% 100%;
-  transform: translateX(-50%) rotate(var(--ray, 0deg)) scaleY(calc(0.2 + 0.8 * var(--opening-bloom-rise)));
-}
-
-.opening-bloom-light i:nth-child(1) { --ray: -48deg; }
-.opening-bloom-light i:nth-child(2) { --ray: -22deg; }
-.opening-bloom-light i:nth-child(3) { --ray: 0deg; width: 20%; }
-.opening-bloom-light i:nth-child(4) { --ray: 24deg; }
-.opening-bloom-light i:nth-child(5) { --ray: 50deg; }
-
-.opening-bloom-sparks {
-  position: absolute;
-  left: 49.6%;
-  top: 44%;
-  width: 70%;
-  height: 0;
-  transform: translateX(-50%);
-}
-
-.opening-bloom-sparks i {
-  position: absolute;
-  left: calc(50% + var(--spark-x));
-  top: 0;
-  border-radius: 50%;
-  background: #fff3c8;
-  box-shadow: 0 0 8px #f2d28a, 0 0 16px rgba(242, 210, 138, 0.6);
-  opacity: 0;
-  animation: opening-spark 1.3s ease-out both;
+.opening-open-sparks i.is-dot::after {
+  inset: -140%;
+  background: radial-gradient(circle, rgba(255, 238, 190, 0.55), rgba(255, 218, 140, 0.16) 40%, transparent 70%);
 }
 
 /* ---------- 重ねる絵 ---------- */
@@ -1651,6 +2110,17 @@
   0% { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(0deg); }
   28% { opacity: 1; transform: translate(-50%, -50%) scale(1.15) rotate(30deg); }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.25) rotate(90deg); }
+}
+
+@keyframes opening-seam-pulse {
+  0%, 100% { opacity: 0.68; }
+  50% { opacity: 1; }
+}
+
+@keyframes opening-open-mote {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  22% { opacity: 1; transform: translate(calc(-50% + var(--dx) * 0.15), calc(-50% + var(--dy) * 0.15)) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.6); }
 }
 
 @keyframes opening-glint {

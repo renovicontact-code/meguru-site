@@ -35,7 +35,7 @@ import { getActiveSalonRole, salonAvatarSrc, salonRoleNameStyle } from '../lib/s
 import SalonAvatarPicker from './SalonAvatarPicker'
 import { playSalonRoomSound } from '../lib/sound'
 import type { SalonRoomSound } from '../lib/sound'
-import { SALON_ROOMS, SALON_SEED_MESSAGES, markSalonRoomSeen, salonChatUnread, salonChatUnreadMentions, salonChatUnreadMessages, salonMentionsYou, salonPlainText } from '../lib/salon-chat'
+import { SALON_CHAT_BACKDROP, SALON_ROOMS, SALON_SEED_MESSAGES, markSalonRoomSeen, salonChatUnread, salonChatUnreadMentions, salonChatUnreadMessages, salonMentionsYou, salonPlainText } from '../lib/salon-chat'
 import type { ChatMessage, ChatPoll, PollMode, SalonRoomId } from '../lib/salon-chat'
 import { MentionSuggestions, SalonFormatToolbar, SalonMessageText, useAutoGrow, useMentionSuggest, wrapSelection } from './SalonChatFormat'
 import { FluidSceneArtwork } from './Sanctuary'
@@ -831,9 +831,9 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     <main className={`dragon-salon ${learningMode ? 'is-learning' : 'is-room-lobby is-discord-salon'}`} aria-labelledby="dragon-salon-title">
       <FluidSceneArtwork
         className="dragon-salon-backdrop"
-        landscapeSrc={siteUrl('meguru/assets/wall-emblem-monitor.webp')}
-        portraitSrc={siteUrl('meguru/assets/wall-emblem-monitor.webp')}
-        objectPositionX={22}
+        landscapeSrc={siteUrl(SALON_CHAT_BACKDROP)}
+        portraitSrc={siteUrl(SALON_CHAT_BACKDROP)}
+        objectPositionX={50}
       />
       <header className="dragon-salon-header">
         {learningMode ? (

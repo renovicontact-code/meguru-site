@@ -6,6 +6,9 @@
 //   トップページの「チャットルーム」の印などは salonChatUnread() を使う。
 import { loadSalonProfile } from './salon-profile'
 
+// チャットルームの背景：庭のあずまや（すみかの左の小道の先）。トップページからのズームの行き先にも使う
+export const SALON_CHAT_BACKDROP = 'meguru/assets/garden-pavilion.webp'
+
 export type SalonRoomId = 'announce' | 'news' | 'share' | 'quiz' | 'radio' | 'murmur'
 
 export type ChatReaction = {

@@ -17822,6 +17822,107 @@ html.motion-reduced .habitat-learning-signifier::before {
   to { opacity: 1; transform: scaleX(1); }
 }
 
+/* チャットルームへ（1.9 秒）：すみかの左の小道へ寄りながら、その道を画面の中ほどへ運ぶ（0〜1.2 秒）。
+   寄りきる手前で、あずまやの絵へ入れかわり（0.7〜1.2 秒）、飛び石が階段にとどくあたりから引いて、あずまや全体を見せる（〜1.67 秒）。
+   寄る点・運ぶ量（--journey-pan-*）・引く点は、絵が画面にどう置かれているかから App.tsx（chatJourneyStyles）が決める。
+   終わりには影を外し、チャットルームの背景（同じ絵・同じ置き方）へ、そのまま引きつぐ */
+.scene-journey.is-chat .scene-journey-origin {
+  animation: sceneJourneyChatOrigin 1900ms linear both;
+}
+
+.scene-journey.is-chat .scene-journey-destination {
+  animation: sceneJourneyChatDestination 1900ms linear both;
+}
+
+.scene-journey.is-chat .scene-journey-shade {
+  animation: sceneJourneyChatShade 1900ms ease-in-out both;
+}
+
+.scene-journey.is-chat .scene-journey-caption {
+  animation: sceneJourneyChatCaption 1900ms ease-out both;
+}
+
+@keyframes sceneJourneyChatOrigin {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+    animation-timing-function: cubic-bezier(0.42, 0, 0.78, 0.5);
+  }
+  37% {
+    opacity: 1;
+    transform: translate(calc(var(--journey-pan-x, 0px) * 0.55), calc(var(--journey-pan-y, 0px) * 0.55)) scale(2);
+    animation-timing-function: cubic-bezier(0.22, 0.5, 0.5, 1);
+  }
+  63%, 100% {
+    opacity: 0;
+    transform: translate(var(--journey-pan-x, 0px), var(--journey-pan-y, 0px)) scale(3.1);
+  }
+}
+
+@keyframes sceneJourneyChatDestination {
+  0%, 37% {
+    opacity: 0;
+    transform: scale(1.62);
+    animation-timing-function: cubic-bezier(0.2, 0.62, 0.32, 1);
+  }
+  63% {
+    opacity: 1;
+  }
+  88%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes sceneJourneyChatShade {
+  0%, 66% { opacity: 1; }
+  92%, 100% { opacity: 0; }
+}
+
+/* 小道の奥でひらく光：二つの絵が入れかわる間（0.55〜1.3 秒）だけ、寄りきる先をやわらかく明るくして、
+   二枚が重なって見える時間を、アーチを抜けて光の中へ出る感じにする */
+.scene-journey-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    circle at var(--journey-glow-x, 50%) var(--journey-glow-y, 50%),
+    rgba(255, 248, 226, 0.95),
+    rgba(255, 234, 184, 0.5) 15%,
+    rgba(255, 228, 172, 0.16) 33%,
+    rgba(255, 228, 172, 0) 58%
+  );
+  mix-blend-mode: screen;
+  transform-origin: var(--journey-glow-x, 50%) var(--journey-glow-y, 50%);
+  pointer-events: none;
+}
+
+.scene-journey.is-chat .scene-journey-glow {
+  animation: sceneJourneyChatGlow 1900ms linear both;
+}
+
+@keyframes sceneJourneyChatGlow {
+  0%, 29% {
+    opacity: 0;
+    transform: scale(0.8);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.6, 1);
+  }
+  48% {
+    opacity: 0.6;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+  }
+  69%, 100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+@keyframes sceneJourneyChatCaption {
+  0% { opacity: 0; transform: translate(-50%, 8px); }
+  12%, 62% { opacity: 1; transform: translate(-50%, 0); }
+  80%, 100% { opacity: 0; transform: translate(-50%, -5px); }
+}
+
 @media (max-width: 699px), (pointer: coarse) {
   .scene-journey.is-salon .scene-journey-origin {
     transform-origin: 62% 50%;
@@ -17931,6 +18032,14 @@ html.motion-reduced .scene-journey-caption,
 html.motion-reduced .scene-journey-caption,
 .scene-journey.is-reduced .scene-journey-caption {
   transform: translateX(-50%);
+}
+
+html.motion-reduced .scene-journey.is-chat .scene-journey-shade,
+.scene-journey.is-reduced.is-chat .scene-journey-shade,
+html.motion-reduced .scene-journey-glow,
+.scene-journey.is-reduced .scene-journey-glow {
+  opacity: 0;
+  animation: none !important;
 }
 
 html.motion-reduced .scene-journey-caption > i,
@@ -19684,6 +19793,29 @@ html.is-scene-journey-arrival .dragon-salon {
   animation: none !important;
 }
 
+/* ズームであずまやへ着いたときは、あずまやの絵をそのまま見せておき、チャットルームの窓が出てくるのに合わせて、
+   背景を読みやすい明るさへ少しだけ落ちつかせる（ズームの最後の絵 → この背景の始まりが、同じ見え方になるように） */
+.dragon-salon.is-discord-salon.is-scene-journey-arrived .dragon-salon-backdrop img {
+  animation: chatBackdropImageSettle 900ms 160ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+
+.dragon-salon.is-discord-salon.is-scene-journey-arrived .dragon-salon-backdrop::after {
+  animation: chatBackdropVeilIn 900ms 160ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+
+@keyframes chatBackdropImageSettle {
+  from { filter: none; }
+}
+
+@keyframes chatBackdropVeilIn {
+  from { opacity: 0; }
+}
+
+html.motion-reduced .dragon-salon.is-scene-journey-arrived .dragon-salon-backdrop img,
+html.motion-reduced .dragon-salon.is-scene-journey-arrived .dragon-salon-backdrop::after {
+  animation: none;
+}
+
 
 /* 弱ったドラゴンへのタッチセリフは、配置領域の高さに関係なく画面内に表示する。 */
 html .habitat-weak-dragon-whisper {
@@ -20989,26 +21121,27 @@ html.motion-reduced .salon-avatar-option:hover .salon-avatar-face {
   font-family: var(--font-ui);
 }
 
-/* 背景：読書室の絵はうっすら残し、紺の夜に沈める */
+/* 背景：庭のあずまや（すみかの左の小道の先）。絵がそれと分かる明るさのまま見せ、
+   文字の読みやすさは、すりガラスのようにぼかした紺のパネルと、文字のうすい影で保つ */
 .is-discord-salon .dragon-salon-backdrop {
-  opacity: 0.4;
+  opacity: 1;
 }
 
 .is-discord-salon .dragon-salon-backdrop img {
-  filter: saturate(0.5) brightness(0.7) blur(3px);
+  filter: saturate(0.94) brightness(0.9);
 }
 
 .is-discord-salon .dragon-salon-backdrop::after {
   background:
-    radial-gradient(ellipse at 50% -10%, rgba(32, 70, 120, 0.55), transparent 62%),
-    linear-gradient(180deg, rgba(6, 20, 38, 0.5), rgba(6, 20, 38, 0.86));
+    radial-gradient(ellipse at 50% -10%, rgba(32, 70, 120, 0.28), transparent 62%),
+    linear-gradient(180deg, rgba(6, 20, 38, 0.08), rgba(6, 20, 38, 0.3));
 }
 
 /* 上の帯：すみかへ戻るは、学びの書と同じ丸いボタン */
 .is-discord-salon .dragon-salon-header {
   border-bottom-color: var(--salon-line);
-  background: rgba(5, 18, 35, 0.97);
-  backdrop-filter: none;
+  background: rgba(5, 18, 35, 0.8);
+  backdrop-filter: blur(10px);
 }
 
 .is-discord-salon .dragon-salon-header > span {
@@ -21060,8 +21193,8 @@ html.motion-reduced .salon-avatar-option:hover .salon-avatar-face {
 /* ルーム一覧 */
 .is-discord-salon .discord-channel-sidebar {
   border-right-color: var(--salon-line);
-  background: rgba(6, 20, 38, 0.72);
-  backdrop-filter: blur(6px);
+  background: rgba(6, 20, 38, 0.58);
+  backdrop-filter: blur(5px);
 }
 
 .is-discord-salon .discord-channel-caption {
@@ -21120,7 +21253,7 @@ html.motion-reduced .salon-avatar-option:hover .salon-avatar-face {
 .is-discord-salon .discord-local-user,
 .is-discord-salon button.discord-local-user {
   border-top: 1px solid var(--salon-line);
-  background: rgba(5, 18, 35, 0.94);
+  background: rgba(5, 18, 35, 0.8);
 }
 
 .is-discord-salon button.discord-local-user:hover {
@@ -21147,8 +21280,25 @@ html.motion-reduced .salon-avatar-option:hover .salon-avatar-face {
 
 /* チャット */
 .is-discord-salon .discord-chat {
-  background: rgba(6, 20, 38, 0.66);
-  backdrop-filter: blur(6px);
+  background: rgba(6, 20, 38, 0.52);
+  backdrop-filter: blur(5px);
+}
+
+/* あずまやの絵が透けるパネルの上でも、文字の輪郭がにじまないように。
+   ロールの名前（文字に色の模様を塗る）とバッジには付けない */
+.is-discord-salon .discord-channel-caption,
+.is-discord-salon .discord-channel-nav button > span:first-of-type,
+.is-discord-salon .discord-local-user strong,
+.is-discord-salon .discord-local-user small,
+.is-discord-salon .discord-chat-title,
+.is-discord-salon .discord-conversation-start,
+.is-discord-salon .discord-date-divider > span,
+.is-discord-salon .discord-message-meta > strong:not(.salon-role-name),
+.is-discord-salon .discord-message-meta > time,
+.is-discord-salon .discord-message-body > p,
+.is-discord-salon .salon-format-hint,
+.is-discord-salon .discord-composer-note {
+  text-shadow: 0 1px 2px rgba(3, 10, 20, 0.75);
 }
 
 .is-discord-salon .discord-chat::before {
@@ -21159,7 +21309,7 @@ html.motion-reduced .salon-avatar-option:hover .salon-avatar-face {
 
 .is-discord-salon .discord-chat-header {
   border-bottom-color: var(--salon-line);
-  background: rgba(5, 18, 35, 0.86);
+  background: rgba(5, 18, 35, 0.68);
 }
 
 .is-discord-salon .discord-chat-title > strong {

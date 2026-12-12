@@ -5,7 +5,11 @@ import { OPENING_SPREADS, type OpeningOverlay } from '@/lib/opening-storyboard'
 
 export const OPENING_BOOK_OPEN = 'meguru/opening/book-open.webp'
 export const OPENING_BOOK_COVER = 'meguru/opening/book-cover.webp'
+// 表紙の裏（見返し）：ひらいた本の左半分と同じ形で、左のページに見返しの柄（金の鱗もよう・枠・紋章）を刷ったもの
+export const OPENING_BOOK_INSIDE = 'meguru/opening/book-inside.webp'
 export const OPENING_PAPER_GRAIN = 'meguru/opening/paper-grain.webp'
+// 表紙がひらくときに本のうしろへ放つ光の筋（中心を透かした、やわらかい放射）
+export const OPENING_RAYS = 'meguru/opening/rays.webp'
 // 見開きの紙の形（とじ目の切れこみや角金具を除いた、紙の部分だけ）と、絵を置く範囲（紙の縁を少し残す）
 export const OPENING_PAGE_SHAPE = 'meguru/opening/page-shape.webp'
 export const OPENING_PAGE_ART_MASK = 'meguru/opening/page-art-mask.webp'
@@ -72,7 +76,7 @@ export function preloadOpeningImages(paths: ReadonlyArray<string | null | undefi
 
 /** 入口の画面で：学びの書と紙、最初の二つの見開きの絵 */
 export function preloadOpeningEntry() {
-  preloadOpeningImages([OPENING_BOOK_COVER, OPENING_BOOK_OPEN, OPENING_PAGE_SHAPE, OPENING_PAGE_ART_MASK, OPENING_PAPER_GRAIN])
+  preloadOpeningImages([OPENING_BOOK_COVER, OPENING_BOOK_OPEN, OPENING_BOOK_INSIDE, OPENING_RAYS, OPENING_PAGE_SHAPE, OPENING_PAGE_ART_MASK, OPENING_PAPER_GRAIN])
   OPENING_SPREADS.slice(0, 2).forEach((spread) => preloadOpeningImages([spread.url, ...openingOverlayImages(spread.overlay)]))
 }
 

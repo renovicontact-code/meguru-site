@@ -1,9 +1,10 @@
 import { siteUrl, sitePathname } from '@/lib/site-root'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import './App.css'
 import Sanctuary, { fluidBlend } from './components/Sanctuary'
-import { sanctuaryCoverPositionY } from './lib/sanctuary-cover'
+import { SANCTUARY_ART_SIZE, sanctuaryArtRect, sanctuaryCoverPositionY } from './lib/sanctuary-cover'
+import { SALON_CHAT_BACKDROP } from './lib/salon-chat'
 import Quadrant2List from './components/Quadrant2List'
 import CreateBook from './components/CreateBook'
 import Library from './components/Library'
@@ -127,7 +128,7 @@ function readVitalityRise(current: number): { before: number; after: number } | 
 
 // ズーム遷移専用の軽い背景。ぼかし層を持たず、縦横2枚を不透明度で混ぜるだけにして、
 // モバイルでも変換の合成だけで滑らかにズームできるようにする。
-function JourneyArtwork({ landscapeSrc, portraitSrc, className = '', objectPositionX = 50, objectPositionY = 50 }: { landscapeSrc: string; portraitSrc: string; className?: string; objectPositionX?: number; objectPositionY?: number }) {
+function JourneyArtwork({ landscapeSrc, portraitSrc, className = '', objectPositionX = 50, objectPositionY = 50, style }: { landscapeSrc: string; portraitSrc: string; className?: string; objectPositionX?: number; objectPositionY?: number; style?: CSSProperties }) {
   const square = landscapeSrc === portraitSrc
   const journeyPositionY = () => square ? sanctuaryCoverPositionY(window.innerWidth, window.innerHeight) : objectPositionY
   const [blend, setBlend] = useState(() => square ? 0 : fluidBlend(window.innerWidth / Math.max(1, window.innerHeight)))
@@ -148,44 +149,95 @@ function JourneyArtwork({ landscapeSrc, portraitSrc, className = '', objectPosit
 
   const position = `${objectPositionX}% ${positionY}%`
   return (
-    <div className={`journey-artwork ${className}`} data-fluid-blend={blend.toFixed(3)} aria-hidden="true">
+    <div className={`journey-artwork ${className}`} data-fluid-blend={blend.toFixed(3)} aria-hidden="true" style={style}>
       <img src={portraitSrc} alt="" style={{ opacity: 1 - blend, objectPosition: position }} draggable="false" decoding="async" />
       <img src={landscapeSrc} alt="" style={{ opacity: blend, objectPosition: position }} draggable="false" decoding="async" />
     </div>
   )
 }
 
+// チャットルームへ：すみかの左の小道（飛び石からアーチをくぐって奥へ続く道）へ寄りながら、その道を画面の中ほどへ運び、
+// あずまやの絵（飛び石が階段までつづく）へ渡って、階段のあたりから引いてあずまや全体を見せてから、チャットルームを開く。
+// 時間と動きは App.css の sceneJourneyChat* と合わせる（寄る：0〜1.2 秒、絵が入れかわる：0.7〜1.2 秒、引く：0.7〜1.67 秒）。
+const CHAT_JOURNEY_MS = 1900
+// すみかの絵（1024×1536）の上で寄っていく点：アーチの奥へ続く小道
+const CHAT_PATH_POINT = { x: 268, y: 832 }
+// あずまやの絵（同じ 1024×1536・同じ置き方）の上で、着いてから引いていく点：飛び石が階段にとどくところ
+const CHAT_PAVILION_POINT = { x: 330, y: 1180 }
+// 寄りの途中と終わり（sceneJourneyChatOrigin の 37% と 63%）の倍率と、道を画面の中ほどへ運ぶ割合
+const CHAT_ZOOM_STEPS = [{ scale: 2, pan: 0.55 }, { scale: 3.1, pan: 1 }] as const
+
+// 絵が画面にどう置かれているか（cover・横は中央・縦は sanctuaryCoverPositionY）から、寄る点・運ぶ量・引く点を決める。
+// 運ぶ量は、どの段階でも絵のはしが画面に入らない範囲におさめる
+function chatJourneyStyles(width: number, height: number): { origin: CSSProperties; destination: CSSProperties; glow: CSSProperties } {
+  const { scale, left, top } = sanctuaryArtRect(width, height)
+  const artWidth = SANCTUARY_ART_SIZE.width * scale
+  const artHeight = SANCTUARY_ART_SIZE.height * scale
+  const path = { x: left + CHAT_PATH_POINT.x * scale, y: top + CHAT_PATH_POINT.y * scale }
+  const pan = (want: number, at: number, start: number, size: number, screen: number) => {
+    let low = -Infinity
+    let high = Infinity
+    for (const step of CHAT_ZOOM_STEPS) {
+      high = Math.min(high, (-at - (start - at) * step.scale) / step.pan)
+      low = Math.max(low, (screen - at - (start + size - at) * step.scale) / step.pan)
+    }
+    return low > high ? 0 : Math.min(high, Math.max(low, want))
+  }
+  const panX = pan(width / 2 - path.x, path.x, left, artWidth, width)
+  const panY = pan(height / 2 - path.y, path.y, top, artHeight, height)
+  const clampTo = (value: number, from: number, to: number) => Math.min(to, Math.max(from, value))
+  const arriveX = clampTo(left + CHAT_PAVILION_POINT.x * scale, width * 0.12, width * 0.88)
+  const arriveY = clampTo(top + CHAT_PAVILION_POINT.y * scale, height * 0.12, height * 0.92)
+  return {
+    origin: {
+      transformOrigin: `${path.x.toFixed(1)}px ${path.y.toFixed(1)}px`,
+      '--journey-pan-x': `${panX.toFixed(1)}px`,
+      '--journey-pan-y': `${panY.toFixed(1)}px`,
+    } as CSSProperties,
+    destination: { transformOrigin: `${arriveX.toFixed(1)}px ${arriveY.toFixed(1)}px` },
+    // 寄りきった先（小道の奥）から、あずまやへ抜ける光をひらく
+    glow: {
+      '--journey-glow-x': `${(path.x + panX).toFixed(1)}px`,
+      '--journey-glow-y': `${(path.y + panY).toFixed(1)}px`,
+    } as CSSProperties,
+  }
+}
+
 function SceneJourney({ destination, reduced, onComplete }: { destination: SceneJourneyDestination; reduced: boolean; onComplete: () => void }) {
   const completeRef = useRef(onComplete)
   completeRef.current = onComplete
+  const chat = destination === 'salon'
+  const video = destination === 'video'
+  const [chatStyles] = useState(() => (chat ? chatJourneyStyles(window.innerWidth, window.innerHeight) : null))
 
   useEffect(() => {
     const still = reduced
-    const timer = window.setTimeout(() => completeRef.current(), still ? 180 : 1180)
+    const timer = window.setTimeout(() => completeRef.current(), still ? 180 : destination === 'salon' ? CHAT_JOURNEY_MS : 1180)
     return () => window.clearTimeout(timer)
   }, [destination, reduced])
 
-  const salon = destination === 'salon'
-  const video = destination === 'video'
-  const deskDestination = salon || video
+  const destinationArt = video ? 'meguru/assets/wall-emblem-monitor.webp' : chat ? SALON_CHAT_BACKDROP : 'quadrant2/second-quadrant-garden.webp'
   return (
-    <div className={`scene-journey ${deskDestination ? 'is-salon' : 'is-quadrant2'}${reduced ? ' is-reduced' : ''}`} role="status" aria-live="polite">
+    <div className={`scene-journey ${video ? 'is-salon' : chat ? 'is-chat' : 'is-quadrant2'}${reduced ? ' is-reduced' : ''}`} role="status" aria-live="polite">
       <JourneyArtwork
         className="scene-journey-origin"
         landscapeSrc={siteUrl('meguru/assets/morning-garden.webp')}
         portraitSrc={siteUrl('meguru/assets/morning-garden.webp')}
         objectPositionY={48}
+        style={chatStyles?.origin}
       />
       <JourneyArtwork
         className="scene-journey-destination"
-        landscapeSrc={deskDestination ? siteUrl('meguru/assets/wall-emblem-monitor.webp') : siteUrl('quadrant2/second-quadrant-garden.webp')}
-        portraitSrc={deskDestination ? siteUrl('meguru/assets/wall-emblem-monitor.webp') : siteUrl('quadrant2/second-quadrant-garden.webp')}
-        objectPositionX={deskDestination ? 22 : 50}
+        landscapeSrc={siteUrl(destinationArt)}
+        portraitSrc={siteUrl(destinationArt)}
+        objectPositionX={video ? 22 : 50}
+        style={chatStyles?.destination}
       />
+      {chatStyles && <div className="scene-journey-glow" aria-hidden="true" style={chatStyles.glow} />}
       <div className="scene-journey-shade" aria-hidden="true" />
       <div className="scene-journey-caption">
-        <small>{deskDestination ? '机のある場所へ' : '小さな花壇へ'}</small>
-        <span>{video ? '動画会員サイト' : salon ? 'めぐるマネーサロン' : '第2象限リスト'}</span>
+        <small>{video ? '机のある場所へ' : chat ? '庭の小道をぬけて' : '小さな花壇へ'}</small>
+        <span>{video ? '動画会員サイト' : chat ? 'チャットルーム' : '第2象限リスト'}</span>
         <i aria-hidden="true" />
       </div>
     </div>
@@ -571,6 +623,7 @@ export default function App() {
     const sources = [
       siteUrl('meguru/assets/wall-emblem-monitor.webp'),
       siteUrl('quadrant2/second-quadrant-garden.webp'),
+      siteUrl(SALON_CHAT_BACKDROP),
     ]
     let timer: number | undefined
     const prefetch = () => {

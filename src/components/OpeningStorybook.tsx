@@ -39,6 +39,7 @@ import {
 } from '@/lib/opening-audio'
 import {
   OPENING_BOOK_COVER,
+  OPENING_BOOK_INSIDE,
   OPENING_BOOK_OPEN,
   OPENING_COMMUNITY_AVATARS,
   OPENING_ECHO_FORMS,
@@ -47,6 +48,7 @@ import {
   OPENING_PAGE_ART_MASK,
   OPENING_PAGE_SHAPE,
   OPENING_PAPER_GRAIN,
+  OPENING_RAYS,
   OPENING_SALON_ICON,
   preloadOpeningSpread,
 } from '@/lib/opening-assets'
@@ -76,9 +78,11 @@ type View = {
   // めくっている見開き（その次の見開きへめくる）。-1：めくっていない
   flip: number
   cover: boolean
-  // 表紙に光が集まるときの粒・ひらいたときの光の粒が出た時刻（出ていなければ null）
+  // 表紙に光が集まるときの粒・表紙がひらくときの光（ページの光・光の筋・光の粒）が出た時刻（出ていなければ null）
   introMotes: number | null
-  bloom: number | null
+  burst: number | null
+  // 表紙がひらくときの光の粒（最後の粒が消えおわるまで。光の筋・ページの光・ひらめきより長く残る）
+  sparks: number | null
   caption: number
   leaving: number
   overlay: OverlayState | null
@@ -167,28 +171,105 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 const span = (from: number, to: number, t: number) => clamp01((t - from) / (to - from))
 const easeInOut = (p: number) => 0.5 - Math.cos(Math.PI * clamp01(p)) / 2
 const easeOut = (p: number) => 1 - (1 - clamp01(p)) ** 3
-// 表紙の回転：見えている半分（0〜90度）を 6.0〜6.87 秒でゆっくり見せ、真横を過ぎたら隠れたまま倒れきる
-const COVER_EDGE_AT = 0.62
-const coverTurn = (p: number) => {
+// 山なり：p が 0→1 のあいだに 0→1→0（いちばん高いのは peak のとき）
+const bell = (p: number, peak = 0.5) => {
   const x = clamp01(p)
-  return x < COVER_EDGE_AT ? 0.5 * (x / COVER_EDGE_AT) ** 1.7 : 0.5 + 0.5 * easeOut((x - COVER_EDGE_AT) / (1 - COVER_EDGE_AT))
+  return x < peak ? easeInOut(x / peak) : 1 - easeInOut((x - peak) / (1 - peak))
 }
-// 本の箱のすべり：表紙が真横になるころにはほぼ真ん中へ戻す（細い画面で、ひらいた本の左が切れないように）
-const COVER_SLIDE_END = 0.78
-const coverSlide = (t: number) => easeInOut(span(OPENING_INTRO_TIMING.coverOpen[0], OPENING_INTRO_TIMING.coverOpen[0] + (OPENING_INTRO_TIMING.coverOpen[1] - OPENING_INTRO_TIMING.coverOpen[0]) * COVER_SLIDE_END, t))
-// 表紙の回転軸（本の箱の 49.6%）と、軸から表紙のふちまでの長さ（表紙の幅 57.17% × (1 − 0.09556)）
+// CSS の cubic-bezier と同じ曲線（x から y を、ニュートン法で解く）
+function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
+  const ax = 3 * x1 - 3 * x2 + 1
+  const bx = 3 * x2 - 6 * x1
+  const cx = 3 * x1
+  const ay = 3 * y1 - 3 * y2 + 1
+  const by = 3 * y2 - 6 * y1
+  const cy = 3 * y1
+  return (p: number) => {
+    const x = clamp01(p)
+    let u = x
+    for (let i = 0; i < 6; i += 1) {
+      const f = ((ax * u + bx) * u + cx) * u - x
+      const d = (3 * ax * u + 2 * bx) * u + cx
+      if (Math.abs(d) < 1e-6) break
+      u = clamp01(u - f / d)
+    }
+    return ((ay * u + by) * u + cy) * u
+  }
+}
+
+/* ---------- 学びの書がひらく ---------- */
+
+// 表紙の絵（背つき）は本の箱の 44.13%〜101.3%（幅 57.17%）。そのうち左の 9.556% が背。
+// 回転するのは背を除いた板（とじ目 49.6% から外へ 51.70%）で、背は板が持ちあがるにつれて本の下へまわりこむ
 const COVER_HINGE_X = 49.6
-const COVER_REACH = 57.17 * (1 - 0.09556)
+const COVER_IMAGE_WIDTH = 57.17
+const COVER_SPINE = 0.09556
+const COVER_REACH = COVER_IMAGE_WIDTH * (1 - COVER_SPINE)
 // 閉じた本（背表紙から表紙のはしまで）が画面の真ん中にくるよう、本の箱を左へずらす量（%）
 const COVER_CENTER_SHIFT = 22.72
+// 表紙とめくれるページを見るカメラの遠さ（cqw＝本の箱の幅の %）と、目の高さ（本の箱の高さの %）。
+// カメラは画面の真ん中にあり、本の箱がすべっても動かない
+const COVER_PERSPECTIVE = 190
+const CAMERA_Y = 44
+// 封がとけて表紙が少し浮く → 大きくひらいて左へ倒れる → 小さくはずんで落ちつく
+const OPEN_UNLOCK = 5.85
+const OPEN_AJAR = [6.0, 6.3] as const
+const OPEN_SWING = [6.38, 7.45] as const
+const OPEN_SETTLE = [7.45, 7.8] as const
+const AJAR_ANGLE = 13
+const AJAR_REST = 10
+// 重い表紙：ゆっくり持ちあがり、真上を過ぎると速さを増して倒れる（最後はやわらかく）
+const swingEase = cubicBezier(0.42, 0.0, 0.62, 0.96)
+const popEase = cubicBezier(0.2, 0.9, 0.3, 1.25)
+
+/** 表紙のひらいた角度（0：閉じている、180：左へ倒れきった）。t：物語の時刻 */
+function coverAngle(t: number): number {
+  if (t <= OPEN_AJAR[0]) return 0
+  if (t < OPEN_SWING[0]) {
+    const pop = AJAR_ANGLE * popEase(span(OPEN_AJAR[0], OPEN_AJAR[1], t))
+    return pop - (AJAR_ANGLE - AJAR_REST) * easeInOut(span(OPEN_AJAR[1], OPEN_SWING[0], t))
+  }
+  if (t < OPEN_SETTLE[0]) return AJAR_REST + (180 - AJAR_REST) * swingEase(span(OPEN_SWING[0], OPEN_SWING[1], t))
+  // 着地して、小さく二度はずむ
+  const q = span(OPEN_SETTLE[0], OPEN_SETTLE[1], t)
+  return 180 - 5.5 * Math.abs(Math.sin(q * Math.PI * 1.6)) * (1 - q) ** 1.6
+}
+
+// 本の箱のすべり（閉じた本を真ん中に置いていたぶんを戻す）：表紙が真上を過ぎるころには、ほぼ真ん中に
+const coverSlide = (t: number) => easeInOut(span(6.45, 7.3, t))
+// 背が本の下へまわりこむ角度（deg）
+const spineRoll = (angle: number) => 88 * easeInOut(clamp01(angle / 70))
+
+// ページがぱらぱらとめくれる：一枚ずつの、めくりはじめの時刻と、めくれおわるまでの秒。
+// 最初はゆっくり、まんなかは続けざまに、最後の一枚（最初の見開きの絵の上の紙）はゆっくり
+const RIFFLE_STARTS = [7.15, 7.33, 7.48, 7.6, 7.72, 7.86] as const
+const RIFFLE_DURATIONS = [0.62, 0.55, 0.5, 0.5, 0.55, 0.7] as const
+const RIFFLE_LAST = RIFFLE_STARTS.length - 1
+// 最後の一枚がめくれおわったら、表紙と重ねていた紙をはずして、ひらいた本そのものへ引きつぐ
+const RIFFLE_DONE = RIFFLE_STARTS[RIFFLE_LAST] + RIFFLE_DURATIONS[RIFFLE_LAST]
+// 一枚目がめくれおわったら、見返しの柄はもう紙の下（表紙の裏を、ひらいた本の左半分の絵にかえる）
+const RIFFLE_FIRST_DOWN = RIFFLE_STARTS[0] + RIFFLE_DURATIONS[0]
+// 紙は二つに折れて見える（内側 55%・外側 45%）。外側は、めくれるあいだ遅れてついてくる
+const RIFFLE_FOLD = 0.55
+const riffleEase = cubicBezier(0.36, 0.02, 0.3, 1)
+// めくれる紙を見るカメラの遠さ（cqw）。紙は寝た姿で始まり寝た姿で終わるので、表紙より少し遠くして、立った紙が本の上下へはみ出しすぎないように
+const RIFFLE_PERSPECTIVE = 250
+// 表紙がひらくときの光（ページの光・本のうしろの光の筋・ひらめき）を置いておく時刻（光の粒は SPARKS_UNTIL まで）
+const BURST_FROM = OPEN_UNLOCK - 0.02
+const BURST_UNTIL = 9.6
+
 // 閉じた本が降りてくる高さ（本の箱の高さの %）と、降りはじめの傾き（deg）
 const BOOK_FALL = 80
 const BOOK_FALL_TILT = 4
 // 降りてくる本の上下の位置（本の箱の高さの %）。tb：ページが明るくなってからの秒
 const bookFallY = (tb: number) => -BOOK_FALL * (1 - easeOut(span(OPENING_INTRO_TIMING.bookIn[0], OPENING_INTRO_TIMING.bookIn[1], tb)))
-// 見開き（.opening-pages）の左はしと幅（本の箱の %）
+// 見開き（.opening-pages）の左はしと幅・上はしと高さ（本の箱の %）
 const PAGES_LEFT = 8.98
 const PAGES_WIDTH = 82.04
+const PAGES_TOP = 5.1
+const PAGES_HEIGHT = 82.95
+// 見開きのとじ目（本の箱の %）
+const RIFFLE_GUTTER = PAGES_LEFT + PAGES_WIDTH / 2
 
 function readOpeningAt(): number {
   try {
@@ -335,14 +416,17 @@ function deriveView(t: number, reduced: boolean, prev: View | null): View {
     }
   }
 
-  const coverUntil = reduced ? INTRO.coverOpen[0] + 0.65 : INTRO.coverOpen[1] + 0.05
+  // 表紙は、最後の一枚がめくれおわってひらいた本に引きつぐまで（「動きを減らす」では、フェードで消えるまで）
+  const coverUntil = reduced ? INTRO.coverOpen[0] + 0.65 : RIFFLE_DONE + 0.05
   return {
     section,
     main,
     flip,
     cover: t < coverUntil,
-    introMotes: !reduced && t >= INTRO.lightGather[0] - 0.2 && t < INTRO.coverOpen[1] ? (prev?.introMotes ?? t) : null,
-    bloom: t >= INTRO.bloomAt - 0.2 && t < INTRO.firstPageIn[1] + 0.6 ? (prev?.bloom ?? t) : null,
+    introMotes: !reduced && t >= INTRO.lightGather[0] - 0.2 && t < OPEN_SWING[1] ? (prev?.introMotes ?? t) : null,
+    // 表紙がひらくときの光は、タップで封がとけてから（タップを待って止まっている 5.8 秒には、まだ出さない）
+    burst: !reduced && t >= BURST_FROM && t < BURST_UNTIL ? (prev?.burst ?? t) : null,
+    sparks: !reduced && t >= BURST_FROM && t < SPARKS_UNTIL ? (prev?.sparks ?? t) : null,
     caption,
     leaving,
     overlay,
@@ -355,7 +439,8 @@ function sameView(a: View, b: View): boolean {
     && a.flip === b.flip
     && a.cover === b.cover
     && (a.introMotes === null) === (b.introMotes === null)
-    && (a.bloom === null) === (b.bloom === null)
+    && (a.burst === null) === (b.burst === null)
+    && (a.sparks === null) === (b.sparks === null)
     && a.caption === b.caption
     && a.leaving === b.leaving
     && (a.overlay === b.overlay || (a.overlay !== null && b.overlay !== null
@@ -370,15 +455,46 @@ function phaseOf(stage: Stage, view: View): string {
 
 /* ---------- なめらかに動く値を、要素へ直接書く ---------- */
 
+// めくれる紙一枚：回る紙・遅れてついてくる外側・四つの面のかげ（内側の表・内側の裏・外側の表・外側の裏）
+// めくれる紙一枚：紙・遅れてついてくる外側・面ごとのかげ・下のページに落ちる影（右のページ・左のページ）
+type LeafEls = { leaf: HTMLElement; outer: HTMLElement | null; shades: HTMLElement[]; casts: [HTMLElement | null, HTMLElement | null] }
+
 type FrameEls = {
   book: HTMLElement | null
   halo: HTMLElement | null
   open: HTMLElement | null
   pages: HTMLElement | null
+  // 表紙：カメラの箱・回る板・表（表紙の絵）・裏（見返し）・背・閉じた本の影・すきまからもれる光
+  cover: HTMLElement | null
   hinge: HTMLElement | null
+  front: HTMLElement | null
   coverShade: HTMLElement | null
   shine: HTMLElement | null
-  bloom: HTMLElement | null
+  shineBand: HTMLElement | null
+  flareGlow: HTMLElement | null
+  flareRing: HTMLElement | null
+  flareStar: HTMLElement | null
+  back: HTMLElement | null
+  inside: HTMLElement | null
+  insideLight: HTMLElement | null
+  insideShade: HTMLElement | null
+  edge: HTMLElement | null
+  spine: HTMLElement | null
+  spineShade: HTMLElement | null
+  ground: HTMLElement | null
+  shadow: HTMLElement | null
+  seam: HTMLElement | null
+  leak: HTMLElement | null
+  // ひらくときの光：ページの光（右のページ・見開き全体）・本のうしろの光の筋・ひらめき
+  glow: HTMLElement | null
+  glowWide: HTMLElement | null
+  rays: HTMLElement | null
+  flash: HTMLElement | null
+  riffle: HTMLElement | null
+  // ぱらぱらめくれる紙が下のページに落とす影の入れもの（右半分・左半分）
+  riffleCastRight: HTMLElement | null
+  riffleCastLeft: HTMLElement | null
+  leaves: LeafEls[]
   sheets: HTMLElement[]
   cameras: HTMLElement[]
   leaf: HTMLElement | null
@@ -395,10 +511,42 @@ function collectFrameEls(root: HTMLElement): FrameEls {
     halo: one('.opening-halo'),
     open: one('.opening-book-open'),
     pages: one('.opening-pages'),
+    cover: one('.opening-coverbox'),
     hinge: one('.opening-cover-hinge'),
+    front: one('.opening-cover-front'),
     coverShade: one('.opening-cover-shade'),
     shine: one('.opening-cover-shine'),
-    bloom: one('.opening-bloom'),
+    shineBand: one('.opening-cover-shine > i'),
+    flareGlow: one('.opening-cover-flare > .is-glow'),
+    flareRing: one('.opening-cover-flare > .is-ring'),
+    flareStar: one('.opening-cover-flare > .is-star'),
+    back: one('.opening-cover-back'),
+    inside: one('.opening-cover-inside'),
+    insideLight: one('.opening-cover-inside-light'),
+    insideShade: one('.opening-cover-inside-shade'),
+    edge: one('.opening-cover-edge'),
+    spine: one('.opening-cover-spine'),
+    spineShade: one('.opening-cover-spine-shade'),
+    ground: one('.opening-cover-ground'),
+    shadow: one('.opening-cover-shadow'),
+    seam: one('.opening-cover-seam'),
+    leak: one('.opening-cover-leak'),
+    glow: one('.opening-page-glow'),
+    glowWide: one('.opening-page-glow > .is-wide'),
+    rays: one('.opening-rays'),
+    flash: one('.opening-flash'),
+    riffle: one('.opening-riffle'),
+    riffleCastRight: one('.opening-riffle-cast.is-right'),
+    riffleCastLeft: one('.opening-riffle-cast.is-left'),
+    leaves: Array.from(root.querySelectorAll<HTMLElement>('[data-opening-riffle]')).map((leaf) => ({
+      leaf,
+      outer: leaf.querySelector<HTMLElement>('.opening-riffle-outer'),
+      shades: Array.from(leaf.querySelectorAll<HTMLElement>('.opening-riffle-shade')),
+      casts: [
+        one(`.opening-riffle-cast.is-right > [data-opening-riffle-cast="${leaf.dataset.openingRiffle}"]`),
+        one(`.opening-riffle-cast.is-left > [data-opening-riffle-cast="${leaf.dataset.openingRiffle}"]`),
+      ],
+    })),
     sheets: Array.from(root.querySelectorAll<HTMLElement>('[data-opening-sheet]')),
     cameras: Array.from(root.querySelectorAll<HTMLElement>('[data-opening-camera]')),
     leaf: one('[data-opening-leaf]'),
@@ -423,106 +571,275 @@ function put(element: HTMLElement | null, property: string, value: string) {
   element.style.setProperty(property, value)
 }
 
-// t：物語の時刻、boost：曲を待つあいだに本がもう見えていたぶん（本のあらわれだけを先へ進める）
-// 表紙のひらき具合を、表紙がひらく時刻の目盛り（6.0〜7.4 秒）の上の t で書く（閉じるときは、この目盛りを逆にたどる）
-function writeCoverAt(els: FrameEls, t: number) {
-  const [coverFrom, coverTo] = INTRO.coverOpen
-  const turn = coverTurn(span(coverFrom, coverTo, t))
-  const angle = -180 * turn
-  const openIn = span(coverFrom + 0.12, coverFrom + 0.6, t).toFixed(3)
-  put(els.hinge, 'transform', `rotateY(${angle.toFixed(2)}deg)`)
-  // 真横（90度）を過ぎたら隠し、裏返った表紙を見せない。光から離れるほど暗くなる
-  put(els.hinge, 'opacity', angle > -89.5 ? '1' : '0')
-  put(els.coverShade, 'opacity', (0.5 * clamp01(turn * 2)).toFixed(3))
-  put(els.open, 'opacity', openIn)
-  put(els.pages, 'opacity', openIn)
-  // ひらいた本の左半分（表紙の裏にあたるところ）は、表紙が真横を過ぎてから、倒れていく表紙のふちに合わせてとじ目から外へあらわす。
-  // 閉じた本を左へずらしているあいだは左半分を出さないので、細い画面でも本の左はしが画面の外で切れて見えない。
-  // 上・右・下の負の余白は、本の落とす影を残すため
-  const edge = angle > -90 ? COVER_HINGE_X : Math.max(0, COVER_HINGE_X + COVER_REACH * Math.cos((angle * Math.PI) / 180))
-  put(els.open, 'clip-path', `inset(-8% -8% -8% ${edge.toFixed(2)}%)`)
-  put(els.pages, 'clip-path', `inset(-2% -2% -2% ${Math.max(0, ((edge - PAGES_LEFT) / PAGES_WIDTH) * 100).toFixed(2)}%)`)
+// 不透明度を書き、0 のあいだは描かない（見えない層を重ねる手間を省く）
+function fade(element: HTMLElement | null, opacity: number) {
+  put(element, 'opacity', opacity.toFixed(3))
+  put(element, 'visibility', opacity > 0.001 ? 'visible' : 'hidden')
 }
 
-// 歓迎で本を閉じる（s：「はじめる」を押してからの秒）。表紙がひらいたときの動きを逆にたどり、閉じた本を真ん中へ戻す。
-// 閉じおえたら、表紙の金の飾りがまたきらめき、表紙の上を光が横切る
-function writeClose(els: FrameEls, s: number, reduced: boolean) {
-  if (!els.hinge) return
-  if (reduced) {
-    const fade = span(WELCOME_REDUCED_CLOSE[0], WELCOME_REDUCED_CLOSE[1], s)
-    put(els.hinge, 'opacity', fade.toFixed(3))
-    put(els.open, 'opacity', (1 - fade).toFixed(3))
-    put(els.pages, 'opacity', (1 - fade).toFixed(3))
+// カメラ（画面の真ん中）の位置を、本の箱の上の % で。本の箱が左へずれているあいだは、そのぶん右になる
+const cameraX = (slide: number) => 50 + COVER_CENTER_SHIFT * (1 - slide)
+
+// 表紙のふち（とじ目から一番遠いところ）が画面に映る位置（本の箱の %）。手前へ持ちあがるほど、遠近で外へ広がって見える
+function projectedCoverEdge(angle: number, slide: number): number {
+  const rad = (angle * Math.PI) / 180
+  const cx = cameraX(slide)
+  const x = COVER_HINGE_X + COVER_REACH * Math.cos(rad)
+  const z = COVER_REACH * Math.sin(rad)
+  return cx + ((x - cx) * COVER_PERSPECTIVE) / (COVER_PERSPECTIVE - z)
+}
+
+// ひらいた本（絵と見開き）の左半分を、本の箱の x（%）より左だけ隠す（上・右・下の負の余白は、本の落とす影を残すため）。
+// 表紙がひらくあいだは同じ値のままにして、毎フレーム描きなおさない
+function clipOpenBook(els: FrameEls, edge: number | null) {
+  if (edge === null) {
     put(els.open, 'clip-path', 'none')
     put(els.pages, 'clip-path', 'none')
+    put(els.glow, 'clip-path', 'none')
     return
   }
-  const [coverFrom, coverTo] = INTRO.coverOpen
-  const close = span(WELCOME_CLOSE[0], WELCOME_CLOSE[1], s)
-  const tc = coverTo - (coverTo - coverFrom) * close
-  writeCoverAt(els, tc)
-  put(els.book, 'opacity', '1')
-  put(els.book, 'transform', `translate3d(${(-COVER_CENTER_SHIFT * (1 - coverSlide(tc))).toFixed(3)}%, 0, 0)`)
-  put(els.halo, 'opacity', (0.52 + 0.3 * easeInOut(close)).toFixed(3))
-  const closedAt = WELCOME_CLOSE[1]
-  put(els.hinge, '--opening-glints', span(closedAt, closedAt + 0.5, s).toFixed(3))
-  put(els.shine, 'opacity', (span(closedAt + 0.1, closedAt + 0.4, s) * (1 - span(closedAt + 1.0, closedAt + 1.4, s))).toFixed(3))
-  put(els.shine, 'background-position', `${(125 - 160 * easeInOut(span(closedAt + 0.1, closedAt + 1.4, s))).toFixed(2)}% 0`)
+  const pagesEdge = Math.max(0, ((edge - PAGES_LEFT) / PAGES_WIDTH) * 100).toFixed(2)
+  put(els.open, 'clip-path', `inset(-8% -8% -8% ${edge.toFixed(2)}%)`)
+  put(els.pages, 'clip-path', `inset(-2% -2% -2% ${pagesEdge}%)`)
+  put(els.glow, 'clip-path', `inset(-2% -2% -2% ${pagesEdge}%)`)
 }
 
+// 表紙の上を横切るつや：opacity と、帯の位置（p：0 で右の外、1 で左の外）。帯を動かすだけで、描きなおさない
+function writeShine(els: FrameEls, opacity: number, p: number) {
+  fade(els.shine, opacity)
+  if (opacity > 0) put(els.shineBand, 'transform', `translate3d(${(-76.92 + 98.46 * clamp01(p)).toFixed(2)}%, 0, 0)`)
+}
+
+// 表紙を angle（0：閉じている〜180：左へ倒れきった）の姿に描く。light：見返しが受ける、ページからあふれる光の強さ
+function drawCover(els: FrameEls, angle: number, slide: number, light: number) {
+  const rad = (angle * Math.PI) / 180
+  const sin = Math.sin(rad)
+  put(els.cover, 'perspective-origin', `${cameraX(slide).toFixed(2)}% ${CAMERA_Y}%`)
+  put(els.hinge, 'transform', `rotateY(${(-angle).toFixed(2)}deg)`)
+  // 表（表紙の絵）：持ちあがるほど光から顔をそむけて暗くなる
+  fade(els.coverShade, 0.5 * clamp01(1 - Math.cos(rad)))
+  // 裏（見返し）：真上を過ぎて見えはじめるときは、ページからあふれる光を受けて明るく、倒れきると落ちつく
+  fade(els.insideLight, angle > 88 ? 0.75 * light * sin : 0)
+  fade(els.insideShade, angle > 88 ? 0.42 * sin ** 1.6 : 0)
+  // 板の厚み：立っているあいだだけ（寝ているときは真横から見ることになり、細い線に見えるので消す）。
+  // 厚みは表紙の絵のふちにあり、見返しの側（真上を過ぎてから）では見返しのふちより外に離れた線に見えるので、真上を過ぎたらすぐ消す
+  fade(els.edge, sin ** 0.7 * (angle <= 90 ? 1 : clamp01((96 - angle) / 6)))
+  // 左へ倒れるにつれて、ひらいた本の左半分と同じ影を落とす
+  fade(els.shadow, clamp01((angle - 120) / 60) ** 2)
+  // 背は、板が持ちあがるにつれて本の下へまわりこむ
+  const roll = spineRoll(angle)
+  put(els.spine, 'transform', `rotateY(${(-roll).toFixed(2)}deg)`)
+  fade(els.spineShade, 0.7 * (roll / 88))
+}
+
+// 歓迎で本を閉じる（s：「はじめる」を押してからの秒）。左半分をページの束ごと持ちあげて右へかぶせ、閉じた本を真ん中へ戻す。
+// 閉じおえたら小さくはずみ、表紙の金の飾りがまたきらめき、表紙の上を光が横切る
+function writeClose(els: FrameEls, s: number, reduced: boolean) {
+  if (!els.hinge) return
+  put(els.cover, 'display', 'block')
+  if (reduced) {
+    const fade = span(WELCOME_REDUCED_CLOSE[0], WELCOME_REDUCED_CLOSE[1], s)
+    put(els.front, 'opacity', fade.toFixed(3))
+    put(els.spine, 'opacity', fade.toFixed(3))
+    put(els.ground, 'opacity', fade.toFixed(3))
+    put(els.open, 'opacity', (1 - fade).toFixed(3))
+    put(els.pages, 'opacity', (1 - fade).toFixed(3))
+    clipOpenBook(els, null)
+    return
+  }
+  const close = span(WELCOME_CLOSE[0], WELCOME_CLOSE[1], s)
+  const bounce = span(WELCOME_CLOSE[1], WELCOME_CLOSE[1] + 0.32, s)
+  const angle = close < 1 ? 180 * (1 - swingEase(close)) : 4 * Math.sin(Math.PI * bounce) * (1 - bounce)
+  const slide = easeInOut(clamp01((angle - 20) / 140))
+  drawCover(els, angle, slide, 0.3)
+  put(els.book, 'opacity', '1')
+  put(els.book, 'transform', `translate3d(${(-COVER_CENTER_SHIFT * (1 - slide)).toFixed(3)}%, 0, 0)`)
+  // 閉じきったら、表紙の下のひらいた本は消す（閉じた本の影と二重にならないように）
+  const under = angle < 3 ? '0' : '1'
+  put(els.open, 'opacity', under)
+  put(els.pages, 'opacity', under)
+  // ひらいた本の左半分は、持ちあがった束のふち（画面に映る位置）より右だけを見せる（左はもう何もない）
+  clipOpenBook(els, angle > 90 ? Math.max(0, projectedCoverEdge(angle, slide)) : COVER_HINGE_X)
+  // 閉じた本の影は、閉じきるころに戻す
+  fade(els.ground, 1 - clamp01(angle / 25))
+  put(els.halo, 'opacity', (0.52 + 0.3 * easeInOut(close)).toFixed(3))
+  const closedAt = WELCOME_CLOSE[1]
+  put(els.cover, '--opening-glints', span(closedAt, closedAt + 0.5, s).toFixed(3))
+  writeShine(els, span(closedAt + 0.1, closedAt + 0.4, s) * (1 - span(closedAt + 1.0, closedAt + 1.4, s)), easeInOut(span(closedAt + 0.1, closedAt + 1.4, s)))
+}
+
+// めくれる紙のふち（とじ目から一番遠いところ）が画面に映る位置（本の箱の %）。inner・outer：紙の内側・外側のひらいた角度
+function projectedLeafEdge(inner: number, outer: number, slide: number): number {
+  const half = PAGES_WIDTH / 2
+  const ri = (inner * Math.PI) / 180
+  const ro = (outer * Math.PI) / 180
+  const x = RIFFLE_GUTTER + half * (RIFFLE_FOLD * Math.cos(ri) + (1 - RIFFLE_FOLD) * Math.cos(ro))
+  const z = half * (RIFFLE_FOLD * Math.sin(ri) + (1 - RIFFLE_FOLD) * Math.sin(ro))
+  const cx = cameraX(slide)
+  return cx + ((x - cx) * RIFFLE_PERSPECTIVE) / (RIFFLE_PERSPECTIVE - z)
+}
+
+// ページがぱらぱらとめくれる：めくれている紙だけを見せる（まだの紙・めくれおわった紙は、下の紙と同じ絵なので隠す）
+function writeRiffle(els: FrameEls, t: number, slide: number) {
+  // めくれる紙も、表紙と同じカメラ（画面の真ん中）から見る
+  const originX = ((cameraX(slide) - PAGES_LEFT) / PAGES_WIDTH) * 100
+  const originY = ((CAMERA_Y - PAGES_TOP) / PAGES_HEIGHT) * 100
+  put(els.riffle, 'perspective-origin', `${originX.toFixed(2)}% ${originY.toFixed(2)}%`)
+  // 重なりの順：紙は一枚ずつ別に描かれるので、奥行きではなく z-index の順に重なる。
+  // 右のページの上では、先にめくれはじめた紙が上（あとの紙はまだその下に寝ている）、
+  // 左へ渡ったら、あとから来た紙が上。影の入れものは、いちばん上の紙のすぐ下（下に寝ている紙の上）に置く
+  let topRight = -1
+  let topLeft = -1
+  els.leaves.forEach(({ leaf, outer, shades, casts }, index) => {
+    const start = RIFFLE_STARTS[index] ?? 0
+    const duration = RIFFLE_DURATIONS[index] ?? 0.5
+    const moving = t >= start && t < start + duration
+    put(leaf, 'display', moving ? 'block' : 'none')
+    if (!moving) {
+      fade(casts[0], 0)
+      fade(casts[1], 0)
+      return
+    }
+    const p = span(start, start + duration, t)
+    const angle = 180 * riffleEase(p)
+    // 外側は遅れてついてきて、紙がしなる（最後の一枚は、ゆっくりなので少しだけ）
+    const bend = (index === RIFFLE_LAST ? 20 : 30) * Math.sin(Math.PI * p) * (1 - 0.3 * p)
+    put(leaf, 'transform', `rotateY(${(-angle).toFixed(2)}deg)`)
+    put(outer, 'transform', `rotateY(${bend.toFixed(2)}deg)`)
+    // 面のかげ：紙が立つほど濃い。濃淡（とじ目の側が濃く、ふちへ向かって薄い）は CSS にあり、
+    // 四つの面を同じ割合で動かすので、内側と外側の折れ目で明るさがつながる（紙がなめらかに反って見える）
+    const shade = Math.sin(((angle - bend / 2) * Math.PI) / 180)
+    shades.forEach((element) => fade(element, shade))
+    // 下のページに落ちる影：紙のふち（画面に映る位置）のすぐ外に。とじ目を越えるところでは、両側で受けわたす
+    const lift = Math.sin((Math.max(0, angle - bend) * Math.PI) / 180)
+    const edge = ((projectedLeafEdge(angle, angle - bend, slide) - PAGES_LEFT) / PAGES_WIDTH) * 100
+    const right = clamp01(0.5 + (edge - 50) / 8)
+    const shift = `translate3d(${((edge - 50) * 2).toFixed(2)}%, 0, 0) scaleX(${(0.45 + 0.75 * lift).toFixed(3)})`
+    fade(casts[0], 0.75 * lift * right)
+    fade(casts[1], 0.75 * lift * (1 - right))
+    if (right > 0) put(casts[0], 'transform', shift)
+    if (right < 1) put(casts[1], 'transform', shift)
+    if (edge >= 50) {
+      put(leaf, 'z-index', String(riffleZ(index, true)))
+      if (topRight < 0) topRight = index
+    } else {
+      put(leaf, 'z-index', String(riffleZ(index, false)))
+      topLeft = index
+    }
+  })
+  put(els.riffleCastRight, 'z-index', String(topRight < 0 ? 1 : riffleZ(topRight, true) - 1))
+  put(els.riffleCastLeft, 'z-index', String(topLeft < 0 ? 1 : riffleZ(topLeft, false) - 1))
+}
+
+// めくれる紙の z-index：右のページの上（right）では番号の小さい紙ほど上、左では大きい紙ほど上。右は左より上
+// （とじ目のあたりで重なるのは、立った紙どうしだけ）。あいだを一つずつあけて、影の入れものを差しこめるようにする
+function riffleZ(index: number, right: boolean): number {
+  return right ? 4 + 2 * RIFFLE_STARTS.length + 2 * (RIFFLE_STARTS.length - index) : 2 + 2 * index
+}
+
+// t：物語の時刻、boost：曲を待つあいだに本がもう見えていたぶん（本のあらわれだけを先へ進める）
 function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, flip: number) {
   const tb = t + boost
   const bookIn = easeOut(span(INTRO.bookIn[0], INTRO.bookIn[1], tb))
   const gather = easeInOut(span(INTRO.lightGather[0], INTRO.lightGather[1], t))
-  const coverFrom = INTRO.coverOpen[0]
-  const slide = coverSlide(t)
-  const settle = easeInOut(span(INTRO.bloomAt, INTRO.firstPageIn[1], t))
+  const slide = reduced ? 1 : coverSlide(t)
+  const settle = easeInOut(span(INTRO.bloomAt, INTRO.firstPageIn[1] + 0.6, t))
+  const angle = reduced ? 0 : coverAngle(t)
+  // ページからあふれる光：表紙がひらくにつれて強まり、ページがめくれるあいだに落ちつき、最初の絵が見えたら消える
+  // （ページがめくれはじめる前に弱めておく：光はめくれる紙の下にあるので、強いままだと紙が持ちあがるたびに暗く見える）
+  const glow = reduced ? 0 : 0.85 * easeOut(span(OPEN_AJAR[0], INTRO.bloomAt, t)) * (1 - 0.62 * easeInOut(span(INTRO.bloomAt + 0.05, 7.3, t))) * (1 - easeInOut(span(8.0, 8.8, t)))
+  // 封がとけると本が少し持ちあがり、ひらきながら下りて、表紙が倒れると小さく沈む
+  const lift = reduced ? 0 : easeOut(span(OPEN_UNLOCK, OPEN_AJAR[1], t)) * (1 - easeInOut(span(6.5, 7.35, t)))
+  const thud = reduced ? 0 : bell(span(OPEN_SETTLE[0], OPEN_SETTLE[0] + 0.32, t), 0.3)
+  const scale = (0.92 + 0.08 * bookIn) * (1 + 0.028 * lift - 0.007 * thud)
 
   // 閉じた本は、上からきらきら降りてきて、ゆっくり速さを落として止まる。
   // 表紙が真ん中にくるよう左へずらしておき、ひらきながら戻す
   put(els.book, 'opacity', (reduced ? bookIn : easeOut(span(INTRO.bookIn[0], INTRO.bookIn[0] + 0.6, tb))).toFixed(3))
-  put(els.book, 'transform', reduced ? 'none' : `translate3d(${(-COVER_CENTER_SHIFT * (1 - slide)).toFixed(3)}%, ${bookFallY(tb).toFixed(3)}%, 0) rotate(${(-BOOK_FALL_TILT * (1 - bookIn)).toFixed(3)}deg) scale(${(0.92 + 0.08 * bookIn).toFixed(4)})`)
-  put(els.halo, 'opacity', (bookIn * (0.62 + 0.38 * gather) * (1 - 0.48 * settle)).toFixed(3))
-  put(els.halo, 'transform', `translate(-50%, -50%) scale(${(0.84 + 0.1 * bookIn + 0.24 * gather - 0.14 * settle).toFixed(4)})`)
+  put(els.book, 'transform', reduced ? 'none' : `translate3d(${(-COVER_CENTER_SHIFT * (1 - slide)).toFixed(3)}%, ${(bookFallY(tb) - 0.9 * lift).toFixed(3)}%, 0) rotate(${(-BOOK_FALL_TILT * (1 - bookIn)).toFixed(3)}deg) scale(${scale.toFixed(4)})`)
+  put(els.halo, 'opacity', Math.min(1, bookIn * (0.62 + 0.38 * gather) * (1 - 0.48 * settle) + 0.3 * glow).toFixed(3))
+  put(els.halo, 'transform', `translate(-50%, -50%) scale(${(0.84 + 0.1 * bookIn + 0.24 * gather - 0.14 * settle + 0.12 * glow).toFixed(4)})`)
 
   if (els.hinge) {
-    // ひらいた本の絵と、その上の紙（見開き）は、いっしょにあらわれる（紙だけが先に白く浮かないように）
     if (reduced) {
+      // 「動きを減らす」：表紙は回さず、閉じた本をフェードで消して、ひらいた本をフェードで出す
       const fade = span(INTRO.coverOpen[0], INTRO.coverOpen[0] + 0.6, t)
-      put(els.hinge, 'opacity', (1 - fade).toFixed(3))
-      put(els.hinge, '--opening-glints', '0')
+      put(els.cover, 'display', 'block')
+      put(els.front, 'opacity', (1 - fade).toFixed(3))
+      put(els.spine, 'opacity', (1 - fade).toFixed(3))
+      put(els.ground, 'opacity', (1 - fade).toFixed(3))
       put(els.open, 'opacity', fade.toFixed(3))
       put(els.pages, 'opacity', fade.toFixed(3))
-      put(els.open, 'clip-path', 'none')
-      put(els.pages, 'clip-path', 'none')
+      clipOpenBook(els, null)
     } else {
-      writeCoverAt(els, t)
-      // 本の金の飾りが、降りてくるときから表紙がひらきはじめるまで、ときどききらめく
-      put(els.hinge, '--opening-glints', (span(0.3, 0.7, tb) * (1 - span(coverFrom, coverFrom + 0.25, t))).toFixed(3))
+      // 最後の一枚がめくれおわったら、表紙と重ねていた紙をはずし、ひらいた本そのものを見せる。
+      // （visibility ではなく display で消す：中の層は fade() で visibility: visible を書くので、親を hidden にしても残ってしまう）
+      const done = t >= RIFFLE_DONE
+      put(els.cover, 'display', done ? 'none' : 'block')
+      put(els.riffle, 'display', done ? 'none' : 'block')
+      drawCover(els, angle, slide, glow)
+      // ひらいた本は、表紙が持ちあがりはじめたら下に見せる（閉じているあいだは、ふちが表紙の上からのぞくので隠す）。
+      // 左半分は、表紙の裏とめくれる紙が引きつぐまで隠しておく
+      const under = span(OPEN_AJAR[0], OPEN_AJAR[0] + 0.06, t).toFixed(3)
+      put(els.open, 'opacity', under)
+      put(els.pages, 'opacity', under)
+      clipOpenBook(els, done ? null : COVER_HINGE_X)
+      // 一枚目のページがめくれおわったら、表紙の裏の見返しの柄は、その紙の下
+      put(els.inside, 'opacity', t < RIFFLE_FIRST_DOWN ? '1' : '0')
+      // 閉じた本の影：表紙が持ちあがると、ひらいた本の影へかわる
+      fade(els.ground, 1 - span(OPEN_AJAR[0], OPEN_AJAR[0] + 0.3, t))
+      // 本の金の飾りが、降りてくるときから封がとけるまで、ときどききらめく
+      put(els.cover, '--opening-glints', (span(0.3, 0.7, tb) * (1 - span(OPEN_UNLOCK, OPEN_UNLOCK + 0.25, t))).toFixed(3))
+      // 紋章のひらめき（タップのすぐあと）と、ひろがる光の輪
+      const flare = easeOut(span(OPEN_UNLOCK, OPEN_UNLOCK + 0.16, t)) * (1 - easeInOut(span(6.1, 6.55, t)))
+      const ring = span(OPEN_UNLOCK, OPEN_UNLOCK + 0.65, t)
+      fade(els.flareGlow, flare)
+      put(els.flareGlow, 'transform', `scale(${(0.45 + 0.55 * flare).toFixed(3)})`)
+      fade(els.flareStar, flare)
+      put(els.flareStar, 'transform', `rotate(${(60 * ring).toFixed(1)}deg) scale(${(0.3 + 0.9 * flare).toFixed(3)})`)
+      fade(els.flareRing, 0.9 * (1 - ring) * Math.min(1, ring * 8))
+      put(els.flareRing, 'transform', `scale(${(0.25 + 2.1 * ring).toFixed(3)})`)
+      // 本のすきまからもれる光：光が集まるうちにほのかに、封がとけると強く、表紙が持ちあがると消える
+      const seam = (0.4 * easeInOut(span(4.9, 5.75, t)) + 0.6 * easeOut(span(OPEN_UNLOCK, OPEN_UNLOCK + 0.18, t))) * (1 - easeInOut(span(6.12, 6.6, t)))
+      fade(els.seam, seam)
+      // 表紙が少し浮いたすきま（小口の側）から、光があふれる。表紙が持ちあがってページが見えてくると、ページの光に引きつぐ
+      const leak = easeOut(span(OPEN_AJAR[0] - 0.02, OPEN_AJAR[0] + 0.12, t)) * (1 - easeInOut(span(6.4, 6.85, t)))
+      fade(els.leak, leak)
+      writeRiffle(els, t, slide)
     }
-    // 降りてくるあいだと、光が集まるときに、表紙の上を光が横切る
+    // 表紙の上を光が横切る：降りてくるあいだと、光が集まるとき。ひらきはじめると、表紙が傾くのにあわせてつやがすべる
     const gatherFrom = INTRO.lightGather[0] + 0.1
-    const fallShine = reduced ? 0 : span(0.45, 0.8, tb) * (1 - span(1.7, 2.1, tb))
-    const gatherShine = span(gatherFrom, gatherFrom + 0.4, t) * (1 - span(5.25, 5.75, t))
-    const sweep = fallShine > 0 && t < gatherFrom ? span(0.45, 2.0, tb) : span(gatherFrom, 5.7, t)
-    put(els.shine, 'opacity', Math.max(fallShine, gatherShine).toFixed(3))
-    put(els.shine, 'background-position', `${(125 - 160 * easeInOut(sweep)).toFixed(2)}% 0`)
+    if (!reduced && angle > 0.5) {
+      const up = clamp01(angle / 90)
+      writeShine(els, 0.7 * Math.sin(Math.PI * up), up)
+    } else {
+      const fallShine = reduced ? 0 : span(0.45, 0.8, tb) * (1 - span(1.7, 2.1, tb))
+      const gatherShine = span(gatherFrom, gatherFrom + 0.4, t) * (1 - span(5.25, 5.75, t))
+      const sweep = fallShine > 0 && t < gatherFrom ? span(0.45, 2.0, tb) : span(gatherFrom, 5.7, t)
+      writeShine(els, Math.max(fallShine, gatherShine), easeInOut(sweep))
+    }
   } else {
     put(els.open, 'opacity', '1')
     put(els.pages, 'opacity', '1')
-    put(els.open, 'clip-path', 'none')
-    put(els.pages, 'clip-path', 'none')
+    clipOpenBook(els, null)
   }
 
-  if (els.bloom) {
-    const rise = easeOut(span(INTRO.bloomAt - 0.05, INTRO.bloomAt + 0.6, t))
-    const fade = span(INTRO.bloomAt + 0.9, INTRO.firstPageIn[1] + 0.4, t)
-    put(els.bloom, '--opening-bloom', (rise * (1 - fade)).toFixed(3))
-    put(els.bloom, '--opening-bloom-rise', rise.toFixed(3))
+  // ひらくときの光：ページの光（右のページから、ページがめくれるにつれて見開き全体へ）・本のうしろの光の筋・ひらめき
+  if (els.glow) {
+    fade(els.glow, glow)
+    // ひらいた本に引きつぐころ、光は見開き全体へ
+    fade(els.glowWide, easeInOut(span(8.2, 8.7, t)))
   }
+  if (els.rays) {
+    fade(els.rays, easeOut(span(6.3, 6.95, t)) * (1 - easeInOut(span(7.8, 8.9, t))))
+    put(els.rays, 'transform', `translate(-50%, -50%) scale(${(0.72 + 0.34 * easeOut(span(6.3, 7.6, t))).toFixed(4)})`)
+  }
+  fade(els.flash, 0.42 * bell(span(6.62, 7.4, t), 0.36))
 
-  // 最初の見開きの絵が、紙の上に浮かぶ（8.0〜9.0）
-  put(els.pages, '--opening-art-in', easeInOut(span(INTRO.firstPageIn[0], INTRO.firstPageIn[1], t)).toFixed(3))
+  // 最初の見開きの絵：最後の一枚がめくれはじめたところで、その下に入る（めくれる紙の裏にも同じ絵がある）
+  const artIn = easeInOut(span(INTRO.firstPageIn[0], INTRO.firstPageIn[1], t)).toFixed(3)
+  put(els.pages, '--opening-art-in', artIn)
+  put(els.riffle, '--opening-art-in', artIn)
 
   els.cameras.forEach((element) => {
     const index = Number(element.dataset.openingCamera)
@@ -564,6 +881,7 @@ const ROOT_STYLE = {
   '--opening-page-shape': `url("${siteUrl(OPENING_PAGE_SHAPE)}")`,
   '--opening-art-mask': `url("${siteUrl(OPENING_PAGE_ART_MASK)}")`,
   '--opening-cover': `url("${siteUrl(OPENING_BOOK_COVER)}")`,
+  '--opening-book-open': `url("${siteUrl(OPENING_BOOK_OPEN)}")`,
 } as CSSProperties
 
 const BACKDROP_MOTES: CSSProperties[] = Array.from({ length: 18 }, (_, index) => {
@@ -630,12 +948,73 @@ const COVER_GLINTS = [
   { x: '5%', y: '6%', size: 18, delay: '1.9s' },
 ]
 
-const BLOOM_SPARKS = Array.from({ length: 16 }, (_, index) => ({
-  x: `${Math.round(Math.sin(index * 2.39) * 44)}%`,
-  rise: `${-(12 + ((index * 37) % 120) / 8).toFixed(1)}cqw`,
-  delay: 0.04 + (index % 8) * 0.07,
-  size: index % 4 === 0 ? 6 : index % 3 === 0 ? 4 : 3,
-}))
+// 表紙がひらくときの光の粒（本の箱の %。at：物語の時刻）。star：四つの角の星、dot：丸い粒
+type OpenSpark = { x: number; y: number; dx: number; dy: number; size: number; at: number; duration: number; kind: 'star' | 'dot' }
+const OPEN_SPARKS: OpenSpark[] = [
+  // 封がとける：表紙の紋章（硬貨。閉じた本では本の箱の 71.7%, 42.1%）から、まわりへはじける
+  ...Array.from({ length: 12 }, (_, index): OpenSpark => {
+    const angle = (index / 12) * Math.PI * 2 + 0.25
+    const reach = 8 + (index % 3) * 3.5
+    return {
+      x: 71.7, y: 42.1,
+      dx: Math.cos(angle) * reach, dy: Math.sin(angle) * reach,
+      size: index % 3 === 0 ? 26 : 15, at: OPEN_UNLOCK + 0.03 + (index % 4) * 0.03, duration: 0.95, kind: 'star',
+    }
+  }),
+  // 持ちあがる表紙のすきまから、光の粒があふれて立ちのぼる（すきまは、表紙のふちが画面に映るところ）
+  ...Array.from({ length: 20 }, (_, index): OpenSpark => {
+    const at = 6.35 + index * 0.048
+    const angle = coverAngle(at)
+    const x = angle < 80 ? projectedCoverEdge(angle, coverSlide(at)) - 1 - (index % 3) * 2 : 56 + ((index * 37) % 38)
+    return {
+      x: Math.min(98, Math.max(52, x)), y: 16 + ((index * 53) % 68),
+      dx: (index % 2 ? 1 : -1) * (0.6 + (index % 4) * 0.7) - 1.5, dy: -(7 + ((index * 7) % 9)),
+      size: index % 4 === 0 ? 7 : 4, at, duration: 1.4 + (index % 5) * 0.12, kind: 'dot',
+    }
+  }),
+  // 表紙が倒れたところ（本の左はし）で、ふわっと舞う
+  ...Array.from({ length: 8 }, (_, index): OpenSpark => ({
+    x: 1 + (index % 2) * 2.2, y: 16 + index * 10,
+    dx: -(2 + (index % 3) * 1.3), dy: -(1 + (index % 4) * 0.9),
+    size: index % 2 ? 13 : 19, at: OPEN_SETTLE[0] + (index % 4) * 0.035, duration: 0.9, kind: 'star',
+  })),
+  // めくれる紙が、とじ目から光を散らす
+  ...RIFFLE_STARTS.flatMap((start, leaf) => [0, 1, 2].map((k): OpenSpark => ({
+    x: COVER_HINGE_X, y: 18 + (((leaf * 3 + k) * 23) % 62),
+    dx: (k - 1) * 3.2, dy: -(4 + k * 2),
+    size: k === 1 ? 17 : 11, at: start + 0.14 + k * 0.05, duration: 0.8, kind: 'star',
+  }))),
+  // 最初の見開きの上を、ほこりのように漂う
+  ...Array.from({ length: 16 }, (_, index): OpenSpark => ({
+    x: 14 + ((index * 41) % 72), y: 22 + ((index * 29) % 60),
+    dx: (index % 2 ? 1 : -1) * (0.8 + (index % 3) * 0.6), dy: -(3 + (index % 5) * 1.2),
+    size: index % 3 === 0 ? 5 : 3, at: 8.2 + (index % 8) * 0.09, duration: 2.2 + (index % 4) * 0.3, kind: 'dot',
+  })),
+]
+// 光の粒を置いておく時刻：最後の粒（最初の見開きの上を漂うほこり）が消えおわるまで
+const SPARKS_UNTIL = Math.max(...OPEN_SPARKS.map((spark) => spark.at + spark.duration)) + 0.05
+
+// ぱらぱらとめくれる紙の、面ごとの絵の置き方。紙一枚は見開きの半分（L）で、内側（とじ目から RIFFLE_FOLD・L）と外側に折れる。
+// from：その面の左はしが見開きのどこ（L を 1 とした位置）にあたるか、width：面の幅（L を 1 として）。絵は見開きの大きさ（2L）のまま置く
+const RIFFLE_INNER = RIFFLE_FOLD + 0.004
+// paper：紙（見開きの大きさ）の置き方。shade：面と同じ大きさのかげに、紙の形のマスクを同じ位置へ合わせる置き方
+// （マスクの位置の % は「面と絵の差」に対する割合なので、left ÷ (幅 − 100%) で求める）
+const riffleFace = (from: number, width: number) => {
+  const left = (-from / width) * 100
+  const size = (2 / width) * 100
+  const at = Math.abs(size - 100) < 1e-6 ? 0 : (left / (100 - size)) * 100
+  const mask = `var(--opening-page-shape) ${at.toFixed(3)}% 0 / ${size.toFixed(3)}% 100% no-repeat`
+  return {
+    paper: { left: `${left.toFixed(3)}%`, width: `${size.toFixed(3)}%` } as CSSProperties,
+    shade: { WebkitMask: mask, mask } as CSSProperties,
+  }
+}
+const RIFFLE_FACES = {
+  innerFront: riffleFace(1, RIFFLE_INNER),
+  innerBack: riffleFace(1 - RIFFLE_INNER, RIFFLE_INNER),
+  outerFront: riffleFace(1 + RIFFLE_FOLD, 1 - RIFFLE_FOLD),
+  outerBack: riffleFace(0, 1 - RIFFLE_FOLD),
+}
 
 // glow：ページから立ちのぼる金の粒
 const GLOW_MOTES: CSSProperties[] = Array.from({ length: 18 }, (_, index) => ({
@@ -700,12 +1079,15 @@ function Phrases({ text }: { text: string }) {
   return parts.map((part, index) => <span key={index} className="opening-phrase">{part}</span>)
 }
 
-function Sheet({ spread, live = false, camera, className = '' }: { spread: OpeningSpreadView; live?: boolean; camera?: string; className?: string }) {
+type SheetProps = { spread: OpeningSpreadView; live?: boolean; camera?: string; className?: string; style?: CSSProperties }
+
+function Sheet({ spread, live = false, camera, className = '', style }: SheetProps) {
   const focus = `${(spread.focusX * 100).toFixed(1)}% ${(spread.focusY * 100).toFixed(1)}%`
   return (
     <div
       className={`opening-sheet${spread.url ? '' : ' is-paper'}${spread.painterly ? ' is-painterly' : ''}${className ? ` ${className}` : ''}`}
       data-opening-sheet={live ? spread.index : undefined}
+      style={style}
     >
       <img className="opening-sheet-paper" src={siteUrl(OPENING_BOOK_OPEN)} alt="" draggable={false} />
       {spread.url && (
@@ -716,6 +1098,15 @@ function Sheet({ spread, live = false, camera, className = '' }: { spread: Openi
         </div>
       )}
       <div className="opening-sheet-print" />
+    </div>
+  )
+}
+
+// 何も刷っていない紙（ひらいた本の紙そのもの）。ぱらぱらとめくれる紙に使う
+function Paper({ style }: { style: CSSProperties }) {
+  return (
+    <div className="opening-sheet is-blank" style={style}>
+      <img className="opening-sheet-paper" src={siteUrl(OPENING_BOOK_OPEN)} alt="" draggable={false} />
     </div>
   )
 }
@@ -802,28 +1193,63 @@ function IntroMotes({ t0 }: { t0: number }) {
   )
 }
 
-function Bloom({ t0, reduced }: { t0: number; reduced: boolean }) {
+// 表紙がひらいたあと、ページがぱらぱらとめくれる。紙は内側と外側に折れていて、外側は遅れてついてくる。
+// 最後の一枚の裏だけが、最初の見開きの左ページ（めくりおえると、その下のひらいた本と重なる）
+function Riffle() {
+  const first = OPENING_SPREADS[0]
+  const firstCamera = first ? cameraTransform(cameraAt(first, 0, false)) : undefined
+  // 面：紙（または最初の見開き）と、その紙の形だけにかかるかげ（かげは不透明度だけを動かす）
+  const face = (place: { paper: CSSProperties; shade: CSSProperties }, spread?: OpeningSpreadView) => (
+    <>
+      {spread ? <Sheet spread={spread} camera={firstCamera} style={place.paper} /> : <Paper style={place.paper} />}
+      <i className="opening-riffle-shade" style={place.shade} />
+    </>
+  )
   return (
-    <div className="opening-bloom">
-      <div className="opening-bloom-light">
-        {!reduced && [0, 1, 2, 3, 4].map((index) => <i key={index} />)}
+    <div className="opening-riffle">
+      {/* 下のページに落ちる影（めくれる紙より下に重ねる） */}
+      <div className="opening-riffle-cast is-right">
+        {RIFFLE_STARTS.map((_, index) => <i key={index} data-opening-riffle-cast={index} />)}
       </div>
-      {!reduced && (
-        <div className="opening-bloom-sparks">
-          {BLOOM_SPARKS.map((spark, index) => (
-            <i
-              key={index}
-              style={{
-                '--spark-x': spark.x,
-                '--spark-rise': spark.rise,
-                width: spark.size,
-                height: spark.size,
-                animationDelay: `${(INTRO.bloomAt + spark.delay - t0).toFixed(3)}s`,
-              } as CSSProperties}
-            />
-          ))}
-        </div>
-      )}
+      <div className="opening-riffle-cast is-left">
+        {RIFFLE_STARTS.map((_, index) => <i key={index} data-opening-riffle-cast={index} />)}
+      </div>
+      {RIFFLE_STARTS.map((_, index) => {
+        const last = index === RIFFLE_LAST ? first : undefined
+        return (
+          <div key={index} className="opening-riffle-leaf" data-opening-riffle={index}>
+            <div className="opening-riffle-face is-inner is-front">{face(RIFFLE_FACES.innerFront)}</div>
+            <div className="opening-riffle-face is-inner is-back">{face(RIFFLE_FACES.innerBack, last)}</div>
+            <div className="opening-riffle-outer">
+              <div className="opening-riffle-face is-front">{face(RIFFLE_FACES.outerFront)}</div>
+              <div className="opening-riffle-face is-back">{face(RIFFLE_FACES.outerBack, last)}</div>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// 表紙がひらくときの光の粒。置いた時刻（t0）から数えて、それぞれの at にきらめかせる
+function OpenSparks({ t0 }: { t0: number }) {
+  return (
+    <div className="opening-open-sparks" aria-hidden="true">
+      {OPEN_SPARKS.map((spark, index) => (
+        <i
+          key={index}
+          className={`is-${spark.kind}`}
+          style={{
+            '--x': `${spark.x.toFixed(2)}%`,
+            '--y': `${spark.y.toFixed(2)}%`,
+            '--dx': `${spark.dx.toFixed(2)}cqw`,
+            '--dy': `${spark.dy.toFixed(2)}cqw`,
+            '--s': `${spark.size}px`,
+            animationDelay: `${(spark.at - t0).toFixed(3)}s`,
+            animationDuration: `${spark.duration.toFixed(2)}s`,
+          } as CSSProperties}
+        />
+      ))}
     </div>
   )
 }
@@ -1360,6 +1786,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const captionItems = stage === 'movie' ? [view.leaving, view.caption].filter((index) => index >= 0).sort((a, b) => a - b) : []
   const sheetIndices = view.main < 0 ? [] : view.flip >= 0 ? [view.main, view.main + 1].filter((index) => index < OPENING_SPREADS.length) : [view.main]
   const flipping = stage === 'movie' && view.flip >= 0
+  // 歓迎で本を閉じるときに、表紙といっしょに持ちあげる見開き（最後の見開き）
+  const closingSpread = OPENING_SPREADS[OPENING_SPREADS.length - 1]
 
   return (
     <div
@@ -1401,6 +1829,11 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       <div className="opening-stage" aria-hidden="true">
         <div className="opening-book-wrap">
           <div className="opening-halo"><i /></div>
+          {stage === 'movie' && view.burst !== null && (
+            <div className="opening-rays">
+              <img src={siteUrl(OPENING_RAYS)} alt="" draggable={false} />
+            </div>
+          )}
           {revealed && !reduced && startOffset < 1 && (stage === 'loading' || stage === 'movie') && view.cover && <FallSparkles />}
           <div className="opening-book">
             <img className="opening-book-open" src={siteUrl(OPENING_BOOK_OPEN)} alt="" draggable={false} />
@@ -1416,11 +1849,43 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
               {flipping && !reduced && <PageFlip from={view.flip} />}
             </div>
             {stage === 'movie' && view.overlay && <Overlay state={view.overlay} reduced={reduced} />}
+            {stage === 'movie' && view.burst !== null && <span className="opening-page-glow"><i className="is-right" /><i className="is-wide" /></span>}
             {(view.cover || welcome) && (
-              <div className="opening-cover-hinge">
-                <img className="opening-cover-face" src={siteUrl(OPENING_BOOK_COVER)} alt="" draggable={false} />
-                <i className="opening-cover-shade" />
-                <i className="opening-cover-shine" />
+              <div className="opening-coverbox">
+                <span className="opening-cover-ground"><span><i /></span></span>
+                {!reduced && <span className="opening-cover-shadow"><span><i /></span></span>}
+                {!reduced && <span className="opening-cover-seam"><span><span><i /></span></span></span>}
+                {!reduced && <span className="opening-cover-leak"><i /></span>}
+                <div className="opening-cover-spine">
+                  <img src={siteUrl(OPENING_BOOK_COVER)} alt="" draggable={false} />
+                  <i className="opening-cover-spine-shade" />
+                </div>
+                <div className="opening-cover-hinge">
+                  <div className="opening-cover-front">
+                    <img src={siteUrl(OPENING_BOOK_COVER)} alt="" draggable={false} />
+                    <i className="opening-cover-shade" />
+                    <span className="opening-cover-shine"><i /></span>
+                    {!reduced && <span className="opening-cover-flare"><i className="is-glow" /><i className="is-ring" /><i className="is-star" /></span>}
+                  </div>
+                  <div className="opening-cover-back">
+                    <div className="opening-cover-back-book">
+                      <div className="opening-cover-back-clip">
+                        <img className="opening-cover-back-paper" src={siteUrl(OPENING_BOOK_OPEN)} alt="" draggable={false} />
+                        {/* ひらくとき：表紙の裏の見返し。閉じるとき：持ちあげる左半分（最後の見開きの左ページ）をそのまま運ぶ */}
+                        {welcome
+                          ? closingSpread && (
+                            <div className="opening-cover-carry">
+                              <Sheet spread={closingSpread} camera={cameraTransform(cameraAt(closingSpread, 1, reduced))} />
+                            </div>
+                          )
+                          : <img className="opening-cover-inside" src={siteUrl(OPENING_BOOK_INSIDE)} alt="" draggable={false} />}
+                        <i className="opening-cover-inside-light" />
+                        <i className="opening-cover-inside-shade" />
+                      </div>
+                    </div>
+                  </div>
+                  {!reduced && <i className="opening-cover-edge" />}
+                </div>
                 {!reduced && (
                   <span className="opening-cover-glints">
                     {COVER_GLINTS.map((glint, index) => (
@@ -1430,8 +1895,10 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
                 )}
               </div>
             )}
+            {stage === 'movie' && view.cover && !reduced && <Riffle />}
             {stage === 'movie' && view.introMotes !== null && <IntroMotes t0={view.introMotes} />}
-            {stage === 'movie' && view.bloom !== null && <Bloom t0={view.bloom} reduced={reduced} />}
+            {stage === 'movie' && view.sparks !== null && <OpenSparks t0={view.sparks} />}
+            {stage === 'movie' && view.burst !== null && <i className="opening-flash" />}
           </div>
         </div>
       </div>

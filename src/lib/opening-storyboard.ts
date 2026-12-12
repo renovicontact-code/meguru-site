@@ -62,13 +62,19 @@ export const OPENING_FLIP_AFTER = 0.5
 // 重ねた絵は、めくる時刻の 0.9 秒前までに消しておく（めくっている紙に半分だけ残らないように）
 export const OPENING_OVERLAY_CLEAR_BEFORE = 0.9
 export const OPENING_OVERLAY_FADE_SECONDS = 0.6
-// 始まりの 9 秒（閉じた本が上からきらきら降りてくる → 光 → 表紙がひらく → 最初の絵）
+// 始まりの 9 秒：閉じた本が上からきらきら降りてくる → 光が集まり、本のすきまから光がもれる →
+// タップで紋章が光って封がとけ、表紙が大きくひらいて左へ倒れる → ページがぱらぱらとめくれ、最後の一枚の下から最初の絵があらわれる
 export const OPENING_INTRO_TIMING = {
   bookIn: [0.2, 2.0],
   lightGather: [4.3, 6.0],
-  coverOpen: [6.0, 7.4],
-  bloomAt: 7.0,
-  firstPageIn: [8.0, 9.0],
+  // 表紙：封がとけて少し浮き（6.0〜6.38）、大きくひらいて左へ倒れ（〜7.45）、小さくはずんで落ちつく（〜7.8）
+  coverOpen: [6.0, 7.8],
+  // 表紙が真上を過ぎ、光がいちばん強くあふれる
+  bloomAt: 6.9,
+  // ページがぱらぱらとめくれる（最初の一枚がめくれはじめてから、最後の一枚がめくれおわるまで。一枚ずつの時刻は OpeningStorybook.tsx）
+  riffle: [7.15, 8.56],
+  // 最初の見開きの絵：最後の一枚がめくれはじめたところで、その下に入る
+  firstPageIn: [7.9, 8.2],
 } as const
 // 名前のループ曲：12.0 秒ごとに次の複製を重ね、末尾の 0.6 秒で受け渡す
 export const OPENING_NAME_LOOP_SECONDS = 12
@@ -88,6 +94,8 @@ export const OPENING_ILLUSTRATION_FILES: Record<string, string> = {
   'meguru/assets/morning-garden.webp': 'meguru/opening/pages/morning-garden.webp',
   // サロンの小屋の机と、動画を映すガラスのモニター
   'meguru/assets/wall-emblem-monitor.webp': 'meguru/opening/pages/desk-monitor.webp',
+  // 庭のあずまや（チャットルームの背景と同じ絵。縦長の絵から、屋根から縁台までを横長に切りだしたもの）
+  'meguru/assets/garden-pavilion.webp': 'meguru/opening/pages/pavilion.webp',
   'salon/atelier-landscape.webp': 'meguru/opening/pages/atelier.webp',
   'salon/atelier-desk-landscape.webp': 'meguru/opening/pages/atelier-desk.webp',
   'quadrant2/second-quadrant-garden.webp': 'meguru/opening/pages/garden.webp',
@@ -99,6 +107,7 @@ export const OPENING_ILLUSTRATION_FILES: Record<string, string> = {
 export const OPENING_PAINTERLY_ILLUSTRATIONS: readonly string[] = [
   'meguru/assets/morning-garden.webp',
   'meguru/assets/wall-emblem-monitor.webp',
+  'meguru/assets/garden-pavilion.webp',
   'salon/atelier-landscape.webp',
   'salon/atelier-desk-landscape.webp',
   'quadrant2/second-quadrant-garden.webp',
@@ -192,9 +201,9 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
     },
     {
       id: 'together',
-      purpose: 'ひとりで学ぶのではないこと。チャットで仲間と語りあい、ワークショップでみんなで考えあう。はじめ方と続け方を一緒に考える場であることを「はじめるのも、続けるのも、ひとりじゃない」にこめる。主宰の名前は出さない。アバターと吹き出しは前半のテロップのあいだに拍の上で入る。',
-      illustration: 'salon/atelier-landscape.webp',
-      focus: { x: 0.5, y: 0.45 },
+      purpose: 'ひとりで学ぶのではないこと。チャットで仲間と語りあい、ワークショップでみんなで考えあう。はじめ方と続け方を一緒に考える場であることを「はじめるのも、続けるのも、ひとりじゃない」にこめる。絵はチャットルームの背景と同じ、庭のあずまや（お茶の卓と椅子）。主宰の名前は出さない。アバターと吹き出しは前半のテロップのあいだに拍の上で入る。',
+      illustration: 'meguru/assets/garden-pavilion.webp',
+      focus: { x: 0.5, y: 0.6 },
       camera: 'pull-out',
       overlay: 'community',
       overlayTimes: [1.5, 2.25, 3, 3.75],
