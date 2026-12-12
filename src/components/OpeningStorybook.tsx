@@ -15,6 +15,7 @@ import { playDigitalPop } from '@/lib/digital-audio'
 import {
   OPENING_BOOKPLATE_AT,
   OPENING_CAPTIONS,
+  OPENING_CLOCK_START,
   OPENING_FLIP_AFTER,
   OPENING_FLIP_BEFORE,
   OPENING_HOLD_AFTER_START,
@@ -71,7 +72,7 @@ type OpeningStorybookProps = {
 type Stage = 'loading' | 'movie' | 'name' | 'confirm' | 'welcome' | 'leaving'
 type OverlayState = { spread: number; t0: number; count: number; out: boolean }
 type View = {
-  // -1：はじまり（0〜9 秒）、0〜：見開きの番号
+  // -1：はじまり（OPENING_CLOCK_START〜9 秒）、0〜：見開きの番号
   section: number
   // 全体を描いている見開き（-1：まだ表紙が閉じている）
   main: number
@@ -144,6 +145,15 @@ function firstHoldFrom(t: number): number {
 
 function createStoryClock(t: number): StoryClock {
   return { t, lastNow: null, next: firstHoldFrom(t), passing: false }
+}
+
+// ページが明るくなってから elapsed 秒のときの、物語の時刻 t と、本のあらわれだけを先へ進めるぶん boost。
+// 本は OPENING_CLOCK_START からの時刻で降りてくる。曲を待つのが長びいたら、時計は from（ふつうは 0）より先へは進めず、
+// 本だけを先へ進める（待ったぶんだけ最初のテロップが遅れることはあっても、本が降りきる前に出ることはない）
+function waitingClock(from: number, elapsed: number): { t: number; boost: number } {
+  const tb = OPENING_CLOCK_START + elapsed
+  const t = Math.min(from, tb)
+  return { t, boost: tb - t }
 }
 
 // 1 フレームぶん進める。画面が隠れていたあとなどで間があいても、0.1 秒より多くは進めない（飛ばない）
@@ -261,7 +271,7 @@ const BURST_UNTIL = 9.6
 // 閉じた本が降りてくる高さ（本の箱の高さの %）と、降りはじめの傾き（deg）
 const BOOK_FALL = 80
 const BOOK_FALL_TILT = 4
-// 降りてくる本の上下の位置（本の箱の高さの %）。tb：ページが明るくなってからの秒
+// 降りてくる本の上下の位置（本の箱の高さの %）。tb：本の時刻（物語の時刻 + boost。ページが明るくなったときに OPENING_CLOCK_START）
 const bookFallY = (tb: number) => -BOOK_FALL * (1 - easeOut(span(OPENING_INTRO_TIMING.bookIn[0], OPENING_INTRO_TIMING.bookIn[1], tb)))
 // 見開き（.opening-pages）の左はしと幅・上はしと高さ（本の箱の %）
 const PAGES_LEFT = 8.98
@@ -913,9 +923,9 @@ const INTRO_MOTES = Array.from({ length: 9 }, (_, index) => ({
 }))
 
 // 本が上から降りてくるときに、通ったあとに残る光（本の箱の %。降りてくる本は左へずらしてあり、本のはしは 21.4% と 78.6%）。
-// at：ページが明るくなってからの秒。その時刻の本の位置（bookFallY）に出す
-const FALL_TRAIL = Array.from({ length: 40 }, (_, index) => {
-  const at = INTRO.bookIn[0] + 0.03 + index * 0.042
+// at：本の時刻（物語の時刻 + boost）。その時刻の本の位置（bookFallY）に出す
+const FALL_TRAIL = Array.from({ length: 60 }, (_, index) => {
+  const at = INTRO.bookIn[0] + 0.03 + index * 0.055
   const side = index % 3
   const x = side === 0 ? 19.4 + ((index * 17) % 7) : side === 1 ? 74.6 + ((index * 13) % 7) : 26 + ((index * 37) % 48)
   const y = bookFallY(at) + (side === 2 ? (index * 7) % 9 : 8 + ((index * 29) % 72))
@@ -929,7 +939,8 @@ const FALL_TRAIL = Array.from({ length: 40 }, (_, index) => {
     duration: 1.0 + ((index * 7) % 6) * 0.1,
   }
 })
-// 本が止まったときに、本のまわりからはじける光
+// 本が止まったときに、本のまわりからはじける光（降りる時間の 8 割をすぎ、本がほとんど動かなくなったところ）
+const FALL_SETTLE_AT = INTRO.bookIn[0] + 0.8 * (INTRO.bookIn[1] - INTRO.bookIn[0])
 const FALL_BURST = Array.from({ length: 16 }, (_, index) => {
   const angle = (index / 16) * Math.PI * 2 + 0.3
   return {
@@ -938,7 +949,7 @@ const FALL_BURST = Array.from({ length: 16 }, (_, index) => {
     dx: `${(Math.cos(angle) * 9).toFixed(1)}cqw`,
     dy: `${(Math.sin(angle) * 9).toFixed(1)}cqw`,
     size: 22 + (index % 3) * 8,
-    at: 1.45 + (index % 5) * 0.05,
+    at: FALL_SETTLE_AT + (index % 5) * 0.06,
     duration: 1.2,
   }
 })
@@ -1148,7 +1159,7 @@ function PageFlip({ from }: { from: number }) {
   )
 }
 
-// 降りてくる本のまわりの光。ページが明るくなったときに置き、at の時刻にきらめかせる
+// 降りてくる本のまわりの光。ページが明るくなったとき（本の時刻 OPENING_CLOCK_START）に置き、at の時刻にきらめかせる
 function FallSparkles() {
   return (
     <div className="opening-fall-sparkles" aria-hidden="true">
@@ -1161,7 +1172,7 @@ function FallSparkles() {
             '--dx': spark.dx,
             '--dy': spark.dy,
             '--s': `${spark.size}px`,
-            animationDelay: `${spark.at.toFixed(3)}s`,
+            animationDelay: `${(spark.at - OPENING_CLOCK_START).toFixed(3)}s`,
             animationDuration: `${spark.duration.toFixed(2)}s`,
           } as CSSProperties}
         />
@@ -1484,7 +1495,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     if (!root) return
     const els = collectFrameEls(root)
     elsRef.current = els
-    const t = stage === 'movie' ? lastTimeRef.current : stage === 'loading' ? 0 : Math.max(OPENING_BOOKPLATE_AT, lastTimeRef.current)
+    const t = stage === 'movie' ? lastTimeRef.current : stage === 'loading' ? OPENING_CLOCK_START : Math.max(OPENING_BOOKPLATE_AT, lastTimeRef.current)
     const boost = stage === 'loading' ? 0 : boostRef.current
     writeFrame(els, t, reduced, boost, stage === 'movie' ? view.flip : -1)
     // 歓迎：ひらいた本の絵で上書きしたままにせず、閉じていく途中（閉じた本）を書きなおす
@@ -1501,9 +1512,11 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     const track = startOffset >= OPENING_BOOKPLATE_AT - 0.5 ? 'loop' : 'movie'
     void whenOpeningAudioSettled(track, startOffset >= 1 ? 0 : HOLD_MAX_MS).then(() => {
       if (cancelled || session.isStarted()) return
-      boostRef.current = startOffset >= 1 ? 0 : (performance.now() - revealedAtRef.current) / 1000
-      lastTimeRef.current = startOffset
-      clockRef.current = createStoryClock(startOffset)
+      // ふつうは本が降りはじめる前（OPENING_CLOCK_START）から時計を進める。曲は 0 秒から
+      const begin = startOffset >= 1 ? { t: startOffset, boost: 0 } : waitingClock(startOffset, (performance.now() - revealedAtRef.current) / 1000)
+      boostRef.current = begin.boost
+      lastTimeRef.current = begin.t
+      clockRef.current = createStoryClock(begin.t)
       session.start(startOffset)
       if (startOffset >= OPENING_BOOKPLATE_AT) {
         const final = deriveView(OPENING_BOOKPLATE_AT, reduced, null)
@@ -1533,7 +1546,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       elsRef.current = els
       if (!session.isStarted()) {
         // 曲を待つあいだ：閉じた本が光の輪とともにあらわれる
-        writeFrame(els, 0, reduced, (performance.now() - revealedAtRef.current) / 1000, -1)
+        const wait = waitingClock(startOffset, (performance.now() - revealedAtRef.current) / 1000)
+        writeFrame(els, wait.t, reduced, wait.boost, -1)
         return
       }
       if (stageRef.current !== 'movie') return
@@ -1566,7 +1580,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     }
     frame = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(frame)
-  }, [running, reduced])
+  }, [running, reduced, startOffset])
 
   // スキップ：音はムービーから名前のループへ、絵は最後の見開きへ（フェードで切りかえる）
   const skip = useCallback(() => {
