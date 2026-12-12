@@ -3,7 +3,8 @@
 使い方: python3 tools/opening-audio/render.py            （3 曲ぜんぶ）
         python3 tools/opening-audio/render.py movie      （movie / loop / welcome のどれかだけ）
 出力: public/meguru/opening/audio/
-  opening-movie.mp3      ムービーの曲。0.0〜72.0 秒が本編、そのあと 4 秒の余韻（全体 76.0 秒）
+  opening-movie.mp3      ムービーの曲。頭に前奏 1 小節（3.0 秒）、そのあと物語の 0.0〜72.0 秒の本編と 4 秒の余韻（全体 79.0 秒）。
+                         ファイルの時刻 = 物語の時刻 + 3.0（MOVIE_LEAD。サイト側 opening-audio.ts の MOVIE_LEAD と同じ）
   opening-name-loop.mp3  「あなたの名前を教えて」のあいだのループ。12.0 秒（4 小節）＋ 頭 0.6 秒の複製（12.6 秒）
   opening-welcome.mp3    名前を決めた瞬間に鳴らす「ようこそ」の曲（7.5 秒）
 必要なもの: numpy と ffmpeg（libmp3lame）。音はすべてここで合成する（外部の素材は使わない）。
@@ -15,8 +16,10 @@
   mp3（160 kbps 固定）にすると LAME の都合で約 0.45 dB 小さくなるので、書き出した mp3 をデコードして測りなおし、
   ずれた分だけ戻して書きなおす（ずれが 0.05 LU 以内、ピークが -1.2 dBTP 以下になるまで。publish() を参照）。
 
-■ 時刻の決まり（テロップ・映像と共通。変えないこと）
+■ 時刻の決まり（テロップ・映像と共通。変えないこと）。ここに書く時刻はどれも物語の時刻
   - テンポ 80、4 拍子。1 拍 = 0.75 秒、1 小節 = 3.0 秒。t = 0.0 が最初の小節の頭。
+  - 前奏 −3.0〜0.0 秒（1 小節。ファイルの 0.0〜3.0 秒）。物語の時計は −2.5 秒から進みはじめる（OPENING_CLOCK_START）
+      −2.3〜1.3 閉じた学びの書が、上から 3.6 秒かけてゆっくり降りてくる（1.6 秒に最初のテロップ）
   - イントロ 0.0〜9.0 秒（3 小節）
       0.3〜2.2 闇の中に、閉じた学びの書が浮かぶ（光の輪がゆっくり息をする）
       3.0〜6.0 表紙に光が集まる / 6.0〜7.4 表紙がひらく / 7.0 光がふわっと満ちる / 8.0〜9.0 最初の絵が浮かぶ
@@ -31,10 +34,13 @@
     この 10 ミリ秒のあいだ音量が 0.017 以下なので、つなぎ目の音は変わらない）。
   - 名前を決めたら、ループを 1.2 秒で消しながら「ようこそ」の曲を鳴らす（1.95 秒で和音に着地し、7.5 秒までに消える）。
 
-■ キューシート（ムービーの曲。ヘ長調）
+■ キューシート（ムービーの曲。ヘ長調。時刻は物語の時刻）
+  前奏
+    −3.0      闇（無音から始まる。サイトは −2.5 秒＝ファイルの 0.5 秒から鳴らす）
+    −2.45〜   学びの書が降りてくる。弦が F(add9) でそっと立ちのぼり（3.2 秒かけて）、光の輪が息をしはじめる。
+              本といっしょに、きらめきが高いところから一つずつ降りてくる（ド・ラ・ソ・ファ・レ、−2.0〜−0.1）
   イントロ
-    0.0       闇（無音から始まる）
-    0.3〜2.2  学びの書があらわれる。弦が F(add9) でそっと立ちのぼり、遠くのきらめきが主題の頭（ラ・ソ・ラ・ド）を鳴らす
+    0.375〜2.25 本が降りきるころ、遠くのきらめきが主題の頭（ラ・ソ・ラ・ド）を鳴らす
     3.0〜6.0  光が集まる。Dm9 へ。上っていく分散和音（だんだん速く）と、きらめきの上昇音
     6.0〜7.4  表紙がひらく。風の「ふわっ」（6.55 秒ごろが最大）。和音は B♭maj9(#11)
     7.0       光が満ちる。和音がひらき（逆再生のふくらみが 7.0 で最大）、きらめきが降りそそぐ（7.0〜8.2）
@@ -93,7 +99,8 @@ BPM = 80
 BEAT = 60.0 / BPM            # 0.75 秒
 BAR = 4 * BEAT               # 3.0 秒
 MOVIE_END = 72.0             # ムービーの終わり（ここから名前のループ）
-MOVIE_TAIL = 4.0             # 余韻のぶん（ファイルは 76.0 秒）
+MOVIE_TAIL = 4.0             # 余韻のぶん
+MOVIE_LEAD = 3.0             # 頭に足した前奏（1 小節）。ファイルの時刻 = 物語の時刻 + MOVIE_LEAD（ファイルは 79.0 秒）
 LOOP_LEN = 4 * BAR           # 名前のループ 12.0 秒
 OVERLAP = 0.6                # ループの受け渡し（頭の複製の長さ）
 WELCOME_LEN = 7.5
@@ -329,9 +336,20 @@ def page_swish(seed):
     return sig / (np.max(np.abs(sig)) or 1)
 
 
+class LeadBus(Bus):
+    """物語の時刻で書きこむと、lead 秒うしろ（ファイルの時刻）に置く書き込み先（ムービーの曲の前奏のぶん）。"""
+
+    def __init__(self, duration, lead=0.0):
+        super().__init__(duration)
+        self.lead = lead
+
+    def add(self, sig, at, gain=1.0, pan=0.0):
+        super().add(sig, at + self.lead, gain, pan)
+
+
 def add_moving(bus, sig, start, gain, pan_from, pan_to):
     """左右の位置を動かしながら書きこむ（めくれる紙・風が横切る）。"""
-    s = seconds(start)
+    s = seconds(start + getattr(bus, 'lead', 0.0))
     e = min(bus.n, s + len(sig))
     part = sig[: e - s] * gain
     angle = (np.linspace(pan_from, pan_to, len(part)) + 1) * np.pi / 4
@@ -347,7 +365,7 @@ def reverse_swell(bus, notes, end_at, length=1.0, gain=0.3, seed=0):
     wet = match_balance(reverb(tmp.data, IR_HALL, wet=1.0, dry=0.5), tmp.data)
     rev = wet[:, ::-1][:, -seconds(length):]
     rev = rev * np.linspace(0.0, 1.0, rev.shape[1]) ** 2
-    s = seconds(end_at - length)
+    s = seconds(end_at - length + getattr(bus, 'lead', 0.0))
     e = min(bus.n, s + rev.shape[1])
     bus.data[:, s:e] += rev[:, : e - s] * gain
 
@@ -606,9 +624,10 @@ class Stems:
     FX = [('box', 0.5, 'hall'), ('glass', 0.6, 'hall'), ('harp', 0.4, 'hall'), ('pluck', 0.28, 'hall'),
           ('wind', 0.36, 'hall'), ('strings', 0.36, 'hall'), ('low', 0.12, 'room'), ('air', 0.45, 'hall')]
 
-    def __init__(self, dur):
+    def __init__(self, dur, lead=0.0):
+        # lead > 0（ムービーの曲）：物語の時刻で書きこみ、ファイルでは lead 秒うしろに置く（ファイルは dur + lead 秒）
         for name, _, _ in self.FX:
-            setattr(self, name, Bus(dur))
+            setattr(self, name, LeadBus(dur + lead, lead))
 
     def mix(self):
         total = np.zeros_like(self.box.data)
@@ -812,19 +831,23 @@ def melodies(s):
 
 
 def intro(s):
-    """イントロ（0〜9 秒）：闇 → 本があらわれる → 光が集まる → 表紙がひらく → 光が満ちる → 最初の絵。"""
-    # 0.25〜3.0：F(add9) の弦が、闇の中からそっと立ちのぼる
-    strings(s.strings, ['F3', 'C4', 'G4', 'A4'], 0.25, 3.5, 0.042, attack=2.0, release=2.2, seed=101, tilt=1.45)
-    s.low.add(sub(hz('F2'), 2.2, attack=1.6, release=1.4), 0.8, 0.04)
-    # 光の輪が息をする：高く澄んだ響き（F5・C6）が、1 小節に 1 回ふくらむ（0.3〜7.0）
-    halo = np.zeros(seconds(7.6))
+    """前奏とイントロ（−3〜9 秒）：闇 → 本が降りてくる → 光が集まる → 表紙がひらく → 光が満ちる → 最初の絵。"""
+    # −2.45〜3.0：本がゆっくり降りてくるあいだ、F(add9) の弦が闇の中からそっと立ちのぼる
+    strings(s.strings, ['F3', 'C4', 'G4', 'A4'], -2.45, 6.2, 0.042, attack=3.2, release=2.2, seed=101, tilt=1.45)
+    s.low.add(sub(hz('F2'), 4.4, attack=2.4, release=1.4), -1.4, 0.04)
+    # 光の輪が息をする：高く澄んだ響き（F5・C6）が、1 小節に 1 回ふくらむ（−2.4〜7.0。ふくらむ拍は前と同じ）
+    halo_from = -2.4
+    halo = np.zeros(seconds(10.3))
     for i, name in enumerate(['F5', 'C6']):
-        tone = pad(hz(name), 6.7, 1.5, 0.9, harmonics=3, tilt=2.4, voices=2, detune=4, seed=110 + i)
+        tone = pad(hz(name), 9.4, 2.4, 0.9, harmonics=3, tilt=2.4, voices=2, detune=4, seed=110 + i)
         halo[:len(tone)] += tone[:len(halo)]
-    t = np.arange(len(halo)) / SR
-    halo *= 0.6 + 0.4 * np.sin(np.pi * t / BAR) ** 2
-    s.glass.add(halo / np.max(np.abs(halo)), 0.3, 0.02)
-    # 0.375〜2.25：遠くのきらめきが、主題の頭（ラ ― ソラ ド）を鳴らす。1 オクターブ下にオルゴールを小さく
+    t = halo_from + np.arange(len(halo)) / SR
+    halo *= 0.6 + 0.4 * np.sin(np.pi * (t - 0.3) / BAR) ** 2
+    s.glass.add(halo / np.max(np.abs(halo)), halo_from, 0.02)
+    # −2.0〜−0.1：降りてくる本といっしょに、きらめきが高いところから一つずつ降りてくる（ド・ラ・ソ・ファ・レ）
+    for i, (when, name) in enumerate([(-2.0, 'C7'), (-1.5, 'A6'), (-1.05, 'G6'), (-0.6, 'F6'), (-0.1, 'D6')]):
+        s.glass.add(glass(hz(name), 2.0, seed=1160 + i), when, 0.03 * (1 - 0.08 * i), [0.35, -0.3, 0.2, -0.15, 0.05][i])
+    # 0.375〜2.25：本が降りきるころ、遠くのきらめきが主題の頭（ラ ― ソラ ド）を鳴らす。1 オクターブ下にオルゴールを小さく
     twinkle = [(at(0, 0.5), 'A6'), (at(0, 2), 'G6'), (at(0, 2.5), 'A6'), (at(0, 3), 'C7')]
     for i, (when, name) in enumerate(twinkle):
         s.glass.add(glass(hz(name), 2.2, seed=120 + i), when, 0.05, [-0.3, 0.25, -0.1, 0.35][i])
@@ -912,7 +935,7 @@ def add_page_swishes(total):
         tmp = Bus(2.8)
         add_moving(tmp, page_swish(seed=8000 + 10 * k), 0.0, 1.0, 0.4, -0.4)   # めくれる紙が右から左へ
         wet = reverb(tmp.data, IR_ROOM, wet=0.22)
-        a = seconds(T - 0.7)
+        a = seconds(T - 0.7 + MOVIE_LEAD)
         p0, p1 = seconds(0.25), seconds(0.65)   # T-0.45〜T-0.05（紙の音がいちばん大きい 0.4 秒）
         music = np.mean(np.sum(k_weight(total[:, a:a + seconds(1.2)])[:, p0:p1] ** 2, axis=0))
         swish = np.mean(np.sum(k_weight(wet[:, :seconds(1.2)])[:, p0:p1] ** 2, axis=0))
@@ -924,14 +947,14 @@ def add_page_swishes(total):
 
 def movie_data():
     dur = MOVIE_END + MOVIE_TAIL
-    s = Stems(dur)
+    s = Stems(dur, lead=MOVIE_LEAD)
     intro(s)
     accompany(s)
     melodies(s)
     page_gestures(s)
     total = add_page_swishes(s.mix())
-    # 72.0 秒からは新しい音を足さない。主和音の余韻が自然に消えていき、76.0 秒で無音になる
-    return fade_out(total, MOVIE_END + 1.0, dur)
+    # 72.0 秒からは新しい音を足さない。主和音の余韻が自然に消えていき、76.0 秒（ファイルでは 79.0 秒）で無音になる
+    return fade_out(total, MOVIE_LEAD + MOVIE_END + 1.0, MOVIE_LEAD + dur)
 
 
 # ================================================================ 名前のループ（12 秒＝4 小節、ヘ長調）

@@ -248,12 +248,13 @@
   filter: saturate(0.92) contrast(0.96) sepia(0.08);
 }
 
-/* 印刷された絵本らしく：とじ目の影、ページのふくらみ、紙の目、ふちのかげり */
+/* 印刷された絵本らしく：とじ目の影、ページのふくらみ、紙の目、ふちのかげり。
+   絵の枠（.opening-art-frame）の中に置き、絵と同じマスクで切りぬく（絵のまわりの紙は暗くしない）。
+   あらわれる濃さは枠の opacity にまかせる */
 .opening-sheet-print {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: var(--opening-art-in, 1);
   background:
     linear-gradient(90deg, transparent 43%, rgba(74, 52, 28, 0.1) 47.2%, rgba(52, 34, 16, 0.3) 49.67%, rgba(74, 52, 28, 0.1) 52.1%, transparent 56%),
     linear-gradient(90deg, rgba(92, 64, 34, 0.2), rgba(92, 64, 34, 0) 4.5%, rgba(92, 64, 34, 0) 95.5%, rgba(92, 64, 34, 0.2)),
@@ -268,18 +269,6 @@
   background: var(--opening-grain) 0 0 / 256px 256px repeat;
   opacity: 0.25;
   mix-blend-mode: multiply;
-}
-
-/* 紙だけの見開き：とじ目の影は本の絵にあるので重ねない */
-.opening-sheet.is-paper .opening-sheet-print {
-  opacity: 1;
-  background:
-    linear-gradient(90deg, rgba(92, 64, 34, 0.12), rgba(92, 64, 34, 0) 4.5%, rgba(92, 64, 34, 0) 95.5%, rgba(92, 64, 34, 0.12)),
-    radial-gradient(130% 120% at 50% 50%, transparent 66%, rgba(64, 44, 22, 0.1) 100%);
-}
-
-.opening-sheet.is-paper .opening-sheet-print::after {
-  opacity: 0.16;
 }
 
 /* ---------- ページをめくる ---------- */

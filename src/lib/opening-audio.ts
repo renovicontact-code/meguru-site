@@ -8,7 +8,7 @@
 //   （React の StrictMode で effect が2回走っても、二重に鳴らない・閉じたあとに鳴り続けない）。
 import { siteUrl } from '@/lib/site-root'
 import { bgmOutputGain, normalizeBgmVolume } from '@/lib/sound'
-import { OPENING_BOOKPLATE_AT, OPENING_NAME_LOOP_OVERLAP, OPENING_NAME_LOOP_SECONDS } from '@/lib/opening-storyboard'
+import { OPENING_BOOKPLATE_AT, OPENING_CLOCK_START, OPENING_NAME_LOOP_OVERLAP, OPENING_NAME_LOOP_SECONDS } from '@/lib/opening-storyboard'
 
 /** オープニングの BGM のラウドネス（LUFS）。作曲側で測った値に合わせて、ここだけを書きかえる。 */
 export const OPENING_BGM_LUFS = -16
@@ -28,6 +28,11 @@ const TRACKS = Object.keys(FILES) as OpeningAudioTrack[]
 
 // ムービーの曲は、いまから 0.08 秒後に鳴り始めるように置く
 const START_LEAD = 0.08
+// ムービーの曲のファイルは、物語の −3.0 秒から始まる（本がゆっくり降りてくる前奏 1 小節）。
+// ファイルの時刻 = 物語の時刻 + MOVIE_LEAD（tools/opening-audio/render.py の MOVIE_LEAD と同じ）
+const MOVIE_LEAD = 3.0
+// 曲の途中から始めるとき（曲を待つのが長びいたとき・?openingAt）は、この秒数で入る（いきなり大きな音から始めない）
+const LATE_START_FADE = 0.8
 // 始めてから 1.5 秒たっても音が動かなければ、音なしで進める（音のボタンを押すと、もう一度ためす）
 const SUSPEND_GRACE_MS = 1500
 // 音のボタンでためしなおしたときは、取りなおしとデコードのぶん、少し長く待つ
@@ -449,10 +454,10 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
     }
     if (stage === 'movie') {
       const movie = buffers.get('movie')
-      if (movie && position < movie.duration - 0.05) {
+      if (movie && position + MOVIE_LEAD < movie.duration - 0.05) {
         movieVoice = makeVoice(ctx)
         fadeIn(movieVoice)
-        playSource(ctx, movieVoice, movie, fromA, position)
+        playSource(ctx, movieVoice, movie, fromA, position + MOVIE_LEAD)
       }
       // 72.0 秒ちょうど（音の時計）から、名前のループ曲へ受け渡す
       loopVoice = startLoop(ctx, zero + OPENING_BOOKPLATE_AT, fromA, position > OPENING_BOOKPLATE_AT ? Math.max(entryFade, 0.8) : 0)
@@ -516,13 +521,13 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
   }
 
   // 最初の再生：ムービーの曲を ctx.currentTime + 0.08 - offset に置く
-  const joinFresh = (ctx: AudioContext, offset: number) => {
+  const joinFresh = (ctx: AudioContext, offset: number, entryFade = 0) => {
     stopAllVoices()
     zero = ctx.currentTime + START_LEAD - offset
     lastTime = Number.NEGATIVE_INFINITY
     clock = 'audio'
     status = 'playing'
-    scheduleFrom(ctx, offset)
+    scheduleFrom(ctx, offset, entryFade)
     notify()
   }
 
@@ -615,7 +620,8 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
     start(offset = 0) {
       if (disposed || started) return
       started = true
-      const from = Math.max(0, offset)
+      // 曲のファイルより前からは始めない（物語の −3.0 秒まで）
+      const from = Math.max(-MOVIE_LEAD, offset)
       stage = from >= OPENING_BOOKPLATE_AT ? 'name' : 'movie'
       lastTime = Number.NEGATIVE_INFINITY
       switchToFallback(from)
@@ -625,7 +631,8 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
       const ctx = context ?? ensureContext()
       if (ctx) listen(ctx)
       if (ctx && ctx.state === 'running' && buffers.has(neededTrack(from))) {
-        joinFresh(ctx, from)
+        // 本が降りはじめる前（物語の −2.5 秒より前）から始めるときは、曲の頭の無音から。それより後は曲の途中なのでそっと入る
+        joinFresh(ctx, from, from > OPENING_CLOCK_START + 0.3 ? LATE_START_FADE : 0)
       } else {
         tryJoin()
         goSilentLater(SUSPEND_GRACE_MS)

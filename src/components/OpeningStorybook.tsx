@@ -114,7 +114,8 @@ const NAME_PAGE = OPENING_STORYBOARD.namePage
 // 「動きを減らす」では、めくりの代わりに T-0.3〜T+0.3 の 0.6 秒で絵を入れかえる
 const CROSSFADE_HALF = 0.3
 const CAPTION_FADE_OUT = 0.4
-const SKIP_VISIBLE_AT = 1.5
+// スキップは、始まって 1.5 秒（本が降りてくる途中）から出す
+const SKIP_VISIBLE_AT = OPENING_CLOCK_START + 1.5
 // 曲のデコードが間に合わないときに、閉じた本のまま待つ最長の時間
 const HOLD_MAX_MS = 6000
 // 歓迎（秒は「はじめる」を押してから）：名前を書きおえ（0.2〜1.7）、少し読めたら札を本へしまい（2.6〜3.3、CSS）、
@@ -273,6 +274,8 @@ const BOOK_FALL = 80
 const BOOK_FALL_TILT = 4
 // 降りてくる本の上下の位置（本の箱の高さの %）。tb：本の時刻（物語の時刻 + boost。ページが明るくなったときに OPENING_CLOCK_START）
 const bookFallY = (tb: number) => -BOOK_FALL * (1 - easeOut(span(OPENING_INTRO_TIMING.bookIn[0], OPENING_INTRO_TIMING.bookIn[1], tb)))
+// 本が降りはじめてから、降りる時間の f の割合だけたった本の時刻（降りる速さを変えても、表紙のつやなどがついてくるように）
+const fallAt = (f: number) => OPENING_INTRO_TIMING.bookIn[0] + f * (OPENING_INTRO_TIMING.bookIn[1] - OPENING_INTRO_TIMING.bookIn[0])
 // 見開き（.opening-pages）の左はしと幅・上はしと高さ（本の箱の %）
 const PAGES_LEFT = 8.98
 const PAGES_WIDTH = 82.04
@@ -802,7 +805,7 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
       // 閉じた本の影：表紙が持ちあがると、ひらいた本の影へかわる
       fade(els.ground, 1 - span(OPEN_AJAR[0], OPEN_AJAR[0] + 0.3, t))
       // 本の金の飾りが、降りてくるときから封がとけるまで、ときどききらめく
-      put(els.cover, '--opening-glints', (span(0.3, 0.7, tb) * (1 - span(OPEN_UNLOCK, OPEN_UNLOCK + 0.25, t))).toFixed(3))
+      put(els.cover, '--opening-glints', (span(INTRO.bookIn[0] + 0.1, INTRO.bookIn[0] + 0.5, tb) * (1 - span(OPEN_UNLOCK, OPEN_UNLOCK + 0.25, t))).toFixed(3))
       // 紋章のひらめき（タップのすぐあと）と、ひろがる光の輪
       const flare = easeOut(span(OPEN_UNLOCK, OPEN_UNLOCK + 0.16, t)) * (1 - easeInOut(span(6.1, 6.55, t)))
       const ring = span(OPEN_UNLOCK, OPEN_UNLOCK + 0.65, t)
@@ -826,9 +829,10 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
       const up = clamp01(angle / 90)
       writeShine(els, 0.7 * Math.sin(Math.PI * up), up)
     } else {
-      const fallShine = reduced ? 0 : span(0.45, 0.8, tb) * (1 - span(1.7, 2.1, tb))
+      // 降りてくるあいだ：降りる時間の 14% から光が入り、本が止まるところで向こうのはしへ。止まった少しあと（最初のテロップの前）に消える
+      const fallShine = reduced ? 0 : span(fallAt(0.14), fallAt(0.33), tb) * (1 - span(fallAt(0.83), fallAt(1.05), tb))
       const gatherShine = span(gatherFrom, gatherFrom + 0.4, t) * (1 - span(5.25, 5.75, t))
-      const sweep = fallShine > 0 && t < gatherFrom ? span(0.45, 2.0, tb) : span(gatherFrom, 5.7, t)
+      const sweep = fallShine > 0 && t < gatherFrom ? span(fallAt(0.14), INTRO.bookIn[1], tb) : span(gatherFrom, 5.7, t)
       writeShine(els, Math.max(fallShine, gatherShine), easeInOut(sweep))
     }
   } else {
@@ -1115,9 +1119,10 @@ function Sheet({ spread, live = false, camera, className = '', style }: SheetPro
           <div className="opening-art-camera" data-opening-camera={live ? spread.index : undefined} style={{ ...cameraBox(spread), transform: camera }}>
             <img className="opening-art" src={spread.url} alt="" draggable={false} style={{ objectPosition: focus }} />
           </div>
+          {/* 刷った感じ（紙の目・とじ目の影）は絵の上だけ。絵のまわりの紙は本の紙そのままにして、見開きの外の紙と色をそろえる */}
+          <div className="opening-sheet-print" />
         </div>
       )}
-      <div className="opening-sheet-print" />
     </div>
   )
 }
@@ -1435,9 +1440,11 @@ function Overlay({ state, reduced }: { state: OverlayState; reduced: boolean }) 
 
 export default function OpeningStorybook({ revealed, preview, initialName, error, onConfirmName, onFinished }: OpeningStorybookProps) {
   const [startOffset] = useState(readOpeningAt)
+  // ふつうに始めるとき（?openingAt なし）だけ、曲を待ちながら本が降りてくるところから始める
+  const fromTop = startOffset === 0
   const [reduced] = useState(() => document.documentElement.classList.contains('motion-reduced'))
   const [stage, setStage] = useState<Stage>('loading')
-  const [view, setView] = useState<View>(() => deriveView(startOffset >= 1 ? startOffset : 0, reduced, null))
+  const [view, setView] = useState<View>(() => deriveView(fromTop ? OPENING_CLOCK_START : startOffset, reduced, null))
   const [audio, setAudio] = useState<OpeningAudioSnapshot>(() => ({ status: 'idle', muted: !readOpeningSoundOn() }))
   const [skipVisible, setSkipVisible] = useState(false)
   // テロップを見せたままタップを待っているか・これまでに進めた回数（最初だけ「タップで次へ」と書く）
@@ -1463,7 +1470,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const viewRef = useRef(view)
   const stageRef = useRef(stage)
   const skipRef = useRef(false)
-  const lastTimeRef = useRef(0)
+  const lastTimeRef = useRef(startOffset > 0 ? startOffset : OPENING_CLOCK_START)
   const clockRef = useRef<StoryClock>(createStoryClock(startOffset))
   const waitingRef = useRef(false)
   const lastTapRef = useRef(0)
@@ -1510,14 +1517,15 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     let cancelled = false
     revealedAtRef.current = performance.now()
     const track = startOffset >= OPENING_BOOKPLATE_AT - 0.5 ? 'loop' : 'movie'
-    void whenOpeningAudioSettled(track, startOffset >= 1 ? 0 : HOLD_MAX_MS).then(() => {
+    void whenOpeningAudioSettled(track, fromTop ? HOLD_MAX_MS : 0).then(() => {
       if (cancelled || session.isStarted()) return
-      // ふつうは本が降りはじめる前（OPENING_CLOCK_START）から時計を進める。曲は 0 秒から
-      const begin = startOffset >= 1 ? { t: startOffset, boost: 0 } : waitingClock(startOffset, (performance.now() - revealedAtRef.current) / 1000)
+      // ふつうは本が降りはじめる前（OPENING_CLOCK_START）から時計を進める。曲も同じ物語の時刻から鳴らす
+      // （曲のファイルは物語の −3.0 秒から始まる。opening-audio.ts の MOVIE_LEAD）
+      const begin = fromTop ? waitingClock(0, (performance.now() - revealedAtRef.current) / 1000) : { t: startOffset, boost: 0 }
       boostRef.current = begin.boost
       lastTimeRef.current = begin.t
       clockRef.current = createStoryClock(begin.t)
-      session.start(startOffset)
+      session.start(begin.t)
       if (startOffset >= OPENING_BOOKPLATE_AT) {
         const final = deriveView(OPENING_BOOKPLATE_AT, reduced, null)
         viewRef.current = final
@@ -1530,7 +1538,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       }
     })
     return () => { cancelled = true }
-  }, [revealed, startOffset, reduced])
+  }, [revealed, startOffset, fromTop, reduced])
 
   // ただひとつの requestAnimationFrame：時計を読み、切りかわる値が変わったときだけ state を更新する
   const running = revealed && (stage === 'loading' || stage === 'movie')
@@ -1546,7 +1554,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       elsRef.current = els
       if (!session.isStarted()) {
         // 曲を待つあいだ：閉じた本が光の輪とともにあらわれる
-        const wait = waitingClock(startOffset, (performance.now() - revealedAtRef.current) / 1000)
+        const wait = fromTop ? waitingClock(0, (performance.now() - revealedAtRef.current) / 1000) : { t: startOffset, boost: 0 }
+        lastTimeRef.current = wait.t
         writeFrame(els, wait.t, reduced, wait.boost, -1)
         return
       }
@@ -1580,7 +1589,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     }
     frame = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(frame)
-  }, [running, reduced, startOffset])
+  }, [running, reduced, startOffset, fromTop])
 
   // スキップ：音はムービーから名前のループへ、絵は最後の見開きへ（フェードで切りかえる）
   const skip = useCallback(() => {
@@ -1747,7 +1756,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   useEffect(() => {
     if (import.meta.env.DEV) {
       const handle: DebugHandle = {
-        time: () => (sessionRef.current?.isStarted() ? clockRef.current.t : startOffset),
+        // 曲を待つあいだは、本が降りてくる絵を描いている時刻
+        time: () => (sessionRef.current?.isStarted() ? clockRef.current.t : lastTimeRef.current),
         get phase() { return phaseRef.current },
         waiting: () => waitingRef.current,
         advance,
@@ -1857,7 +1867,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
               <img src={siteUrl(OPENING_RAYS)} alt="" draggable={false} />
             </div>
           )}
-          {revealed && !reduced && startOffset < 1 && (stage === 'loading' || stage === 'movie') && view.cover && <FallSparkles />}
+          {revealed && !reduced && fromTop && (stage === 'loading' || stage === 'movie') && view.cover && <FallSparkles />}
           <div className="opening-book">
             <img className="opening-book-open" src={siteUrl(OPENING_BOOK_OPEN)} alt="" draggable={false} />
             <div className="opening-pages">
