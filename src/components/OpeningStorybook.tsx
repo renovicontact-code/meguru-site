@@ -519,7 +519,14 @@ function phaseOf(stage: Stage, view: View): string {
 
 // めくれる紙一枚：回る紙・遅れてついてくる外側・四つの面のかげ（内側の表・内側の裏・外側の表・外側の裏）
 // めくれる紙一枚：紙・遅れてついてくる外側・面ごとのかげ・下のページに落ちる影（右のページ・左のページ）
-type LeafEls = { leaf: HTMLElement; outer: HTMLElement | null; shades: HTMLElement[]; casts: [HTMLElement | null, HTMLElement | null] }
+type LeafEls = {
+  leaf: HTMLElement
+  outer: HTMLElement | null
+  // 内側・外側の、表と裏の面
+  faces: [HTMLElement | null, HTMLElement | null, HTMLElement | null, HTMLElement | null]
+  shades: HTMLElement[]
+  casts: [HTMLElement | null, HTMLElement | null]
+}
 
 type FrameEls = {
   book: HTMLElement | null
@@ -562,6 +569,8 @@ type FrameEls = {
   sheets: HTMLElement[]
   cameras: HTMLElement[]
   leaf: HTMLElement | null
+  leafFront: HTMLElement | null
+  leafBack: HTMLElement | null
   shadeFront: HTMLElement | null
   shadeBack: HTMLElement | null
   castLeft: HTMLElement | null
@@ -606,6 +615,12 @@ function collectFrameEls(root: HTMLElement): FrameEls {
     leaves: Array.from(root.querySelectorAll<HTMLElement>('[data-opening-riffle]')).map((leaf) => ({
       leaf,
       outer: leaf.querySelector<HTMLElement>('.opening-riffle-outer'),
+      faces: [
+        leaf.querySelector<HTMLElement>(':scope > .opening-riffle-face.is-front'),
+        leaf.querySelector<HTMLElement>(':scope > .opening-riffle-face.is-back'),
+        leaf.querySelector<HTMLElement>('.opening-riffle-outer > .opening-riffle-face.is-front'),
+        leaf.querySelector<HTMLElement>('.opening-riffle-outer > .opening-riffle-face.is-back'),
+      ],
       shades: Array.from(leaf.querySelectorAll<HTMLElement>('.opening-riffle-shade')),
       casts: [
         one(`.opening-riffle-cast.is-right > [data-opening-riffle-cast="${leaf.dataset.openingRiffle}"]`),
@@ -615,6 +630,8 @@ function collectFrameEls(root: HTMLElement): FrameEls {
     sheets: Array.from(root.querySelectorAll<HTMLElement>('[data-opening-sheet]')),
     cameras: Array.from(root.querySelectorAll<HTMLElement>('[data-opening-camera]')),
     leaf: one('[data-opening-leaf]'),
+    leafFront: one('[data-opening-leaf] > .opening-leaf-face.is-front'),
+    leafBack: one('[data-opening-leaf] > .opening-leaf-face.is-back'),
     shadeFront: one('[data-opening-shade="front"]'),
     shadeBack: one('[data-opening-shade="back"]'),
     castLeft: one('[data-opening-cast="left"]'),
@@ -640,6 +657,19 @@ function put(element: HTMLElement | null, property: string, value: string) {
 function fade(element: HTMLElement | null, opacity: number) {
   put(element, 'opacity', opacity.toFixed(3))
   put(element, 'visibility', opacity > 0.001 ? 'visible' : 'hidden')
+}
+
+// 3D でまわる紙や板の、表と裏のどちらを見せるか（turned：表がこちらを向いた 0° から何度まわったか）。
+// backface-visibility: hidden だけにまかせると、iPhone の Safari では、面の中で別の層に描かれる絵（ズームしているページの絵など）に
+// 効かないことがあり、裏返った表の絵が左右反転して透けて見え、裏の面（次の見開き）が隠れてしまう。
+// そこで、こちらを向いていない面は不透明度 0 にする（visibility では消さない：中の層は fade() で visibility: visible を書くので残ってしまう）。
+// 切りかえるのは紙が真横（90°）を向いて細い線に見えるときなので、切りかわりは目に見えない
+// （カメラがとじ目の真上にない表紙は、真横に見える角度が 90° より手前になるので、呼ぶ側でそのぶんずらす）
+function showSide(front: HTMLElement | null, back: HTMLElement | null, turned: number) {
+  const a = ((turned % 360) + 360) % 360
+  const frontShows = a < 90 || a > 270
+  put(front, 'opacity', frontShows ? '1' : '0')
+  put(back, 'opacity', frontShows ? '0' : '1')
 }
 
 // カメラ（画面の真ん中）の位置を、本の箱の上の % で。本の箱が左へずれているあいだは、そのぶん右になる
@@ -681,6 +711,9 @@ function drawCover(els: FrameEls, angle: number, slide: number, light: number) {
   const sin = Math.sin(rad)
   put(els.cover, 'perspective-origin', `${cameraX(slide).toFixed(2)}% ${CAMERA_Y}%`)
   put(els.hinge, 'transform', `rotateY(${(-angle).toFixed(2)}deg)`)
+  // 表紙が真横（細い線）に見える角度：カメラがとじ目より右にあるぶん、90° より少し手前（86〜90°）
+  const edgeOn = (Math.atan2(COVER_PERSPECTIVE, cameraX(slide) - COVER_HINGE_X) * 180) / Math.PI
+  showSide(els.front, els.back, angle + 90 - edgeOn)
   // 表（表紙の絵）：持ちあがるほど光から顔をそむけて暗くなる
   fade(els.coverShade, 0.5 * clamp01(1 - Math.cos(rad)))
   // 裏（見返し）：真上を過ぎて見えはじめるときは、ページからあふれる光を受けて明るく、倒れきると落ちつく
@@ -759,7 +792,7 @@ function writeRiffle(els: FrameEls, t: number, slide: number) {
   // 左へ渡ったら、あとから来た紙が上。影の入れものは、いちばん上の紙のすぐ下（下に寝ている紙の上）に置く
   let topRight = -1
   let topLeft = -1
-  els.leaves.forEach(({ leaf, outer, shades, casts }, index) => {
+  els.leaves.forEach(({ leaf, outer, faces, shades, casts }, index) => {
     const start = RIFFLE_STARTS[index] ?? 0
     const duration = RIFFLE_DURATIONS[index] ?? 0.5
     const moving = t >= start && t < start + duration
@@ -775,6 +808,9 @@ function writeRiffle(els: FrameEls, t: number, slide: number) {
     const bend = (index === RIFFLE_LAST ? 20 : 30) * Math.sin(Math.PI * p) * (1 - 0.3 * p)
     put(leaf, 'transform', `rotateY(${(-angle).toFixed(2)}deg)`)
     put(outer, 'transform', `rotateY(${bend.toFixed(2)}deg)`)
+    // 内側は紙の角度だけ、外側はしなりのぶん戻った角度で、こちらを向いている面を見せる
+    showSide(faces[0], faces[1], angle)
+    showSide(faces[2], faces[3], angle - bend)
     // 面のかげ：紙が立つほど濃い。濃淡（とじ目の側が濃く、ふちへ向かって薄い）は CSS にあり、
     // 四つの面を同じ割合で動かすので、内側と外側の折れ目で明るさがつながる（紙がなめらかに反って見える）
     const shade = Math.sin(((angle - bend / 2) * Math.PI) / 180)
@@ -937,6 +973,7 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
     const radians = (angle * Math.PI) / 180
     const lift = Math.sin(-radians)
     put(els.leaf, 'transform', `rotateY(${angle.toFixed(2)}deg)`)
+    showSide(els.leafFront, els.leafBack, -angle)
     put(els.shadeFront, 'opacity', (0.46 * clamp01(-angle / 90)).toFixed(3))
     put(els.shadeBack, 'opacity', (0.46 * clamp01((180 + angle) / 90)).toFixed(3))
     // めくっている紙の影は、紙のふち（画面に映る位置）のすぐ外に落ちる

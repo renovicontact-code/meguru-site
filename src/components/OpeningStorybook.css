@@ -342,12 +342,18 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  /* 面の中の絵（ズームしているページの絵など）を、面ごとひとまとまりに描かせる。iPhone の Safari では、
+     まとまっていない面だと中の絵が別の層になり、面の backface-visibility が効かない */
+  isolation: isolate;
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
 }
 
+/* 裏の面は、めくりが真横を過ぎるまで出さない（どちらを見せるかは JS の showSide() で書く。backface-visibility だけでは
+   iPhone の Safari で、ズームしているページの絵が左右反転して透けて見えるため） */
 .opening-leaf-face.is-back {
   transform: rotateY(180deg);
+  opacity: 0;
 }
 
 .opening-leaf-shade {
@@ -630,6 +636,8 @@
   width: 95.938%;
   height: 103.99%;
   transform: rotateY(180deg);
+  /* 表紙が真上を過ぎるまで出さない（どちらの面を見せるかは JS の showSide() で書く） */
+  opacity: 0;
 }
 
 /* 影は表紙の外（.opening-cover-shadow）に置く（回る面にぼかしを置くと、毎フレーム描きなおすことになる） */
@@ -877,6 +885,7 @@
 
 .opening-riffle-face.is-back {
   transform: rotateY(180deg);
+  opacity: 0;
 }
 
 /* 面のかげ：面と同じ大きさで、紙の形のマスクを紙と同じ位置に合わせ（マスクは JSX で指定）、不透明度だけを動かす。
