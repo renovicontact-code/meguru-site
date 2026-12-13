@@ -22,8 +22,14 @@
                   低い胴鳴り（扉や板のような「ばたん」）は入れない（全体を 450 Hz より下で切る）
     sheet0〜2     机とモニターの見開きで、学びのページが 1 枚ずつ本から立ちのぼる（紙が出る瞬間を 0 とする。
                   物語の 22.5／23.25／24.0 秒。OpeningStorybook.css の opening-page-rise：1.6 秒、
-                  cubic-bezier(0.2, 0.75, 0.25, 1)。とじ目から左・まんなか・右へ）。めくりはじめの「ぺり」、
-                  はじかれて舞いあがる紙の風、ほとんど止まったところで小さく「ぱさ」（低い胴鳴りは入れない。400 Hz より下を切る）
+                  cubic-bezier(0.2, 0.75, 0.25, 1)。とじ目から左・まんなか・右へ）。乾いた紙の音にする：
+                  はじかれる瞬間の「かさっ」、舞いあがるあいだの細かくとぎれる「かさかさ」、止まるところで小さく「かさ」。
+                  なめらかな風（「ふわっ」）や部屋の響きは湿って聞こえるので、ほとんど入れない（響きなし。600 Hz より下を切る）
+    asset0〜3     四つの資産の見開きで、資産の絵が 1 つずつページにあらわれる（絵が出はじめる瞬間を 0 とする。
+                  物語の 38.35／39.75／41.15／42.55 秒。OpeningStorybook.css の opening-asset-pop：0.9 秒、
+                  cubic-bezier(0.34, 1.4, 0.5, 1)。0.1 秒で 6 割ほど、0.17 秒でほぼ見え、0.5 秒でいちばんふくらむ）。
+                  やわらかな「ぽわん」と、澄んだ鈴ひとつ（前打ちつき）、まわりに小さなきらめき。鈴の高さは
+                  金融→人的→関係→経験の順に ド・レ・ファ・ラ と上がっていく。絵の位置（左ページ・右ページ）にあわせて左右に置く
 ■ 時刻は OpeningStorybook.tsx の OPEN_UNLOCK・OPEN_AJAR・OPEN_SWING・OPEN_SETTLE・RIFFLE_STARTS・RIFFLE_DURATIONS、
   coverAngle()・riffleEase・easeInOut と同じ（変えたら、ここも合わせて書きなおす）。
 """
@@ -57,6 +63,7 @@ FLIP_BEFORE, FLIP_AFTER = 0.7, 0.5
 # 大きさ（400 ミリ秒ごとのラウドネスの最大、LUFS）。サイトでは OPENING_SFX_GAIN をかけて鳴らす
 TURN_LOUDNESS = -22.0
 SHEET_LOUDNESS = -23.0
+ASSET_LOUDNESS = -23.0
 OPEN_LOUDNESS = -20.5
 REDUCED_LOUDNESS = -22.0
 TP_CEILING = -1.5
@@ -277,12 +284,17 @@ def leaf(rng, start, duration, gain=1.0, size=1.0, pan_width=0.42):
     return out, start
 
 
-def highpass(data, cutoff, order=4):
-    """cutoff Hz より下を切る（2 × n でも 1 列でもよい）。"""
+def highpass(data, cutoff, order=4, pad=0.1):
+    """cutoff Hz より下を切る（2 × n でも 1 列でもよい）。
+    FFT は頭と終わりが輪のようにつながっているので、前後に pad 秒の無音を足してから切り、もとの長さに戻す
+    （足さないと、鳴りはじめの強い音のごく小さな「前ぶれ」が終わりに回りこみ、最後に小さな「ぷつ」が出る）。"""
     n = data.shape[-1]
-    f = np.fft.rfftfreq(n, 1 / SR)
+    p = seconds(pad)
+    padded = np.pad(data, [(0, 0)] * (data.ndim - 1) + [(p, p)])
+    m = padded.shape[-1]
+    f = np.fft.rfftfreq(m, 1 / SR)
     g = 1 / (1 + (cutoff / np.maximum(f, 1.0)) ** order)
-    return np.fft.irfft(np.fft.rfft(data, axis=-1) * g, n, axis=-1)
+    return np.fft.irfft(np.fft.rfft(padded, axis=-1) * g, m, axis=-1)[..., p:p + n]
 
 
 def page_swish(n, speed, rng, bright=1.0):
@@ -314,6 +326,34 @@ def cover_pat(rng):
     n = seconds(0.2)  # paper_tap と同じ長さ
     body = noise_band(n, 300, 1300, rng) * env_ad(n, 0.002, 0.03)
     return 0.5 * body + paper_tap(rng, 1.3, 0.95)
+
+
+def dry_rustle(n, level, rng, bright=1.0, grain=0.004):
+    """乾いた紙がこすれる「かさかさ」：明るいノイズを、ごく細かく不規則にとぎれさせる（なめらかな風にしない）。
+    level：1 標本ごとの大きさ。"""
+    scratch = noise_band(n, 1400 * bright, 7500 * bright, rng) * rough(n, grain, rng, 1.0) ** 2
+    return scratch / (np.std(scratch) + 1e-12) * level
+
+
+def dry_snap(rng, size=1.0, bright=1.0):
+    """乾いた紙の短い「かさっ」：ごく短く明るく、響きのない紙の音（細かい粒が一度にはじける）。"""
+    n = seconds(0.12)
+    t = np.arange(n) / SR
+    burst = noise_band(n, 1000, 7000 * bright, rng) * rough(n, 0.0025, rng, 1.0) * env_ad(n, 0.0006, 0.012 * size)
+    grains = crackle(n, np.where(t < 0.03 * size, 1600.0, 0.0), np.ones(n) * 0.25, rng, 1800, 9500, (0.00005, 0.0002), 0.7)
+    return burst + grains
+
+
+def bell(n, freq, decay, rng, partials=((1.0, 1.0, 1.0), (2.0, 0.5, 0.3), (3.0, 0.3, 0.1), (4.17, 0.18, 0.05)), release=0.4):
+    """澄んだ鈴（チェレスタのような、ほとんど倍音どおりの響き）。partials：(倍率, 減衰の倍率, 大きさ)。
+    響きが n の終わりでぷつっと切れないよう、最後の release 秒でそっと消す。"""
+    t = np.arange(n) / SR
+    tone = sum(a * np.exp(-t / (decay * d)) * np.sin(2 * np.pi * freq * r * t + rng.uniform(0, 2 * np.pi))
+               for r, d, a in partials)
+    tone *= 1 - np.exp(-t / 0.0012)
+    k = min(n, seconds(release))
+    tone[-k:] *= np.cos(0.5 * np.pi * np.linspace(0, 1, k)) ** 2
+    return tone
 
 
 def page_turn(seed, size=1.0, bright=1.0, land_gain=1.0):
@@ -348,10 +388,11 @@ def page_turn(seed, size=1.0, bright=1.0, land_gain=1.0):
 
 def sheet_rise(seed, target_pan, bright=1.0, land_gain=1.0):
     """学びのページが 1 枚、本のとじ目から立ちのぼる（0 秒＝紙が出る瞬間。動きは opening-page-rise と同じ）。
-    出はじめがいちばん速いので、はじかれるような「ぺらっ」から始まり、舞いあがる紙の風が細り、
-    ほとんど止まったところ（動きの 9 割）で小さく「ぱさ」と落ちつく。左右は、とじ目（まんなか）から紙の行き先へ。"""
+    乾いた紙の音：出はじめがいちばん速いので、はじかれる「かさっ」から始まり、舞いあがるあいだは細かくとぎれる
+    「かさかさ」が細り、ほとんど止まったところ（動きの 9 割）で小さく「かさ」と落ちつく。
+    なめらかな風（「ふわっ」）は湿って聞こえるので、ほんの少しだけ。左右は、とじ目（まんなか）から紙の行き先へ。"""
     rng = np.random.default_rng(seed)
-    length = 1.25
+    length = 1.0
     n = seconds(length)
     t = np.arange(n) / SR
     p = rise_ease(t / SHEET_RISE)
@@ -359,18 +400,62 @@ def sheet_rise(seed, target_pan, bright=1.0, land_gain=1.0):
     speed = clamp01(v / max(v.max(), 1e-6))
     pan = target_pan * p
     out = np.zeros((2, n))
-    # 紙が本から離れる「ぺり」と、はじかれる小さな「ぱっ」
-    place(out, crackle(n, np.where(t < 0.045, 1500.0, 0.0), np.ones(n) * 0.3, rng, 2200, 8500), 0.0, 0.0, 0.9)
-    place(out, paper_tap(rng, 0.5, 1.2 * bright), 0.012, 0.0, 0.45)
-    # 舞いあがる紙が切る風（はためき）と、しなる紙のぱりぱり
-    flutter = 1 + 0.4 * np.sin(2 * np.pi * np.cumsum(17 + 10 * speed) / SR) * speed
-    place(out, page_air(n, speed, rng, 1.1 * bright) * flutter * 0.3, 0.0, pan)
-    place(out, crinkle(n, speed ** 0.8, rng, 1.15 * bright, rate=9.0, level=0.13), 0.0, pan)
-    # ほとんど止まったところで「ぱさ」
+    # 紙が本から離れて、はじかれる「かさっ」
+    place(out, dry_snap(rng, 1.3, bright), 0.0, 0.0, 0.85)
+    # 舞いあがるあいだの「かさかさ」：細かくざらついたこすれが動いているあいだ続き、その上にかたまりで強まる（速いほど大きく多く）
+    clump = clumps(n, 14 * speed + 2, rng, (0.008, 0.026)) * speed ** 0.9
+    place(out, dry_rustle(n, 0.05 * speed ** 1.3 + clump * 0.14, rng, bright), 0.0, pan)
+    place(out, crackle(n, 3500 * clump + 20 * speed, 0.2 * clump + 0.004 * speed, rng,
+                       1500 * bright, 9000 * bright, (0.00005, 0.00025), 0.6), 0.0, pan)
+    # 風はほんの少し
+    place(out, page_air(n, speed, rng, 1.2 * bright) * 0.06, 0.0, pan)
+    # ほとんど止まったところで小さく「かさ」
     settled = float(np.argmax(p >= 0.9) / SR)
-    place(out, paper_tap(rng, 0.7, 1.1 * bright), settled, target_pan, 0.3 * land_gain)
-    # 見開きのめくる音と同じく、低いところ（紙が重く聞こえる胴鳴り）は切る
-    return highpass(out, 400)
+    place(out, dry_snap(rng, 0.7, 1.1 * bright), settled, target_pan, 0.35 * land_gain)
+    # 薄い紙なので、低いところ（重く・湿って聞こえる）は切る。紙はまだ少し動いているので、最後の 0.15 秒でそっと消す
+    out = highpass(out, 600)
+    k = seconds(0.15)
+    out[:, -k:] *= np.cos(0.5 * np.pi * np.linspace(0, 1, k)) ** 2
+    return out
+
+
+def asset_appear(seed, note, pan):
+    """資産の絵が 1 つ、ページにあらわれる（0 秒＝絵が出はじめる瞬間。動きは opening-asset-pop と同じ：
+    0.55 倍から 0.9 秒でふくらみ、0.1 秒で 6 割ほど・0.17 秒でほぼ見え、0.5 秒でいちばん大きくなって 1 倍に落ちつく）。
+    やわらかな「ぽわん」（下から上へすべる丸い音）、前打ちつきの澄んだ鈴ひとつ（note の高さ）、
+    絵のまわりに小さなきらめき、水彩がにじむ明るい「しゃら」。"""
+    rng = np.random.default_rng(seed)
+    n = seconds(2.4)
+    t = np.arange(n) / SR
+    out = np.zeros((2, n))
+    # ぽわん：絵がふくらみながら出てくる（0.06 秒で高さが上がりきる）
+    f0 = note / 2
+    glide = f0 * (0.7 + 0.3 * span(0.0, 0.06, t) ** 0.6)
+    phase = 2 * np.pi * np.cumsum(glide) / SR
+    pop = (np.sin(phase) + 0.25 * np.sin(2 * phase)) * env_ad(n, 0.004, 0.085)
+    place(out, pop, 0.0, pan * 0.6, 0.5)
+    # 鈴：4 度下の前打ちを小さく、本音を 0.07 秒に（絵がふくらみながら半分ほど見えてきたころ。音が少し先に立つほうが、
+    # 絵があらわれた音に聞こえる）。響きは 2.2 秒の終わりでそっと消す（n の中に収まるように）
+    m = seconds(2.2)
+    place(out, bell(m, note * 0.75, 0.22, rng), 0.0, pan * 0.8, 0.26)
+    place(out, bell(m, note, 0.75, rng), 0.07, pan, 0.8)
+    # きらめき：ガラスの小さな粒（はっきりした高さにしない）。絵がふくらむあいだ（〜0.7 秒）に散らす
+    times = np.sort(0.11 + 0.6 * rng.random(8) ** 1.3)
+    for when in times:
+        k = seconds(0.35)
+        tt = np.arange(k) / SR
+        f = rng.uniform(3200, 7200)
+        grain = sum(a * np.exp(-tt / d) * np.sin(2 * np.pi * f * r * tt + rng.uniform(0, 2 * np.pi))
+                    for r, d, a in ((1.0, rng.uniform(0.05, 0.12), 1.0), (2.76, 0.035, 0.4)))
+        grain *= 1 - np.exp(-tt / 0.0012)
+        place(out, grain, when, float(np.clip(pan + rng.uniform(-0.25, 0.25), -1, 1)), 0.2 * (1 - 0.6 * (when - 0.11) / 0.6))
+    # 水彩がにじむ「しゃら」：ごく小さく明るい空気
+    swell = noise_band(n, 3000, 11000, rng) * span(0.02, 0.18, t) ** 2 * np.exp(-np.maximum(t - 0.18, 0) / 0.35) * 0.03
+    place(out, swell, 0.0, pan)
+    # 残りの小さな響きも、n の終わりで切れないように最後の 0.2 秒でそっと消す
+    k = seconds(0.2)
+    out[:, -k:] *= np.cos(0.5 * np.pi * np.linspace(0, 1, k)) ** 2
+    return highpass(out, 250)
 
 
 def cover_open(seed, reduced=False):
@@ -452,9 +537,16 @@ SEGMENTS = [
     ('turn1', lambda: finish(page_turn(7400, size=1.06, bright=0.95, land_gain=1.1), TURN_LOUDNESS, room=0.05)),
     ('turn2', lambda: finish(page_turn(7500, size=0.94, bright=1.06, land_gain=0.9), TURN_LOUDNESS, room=0.05)),
     # 学びのページの行き先（LEARNING_PAGE_PLACES の x＝25・50・67%）にあわせて、左・まんなか・少し右へ
-    ('sheet0', lambda: finish(sheet_rise(7600, -0.45, 1.0), SHEET_LOUDNESS, tail=0.25, room=0.12)),
-    ('sheet1', lambda: finish(sheet_rise(7700, 0.0, 1.06, 0.9), SHEET_LOUDNESS, tail=0.25, room=0.12)),
-    ('sheet2', lambda: finish(sheet_rise(7800, 0.3, 0.95, 1.1), SHEET_LOUDNESS, tail=0.25, room=0.12)),
+    # 乾いた紙の音なので、部屋の響きはつけない
+    ('sheet0', lambda: finish(sheet_rise(7600, -0.45, 1.0), SHEET_LOUDNESS, tail=0.12, room=0.0)),
+    ('sheet1', lambda: finish(sheet_rise(7700, 0.0, 1.06, 0.9), SHEET_LOUDNESS, tail=0.12, room=0.0)),
+    ('sheet2', lambda: finish(sheet_rise(7800, 0.3, 0.95, 1.1), SHEET_LOUDNESS, tail=0.12, room=0.0)),
+    # 資産の絵の位置（FOUR_ASSET_PLACES の x＝28・30・69・71%）にあわせて左・左・右・右へ。
+    # 鈴の高さは ド・レ・ファ・ラ（C6・D6・F6・A6）と上がっていく
+    ('asset0', lambda: finish(asset_appear(8100, 1046.50, -0.36), ASSET_LOUDNESS, tail=0.35)),
+    ('asset1', lambda: finish(asset_appear(8200, 1174.66, -0.33), ASSET_LOUDNESS, tail=0.35)),
+    ('asset2', lambda: finish(asset_appear(8300, 1396.91, 0.33), ASSET_LOUDNESS, tail=0.35)),
+    ('asset3', lambda: finish(asset_appear(8400, 1760.00, 0.36), ASSET_LOUDNESS, tail=0.35)),
 ]
 GAP = 0.4    # 音と音のあいだの無音（mp3 の頭の遅れ・前後のにじみがとなりにかからないように）
 

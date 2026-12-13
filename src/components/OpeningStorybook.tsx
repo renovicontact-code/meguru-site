@@ -342,22 +342,28 @@ const OVERLAY_SCHEDULES = OPENING_SPREADS.map(overlaySchedule)
 // 絵本の時計がこの時刻を通りすぎたときに、効果音を鳴らす（曲の時計とは別。テロップで止まっていても絵とずれない）。
 // 表紙：封がとける瞬間（OPEN_UNLOCK）。見開き：めくりはじめ（T−0.7）。「動きを減らす」のときはめくらずにフェードで
 // 切りかわる（T−0.3〜T+0.3）が、同じ時刻から鳴らすと、紙が着地する音がフェードの終わり（T+0.35 ごろ）にそろう。
-// 学びのページ（learning-pages）：1 枚ずつ本から立ちのぼる時刻（重ねた絵が出る時刻）に、紙がはじかれて舞う音。
+// 学びのページ（learning-pages）：1 枚ずつ本から立ちのぼる時刻（重ねた絵が出る時刻）に、乾いた紙がはじかれて舞う音。
+// 四つの資産（four-assets）：資産の絵が 1 つずつあらわれる時刻に、「ぽわん」と鈴（ド・レ・ファ・ラと上がっていく）。
 // 音そのものは tools/opening-audio/sfx.py でつくる（時刻を変えたら、そちらも合わせる）
 // floor：そのきっかけの直前の止まり場所（テロップを見せてタップを待つ時刻）。これより前には鳴らさない
 type SoundCue = { at: number; floor: number; effect: OpeningEffect }
 type FiredEffect = { effect: OpeningEffect; at: number; fireAt: number; t: number; lead: number; rate: number }
 const TURN_EFFECTS: readonly OpeningEffect[] = ['turn0', 'turn1', 'turn2']
 const SHEET_EFFECTS: readonly OpeningEffect[] = ['sheet0', 'sheet1', 'sheet2']
+const ASSET_EFFECTS: readonly OpeningEffect[] = ['asset0', 'asset1', 'asset2', 'asset3']
+
+// 重ねた絵が 1 つずつ出る時刻に、effects を順に鳴らす（その重ね絵のある見開きだけ）
+const overlayCues = (overlay: OpeningOverlay, effects: readonly OpeningEffect[]) => OPENING_SPREADS.flatMap((spread) => (spread.overlay === overlay
+  ? OVERLAY_SCHEDULES[spread.index].map((at, k) => ({ at, effect: effects[k % effects.length] }))
+  : []))
 
 const holdBefore = (at: number) => OPENING_CAPTIONS.reduce((latest, caption) => (caption.hold < at && caption.hold > latest ? caption.hold : latest), Number.NEGATIVE_INFINITY)
 
 function soundCues(reduced: boolean): SoundCue[] {
   const turns = OPENING_SPREADS.slice(1).map((spread, k) => ({ at: spread.start - OPENING_FLIP_BEFORE, effect: TURN_EFFECTS[k % TURN_EFFECTS.length] }))
-  const sheets = OPENING_SPREADS.flatMap((spread) => (spread.overlay === 'learning-pages'
-    ? OVERLAY_SCHEDULES[spread.index].map((at, k) => ({ at, effect: SHEET_EFFECTS[k % SHEET_EFFECTS.length] }))
-    : []))
-  return [{ at: OPEN_UNLOCK, effect: reduced ? 'open-reduced' : 'open' } as const, ...turns, ...sheets]
+  const sheets = overlayCues('learning-pages', SHEET_EFFECTS)
+  const assets = overlayCues('four-assets', ASSET_EFFECTS)
+  return [{ at: OPEN_UNLOCK, effect: reduced ? 'open-reduced' : 'open' } as const, ...turns, ...sheets, ...assets]
     .sort((a, b) => a.at - b.at)
     .map((cue) => ({ ...cue, floor: holdBefore(cue.at) }))
 }
