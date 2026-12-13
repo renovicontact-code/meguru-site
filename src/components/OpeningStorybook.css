@@ -40,6 +40,16 @@
     #051223;
 }
 
+/* 「動きを減らす」：サイトの html.motion-reduced と同じく、CSS の動き（文字・スキップのあらわれ方など）はすぐに終える。
+   学びのページの画面では html.motion-reduced を付けないので、ここで同じことをする */
+.opening-storybook.is-learning.is-reduced *,
+.opening-storybook.is-learning.is-reduced *::before,
+.opening-storybook.is-learning.is-reduced *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
 .opening-storybook.is-learning .opening-stage,
 .opening-storybook.is-learning .opening-captions {
   opacity: 0;

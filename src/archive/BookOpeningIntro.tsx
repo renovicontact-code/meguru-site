@@ -11,7 +11,7 @@ import { OPENING_BOOK_ART, OPENING_BOOK_WORN_ART } from '@/lib/opening-assets'
 // シーン8でエコーの本の姿を選んだあとは、選んだ本（斜めに置いた閉じた本の絵）が現れて光り、
 // 本の上から学びのページが光とともに浮き上がる（選んだ本には、正面の表紙やひらいた本の絵がないため）。
 // 静止設定：本を短く見せて、フェードでコレクションへ。どちらもタップ・キー操作で飛ばせる。
-export default function BookOpeningIntro({ reduced, onReveal, onDone, onSkipButton }: { reduced: boolean; onReveal: () => void; onDone: () => void; onSkipButton?: () => void }) {
+export default function BookOpeningIntro({ reduced, onReveal, onDone, onSkipButton }: { reduced: boolean; onReveal: () => void; onDone: () => void; onSkipButton?: (point: { x: number; y: number } | null) => void }) {
   const { wear } = useWornPages()
   const book = useEchoBook()
   if (book.chosen) return <ChosenBookIntro cover={wear === 'intact' ? book.cover : book.wornCover} reduced={reduced} onReveal={onReveal} onDone={onDone} />

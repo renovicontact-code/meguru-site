@@ -639,6 +639,19 @@ function ReviewLearning({ book, session, question, onComplete, onBack }: { book:
   )
 }
 
+// 押した場所に広がる光の輪（学びのページの画面に置く。CSS は echo-archive.css の .archive-touch-ring）
+function addTouchRing(shell: HTMLElement, x: number, y: number, locked: boolean) {
+  const ring = document.createElement('span')
+  ring.className = `archive-touch-ring${locked ? ' is-locked' : ''}`
+  ring.setAttribute('aria-hidden', 'true')
+  ring.style.left = `${x}px`
+  ring.style.top = `${y}px`
+  shell.appendChild(ring)
+  const remove = () => ring.remove()
+  ring.addEventListener('animationend', remove, { once: true })
+  window.setTimeout(remove, 1000)
+}
+
 type ActiveQuestion = { bookId: string; questionId: string; purpose: QuestionPurpose; assignmentId?: string; reviewSessionId?: string; returnTo?: Screen }
 type Props = {
   onExit: () => void
@@ -799,15 +812,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
       if (reducedRef.current || event.button > 0) return
       const control = controlOf(event.target)
       if (!control || (control as HTMLButtonElement).disabled) return
-      const ring = document.createElement('span')
-      ring.className = `archive-touch-ring${control.getAttribute('aria-disabled') === 'true' ? ' is-locked' : ''}`
-      ring.setAttribute('aria-hidden', 'true')
-      ring.style.left = `${event.clientX}px`
-      ring.style.top = `${event.clientY}px`
-      shellElement.appendChild(ring)
-      const remove = () => ring.remove()
-      ring.addEventListener('animationend', remove, { once: true })
-      window.setTimeout(remove, 1000)
+      addTouchRing(shellElement, event.clientX, event.clientY, control.getAttribute('aria-disabled') === 'true')
     }
     shellElement.addEventListener('click', onClick)
     shellElement.addEventListener('pointerdown', onPointerDown, { passive: true })
@@ -1032,7 +1037,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
       <Atmosphere quiet={quiet} />
       {!storyLearning && <Header screen={screen} soundOn={state.soundOn} onSound={toggleSound} onLibrary={openLibrary} onManage={() => openManage(canManage ? undefined : 'gifts')} onSettings={() => { setSettingsOpen(true); setConfirmReset(false) }} onExit={exitToTop} canManage={canManage} />}
       {renderScreen()}
-      {showBookIntro && <BookOpeningIntro reduced={reduced} onReveal={() => setBookIntro('revealing')} onDone={() => setBookIntro('done')} onSkipButton={() => sound('tap')} />}
+      {showBookIntro && <BookOpeningIntro reduced={reduced} onReveal={() => setBookIntro('revealing')} onDone={() => setBookIntro('done')} onSkipButton={(point) => { sound('tap'); if (point && shellElement && !reduced) addTouchRing(shellElement, point.x, point.y, false) }} />}
       {tutorialOpen && screen === 'collection' && bookIntro === 'done' && (
         <ArchiveTutorial
           reduced={reduced}

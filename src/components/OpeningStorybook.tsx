@@ -2275,8 +2275,9 @@ type LearningBookOpeningProps = {
   onReveal: () => void
   /** 薄れおえたとき */
   onDone: () => void
-  /** スキップのボタンを押したとき（学びのページのボタンの音を鳴らす。この演出は学びのページの画面の外に置くため、画面のボタンの音が自動では鳴らない） */
-  onSkipButton?: () => void
+  /** スキップのボタンを押したとき（学びのページのボタンの音と光の輪を出す。この演出は学びのページの画面の外に置くため、画面のボタンの音と輪が自動では出ない）。
+   *  point：押した場所（キー操作で押したときは null） */
+  onSkipButton?: (point: { x: number; y: number } | null) => void
 }
 
 export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, onSkipButton }: LearningBookOpeningProps) {
@@ -2401,7 +2402,7 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
 
         <div className="opening-topbar">
           <div className="opening-controls">
-            <button type="button" className="opening-pill opening-skip" onClick={(event) => { event.stopPropagation(); if (!exitRef.current) onSkipButton?.(); skip() }}>スキップ</button>
+            <button type="button" className="opening-pill opening-skip" onClick={(event) => { event.stopPropagation(); if (!exitRef.current) onSkipButton?.(event.detail > 0 ? { x: event.clientX, y: event.clientY } : null); skip() }}>スキップ</button>
           </div>
         </div>
 
