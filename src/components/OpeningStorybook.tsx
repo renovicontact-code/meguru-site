@@ -23,7 +23,6 @@ import {
   OPENING_INTRO_TIMING,
   OPENING_OVERLAY_CLEAR_BEFORE,
   OPENING_OVERLAY_FADE_SECONDS,
-  OPENING_SPREAD_SECONDS,
   OPENING_SPREADS,
   OPENING_STORYBOARD,
   fillOpeningTemplate,
@@ -343,17 +342,23 @@ const OVERLAY_SCHEDULES = OPENING_SPREADS.map(overlaySchedule)
 // 絵本の時計がこの時刻を通りすぎたときに、効果音を鳴らす（曲の時計とは別。テロップで止まっていても絵とずれない）。
 // 表紙：封がとける瞬間（OPEN_UNLOCK）。見開き：めくりはじめ（T−0.7）。「動きを減らす」のときはめくらずにフェードで
 // 切りかわる（T−0.3〜T+0.3）が、同じ時刻から鳴らすと、紙が着地する音がフェードの終わり（T+0.35 ごろ）にそろう。
+// 学びのページ（learning-pages）：1 枚ずつ本から立ちのぼる時刻（重ねた絵が出る時刻）に、紙がはじかれて舞う音。
 // 音そのものは tools/opening-audio/sfx.py でつくる（時刻を変えたら、そちらも合わせる）
 // floor：そのきっかけの直前の止まり場所（テロップを見せてタップを待つ時刻）。これより前には鳴らさない
 type SoundCue = { at: number; floor: number; effect: OpeningEffect }
 type FiredEffect = { effect: OpeningEffect; at: number; fireAt: number; t: number; lead: number }
 const TURN_EFFECTS: readonly OpeningEffect[] = ['turn0', 'turn1', 'turn2']
+const SHEET_EFFECTS: readonly OpeningEffect[] = ['sheet0', 'sheet1', 'sheet2']
 
 const holdBefore = (at: number) => OPENING_CAPTIONS.reduce((latest, caption) => (caption.hold < at && caption.hold > latest ? caption.hold : latest), Number.NEGATIVE_INFINITY)
 
 function soundCues(reduced: boolean): SoundCue[] {
   const turns = OPENING_SPREADS.slice(1).map((spread, k) => ({ at: spread.start - OPENING_FLIP_BEFORE, effect: TURN_EFFECTS[k % TURN_EFFECTS.length] }))
-  return [{ at: OPEN_UNLOCK, effect: reduced ? 'open-reduced' : 'open' } as const, ...turns]
+  const sheets = OPENING_SPREADS.flatMap((spread) => (spread.overlay === 'learning-pages'
+    ? OVERLAY_SCHEDULES[spread.index].map((at, k) => ({ at, effect: SHEET_EFFECTS[k % SHEET_EFFECTS.length] }))
+    : []))
+  return [{ at: OPEN_UNLOCK, effect: reduced ? 'open-reduced' : 'open' } as const, ...turns, ...sheets]
+    .sort((a, b) => a.at - b.at)
     .map((cue) => ({ ...cue, floor: holdBefore(cue.at) }))
 }
 
@@ -421,7 +426,13 @@ const cameraTransform = (camera: Camera) => (
 
 function deriveView(t: number, reduced: boolean, prev: View | null): View {
   const last = OPENING_SPREADS.length - 1
-  const section = t < OPENING_INTRO_SECONDS || last < 0 ? -1 : Math.min(last, Math.floor((t - OPENING_INTRO_SECONDS) / OPENING_SPREAD_SECONDS))
+  // いまの見開き：始まりの時刻が t 以前の、いちばんあとの見開き（見開きによって長さがちがう）
+  let section = -1
+  if (t >= OPENING_INTRO_SECONDS) {
+    for (let k = last; k >= 0; k--) {
+      if (OPENING_SPREADS[k].start <= t) { section = k; break }
+    }
+  }
   const before = reduced ? CROSSFADE_HALF : OPENING_FLIP_BEFORE
   const after = reduced ? CROSSFADE_HALF : OPENING_FLIP_AFTER
   let main = -1

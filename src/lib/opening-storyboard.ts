@@ -24,6 +24,8 @@ export type OpeningSpread = {
   overlayLabels?: string[]
   // 見開きの始まりからの秒
   captions: OpeningCaption[]
+  // この見開きを何こま見せるか（1 こま＝9 秒＝3 小節。なければ 1）。2 なら、めくらずに同じ絵のまま次のテロップへ続ける
+  slots?: number
   musicMood?: string
 }
 
@@ -138,38 +140,27 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
       camera: 'push-in',
       overlay: 'none',
       captions: [
-        { text: '資産形成を学び、行動の習慣を作る\nめぐるマネーサロン。', start: 0.9, end: 4.5 },
+        { text: '資産形成を学び、行動の習慣を作る\n[[めぐるマネーサロン]]。', start: 0.9, end: 4.5 },
         { text: '資産形成の学びができるだけではなく、\nそれを毎日実践するための環境があります。', start: 4.8, end: 8.2 },
       ],
       musicMood: '夜明け。7.0秒の光のあと、9.0秒の小節の頭でオルゴールが主題をはじめて歌う。弦はうすく、ハープは根音だけ。へ長調、mp。ゆっくりと、景色がひらけていく驚きを。',
     },
     {
       id: 'pages',
-      purpose: 'まずは動画で学ぶ。サロンの小屋の机に置いた、動画を映すガラスのモニターを見せる。見終えるたびに学びのページ（初級・中級・上級）が生まれ、学びの書にたまっていくことを、本から一枚ずつ立ちのぼる紙で見せる。1枚目の紙はテロップBと同じ4.5秒に出し、3枚とも7.5秒（重ねた絵が消えはじめる時刻）より前に出きる。カメラはモニターへゆっくり寄る。',
+      purpose: 'まずは動画で学ぶ。サロンの小屋の机に置いた、動画を映すガラスのモニターを見せる。見終えるたびに学びのページ（初級・中級・上級）が生まれ、学びの書にたまっていくことを、本から一枚ずつ立ちのぼる紙で見せる。1枚目の紙はテロップBと同じ4.5秒に出し、3枚とも6.0秒までに出きる。そのまま同じ絵と紙を見せたまま（めくらずに2こま）、集めたページは取っておくように、そのページはいつか誰かを救う道具になる、と続ける（相棒の名前やしくみはここでは出さない）。「誰かを救う道具」に色をつける。カメラはモニターへゆっくり寄る。',
       illustration: 'meguru/assets/wall-emblem-monitor.webp',
       focus: { x: 0.4, y: 0.55 },
       camera: 'push-in',
       overlay: 'learning-pages',
       overlayTimes: [4.5, 5.25, 6],
+      slots: 2,
       captions: [
         { text: 'まずは、動画で学習しよう。', start: 0.9, end: 4.2 },
         { text: '見終えるたびに、\n学びの書にページがふえる。', start: 4.5, end: 8.2 },
+        { text: '集めたページは、\u200b取っておいて。', start: 9.9, end: 13.5 },
+        { text: 'きっと[[誰かを救う道具]]になるから。', start: 13.8, end: 17.2 },
       ],
-      musicMood: 'やさしく、興味しんしん。主題のつづきで高いファまで上り、ハープが4分音符で歩きだす。学びのページが立ちのぼる22.5／23.25／24.0秒（見開き内4.5／5.25／6.0）に、小さなガラスのきらめきを一つずつ、拍の上で。',
-    },
-    {
-      id: 'companion',
-      purpose: '集めたページは取っておくように、と伝える。そのページは、いつか誰かを救う道具になる（相棒の名前やしくみはここでは出さない）。「誰かを救う道具」に色をつける。金の光の粒がページから相棒へ立ちのぼる。focus x を0.2にして、相棒の顔が本のとじ目にかからず右ページに収まるようにした。',
-      illustration: 'learning-story/03-sharing.webp',
-      focus: { x: 0.2, y: 0.45 },
-      camera: 'drift',
-      overlay: 'glow',
-      overlayTimes: [1.5],
-      captions: [
-        { text: '集めたページは、\u200b取っておいて。', start: 0.9, end: 4.5 },
-        { text: 'きっと[[誰かを救う道具]]になるから。', start: 4.8, end: 8.2 },
-      ],
-      musicMood: 'あたたかく、やわらかく。27.0秒の偽終止（Dm）から木管が中間部の旋律を歌い、ハープの8分音符とはじく低音が支える。28.5秒から金の粒が立ちのぼるのに合わせて少しふくらみ、「誰かを救う道具になるから」で落ち着く。',
+      musicMood: 'やさしく、興味しんしん。主題のつづきで高いファまで上り、ハープが4分音符で歩きだす。学びのページが立ちのぼる22.5／23.25／24.0秒（見開き内4.5／5.25／6.0）に、小さなガラスのきらめきを一つずつ、拍の上で。27.0秒の偽終止（Dm）から木管が中間部の旋律を歌い、「誰かを救う道具になるから」で落ち着く。',
     },
     {
       id: 'assets',
@@ -248,9 +239,16 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
 
 /* ---------- ここから下は、上の絵コンテから組み立てる値 ---------- */
 
-/** 見開き index（0 始まり）が始まる、物語の時刻（秒） */
+/** 見開きを何こま見せるか（1 こま＝OPENING_SPREAD_SECONDS 秒） */
+function openingSpreadSlots(spread: OpeningSpread | undefined): number {
+  const slots = spread?.slots
+  return typeof slots === 'number' && Number.isFinite(slots) && slots >= 1 ? Math.round(slots) : 1
+}
+
+/** 見開き index（0 始まり）が始まる、物語の時刻（秒）。前の見開きのこま数ぶん、あとになる */
 export function openingSpreadStart(index: number): number {
-  return OPENING_INTRO_SECONDS + index * OPENING_SPREAD_SECONDS
+  const before = OPENING_STORYBOARD.spreads.slice(0, index).reduce((sum, spread) => sum + openingSpreadSlots(spread), 0)
+  return OPENING_INTRO_SECONDS + before * OPENING_SPREAD_SECONDS
 }
 
 /** 絵コンテの絵を、サイト内の URL にする（紙だけは null）。
@@ -270,19 +268,22 @@ const clamp01 = (value: unknown, fallback = 0.5) => (
 export type OpeningSpreadView = OpeningSpread & {
   index: number
   start: number
+  // 見せる長さ（秒）
+  seconds: number
   url: string | null
   painterly: boolean
   focusX: number
   focusY: number
 }
 
-// 蔵書票の時刻までに始まる見開きだけを使う（音楽の格子は固定なので、7 見開きまで）
+// 蔵書票の時刻までに始まる見開きだけを使う（音楽の格子は固定なので、72 秒まで。9 秒のこまが 7 つ）
 export const OPENING_SPREADS: OpeningSpreadView[] = OPENING_STORYBOARD.spreads
   .filter((_, index) => openingSpreadStart(index) < OPENING_BOOKPLATE_AT)
   .map((spread, index) => ({
     ...spread,
     index,
     start: openingSpreadStart(index),
+    seconds: openingSpreadSlots(spread) * OPENING_SPREAD_SECONDS,
     url: openingIllustrationUrl(spread.illustration),
     painterly: OPENING_PAINTERLY_ILLUSTRATIONS.includes(spread.illustration),
     focusX: clamp01(spread.focus?.x),
@@ -293,14 +294,15 @@ export type OpeningTimedCaption = { text: string; start: number; end: number; ho
 
 /* ---------- タップで進む絵本 ----------
    絵本は、テロップを一つ見せるごとに物語の時計を止め、画面をタップ（Enter・スペース・→）するまで待つ。
-   止める時刻は、テロップが消えはじめる 0.35 秒前。重ねた絵のある見開きでは、重ねた絵が消えはじめる前（見開きの 7.3 秒）までに止め、
+   止める時刻は、テロップが消えはじめる 0.35 秒前。重ねた絵のある見開きでは、重ねた絵が消えはじめる前（9 秒の見開きなら 7.3 秒、2 こまなら 16.3 秒）までに止め、
    読んでいるあいだに絵が消えないようにする。テロップが出きる（0.5 秒）より前には止めない。 */
 export const OPENING_HOLD_BEFORE_END = 0.35
 export const OPENING_HOLD_AFTER_START = 0.5
-const OPENING_HOLD_LATEST_WITH_OVERLAY = OPENING_SPREAD_SECONDS - OPENING_OVERLAY_CLEAR_BEFORE - OPENING_OVERLAY_FADE_SECONDS - 0.2
+const OPENING_HOLD_LATEST_WITH_OVERLAY = -(OPENING_OVERLAY_CLEAR_BEFORE + OPENING_OVERLAY_FADE_SECONDS + 0.2)
 
-function captionHold(caption: OpeningCaption, overlay: boolean): number {
-  const latest = overlay ? Math.min(caption.end - OPENING_HOLD_BEFORE_END, OPENING_HOLD_LATEST_WITH_OVERLAY) : caption.end - OPENING_HOLD_BEFORE_END
+// seconds：その見開きを見せる長さ（重ねた絵が消えはじめる前に止めるため）
+function captionHold(caption: OpeningCaption, overlay: boolean, seconds = OPENING_SPREAD_SECONDS): number {
+  const latest = overlay ? Math.min(caption.end - OPENING_HOLD_BEFORE_END, seconds + OPENING_HOLD_LATEST_WITH_OVERLAY) : caption.end - OPENING_HOLD_BEFORE_END
   const given = typeof caption.hold === 'number' && Number.isFinite(caption.hold) ? caption.hold : latest
   return Math.max(caption.start + OPENING_HOLD_AFTER_START, Math.min(given, caption.end - 0.05))
 }
@@ -319,7 +321,7 @@ export const OPENING_CAPTIONS: OpeningTimedCaption[] = [
     text: caption.text,
     start: spread.start + caption.start,
     end: spread.start + caption.end,
-    hold: spread.start + captionHold(caption, spread.overlay !== 'none'),
+    hold: spread.start + captionHold(caption, spread.overlay !== 'none', spread.seconds),
     key: `${spread.id}-${spread.index}-${index}`,
     spread: spread.index,
   }))),

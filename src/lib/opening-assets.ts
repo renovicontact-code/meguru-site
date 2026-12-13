@@ -22,12 +22,15 @@ export const OPENING_LEARNING_PAGES = [
   'meguru/scene3/assets/learning-page-advanced.webp',
 ] as const
 
-// 四つの財産（お金・自分・つながり・経験）。後ろに敷く水彩のにじみの色も、ここで決める
+// 四つの財産（お金・自分・つながり・経験）。後ろに敷く水彩のにじみの色も、ここで決める。
+// にじみは重ね方（mix-blend-mode）を使わずに、ふつうに重ねる（Safari では、消えていく途中の乗算の重ねが黒く出る）。
+// そのため色は、乗算で重ねたときの見え方にそろえて、紙の色（251, 243, 223）をかけた値にしてある
+// （もとの色：お金 232,186,98／自分 141,190,132／つながり 232,156,170／経験 128,150,214）
 export const OPENING_FOUR_ASSETS = [
-  { key: 'financial', src: 'video-learning/assets/asset-financial.webp', wash: '232, 186, 98' },
-  { key: 'human', src: 'video-learning/assets/asset-human.webp', wash: '141, 190, 132' },
-  { key: 'relationship', src: 'video-learning/assets/asset-relationship.webp', wash: '232, 156, 170' },
-  { key: 'experience', src: 'video-learning/assets/asset-experience.webp', wash: '128, 150, 214' },
+  { key: 'financial', src: 'video-learning/assets/asset-financial.webp', wash: '228, 177, 86' },
+  { key: 'human', src: 'video-learning/assets/asset-human.webp', wash: '139, 181, 115' },
+  { key: 'relationship', src: 'video-learning/assets/asset-relationship.webp', wash: '228, 149, 149' },
+  { key: 'experience', src: 'video-learning/assets/asset-experience.webp', wash: '126, 143, 187' },
 ] as const
 
 // 相棒（エコー）の、生まれたばかりの三つの姿

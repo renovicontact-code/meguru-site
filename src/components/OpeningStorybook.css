@@ -1105,7 +1105,8 @@
   height: 100%;
 }
 
-/* four-assets：水彩のにじみの上に、四つの財産 */
+/* four-assets：水彩のにじみの上に、四つの財産。にじみは乗算（multiply）で重ねない：重ねた絵が消えていく途中（opacity の変化中）、
+   Safari は乗算の重ねを透明な黒の上で計算してしまい、にじみが黒いかたまりになって、ページが一瞬黒く見える */
 .opening-ov-asset {
   position: absolute;
   left: var(--x);
@@ -1141,7 +1142,6 @@
     radial-gradient(circle at 62% 60%, rgba(var(--wash), 0.3), transparent 55%),
     radial-gradient(circle at 50% 50%, rgba(var(--wash), 0.16), transparent 70%);
   filter: blur(0.35cqw);
-  mix-blend-mode: multiply;
   transform: translate(-50%, -50%);
   animation: opening-wash 1.4s ease-out var(--opening-delay, 0s) both;
 }

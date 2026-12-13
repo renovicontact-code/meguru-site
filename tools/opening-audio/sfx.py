@@ -5,7 +5,7 @@
 必要なもの: numpy と ffmpeg（libmp3lame）。音はすべてここで合成する（外部の素材は使わない）。
         読みこみ・残響・ラウドネスの測り方は render.py（ムービーの曲）と同じものを使う。
 
-■ 鳴らし方（サイト側 src/lib/opening-audio.ts の OPENING_EFFECTS と、OpeningStorybook.tsx の SOUND_CUES）
+■ 鳴らし方（サイト側 src/lib/opening-audio.ts の OPENING_EFFECTS と、OpeningStorybook.tsx の soundCues()）
   曲の時計とは別に、絵本の時計（タップで止まる）が「その時刻」を通りすぎたときに鳴らす。
   ファイルの中の位置（頭）と長さは、下の SEGMENTS を書きだしたときに表示する。TS の表を同じ値にすること。
     open          表紙がひらく（物語の 5.85 秒＝封がとける瞬間を 0 とする）
@@ -17,6 +17,10 @@
     open-reduced  「動きを減らす」のとき：表紙はフェードで消え、ページはめくれない。封がとける音と、やわらかい風だけ
     turn0〜2      見開きをめくる（めくりはじめ＝T-0.7 を 0 とする。1.2 秒で右から左へ。いちばん速いのは 0.6 秒、
                   紙が着地するのは 1.1 秒ごろ）。同じ音が続かないよう 3 種類を順に使う
+    sheet0〜2     机とモニターの見開きで、学びのページが 1 枚ずつ本から立ちのぼる（紙が出る瞬間を 0 とする。
+                  物語の 22.5／23.25／24.0 秒。OpeningStorybook.css の opening-page-rise：1.6 秒、
+                  cubic-bezier(0.2, 0.75, 0.25, 1)。とじ目から左・まんなか・右へ）。めくりはじめの「ぺり」、
+                  はじかれて舞いあがる紙の風、ほとんど止まったところで小さく「ぱさ」
 ■ 時刻は OpeningStorybook.tsx の OPEN_UNLOCK・OPEN_AJAR・OPEN_SWING・OPEN_SETTLE・RIFFLE_STARTS・RIFFLE_DURATIONS、
   coverAngle()・riffleEase・easeInOut と同じ（変えたら、ここも合わせて書きなおす）。
 """
@@ -49,6 +53,7 @@ FLIP_BEFORE, FLIP_AFTER = 0.7, 0.5
 
 # 大きさ（400 ミリ秒ごとのラウドネスの最大、LUFS）。サイトでは OPENING_SFX_GAIN をかけて鳴らす
 TURN_LOUDNESS = -20.5
+SHEET_LOUDNESS = -23.0
 OPEN_LOUDNESS = -18.5
 REDUCED_LOUDNESS = -22.0
 TP_CEILING = -1.5
@@ -82,6 +87,8 @@ def cubic_bezier(x1, y1, x2, y2):
 
 
 swing_ease = cubic_bezier(0.42, 0.0, 0.62, 0.96)
+rise_ease = cubic_bezier(0.2, 0.75, 0.25, 1.0)
+SHEET_RISE = 1.6
 pop_ease = cubic_bezier(0.2, 0.9, 0.3, 1.25)
 riffle_ease = cubic_bezier(0.36, 0.02, 0.3, 1.0)
 
@@ -336,6 +343,32 @@ def page_turn(seed, size=1.0, bright=1.0, land_gain=1.0):
     return out
 
 
+def sheet_rise(seed, target_pan, bright=1.0, land_gain=1.0):
+    """学びのページが 1 枚、本のとじ目から立ちのぼる（0 秒＝紙が出る瞬間。動きは opening-page-rise と同じ）。
+    出はじめがいちばん速いので、はじかれるような「ぺらっ」から始まり、舞いあがる紙の風が細り、
+    ほとんど止まったところ（動きの 9 割）で小さく「ぱさ」と落ちつく。左右は、とじ目（まんなか）から紙の行き先へ。"""
+    rng = np.random.default_rng(seed)
+    length = 1.25
+    n = seconds(length)
+    t = np.arange(n) / SR
+    p = rise_ease(t / SHEET_RISE)
+    v = speed_of(p * 180)
+    speed = clamp01(v / max(v.max(), 1e-6))
+    pan = target_pan * p
+    out = np.zeros((2, n))
+    # 紙が本から離れる「ぺり」と、はじかれる小さな「ぱっ」
+    place(out, crackle(n, np.where(t < 0.045, 1500.0, 0.0), np.ones(n) * 0.3, rng, 2200, 8500), 0.0, 0.0, 0.9)
+    place(out, flap(rng, 0.45, 1.2 * bright), 0.012, 0.0, 0.5)
+    # 舞いあがる紙が切る風（はためき）と、しなる紙のぱりぱり
+    flutter = 1 + 0.4 * np.sin(2 * np.pi * np.cumsum(17 + 10 * speed) / SR) * speed
+    place(out, page_air(n, speed, rng, 1.1 * bright) * flutter * 0.3, 0.0, pan)
+    place(out, crinkle(n, speed ** 0.8, rng, 1.15 * bright, rate=9.0, level=0.13), 0.0, pan)
+    # ほとんど止まったところで「ぱさ」
+    settled = float(np.argmax(p >= 0.9) / SR)
+    place(out, flap(rng, 0.6, 1.1 * bright), settled, target_pan, 0.28 * land_gain)
+    return out
+
+
 def cover_open(seed, reduced=False):
     """表紙がひらく（0 秒＝物語の OPEN_UNLOCK）。reduced：「動きを減らす」（表紙はフェード、ページはめくれない）。"""
     rng = np.random.default_rng(seed)
@@ -414,6 +447,10 @@ SEGMENTS = [
     ('turn0', lambda: finish(page_turn(7300, size=1.0, bright=1.0), TURN_LOUDNESS, room=0.1)),
     ('turn1', lambda: finish(page_turn(7400, size=1.08, bright=0.92, land_gain=1.1), TURN_LOUDNESS, room=0.1)),
     ('turn2', lambda: finish(page_turn(7500, size=0.94, bright=1.08, land_gain=0.9), TURN_LOUDNESS, room=0.1)),
+    # 学びのページの行き先（LEARNING_PAGE_PLACES の x＝25・50・67%）にあわせて、左・まんなか・少し右へ
+    ('sheet0', lambda: finish(sheet_rise(7600, -0.45, 1.0), SHEET_LOUDNESS, tail=0.25, room=0.12)),
+    ('sheet1', lambda: finish(sheet_rise(7700, 0.0, 1.06, 0.9), SHEET_LOUDNESS, tail=0.25, room=0.12)),
+    ('sheet2', lambda: finish(sheet_rise(7800, 0.3, 0.95, 1.1), SHEET_LOUDNESS, tail=0.25, room=0.12)),
 ]
 GAP = 0.4    # 音と音のあいだの無音（mp3 の頭の遅れ・前後のにじみがとなりにかからないように）
 

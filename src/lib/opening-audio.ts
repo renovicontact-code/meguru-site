@@ -30,13 +30,17 @@ export type OpeningAudioTrack = keyof typeof FILES
 const TRACKS = Object.keys(FILES) as OpeningAudioTrack[]
 
 /** 絵本の効果音：opening-sfx.mp3 の中の [頭の秒, 長さ]（tools/opening-audio/sfx.py を実行したときに表示される値と同じ）。
- *  open は物語の 5.85 秒（封がとける瞬間）、turn0〜2 は見開きをめくりはじめる時刻（T−0.7）を 0 秒とする */
+ *  open は物語の 5.85 秒（封がとける瞬間）、turn0〜2 は見開きをめくりはじめる時刻（T−0.7）、
+ *  sheet0〜2 は学びのページが 1 枚ずつ本から立ちのぼる時刻（物語の 22.5／23.25／24.0 秒）を 0 秒とする */
 export const OPENING_EFFECTS = {
   open: [0.4, 4.0],
   'open-reduced': [4.8, 2.3],
   turn0: [7.5, 2.35],
   turn1: [10.25, 2.35],
   turn2: [13.0, 2.35],
+  sheet0: [15.75, 1.85],
+  sheet1: [18.0, 1.85],
+  sheet2: [20.25, 1.85],
 } as const
 export type OpeningEffect = keyof typeof OPENING_EFFECTS
 // 効果音の大きさ。サイトのほかの効果音と同じく BGM の音量設定には連動させず、音のオン・オフ（音のボタン）だけに従う。
