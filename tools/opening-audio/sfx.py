@@ -2,7 +2,8 @@
 
 使い方: python3 tools/opening-audio/sfx.py
 出力:   public/meguru/opening/audio/opening-sfx.mp3（いくつかの音を、あいだを空けて 1 つのファイルに並べたもの）
-必要なもの: numpy と ffmpeg（libmp3lame）。音はすべてここで合成する（外部の素材は使わない）。
+必要なもの: numpy と ffmpeg（libmp3lame）。資産の音（asset0〜3）には Node と Playwright（Chromium）も使う。
+        音はすべてここと decide.cjs で合成する（外部の素材は使わない）。
         読みこみ・残響・ラウドネスの測り方は render.py（ムービーの曲）と同じものを使う。
 
 ■ 鳴らし方（サイト側 src/lib/opening-audio.ts の OPENING_EFFECTS と、OpeningStorybook.tsx の soundCues()）
@@ -26,10 +27,10 @@
                   はじかれる瞬間の「かさっ」、舞いあがるあいだの細かくとぎれる「かさかさ」、止まるところで小さく「かさ」。
                   なめらかな風（「ふわっ」）や部屋の響きは湿って聞こえるので、ほとんど入れない（響きなし。600 Hz より下を切る）
     asset0〜3     四つの資産の見開きで、資産の絵が 1 つずつページにあらわれる（絵が出はじめる瞬間を 0 とする。
-                  物語の 38.35／39.75／41.15／42.55 秒。OpeningStorybook.css の opening-asset-pop：0.9 秒、
-                  cubic-bezier(0.34, 1.4, 0.5, 1)。0.1 秒で 6 割ほど、0.17 秒でほぼ見え、0.5 秒でいちばんふくらむ）。
-                  やわらかな「ぽわん」と、澄んだ鈴ひとつ（前打ちつき）、まわりに小さなきらめき。鈴の高さは
-                  金融→人的→関係→経験の順に ド・レ・ファ・ラ と上がっていく。絵の位置（左ページ・右ページ）にあわせて左右に置く
+                  物語の 38.35／39.75／41.15／42.55 秒。金融・人的・関係・経験の順）。
+                  動画会員サイトで、その資産を決定したとき（「〇〇の動画へ進む」）に鳴る専用音と同じ音にする。
+                  サイトの音（public/meguru/story-audio.js の orbitDecideGraph）を decide.cjs がブラウザでそのまま書き出し、
+                  動画会員サイトで聞こえるのと同じ大きさになるように並べる（DECIDE_LEVEL）。響きや大きさの調整はしない
 ■ 時刻は OpeningStorybook.tsx の OPEN_UNLOCK・OPEN_AJAR・OPEN_SWING・OPEN_SETTLE・RIFFLE_STARTS・RIFFLE_DURATIONS、
   coverAngle()・riffleEase・easeInOut と同じ（変えたら、ここも合わせて書きなおす）。
 """
@@ -63,7 +64,6 @@ FLIP_BEFORE, FLIP_AFTER = 0.7, 0.5
 # 大きさ（400 ミリ秒ごとのラウドネスの最大、LUFS）。サイトでは OPENING_SFX_GAIN をかけて鳴らす
 TURN_LOUDNESS = -22.0
 SHEET_LOUDNESS = -23.0
-ASSET_LOUDNESS = -23.0
 OPEN_LOUDNESS = -20.5
 REDUCED_LOUDNESS = -22.0
 TP_CEILING = -1.5
@@ -344,18 +344,6 @@ def dry_snap(rng, size=1.0, bright=1.0):
     return burst + grains
 
 
-def bell(n, freq, decay, rng, partials=((1.0, 1.0, 1.0), (2.0, 0.5, 0.3), (3.0, 0.3, 0.1), (4.17, 0.18, 0.05)), release=0.4):
-    """澄んだ鈴（チェレスタのような、ほとんど倍音どおりの響き）。partials：(倍率, 減衰の倍率, 大きさ)。
-    響きが n の終わりでぷつっと切れないよう、最後の release 秒でそっと消す。"""
-    t = np.arange(n) / SR
-    tone = sum(a * np.exp(-t / (decay * d)) * np.sin(2 * np.pi * freq * r * t + rng.uniform(0, 2 * np.pi))
-               for r, d, a in partials)
-    tone *= 1 - np.exp(-t / 0.0012)
-    k = min(n, seconds(release))
-    tone[-k:] *= np.cos(0.5 * np.pi * np.linspace(0, 1, k)) ** 2
-    return tone
-
-
 def page_turn(seed, size=1.0, bright=1.0, land_gain=1.0):
     """見開きをめくる（0 秒＝めくりはじめ。1.2 秒で右から左へ。いちばん速いのは 0.6 秒）。
     紙一枚の軽い音：めくりはじめの「ぺり」、すべる紙の「さっ」、しなる紙のぱりぱり、着地の短い「ぱさ」。
@@ -419,45 +407,6 @@ def sheet_rise(seed, target_pan, bright=1.0, land_gain=1.0):
     return out
 
 
-def asset_appear(seed, note, pan):
-    """資産の絵が 1 つ、ページにあらわれる（0 秒＝絵が出はじめる瞬間。動きは opening-asset-pop と同じ：
-    0.55 倍から 0.9 秒でふくらみ、0.1 秒で 6 割ほど・0.17 秒でほぼ見え、0.5 秒でいちばん大きくなって 1 倍に落ちつく）。
-    やわらかな「ぽわん」（下から上へすべる丸い音）、前打ちつきの澄んだ鈴ひとつ（note の高さ）、
-    絵のまわりに小さなきらめき、水彩がにじむ明るい「しゃら」。"""
-    rng = np.random.default_rng(seed)
-    n = seconds(2.4)
-    t = np.arange(n) / SR
-    out = np.zeros((2, n))
-    # ぽわん：絵がふくらみながら出てくる（0.06 秒で高さが上がりきる）
-    f0 = note / 2
-    glide = f0 * (0.7 + 0.3 * span(0.0, 0.06, t) ** 0.6)
-    phase = 2 * np.pi * np.cumsum(glide) / SR
-    pop = (np.sin(phase) + 0.25 * np.sin(2 * phase)) * env_ad(n, 0.004, 0.085)
-    place(out, pop, 0.0, pan * 0.6, 0.5)
-    # 鈴：4 度下の前打ちを小さく、本音を 0.07 秒に（絵がふくらみながら半分ほど見えてきたころ。音が少し先に立つほうが、
-    # 絵があらわれた音に聞こえる）。響きは 2.2 秒の終わりでそっと消す（n の中に収まるように）
-    m = seconds(2.2)
-    place(out, bell(m, note * 0.75, 0.22, rng), 0.0, pan * 0.8, 0.26)
-    place(out, bell(m, note, 0.75, rng), 0.07, pan, 0.8)
-    # きらめき：ガラスの小さな粒（はっきりした高さにしない）。絵がふくらむあいだ（〜0.7 秒）に散らす
-    times = np.sort(0.11 + 0.6 * rng.random(8) ** 1.3)
-    for when in times:
-        k = seconds(0.35)
-        tt = np.arange(k) / SR
-        f = rng.uniform(3200, 7200)
-        grain = sum(a * np.exp(-tt / d) * np.sin(2 * np.pi * f * r * tt + rng.uniform(0, 2 * np.pi))
-                    for r, d, a in ((1.0, rng.uniform(0.05, 0.12), 1.0), (2.76, 0.035, 0.4)))
-        grain *= 1 - np.exp(-tt / 0.0012)
-        place(out, grain, when, float(np.clip(pan + rng.uniform(-0.25, 0.25), -1, 1)), 0.2 * (1 - 0.6 * (when - 0.11) / 0.6))
-    # 水彩がにじむ「しゃら」：ごく小さく明るい空気
-    swell = noise_band(n, 3000, 11000, rng) * span(0.02, 0.18, t) ** 2 * np.exp(-np.maximum(t - 0.18, 0) / 0.35) * 0.03
-    place(out, swell, 0.0, pan)
-    # 残りの小さな響きも、n の終わりで切れないように最後の 0.2 秒でそっと消す
-    k = seconds(0.2)
-    out[:, -k:] *= np.cos(0.5 * np.pi * np.linspace(0, 1, k)) ** 2
-    return highpass(out, 250)
-
-
 def cover_open(seed, reduced=False):
     """表紙がひらく（0 秒＝物語の OPEN_UNLOCK）。reduced：「動きを減らす」（表紙はフェード、ページはめくれない）。"""
     rng = np.random.default_rng(seed)
@@ -507,6 +456,35 @@ def cover_open(seed, reduced=False):
     return highpass(out, 300)
 
 
+# ---------------------------------------------------------------- 資産の音（動画会員サイトの決定音）
+
+# 動画会員サイトで決定音が出ていく大きさ：orbitDecideGraph → masterGain（効果音の大きさ × 0.48。story-audio.js の
+# ensureAudio。0.48 を変えたら、ここも同じ値にする）→ スピーカー。効果音の大きさは、ふつうは 1（サイトに入るとすぐ
+# BGM の音量が保存され、物語の最初のページでこの値に決まる。実際の流れで masterGain が 0.48 になることを確かめた）。
+# 端末に古い設定が残っているなど、まれに 0.57 などになることがあり、そのときは動画会員サイトのほうが少し小さく鳴る。
+# オープニングの効果音は OPENING_SFX_GAIN（opening-audio.ts の 0.56）をかけて鳴らすので、その分を割り戻しておくと、
+# 耳に届く大きさが動画会員サイトと同じになる
+VIDEO_SITE_EFFECT_LEVEL = 1.0 * 0.48
+OPENING_SFX_GAIN = 0.56
+DECIDE_LEVEL = VIDEO_SITE_EFFECT_LEVEL / OPENING_SFX_GAIN
+_decided = {}
+
+
+def decide_sound(genre):
+    """動画会員サイトで資産（genre）を決定したときの専用音。decide.cjs でブラウザから書き出したものを読む（0 秒＝鳴りはじめ）。"""
+    if not _decided:
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(['node', os.path.join(HERE, 'decide.cjs'), tmp, str(SR), repr(DECIDE_LEVEL)], check=True)
+            for name in ('financial', 'human', 'relationship', 'experience'):
+                raw = np.fromfile(os.path.join(tmp, f'{name}.f32'), dtype='<f4').astype(np.float64)
+                _decided[name] = raw.reshape(2, -1)
+    out = _decided[genre].copy()
+    # 鳴りおわりはもう消えきっているが、念のため最後の 0.1 秒でそっと消す
+    k = seconds(0.1)
+    out[:, -k:] *= np.cos(0.5 * np.pi * np.linspace(0, 1, k)) ** 2
+    return out
+
+
 # ---------------------------------------------------------------- 仕上げと書き出し
 
 def momentary_max(data):
@@ -541,12 +519,11 @@ SEGMENTS = [
     ('sheet0', lambda: finish(sheet_rise(7600, -0.45, 1.0), SHEET_LOUDNESS, tail=0.12, room=0.0)),
     ('sheet1', lambda: finish(sheet_rise(7700, 0.0, 1.06, 0.9), SHEET_LOUDNESS, tail=0.12, room=0.0)),
     ('sheet2', lambda: finish(sheet_rise(7800, 0.3, 0.95, 1.1), SHEET_LOUDNESS, tail=0.12, room=0.0)),
-    # 資産の絵の位置（FOUR_ASSET_PLACES の x＝28・30・69・71%）にあわせて左・左・右・右へ。
-    # 鈴の高さは ド・レ・ファ・ラ（C6・D6・F6・A6）と上がっていく
-    ('asset0', lambda: finish(asset_appear(8100, 1046.50, -0.36), ASSET_LOUDNESS, tail=0.35)),
-    ('asset1', lambda: finish(asset_appear(8200, 1174.66, -0.33), ASSET_LOUDNESS, tail=0.35)),
-    ('asset2', lambda: finish(asset_appear(8300, 1396.91, 0.33), ASSET_LOUDNESS, tail=0.35)),
-    ('asset3', lambda: finish(asset_appear(8400, 1760.00, 0.36), ASSET_LOUDNESS, tail=0.35)),
+    # 動画会員サイトで資産を決定したときの専用音を、そのまま使う（物語の資産の順：金融・人的・関係・経験）
+    ('asset0', lambda: decide_sound('financial')),
+    ('asset1', lambda: decide_sound('human')),
+    ('asset2', lambda: decide_sound('relationship')),
+    ('asset3', lambda: decide_sound('experience')),
 ]
 GAP = 0.4    # 音と音のあいだの無音（mp3 の頭の遅れ・前後のにじみがとなりにかからないように）
 

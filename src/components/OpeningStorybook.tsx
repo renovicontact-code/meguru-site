@@ -343,7 +343,7 @@ const OVERLAY_SCHEDULES = OPENING_SPREADS.map(overlaySchedule)
 // 表紙：封がとける瞬間（OPEN_UNLOCK）。見開き：めくりはじめ（T−0.7）。「動きを減らす」のときはめくらずにフェードで
 // 切りかわる（T−0.3〜T+0.3）が、同じ時刻から鳴らすと、紙が着地する音がフェードの終わり（T+0.35 ごろ）にそろう。
 // 学びのページ（learning-pages）：1 枚ずつ本から立ちのぼる時刻（重ねた絵が出る時刻）に、乾いた紙がはじかれて舞う音。
-// 四つの資産（four-assets）：資産の絵が 1 つずつあらわれる時刻に、「ぽわん」と鈴（ド・レ・ファ・ラと上がっていく）。
+// 四つの資産（four-assets）：資産の絵が 1 つずつあらわれる時刻に、動画会員サイトでその資産を決定したときと同じ専用音。
 // 音そのものは tools/opening-audio/sfx.py でつくる（時刻を変えたら、そちらも合わせる）
 // floor：そのきっかけの直前の止まり場所（テロップを見せてタップを待つ時刻）。これより前には鳴らさない
 type SoundCue = { at: number; floor: number; effect: OpeningEffect }

@@ -32,7 +32,8 @@ const TRACKS = Object.keys(FILES) as OpeningAudioTrack[]
 /** 絵本の効果音：opening-sfx.mp3 の中の [頭の秒, 長さ]（tools/opening-audio/sfx.py を実行したときに表示される値と同じ）。
  *  open は物語の 5.85 秒（封がとける瞬間）、turn0〜2 は見開きをめくりはじめる時刻（T−0.7）、
  *  sheet0〜2 は学びのページが 1 枚ずつ本から立ちのぼる時刻（物語の 22.5／23.25／24.0 秒。乾いた紙の「かさっ」）、
- *  asset0〜3 は四つの資産の絵が 1 つずつあらわれる時刻（物語の 38.35／39.75／41.15／42.55 秒。「ぽわん」と鈴）を 0 秒とする */
+ *  asset0〜3 は四つの資産の絵が 1 つずつあらわれる時刻（物語の 38.35／39.75／41.15／42.55 秒）を 0 秒とする。
+ *  資産の音は、動画会員サイトでその資産を決定したときの専用音と同じ（金融・人的・関係・経験の順。大きさも同じに聞こえる） */
 export const OPENING_EFFECTS = {
   open: [0.4, 4.0],
   'open-reduced': [4.8, 2.3],
@@ -42,15 +43,17 @@ export const OPENING_EFFECTS = {
   sheet0: [15.75, 1.6],
   sheet1: [17.75, 1.6],
   sheet2: [19.75, 1.6],
-  asset0: [21.75, 3.0],
-  asset1: [25.15, 3.0],
-  asset2: [28.55, 3.0],
-  asset3: [31.95, 3.0],
+  asset0: [21.75, 2.0],
+  asset1: [24.15, 2.0],
+  asset2: [26.55, 2.0],
+  asset3: [28.95, 2.0],
 } as const
 export type OpeningEffect = keyof typeof OPENING_EFFECTS
 // 効果音の大きさ。サイトのほかの効果音と同じく BGM の音量設定には連動させず、音のオン・オフ（音のボタン）だけに従う。
 // 学びのページの「ページをめくる」音（book-page-turn.mp3 を 0.6 で鳴らす）を目安にした値。
 // 見開きのめくる音は紙一枚の軽い音なので、それより少し（約 1.5 dB）小さく聴こえる
+// 資産の音（asset0〜3）は、動画会員サイトと同じ大きさに聞こえるよう、この値の分を割り戻して書き出してある。
+// 変えたら tools/opening-audio/sfx.py の OPENING_SFX_GAIN も同じ値にして、書き出しなおす
 const OPENING_SFX_GAIN = 0.56
 // 効果音を鳴らすのが遅れたとき、この秒数までなら途中から鳴らす（それより遅れたら、絵とずれるので鳴らさない）
 const EFFECT_LATE_LIMIT = 0.25
