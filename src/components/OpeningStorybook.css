@@ -1144,7 +1144,8 @@
 }
 
 .opening-overlay.is-glowing .opening-ov-page-halo::before {
-  animation: opening-page-halo 2.6s ease-in-out infinite;
+  /* both：出はじめを待つ間（2枚目・3枚目）も最初のコマ（0%）の明るさにしておき、待ち終わりで明るさが跳ねないようにする */
+  animation: opening-page-halo 2.6s ease-in-out infinite both;
   animation-delay: inherit;
 }
 
