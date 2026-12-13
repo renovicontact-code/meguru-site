@@ -427,6 +427,16 @@ const cameraBox = (spread: OpeningSpreadView): CSSProperties => ({
 const cameraTransform = (camera: Camera) => (
   `translate3d(${(camera.x / CAMERA_MAX).toFixed(3)}%, ${(camera.y / CAMERA_MAX).toFixed(3)}%, 0) scale(${(camera.scale / CAMERA_MAX).toFixed(4)})`
 )
+// 動かさない写し（めくる紙・ぱらぱらめくる紙・閉じるときに運ぶ左ページ）のカメラ。見え方は cameraTransform と同じ。
+// Safari（iPhone）では平面の動き（translate）にして、絵を別の層にせず紙といっしょに一枚で描く。別の層にすると
+// マスクや重ねた刷りまでそれぞれ層になり、めくりはじめに層をまとめて作る手間で動きが一瞬止まる。
+// Chrome 系は、動いている本物の絵（cameraTransform）と同じ描き方にそろえる。きめが半端な画面（2.625 倍など）では
+// 描き方が違うと細かさも変わり、めくりはじめに下の絵だけ急にくっきりし、めくりおえるとぼやけて見える
+const stillCameraTransform = (camera: Camera) => (
+  chromeLike()
+    ? cameraTransform(camera)
+    : `translate(${(camera.x / CAMERA_MAX).toFixed(3)}%, ${(camera.y / CAMERA_MAX).toFixed(3)}%) scale(${(camera.scale / CAMERA_MAX).toFixed(4)})`
+)
 
 /* ---------- 時刻から、切りかわる値を決める ---------- */
 
@@ -806,7 +816,9 @@ function writeRiffle(els: FrameEls, t: number, slide: number) {
     const angle = 180 * riffleEase(p)
     // 外側は遅れてついてきて、紙がしなる（最後の一枚は、ゆっくりなので少しだけ）
     const bend = (index === RIFFLE_LAST ? 20 : 30) * Math.sin(Math.PI * p) * (1 - 0.3 * p)
-    put(leaf, 'transform', `rotateY(${(-angle).toFixed(2)}deg)`)
+    // 最後の一枚（裏に最初の見開きの絵）は、画面のきめの倍の大きさで並べてあるので、回したうえでその分だけ縮める（PageFlip を参照）
+    const ss = Number(leaf.dataset.ss) || 1
+    put(leaf, 'transform', ss === 1 ? `rotateY(${(-angle).toFixed(2)}deg)` : `rotateY(${(-angle).toFixed(2)}deg) scale3d(${(1 / ss).toFixed(5)}, ${(1 / ss).toFixed(5)}, ${(1 / ss).toFixed(5)})`)
     put(outer, 'transform', `rotateY(${bend.toFixed(2)}deg)`)
     // 内側は紙の角度だけ、外側はしなりのぶん戻った角度で、こちらを向いている面を見せる
     showSide(faces[0], faces[1], angle)
@@ -972,7 +984,10 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
     const angle = -180 * easeInOut(span(turnAt - OPENING_FLIP_BEFORE, turnAt + OPENING_FLIP_AFTER, t))
     const radians = (angle * Math.PI) / 180
     const lift = Math.sin(-radians)
-    put(els.leaf, 'transform', `rotateY(${angle.toFixed(2)}deg)`)
+    // めくる紙は画面のきめ（devicePixelRatio）の倍の大きさで並べてあるので、回したうえでその分だけ縮める（PageFlip を参照）。
+    // 奥行きもいっしょに縮める（scale3d）：折れた紙のように奥行きのある中身でも、形がもとの大きさのときと同じになる
+    const ss = Number(els.leaf.dataset.ss) || 1
+    put(els.leaf, 'transform', `rotateY(${angle.toFixed(2)}deg) scale3d(${(1 / ss).toFixed(5)}, ${(1 / ss).toFixed(5)}, ${(1 / ss).toFixed(5)})`)
     showSide(els.leafFront, els.leafBack, -angle)
     put(els.shadeFront, 'opacity', (0.46 * clamp01(-angle / 90)).toFixed(3))
     put(els.shadeBack, 'opacity', (0.46 * clamp01((180 + angle) / 90)).toFixed(3))
@@ -1235,21 +1250,34 @@ function Paper({ style }: { style: CSSProperties }) {
   )
 }
 
+// めくる紙を何倍の大きさで並べておくか。Chrome 系のブラウザ（Android の Chrome、PC の Chrome・Edge など）は、
+// 立体に回している層を画面のきめに関係なく等倍の細かさで描くので、きめの細かい画面（2〜3 倍）では、めくりはじめた瞬間に絵がぼやけ、
+// めくりおえると急にくっきり戻る。画面のきめと同じ倍率で大きく並べてから縮めると、回しているあいだも止まっているときと同じ細かさで描ける（3 倍まで）。
+// Safari（iPhone のブラウザはすべて）は、もとから画面のきめで描くので 1 のまま（大きく並べても細かさは変わらず、描く手間だけ増える）
+function chromeLike(): boolean {
+  return typeof navigator !== 'undefined' && /Chrome\//.test(navigator.userAgent)
+}
+function leafSupersample(): number {
+  if (typeof window === 'undefined' || !chromeLike()) return 1
+  return Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)))
+}
+
 // ページをめくる：下には「今の見開きの左半分」と「次の見開きの右半分」、その上で右半分の紙が左へめくれる。
 // 半分ずつの絵は、見開きと同じ大きさの絵を半分の窓からのぞかせて作るので、めくる前後とぴったり重なる
 function PageFlip({ from }: { from: number }) {
   const current = OPENING_SPREADS[from]
   const next = OPENING_SPREADS[from + 1]
   if (!current || !next) return null
-  const end = cameraTransform(cameraAt(current, 1, false))
-  const start = cameraTransform(cameraAt(next, 0, false))
+  const end = stillCameraTransform(cameraAt(current, 1, false))
+  const start = stillCameraTransform(cameraAt(next, 0, false))
+  const ss = leafSupersample()
   return (
     <div className="opening-flip">
       <div className="opening-flip-half is-left"><Sheet spread={current} camera={end} /></div>
       <div className="opening-flip-half is-right"><Sheet spread={next} camera={start} /></div>
       <div className="opening-flip-cast is-right"><i data-opening-cast="right" /></div>
       <div className="opening-flip-cast is-left"><i data-opening-cast="left" /></div>
-      <div className="opening-leaf" data-opening-leaf="">
+      <div className="opening-leaf" data-opening-leaf="" data-ss={ss} style={{ '--opening-leaf-ss': ss } as CSSProperties}>
         <div className="opening-leaf-face is-front">
           <Sheet spread={current} camera={end} />
           <i className="opening-leaf-shade" data-opening-shade="front" />
@@ -1321,7 +1349,7 @@ function IntroMotes({ t0 }: { t0: number }) {
 // 最後の一枚の裏だけが、最初の見開きの左ページ（めくりおえると、その下のひらいた本と重なる）
 function Riffle() {
   const first = OPENING_SPREADS[0]
-  const firstCamera = first ? cameraTransform(cameraAt(first, 0, false)) : undefined
+  const firstCamera = first ? stillCameraTransform(cameraAt(first, 0, false)) : undefined
   // 面：紙（または最初の見開き）と、その紙の形だけにかかるかげ（かげは不透明度だけを動かす）
   const face = (place: { paper: CSSProperties; shade: CSSProperties }, spread?: OpeningSpreadView) => (
     <>
@@ -1340,8 +1368,16 @@ function Riffle() {
       </div>
       {RIFFLE_STARTS.map((_, index) => {
         const last = index === RIFFLE_LAST ? first : undefined
+        // 絵の描いてある最後の一枚だけ、めくっているあいだも絵がぼやけないように大きく並べる（白い紙はそのまま）
+        const ss = last ? leafSupersample() : 1
         return (
-          <div key={index} className="opening-riffle-leaf" data-opening-riffle={index}>
+          <div
+            key={index}
+            className="opening-riffle-leaf"
+            data-opening-riffle={index}
+            data-ss={ss}
+            style={ss === 1 ? undefined : ({ '--opening-leaf-ss': ss } as CSSProperties)}
+          >
             <div className="opening-riffle-face is-inner is-front">{face(RIFFLE_FACES.innerFront)}</div>
             <div className="opening-riffle-face is-inner is-back">{face(RIFFLE_FACES.innerBack, last)}</div>
             <div className="opening-riffle-outer">
@@ -2038,7 +2074,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
                         {welcome
                           ? closingSpread && (
                             <div className="opening-cover-carry">
-                              <Sheet spread={closingSpread} camera={cameraTransform(cameraAt(closingSpread, 1, reduced))} />
+                              <Sheet spread={closingSpread} camera={stillCameraTransform(cameraAt(closingSpread, 1, reduced))} />
                             </div>
                           )
                           : <img className="opening-cover-inside" src={siteUrl(OPENING_BOOK_INSIDE)} alt="" draggable={false} />}

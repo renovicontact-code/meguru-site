@@ -328,14 +328,31 @@
 }
 
 .opening-leaf {
+  /* 画面のきめと同じ倍率（--opening-leaf-ss）で大きく並べ、transform で縮めて右半分にぴったり重ねる
+     （立体に回す層を等倍の細かさで描くブラウザでも、絵がぼやけないように。PageFlip を参照） */
+  --opening-leaf-ss: 1;
   position: absolute;
   top: 0;
   left: 50%;
-  width: 50%;
-  height: 100%;
-  transform-origin: 0 50%;
+  width: calc(50% * var(--opening-leaf-ss));
+  height: calc(100% * var(--opening-leaf-ss));
+  transform-origin: 0 0;
+  transform: scale3d(calc(1 / var(--opening-leaf-ss)), calc(1 / var(--opening-leaf-ss)), calc(1 / var(--opening-leaf-ss)));
   transform-style: preserve-3d;
   will-change: transform;
+}
+
+/* 動かさない写し（めくる紙と、その下の半分ずつのページ・ぱらぱらめくる紙・閉じるときに運ぶ左ページ）の絵は、別の層にしない。
+   カメラも平面の動き（stillCameraTransform）で書くので、絵・マスク・刷りが紙といっしょに一枚で描かれる */
+.opening-flip .opening-art-camera,
+.opening-riffle .opening-art-camera,
+.opening-cover-carry .opening-art-camera {
+  will-change: auto;
+}
+
+/* 紙の目は大きさが px で決まっているので、大きく並べたぶんだけ大きくして、縮めたときに止まっているページとそろえる */
+.opening-leaf .opening-sheet-print::after {
+  background-size: calc(256px * var(--opening-leaf-ss)) calc(256px * var(--opening-leaf-ss));
 }
 
 .opening-leaf-face {
@@ -838,17 +855,25 @@
   background: linear-gradient(270deg, rgba(40, 24, 8, 0.5), rgba(40, 24, 8, 0.2) 12%, rgba(40, 24, 8, 0.06) 28%, transparent 40%);
 }
 
-/* めくれている紙だけを出す（display は JS で書く） */
+/* めくれている紙だけを出す（display は JS で書く）。
+   絵の描いてある最後の一枚は、ページをめくる紙と同じく画面のきめの倍（--opening-leaf-ss）で並べ、transform で縮める */
 .opening-riffle-leaf {
+  --opening-leaf-ss: 1;
   display: none;
   position: absolute;
   top: 0;
   left: 50%;
-  width: 50%;
-  height: 100%;
-  transform-origin: 0 50%;
+  width: calc(50% * var(--opening-leaf-ss));
+  height: calc(100% * var(--opening-leaf-ss));
+  transform-origin: 0 0;
+  transform: scale3d(calc(1 / var(--opening-leaf-ss)), calc(1 / var(--opening-leaf-ss)), calc(1 / var(--opening-leaf-ss)));
   transform-style: preserve-3d;
   will-change: transform;
+}
+
+
+.opening-riffle-leaf .opening-sheet-print::after {
+  background-size: calc(256px * var(--opening-leaf-ss)) calc(256px * var(--opening-leaf-ss));
 }
 
 .opening-riffle-face {
