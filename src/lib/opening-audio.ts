@@ -44,7 +44,8 @@ export const OPENING_EFFECTS = {
 } as const
 export type OpeningEffect = keyof typeof OPENING_EFFECTS
 // 効果音の大きさ。サイトのほかの効果音と同じく BGM の音量設定には連動させず、音のオン・オフ（音のボタン）だけに従う。
-// めくる音が、学びのページの「ページをめくる」音（book-page-turn.mp3 を 0.6 で鳴らす）とほぼ同じ大きさに聴こえる値
+// 学びのページの「ページをめくる」音（book-page-turn.mp3 を 0.6 で鳴らす）を目安にした値。
+// 見開きのめくる音は紙一枚の軽い音なので、それより少し（約 1.5 dB）小さく聴こえる
 const OPENING_SFX_GAIN = 0.56
 // 効果音を鳴らすのが遅れたとき、この秒数までなら途中から鳴らす（それより遅れたら、絵とずれるので鳴らさない）
 const EFFECT_LATE_LIMIT = 0.25

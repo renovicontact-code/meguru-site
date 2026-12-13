@@ -10,17 +10,20 @@
   ファイルの中の位置（頭）と長さは、下の SEGMENTS を書きだしたときに表示する。TS の表を同じ値にすること。
     open          表紙がひらく（物語の 5.85 秒＝封がとける瞬間を 0 とする）
                     0.00 紋章が光って封がとける「カチッ」と、きらめき
-                    0.15 表紙が少し浮く「ふっ」と、板のきしみ
+                    0.15 表紙が少し浮く「ふっ」と、紙がこすれる小さな「すっ」
                     0.53〜1.60 表紙が大きくひらいて左へ倒れる風（右から左へ。真上のあたりがいちばん強い）
-                    1.60 左へ倒れて着地する「ぱたん」、0.22 秒後に小さくはずむ
+                    1.60 左へ倒れて着地する軽い「ぱた」、0.22 秒後にごく小さくはずむ
                     1.30〜2.71 ページがぱらぱらとめくれる（6 枚。めくれはじめの「ぺり」・風・着地の「ぱさ」）
+                  扉の開け閉めのように聞こえないよう、板のきしみや低い胴鳴りは入れない（全体を 300 Hz より下で切る）
     open-reduced  「動きを減らす」のとき：表紙はフェードで消え、ページはめくれない。封がとける音と、やわらかい風だけ
     turn0〜2      見開きをめくる（めくりはじめ＝T-0.7 を 0 とする。1.2 秒で右から左へ。いちばん速いのは 0.6 秒、
-                  紙が着地するのは 1.1 秒ごろ）。同じ音が続かないよう 3 種類を順に使う
+                  紙が着地するのは 1.1 秒ごろ）。同じ音が続かないよう 3 種類を順に使う。
+                  紙一枚の軽い音にする：めくりはじめの「ぺり」、すべる紙の明るい「さっ」、着地の短い「ぱさ」だけで、
+                  低い胴鳴り（扉や板のような「ばたん」）は入れない（全体を 450 Hz より下で切る）
     sheet0〜2     机とモニターの見開きで、学びのページが 1 枚ずつ本から立ちのぼる（紙が出る瞬間を 0 とする。
                   物語の 22.5／23.25／24.0 秒。OpeningStorybook.css の opening-page-rise：1.6 秒、
                   cubic-bezier(0.2, 0.75, 0.25, 1)。とじ目から左・まんなか・右へ）。めくりはじめの「ぺり」、
-                  はじかれて舞いあがる紙の風、ほとんど止まったところで小さく「ぱさ」
+                  はじかれて舞いあがる紙の風、ほとんど止まったところで小さく「ぱさ」（低い胴鳴りは入れない。400 Hz より下を切る）
 ■ 時刻は OpeningStorybook.tsx の OPEN_UNLOCK・OPEN_AJAR・OPEN_SWING・OPEN_SETTLE・RIFFLE_STARTS・RIFFLE_DURATIONS、
   coverAngle()・riffleEase・easeInOut と同じ（変えたら、ここも合わせて書きなおす）。
 """
@@ -52,9 +55,9 @@ RIFFLE_DURATIONS = (0.62, 0.55, 0.5, 0.5, 0.55, 0.7)
 FLIP_BEFORE, FLIP_AFTER = 0.7, 0.5
 
 # 大きさ（400 ミリ秒ごとのラウドネスの最大、LUFS）。サイトでは OPENING_SFX_GAIN をかけて鳴らす
-TURN_LOUDNESS = -20.5
+TURN_LOUDNESS = -22.0
 SHEET_LOUDNESS = -23.0
-OPEN_LOUDNESS = -18.5
+OPEN_LOUDNESS = -20.5
 REDUCED_LOUDNESS = -22.0
 TP_CEILING = -1.5
 
@@ -175,13 +178,6 @@ def page_air(n, speed, rng, bright=1.0):
     return noise_band(n, 350, 1800 * bright, rng) * s ** 1.6 * 0.12 + noise_band(n, 1500 * bright, 6000 * bright, rng) * s ** 2.5 * 0.08
 
 
-def air(n, speed, rng, bright=1.0):
-    """動く紙・板が切る風。speed（0〜1）が大きいほど大きく、明るく。"""
-    s = clamp01(speed)
-    low = noise_band(n, 110, 650, rng)
-    mid = noise_band(n, 420, 2100 * bright, rng)
-    high = noise_band(n, 1500 * bright, 6500 * bright, rng)
-    return low * s ** 1.3 * 0.85 + mid * s ** 1.9 * 0.55 + high * s ** 2.8 * 0.3
 
 
 def resonate(n, pulses, modes, rng=None):
@@ -252,44 +248,10 @@ def pop_air(rng):
     return noise_band(n, 140, 1100, rng) * env_ad(n, 0.006, 0.055) + 0.35 * noise_band(n, 900, 3200, rng) * env_ad(n, 0.002, 0.02)
 
 
-def creak(rng, length, stress_fn, f0=470.0):
-    """板（革ばりの表紙）のつけ根のきしみ：こすれて止まってを、細かくくり返す（強いほど速く、大きく）。"""
-    n = seconds(length)
-    pulses = np.zeros(n)
-    t = 0.0
-    while t < length:
-        stress = float(stress_fn(t))
-        rate = 45 + 110 * stress
-        if stress > 0.02:
-            pulses[min(n - 1, seconds(t))] += stress * rng.lognormal(0, 0.35)
-        t += (1 / rate) * max(0.35, 1 + 0.22 * rng.standard_normal())
-    body = resonate(n, pulses, [(f0, 0.011, 1.0), (f0 * 2.27, 0.007, 0.55), (f0 * 4.06, 0.0045, 0.32), (f0 * 6.8, 0.0025, 0.18)])
-    return body
 
 
-def thump(rng, weight=1.0):
-    """表紙が倒れて着地する「ぱたん」：重い板の低い胴鳴り、木のような響き、押しだされる空気、紙のぱさっ。"""
-    n = seconds(0.7)
-    t = np.arange(n) / SR
-    freq = 80 + 72 * np.exp(-t / 0.028)
-    body = np.sin(2 * np.pi * np.cumsum(freq) / SR) * env_ad(n, 0.0015, 0.085)
-    pulse = np.zeros(n)
-    pulse[0] = 1.0
-    knock = resonate(n, pulse, [(300, 0.05, 1.0), (515, 0.034, 0.7), (960, 0.02, 0.45), (1720, 0.011, 0.25)])
-    knock /= np.max(np.abs(knock)) or 1
-    puff = noise_band(n, 60, 1300, rng) * env_ad(n, 0.004, 0.07)
-    slap = noise_band(n, 600, 5200, rng) * env_ad(n, 0.0007, 0.013)
-    return weight * (1.0 * body + 0.62 * knock + 0.5 * puff + 0.3 * slap)
 
 
-def flap(rng, size=1.0, bright=1.0):
-    """紙が着地する「ぱさっ」。size が大きいほど長く低い（見開きのページ＞ぱらぱらの一枚）。"""
-    n = seconds(0.3)
-    burst = noise_band(n, 260, 3600 * bright, rng) * env_ad(n, 0.0018, 0.026 * size)
-    body = noise_band(n, 120, 520, rng) * env_ad(n, 0.003, 0.045 * size)
-    t = np.arange(n) / SR
-    grains = crackle(n, np.where(t < 0.035 * size, 700.0, 0.0), np.ones(n) * 0.25, rng)
-    return burst + 0.6 * body + grains
 
 
 def leaf(rng, start, duration, gain=1.0, size=1.0, pan_width=0.42):
@@ -309,14 +271,55 @@ def leaf(rng, start, duration, gain=1.0, size=1.0, pan_width=0.42):
     # 紙が切る風と、しなる紙のぱりぱり（速いほど多い）
     place(out, page_air(n, speed * 0.9, rng, 1.1) * 0.24, 0.0, pan, gain)
     place(out, crinkle(n, speed, rng, 1.15, rate=8.0, level=0.16), 0.0, pan, gain)
-    # 着地（ゆっくり寝ていく紙なので、ほとんど寝たところで小さく「ぱさ」）
+    # 着地（ゆっくり寝ていく紙なので、ほとんど寝たところで小さく「ぱさ」。低い胴鳴りのない軽い音）
     landed = float(np.argmax(angle >= 172) / SR) if (angle >= 172).any() else duration
-    place(out, flap(rng, 0.7 * size, 1.15), landed, -pan_width * 0.9, gain * 1.0)
+    place(out, paper_tap(rng, 0.8 * size, 1.1), landed, -pan_width * 0.9, gain * 0.7)
     return out, start
 
 
+def highpass(data, cutoff, order=4):
+    """cutoff Hz より下を切る（2 × n でも 1 列でもよい）。"""
+    n = data.shape[-1]
+    f = np.fft.rfftfreq(n, 1 / SR)
+    g = 1 / (1 + (cutoff / np.maximum(f, 1.0)) ** order)
+    return np.fft.irfft(np.fft.rfft(data, axis=-1) * g, n, axis=-1)
+
+
+def page_swish(n, speed, rng, bright=1.0):
+    """めくれる紙がすべって空気を切る「さっ」：紙のやわらかい中ほど（700 Hz〜）と、こすれる明るいところ。
+    低いところは入れない。速いほど大きく明るく。"""
+    s = clamp01(speed)
+    return (noise_band(n, 700, 2400 * bright, rng) * s ** 1.4 * 0.17
+            + noise_band(n, 2000 * bright, 6500 * bright, rng) * s ** 2.0 * 0.085)
+
+
+def paper_tap(rng, size=1.0, bright=1.0):
+    """紙が寝る軽い「ぱさ」：短く明るい紙の音だけ（扉や板のような低い胴鳴りは入れない）。"""
+    n = seconds(0.2)
+    t = np.arange(n) / SR
+    burst = noise_band(n, 800, 5500 * bright, rng) * env_ad(n, 0.0012, 0.014 * size)
+    soft = noise_band(n, 550, 2000, rng) * env_ad(n, 0.002, 0.022 * size)
+    grains = crackle(n, np.where(t < 0.025 * size, 900.0, 0.0), np.ones(n) * 0.22, rng, 2400, 9000)
+    return burst + 0.45 * soft + grains
+
+
+def cover_air(n, speed, rng):
+    """表紙（紙の板）がひらくときの、やわらかい「ふわっ」：紙の風より少しだけ中ほどを厚く。低いところは入れない。"""
+    s = clamp01(speed)
+    return noise_band(n, 380, 1600, rng) * s ** 1.4 * 0.15 + page_swish(n, speed, rng, 0.9) * 0.8
+
+
+def cover_pat(rng):
+    """表紙が寝る軽い「ぱた」：短い紙の音に、ほんの少しの厚み（300 Hz〜、すぐに消える）だけ。板の低い胴鳴りは入れない。"""
+    n = seconds(0.2)  # paper_tap と同じ長さ
+    body = noise_band(n, 300, 1300, rng) * env_ad(n, 0.002, 0.03)
+    return 0.5 * body + paper_tap(rng, 1.3, 0.95)
+
+
 def page_turn(seed, size=1.0, bright=1.0, land_gain=1.0):
-    """見開きをめくる（0 秒＝めくりはじめ。1.2 秒で右から左へ。いちばん速いのは 0.6 秒）。"""
+    """見開きをめくる（0 秒＝めくりはじめ。1.2 秒で右から左へ。いちばん速いのは 0.6 秒）。
+    紙一枚の軽い音：めくりはじめの「ぺり」、すべる紙の「さっ」、しなる紙のぱりぱり、着地の短い「ぱさ」。
+    扉や板のように聞こえないよう、低い胴鳴りは入れず、最後に 450 Hz より下を切る。"""
     rng = np.random.default_rng(seed)
     total = FLIP_BEFORE + FLIP_AFTER
     length = total + 0.55
@@ -328,19 +331,19 @@ def page_turn(seed, size=1.0, bright=1.0, land_gain=1.0):
     pan = 0.5 * np.cos(np.radians(angle))
     out = np.zeros((2, n))
     # めくりはじめ：紙の端が下の紙から離れる「ぺりっ」と、こすれる音（0〜0.45 秒）
-    place(out, crackle(n, np.where(t < 0.09, 1400.0, 0.0), np.ones(n) * 0.2, rng, 2000, 8000), 0.0, 0.5)
-    slide = noise_band(n, 2400, 8200, rng) * rough(n, 0.014, rng, 0.85) * (span(0.0, 0.08, t) * (1 - span(0.18, 0.5, t)))
-    place(out, slide * 0.08 * bright, 0.0, 0.45)
-    # 紙が切る風は小さく（いちばん速い 0.6 秒が最大）。紙がしなるはばたき（20〜30 回/秒のゆれ）をのせる
+    place(out, crackle(n, np.where(t < 0.09, 1400.0, 0.0), np.ones(n) * 0.2, rng, 2200, 9000), 0.0, 0.5)
+    slide = noise_band(n, 2600, 9000, rng) * rough(n, 0.014, rng, 0.85) * (span(0.0, 0.08, t) * (1 - span(0.18, 0.5, t)))
+    place(out, slide * 0.09 * bright, 0.0, 0.45)
+    # すべる紙の「さっ」（いちばん速い 0.6 秒が最大）。紙がしなるはばたき（20〜30 回/秒のゆれ）をのせる
     flutter = 1 + 0.35 * np.sin(2 * np.pi * np.cumsum(19 + 9 * speed) / SR) * speed
-    place(out, page_air(n, speed, rng, bright) * flutter * 0.24 * size, 0.0, pan)
+    place(out, page_swish(n, speed, rng, bright) * flutter * 0.9 * size, 0.0, pan)
     # 紙がしなって鳴る「ぱりぱり」：かたまりで、とぎれとぎれに（速いほど多く大きく）
-    place(out, crinkle(n, speed, rng, bright), 0.0, pan)
-    # 着地：ほとんど寝たところで「ぱさっ」（いちばん大きい）、すぐあとに小さく落ちつく
+    place(out, crinkle(n, speed, rng, 1.1 * bright, level=0.13), 0.0, pan)
+    # 着地：ほとんど寝たところで短く「ぱさ」、すぐあとにごく小さく落ちつく（めくる途中の音より目立たせない）
     landed = float(np.argmax(angle >= 173) / SR)
-    place(out, flap(rng, 1.0 * size, bright), landed, -0.42, 1.7 * land_gain)
-    place(out, flap(rng, 0.6 * size, bright * 0.9), landed + 0.075, -0.38, 0.4 * land_gain)
-    return out
+    place(out, paper_tap(rng, 1.0 * size, bright), landed, -0.42, 0.55 * land_gain)
+    place(out, paper_tap(rng, 0.6 * size, bright * 1.1), landed + 0.07, -0.38, 0.18 * land_gain)
+    return highpass(out, 450)
 
 
 def sheet_rise(seed, target_pan, bright=1.0, land_gain=1.0):
@@ -358,15 +361,16 @@ def sheet_rise(seed, target_pan, bright=1.0, land_gain=1.0):
     out = np.zeros((2, n))
     # 紙が本から離れる「ぺり」と、はじかれる小さな「ぱっ」
     place(out, crackle(n, np.where(t < 0.045, 1500.0, 0.0), np.ones(n) * 0.3, rng, 2200, 8500), 0.0, 0.0, 0.9)
-    place(out, flap(rng, 0.45, 1.2 * bright), 0.012, 0.0, 0.5)
+    place(out, paper_tap(rng, 0.5, 1.2 * bright), 0.012, 0.0, 0.45)
     # 舞いあがる紙が切る風（はためき）と、しなる紙のぱりぱり
     flutter = 1 + 0.4 * np.sin(2 * np.pi * np.cumsum(17 + 10 * speed) / SR) * speed
     place(out, page_air(n, speed, rng, 1.1 * bright) * flutter * 0.3, 0.0, pan)
     place(out, crinkle(n, speed ** 0.8, rng, 1.15 * bright, rate=9.0, level=0.13), 0.0, pan)
     # ほとんど止まったところで「ぱさ」
     settled = float(np.argmax(p >= 0.9) / SR)
-    place(out, flap(rng, 0.6, 1.1 * bright), settled, target_pan, 0.28 * land_gain)
-    return out
+    place(out, paper_tap(rng, 0.7, 1.1 * bright), settled, target_pan, 0.3 * land_gain)
+    # 見開きのめくる音と同じく、低いところ（紙が重く聞こえる胴鳴り）は切る
+    return highpass(out, 400)
 
 
 def cover_open(seed, reduced=False):
@@ -384,16 +388,16 @@ def cover_open(seed, reduced=False):
         m = seconds(1.2)
         tt = np.arange(m) / SR
         swell = np.sin(np.pi * clamp01((tt - 0.1) / 0.9)) ** 2
-        place(out, air(m, swell * 0.7, rng) * 0.6, OPEN_AJAR[0] - z, np.linspace(0.35, -0.35, m))
-        place(out, pop_air(rng), OPEN_AJAR[0] - z, 0.2, 0.45)
-        place(out, flap(rng, 1.1, 0.8), 0.95, -0.2, 0.22)
-        return out
-    # 表紙が少し浮く「ふっ」と、つけ根のきしみ
-    place(out, pop_air(rng), OPEN_AJAR[0] - z, 0.3, 0.55)
-    stress = lambda s: float(np.sin(np.pi * np.clip(s / 0.42, 0, 1)) ** 1.5)  # noqa: E731
-    place(out, creak(rng, 0.45, stress, 470.0), OPEN_AJAR[0] - z + 0.02, 0.05, 0.16)
-    swing_stress = lambda s: float(np.sin(np.pi * np.clip(s / 0.38, 0, 1)) ** 2 * 0.8)  # noqa: E731
-    place(out, creak(rng, 0.4, swing_stress, 430.0), OPEN_SWING[0] - z, 0.0, 0.11)
+        place(out, cover_air(m, swell * 0.7, rng) * 0.9, OPEN_AJAR[0] - z, np.linspace(0.35, -0.35, m))
+        place(out, pop_air(rng), OPEN_AJAR[0] - z, 0.2, 0.3)
+        place(out, paper_tap(rng, 1.1, 0.9), 0.95, -0.2, 0.25)
+        return highpass(out, 300)
+    # 表紙が少し浮く「ふっ」と、紙がこすれる小さな「すっ」（扉のような板のきしみは入れない）
+    place(out, pop_air(rng), OPEN_AJAR[0] - z, 0.3, 0.4)
+    m = seconds(0.3)
+    tm = np.arange(m) / SR
+    rub = noise_band(m, 1800, 7000, rng) * rough(m, 0.012, rng, 0.8) * np.sin(np.pi * clamp01(tm / 0.3)) ** 2
+    place(out, rub * 0.05, OPEN_AJAR[0] - z + 0.02, 0.1)
     # 表紙が大きくひらいて左へ倒れる風（真上をすぎて、倒れていくところがいちばん速い）
     tt = z + np.arange(n) / SR
     angle = cover_angle(tt)
@@ -403,20 +407,19 @@ def cover_open(seed, reduced=False):
     speed = clamp01(v / v.max())
     near = 0.65 + 0.35 * np.sin(np.radians(angle))  # 立っているときは、板が耳（カメラ）に近い
     pan = 0.55 * np.cos(np.radians(angle))
-    whoosh = air(n, speed, rng, bright=0.8) * near * 0.38
+    whoosh = cover_air(n, speed, rng) * near * 0.9
     place(out, whoosh, 0.0, pan)
-    # 着地「ぱたん」（左へ）と、小さなはずみ（0.22 秒後）
+    # 着地の軽い「ぱた」（左へ）と、ごく小さなはずみ（0.22 秒後）
     land = OPEN_SETTLE[0] - z
-    place(out, thump(rng), land, -0.45, 1.5)
-    place(out, flap(rng, 1.3, 0.9), land + 0.004, -0.5, 0.75)
-    place(out, thump(rng, 0.28), land + 0.22, -0.45, 1.5)
+    place(out, cover_pat(rng), land, -0.45, 0.9)
+    place(out, paper_tap(rng, 0.7, 1.0), land + 0.22, -0.45, 0.2)
     # ページがぱらぱらとめくれる（6 枚。少しずつ大きさと明るさを変える）
     for i, (start, duration) in enumerate(zip(RIFFLE_STARTS, RIFFLE_DURATIONS)):
         sig, at = leaf(rng, start, duration, gain=0.62 + 0.08 * (i % 3), size=1.0 + 0.1 * (i == len(RIFFLE_STARTS) - 1))
         a = seconds(at - z)
         e = min(n, a + sig.shape[1])
         out[:, a:e] += sig[:, : e - a]
-    return out
+    return highpass(out, 300)
 
 
 # ---------------------------------------------------------------- 仕上げと書き出し
@@ -444,9 +447,10 @@ def finish(data, loudness, tail=0.3, room=0.16):
 SEGMENTS = [
     ('open', lambda: finish(cover_open(7100), OPEN_LOUDNESS)),
     ('open-reduced', lambda: finish(cover_open(7200, reduced=True), REDUCED_LOUDNESS)),
-    ('turn0', lambda: finish(page_turn(7300, size=1.0, bright=1.0), TURN_LOUDNESS, room=0.1)),
-    ('turn1', lambda: finish(page_turn(7400, size=1.08, bright=0.92, land_gain=1.1), TURN_LOUDNESS, room=0.1)),
-    ('turn2', lambda: finish(page_turn(7500, size=0.94, bright=1.08, land_gain=0.9), TURN_LOUDNESS, room=0.1)),
+    # 部屋の響きは小さく（響きの低いところで重くならないように）
+    ('turn0', lambda: finish(page_turn(7300, size=1.0, bright=1.0), TURN_LOUDNESS, room=0.05)),
+    ('turn1', lambda: finish(page_turn(7400, size=1.06, bright=0.95, land_gain=1.1), TURN_LOUDNESS, room=0.05)),
+    ('turn2', lambda: finish(page_turn(7500, size=0.94, bright=1.06, land_gain=0.9), TURN_LOUDNESS, room=0.05)),
     # 学びのページの行き先（LEARNING_PAGE_PLACES の x＝25・50・67%）にあわせて、左・まんなか・少し右へ
     ('sheet0', lambda: finish(sheet_rise(7600, -0.45, 1.0), SHEET_LOUDNESS, tail=0.25, room=0.12)),
     ('sheet1', lambda: finish(sheet_rise(7700, 0.0, 1.06, 0.9), SHEET_LOUDNESS, tail=0.25, room=0.12)),
