@@ -232,6 +232,9 @@ const AJAR_REST = 10
 // 重い表紙：ゆっくり持ちあがり、真上を過ぎると速さを増して倒れる（最後はやわらかく）
 const swingEase = cubicBezier(0.42, 0.0, 0.62, 0.96)
 const popEase = cubicBezier(0.2, 0.9, 0.3, 1.25)
+// 歓迎で閉じる表紙：左半分をゆっくり持ちあげ（真上までに約 1 秒）、真上を過ぎたら重さでだんだん速く倒れて、ぱたんと閉じる
+// （やわらかく着地させると、閉じる直前の表紙の右に、ひらいた本のページの束が長く見えてしまう）
+const closeEase = cubicBezier(0.38, 0.0, 0.8, 0.55)
 
 /** 表紙のひらいた角度（0：閉じている、180：左へ倒れきった）。t：物語の時刻 */
 function coverAngle(t: number): number {
@@ -665,17 +668,21 @@ function writeClose(els: FrameEls, s: number, reduced: boolean) {
   }
   const close = span(WELCOME_CLOSE[0], WELCOME_CLOSE[1], s)
   const bounce = span(WELCOME_CLOSE[1], WELCOME_CLOSE[1] + 0.32, s)
-  const angle = close < 1 ? 180 * (1 - swingEase(close)) : 4 * Math.sin(Math.PI * bounce) * (1 - bounce)
+  const angle = close < 1 ? 180 * (1 - closeEase(close)) : 4 * Math.sin(Math.PI * bounce) * (1 - bounce)
   const slide = easeInOut(clamp01((angle - 20) / 140))
   drawCover(els, angle, slide, 0.3)
+  // 板の厚みは、閉じる直前（30° より下）に消す。寝かけた表紙では、表紙のふちから離れた細い線に見えるため
+  if (angle < 30) fade(els.edge, Math.sin((angle * Math.PI) / 180) ** 0.7 * clamp01((angle - 4) / 26))
   put(els.book, 'opacity', '1')
   put(els.book, 'transform', `translate3d(${(-COVER_CENTER_SHIFT * (1 - slide)).toFixed(3)}%, 0, 0)`)
-  // 閉じきったら、表紙の下のひらいた本は消す（閉じた本の影と二重にならないように）
-  const under = angle < 3 ? '0' : '1'
-  put(els.open, 'opacity', under)
-  put(els.pages, 'opacity', under)
-  // ひらいた本の左半分は、持ちあがった束のふち（画面に映る位置）より右だけを見せる（左はもう何もない）
-  clipOpenBook(els, angle > 90 ? Math.max(0, projectedCoverEdge(angle, slide)) : COVER_HINGE_X)
+  // ひらいた本の右半分は、表紙がかぶさってくるにつれて暗く消していく（表紙が 82° から 32° まで倒れるあいだ）。
+  // 閉じた本の表紙の絵にはページの束が描かれていないので、残すと表紙の右にページの束のふちだけがはみ出して見え、閉じきった瞬間にぱっと消える
+  const under = angle < 90 ? easeInOut(clamp01((angle - 32) / 50)) : 1
+  put(els.open, 'opacity', under.toFixed(3))
+  put(els.pages, 'opacity', under.toFixed(3))
+  // ひらいた本の左半分は、持ちあげる束（表紙の裏）がページごと運ぶので、持ちあげはじめたら下には残さない
+  // （持ちあがった束は透視で少し大きく映るので、下に残すと左のページのふちが二重に見える）
+  clipOpenBook(els, angle < 179.5 ? COVER_HINGE_X : null)
   // 閉じた本の影は、閉じきるころに戻す
   fade(els.ground, 1 - clamp01(angle / 25))
   put(els.halo, 'opacity', (0.52 + 0.3 * easeInOut(close)).toFixed(3))
