@@ -30,6 +30,21 @@
   }
 }
 
+/* 学びのページを開くときの、学びの書がひらく演出（LearningBookOpening）。動きは物語と同じで、
+   学びのページの画面の上にかぶせる。背景は学びのページの夜の色にして、薄れて学びのページへ渡るときに色が変わらないようにする。
+   本と文字は、本の絵を読みこんでから JS でゆっくり出す */
+.opening-storybook.is-learning {
+  z-index: 80;
+  background:
+    radial-gradient(ellipse at 50% 46%, rgba(40, 78, 130, 0.45), transparent 62%),
+    #051223;
+}
+
+.opening-storybook.is-learning .opening-stage,
+.opening-storybook.is-learning .opening-captions {
+  opacity: 0;
+}
+
 /* ---------- 背景の金の粒 ---------- */
 
 .opening-backdrop {

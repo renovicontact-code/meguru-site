@@ -7,6 +7,48 @@ export const OPENING_BOOK_OPEN = 'meguru/opening/book-open.webp'
 export const OPENING_BOOK_COVER = 'meguru/opening/book-cover.webp'
 // 表紙の裏（見返し）：ひらいた本の左半分と同じ形で、左のページに見返しの柄（金の鱗もよう・枠・紋章）を刷ったもの
 export const OPENING_BOOK_INSIDE = 'meguru/opening/book-inside.webp'
+
+// 学びの書がひらく動きで使う、本の三枚の絵（表紙・ひらいた本・表紙の裏の見返し）。どれも物語の本と同じ形・同じ位置で描く。
+// emblem：表紙の紋章（硬貨）の中心（表紙の絵の %）。封がとけるときのひらめきと、はじける光の粒の出どころ。
+// glints：表紙の金の飾りの上のきらめき（表紙の絵の %、大きさ px、はじめの遅れ 秒）：四つの角、硬貨、亀の頭、矢印、背の帯
+export type OpeningBookGlint = { x: number; y: number; size: number; delay: number }
+export type OpeningBookArt = {
+  cover: string
+  open: string
+  inside: string
+  emblem: { x: number; y: number }
+  glints: readonly OpeningBookGlint[]
+}
+export const OPENING_BOOK_ART: OpeningBookArt = {
+  cover: OPENING_BOOK_COVER,
+  open: OPENING_BOOK_OPEN,
+  inside: OPENING_BOOK_INSIDE,
+  emblem: { x: 48.27, y: 40.79 },
+  glints: [
+    { x: 92, y: 6.5, size: 30, delay: 0.1 },
+    { x: 16, y: 93, size: 24, delay: 0.65 },
+    { x: 93, y: 94.5, size: 26, delay: 1.2 },
+    { x: 16, y: 5.5, size: 22, delay: 1.65 },
+    { x: 50, y: 33, size: 34, delay: 0.35 },
+    { x: 75, y: 42, size: 20, delay: 0.95 },
+    { x: 58, y: 19, size: 18, delay: 1.45 },
+    { x: 5, y: 6, size: 18, delay: 1.9 },
+  ],
+}
+// 古びた学びの書（生命力 51％未満）。学びのページを開くときに、物語と同じ動きでひらく。
+// 表紙と見返しは、古びた本の絵から物語の本の形に合わせて作ったもの（tools/learning-book/worn-opening-art.py）。
+// ひらいた本は学びのページの古びた本の絵そのまま（物語のひらいた本と同じ形に描かれている）
+// 古びた表紙は紋章の描かれた位置が少しちがうので、ひらめきと、硬貨・亀の頭・矢印のきらめきはその位置に合わせる
+export const OPENING_BOOK_WORN_ART: OpeningBookArt = {
+  cover: 'echo-archive/learning-book-front-worn.webp',
+  open: 'echo-archive/learning-book-open.webp',
+  inside: 'echo-archive/learning-book-inside-worn.webp',
+  emblem: { x: 52.9, y: 42 },
+  glints: OPENING_BOOK_ART.glints.map((glint, index) => (
+    index === 4 ? { ...glint, x: 52.5, y: 33.5 } : index === 5 ? { ...glint, x: 77, y: 44 } : index === 6 ? { ...glint, x: 60, y: 25 } : glint
+  )),
+}
+
 export const OPENING_PAPER_GRAIN = 'meguru/opening/paper-grain.webp'
 // 表紙がひらくときに本のうしろへ放つ光の筋（中心を透かした、やわらかい放射）
 export const OPENING_RAYS = 'meguru/opening/rays.webp'
