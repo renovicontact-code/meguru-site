@@ -1,6 +1,8 @@
-// オープニングの音（ムービーの曲・名前のループ曲・歓迎の曲）。
+// オープニングの音（ムービーの曲・名前のループ曲・歓迎の曲と、絵本の効果音）。
 // 絵本はタップで進むので、絵本の時計（OpeningStorybook.tsx）とこの音の時計は別に進む。曲は 72 秒で名前のループ曲へ渡り、
 // 絵本を読みおえたら skipToName() で蔵書票の音にそろえる。
+// 効果音（表紙がひらく・ページをめくる）は曲には入れず、絵本の時計がその時刻を通ったときに playEffect() で鳴らす
+// （テロップで止まっていても、絵の動きとずれない）。
 // 以下は音の時計の説明。音が鳴っているあいだは AudioContext の時刻（耳に届いている時刻）、
 // 音が使えないとき（ファイルがない・読めない・ブラウザが音を止めている）は performance.now() の時計で、音なしで同じように進む。
 // - 「サロンに参加する」のタップの中で prepareOpeningAudio() を呼び、音を鳴らせる状態にしてデコードを始める。
@@ -22,9 +24,32 @@ const FILES = {
   movie: 'meguru/opening/audio/opening-movie.mp3',
   loop: 'meguru/opening/audio/opening-name-loop.mp3',
   welcome: 'meguru/opening/audio/opening-welcome.mp3',
+  sfx: 'meguru/opening/audio/opening-sfx.mp3',
 } as const
 export type OpeningAudioTrack = keyof typeof FILES
 const TRACKS = Object.keys(FILES) as OpeningAudioTrack[]
+
+/** 絵本の効果音：opening-sfx.mp3 の中の [頭の秒, 長さ]（tools/opening-audio/sfx.py を実行したときに表示される値と同じ）。
+ *  open は物語の 5.85 秒（封がとける瞬間）、turn0〜2 は見開きをめくりはじめる時刻（T−0.7）を 0 秒とする */
+export const OPENING_EFFECTS = {
+  open: [0.4, 4.0],
+  'open-reduced': [4.8, 2.3],
+  turn0: [7.5, 2.35],
+  turn1: [10.25, 2.35],
+  turn2: [13.0, 2.35],
+} as const
+export type OpeningEffect = keyof typeof OPENING_EFFECTS
+// 効果音の大きさ。サイトのほかの効果音と同じく BGM の音量設定には連動させず、音のオン・オフ（音のボタン）だけに従う。
+// めくる音が、学びのページの「ページをめくる」音（book-page-turn.mp3 を 0.6 で鳴らす）とほぼ同じ大きさに聴こえる値
+const OPENING_SFX_GAIN = 0.56
+// 効果音を鳴らすのが遅れたとき、この秒数までなら途中から鳴らす（それより遅れたら、絵とずれるので鳴らさない）
+const EFFECT_LATE_LIMIT = 0.25
+// きっかけは描くフレームごとに見るので、たいてい 1 フレームぶん（〜17 ミリ秒。重い端末では数十ミリ秒）遅れて気づく。
+// この程度は遅れとみなさず、頭から鳴らす（途中から鳴らすと、封がとける「カチッ」や紙がはがれる「ぺり」の立ち上がりが消えてしまう。
+// 0.1 秒までの遅れは、立ち上がりが消えるよりも気づきにくい）
+const EFFECT_ON_TIME = 0.1
+// 出力の遅れ（Bluetooth のイヤホンなど）を見こんで、きっかけを早めに鳴らす量の上限
+const EFFECT_LEAD_MAX = 0.3
 
 // ムービーの曲は、いまから 0.08 秒後に鳴り始めるように置く
 const START_LEAD = 0.08
@@ -53,7 +78,7 @@ let warned = false
 function warnOnce(detail: unknown) {
   if (warned) return
   warned = true
-  console.warn('[opening] BGM を読み込めなかったため、音なしで再生します。', detail)
+  console.warn('[opening] 音のファイルを読み込めなかったため、読めなかった音は鳴らさずに進めます。', detail)
 }
 
 function ensureContext(): AudioContext | null {
@@ -154,12 +179,12 @@ function unlock(ctx: AudioContext) {
   }
 }
 
-/** 入口の画面を開いたときに呼ぶ：3曲のファイルだけを先に取ってくる（再生の準備はタップのあと） */
+/** 入口の画面を開いたときに呼ぶ：3曲と効果音のファイルだけを先に取ってくる（再生の準備はタップのあと） */
 export function preloadOpeningAudio() {
   TRACKS.forEach((track) => { void fetchTrack(track) })
 }
 
-/** 「サロンに参加する」のタップの中で呼ぶ：音を鳴らせる状態にして、3曲のデコードを始める */
+/** 「サロンに参加する」のタップの中で呼ぶ：音を鳴らせる状態にして、3曲と効果音のデコードを始める */
 export function prepareOpeningAudio() {
   const ctx = ensureContext()
   if (!ctx) return
@@ -223,6 +248,11 @@ export type OpeningAudioSession = {
   /** 蔵書票へ（スキップ・絵本を読みおえたとき）：ムービーの曲を 0.8 秒で消し、名前のループ曲を 1.0 秒で入れる。時計は 72 秒へ進む。
    *  曲がもう名前のループ曲へ渡っているときは、そのまま流しつづける */
   skipToName: () => void
+  /** 絵本の効果音を鳴らす。into：鳴らすはずだった時刻から何秒すぎているか（そのぶん途中から鳴らす）。
+   *  ムービーのあいだ、曲が音の時計で鳴っているときだけ鳴らす（音なしで進んでいるときは鳴らさない） */
+  playEffect: (effect: OpeningEffect, into?: number) => void
+  /** 鳴らした音が耳に届くまでの遅れ（秒）。効果音のきっかけを、このぶん早めに鳴らす（音が鳴っていなければ 0） */
+  effectLead: () => number
   /** 名前を決めたとき：ループ曲を 1.2 秒で消し、歓迎の曲を鳴らす */
   playWelcome: () => void
   /** すべての音を seconds 秒で消す（このあとは鳴らさない） */
@@ -268,10 +298,11 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
   // 「音なしにする」予約の世代。新しい猶予を始めたら、前の予約は効かなくする
   let silentGen = 0
   let listenedContext: AudioContext | null = null
-  let nodes: { fade: GainNode; mute: GainNode; volume: GainNode } | null = null
+  let nodes: { fade: GainNode; mute: GainNode; volume: GainNode; effects: GainNode } | null = null
   let movieVoice: Voice | null = null
   let loopVoice: LoopVoice | null = null
   const voices = new Set<Voice>()
+  const effectVoices = new Set<Voice>()
   const sources = new Set<AudioBufferSourceNode>()
   const timers = new Set<number>()
 
@@ -317,34 +348,45 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
     frozenAt = document.hidden ? performance.now() : null
   }
 
+  // 曲：声 → volume（BGM の音量設定）→ fade → mute → 出力。効果音：声 → effects（決まった大きさ）→ fade → mute → 出力。
+  // 音のボタン（mute）と、最後にすべてを消す fadeOutAll（fade）は、曲にも効果音にも効く
   const ensureNodes = (ctx: AudioContext) => {
     if (nodes) return nodes
-    const volume = ctx.createGain()
-    volume.gain.value = bgmOutputGain(settings.bgmVolume, OPENING_BGM_BASE)
-    volume.connect(ctx.destination)
     const mute = ctx.createGain()
     mute.gain.value = muted ? 0 : 1
-    mute.connect(volume)
+    mute.connect(ctx.destination)
     const fade = ctx.createGain()
     fade.gain.value = 1
     fade.connect(mute)
-    nodes = { fade, mute, volume }
+    const volume = ctx.createGain()
+    volume.gain.value = bgmOutputGain(settings.bgmVolume, OPENING_BGM_BASE)
+    volume.connect(fade)
+    const effects = ctx.createGain()
+    effects.gain.value = OPENING_SFX_GAIN
+    effects.connect(fade)
+    nodes = { fade, mute, volume, effects }
     return nodes
   }
 
-  const makeVoice = (ctx: AudioContext): Voice => {
+  const makeVoice = (ctx: AudioContext, bus: 'music' | 'effects' = 'music'): Voice => {
     const gain = ctx.createGain()
-    gain.connect(ensureNodes(ctx).fade)
+    const out = ensureNodes(ctx)
+    gain.connect(bus === 'effects' ? out.effects : out.volume)
     const voice: Voice = { gain, sources: new Set(), stopped: false, timer: 0 }
     voices.add(voice)
     return voice
   }
 
-  const playSource = (ctx: AudioContext, voice: Voice, buffer: AudioBuffer, at: number, offset: number, stopAt?: number, through?: GainNode) => {
+  const playSource = (
+    ctx: AudioContext, voice: Voice, buffer: AudioBuffer, at: number, offset: number,
+    stopAt?: number, through?: GainNode, duration?: number, onDone?: () => void,
+  ) => {
     const source = ctx.createBufferSource()
     source.buffer = buffer
     source.connect(through ?? voice.gain)
-    source.start(at, Math.max(0, Math.min(offset, buffer.duration)))
+    const from = Math.max(0, Math.min(offset, buffer.duration))
+    if (duration === undefined) source.start(at, from)
+    else source.start(at, from, Math.max(0.01, duration))
     if (stopAt !== undefined) source.stop(stopAt)
     voice.sources.add(source)
     sources.add(source)
@@ -357,6 +399,7 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
       } catch {
         // 切りはなし済み
       }
+      onDone?.()
     }
   }
 
@@ -365,6 +408,7 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
     voice.stopped = true
     window.clearInterval(voice.timer)
     voices.delete(voice)
+    effectVoices.delete(voice)
     const stopAll = () => {
       voice.sources.forEach((source) => {
         try { source.stop() } catch { /* 停止済み */ }
@@ -378,6 +422,10 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
     }
     rampParam(voice.gain.gain, 0, ctx.currentTime, fadeSeconds)
     later(stopAll, fadeSeconds * 1000 + 80)
+  }
+
+  const stopEffects = (fadeSeconds: number) => {
+    Array.from(effectVoices).forEach((voice) => stopVoice(voice, fadeSeconds))
   }
 
   const stopAllVoices = () => {
@@ -646,6 +694,8 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
       // 絵本をゆっくり読んで、ムービーの曲がもう名前のループ曲へ渡っているときは、そのまま流しつづける。
       // 渡す直前（1.5 秒以内：ループ曲の頭はもう 72 秒ちょうどに並べてある）も、並べたとおりに受け渡す（つなぎ目で音を落とさない）
       const nearHandover = clock === 'audio' && status === 'playing' && loopVoice !== null && time() >= OPENING_BOOKPLATE_AT - PUMP_AHEAD
+      // 鳴っている効果音（表紙・ページ）は、0.25 秒で消す
+      stopEffects(0.25)
       if (time() >= OPENING_BOOKPLATE_AT || nearHandover) {
         stage = 'name'
         return
@@ -672,6 +722,39 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
       }
       notify()
       tryJoin()
+    },
+    playEffect(effect, into = 0) {
+      if (disposed || ending || !started || stage !== 'movie' || status !== 'playing' || clock !== 'audio' || document.hidden) return
+      const ctx = context
+      if (!ctx || ctx.state !== 'running') return
+      const buffer = buffers.get('sfx')
+      // まだ読めていなければ、今回は鳴らさない（遅れて鳴ると絵とずれる）。次のきっかけまでに読んでおく
+      if (!buffer) {
+        void decodeTrack('sfx')
+        return
+      }
+      const [head, length] = OPENING_EFFECTS[effect]
+      if (into > EFFECT_LATE_LIMIT) return
+      const skip = into > EFFECT_ON_TIME ? into : 0
+      if (skip >= length - 0.05) return
+      const voice = makeVoice(ctx, 'effects')
+      effectVoices.add(voice)
+      // 途中から鳴らすときは、0.03 秒で入る（「ぷつっ」とならないように）
+      if (skip > 0) {
+        voice.gain.gain.setValueAtTime(0, ctx.currentTime)
+        voice.gain.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.03)
+      }
+      playSource(ctx, voice, buffer, ctx.currentTime, head + skip, undefined, undefined, length - skip, () => {
+        if (voice.sources.size === 0) stopVoice(voice, 0)
+      })
+    },
+    effectLead() {
+      const ctx = context
+      if (disposed || clock !== 'audio' || status !== 'playing' || !ctx || ctx.state !== 'running') return 0
+      // 耳に届いている時刻（audioNow）と、いま鳴らしはじめられる時刻（currentTime）の差。測れないブラウザでは、ブラウザが示す遅れ
+      let lag = ctx.currentTime - audioNow(ctx)
+      if (!(lag > 0.001)) lag = (ctx.outputLatency || 0) + (ctx.baseLatency || 0)
+      return Math.min(EFFECT_LEAD_MAX, Math.max(0, lag))
     },
     playWelcome() {
       if (disposed || !started || stage === 'welcome') return
@@ -749,11 +832,13 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
         try { voice.gain.disconnect() } catch { /* 切りはなし済み */ }
       })
       voices.clear()
+      effectVoices.clear()
       if (nodes) {
         try {
           nodes.fade.disconnect()
           nodes.mute.disconnect()
           nodes.volume.disconnect()
+          nodes.effects.disconnect()
         } catch {
           // 切りはなし済み
         }

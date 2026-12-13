@@ -24,7 +24,9 @@
       0.3〜2.2 闇の中に、閉じた学びの書が浮かぶ（光の輪がゆっくり息をする）
       3.0〜6.0 表紙に光が集まる / 6.0〜7.4 表紙がひらく / 7.0 光がふわっと満ちる / 8.0〜9.0 最初の絵が浮かぶ
   - 見開き k（k = 1〜7）は [9k, 9k + 9) 秒。各 3 小節。
-  - ページをめくる時刻 T = 18, 27, 36, 45, 54, 63。めくりは T-0.7〜T+0.5、紙の音は T-0.25 でいちばん大きい。
+  - ページをめくる時刻 T = 18, 27, 36, 45, 54, 63。めくりは T-0.7〜T+0.5。
+  - 表紙がひらく音・ページをめくる紙の音は、この曲には入れない。絵本はタップで止まるので曲の時計とずれるため、
+    効果音は sfx.py で別のファイルにつくり、サイトが絵本の時計に合わせて鳴らす（opening-audio.ts の playEffect）。
   - 72.0 秒でムービーが終わり、蔵書票（あなたの名前を教えて）が出る。名前のループを 72.0 秒ちょうどから重ねて鳴らす
     （ムービーの最後の和音の余韻の上に、同じ主和音から入る）。
     ループは 12.0 秒ごとに次の複製を重ね、0.6 秒で受け渡す（ceremony-audio.js と同じしくみ。loopLength = 12）。
@@ -42,7 +44,7 @@
   イントロ
     0.375〜2.25 本が降りきるころ、遠くのきらめきが主題の頭（ラ・ソ・ラ・ド）を鳴らす
     3.0〜6.0  光が集まる。Dm9 へ。上っていく分散和音（だんだん速く）と、きらめきの上昇音
-    6.0〜7.4  表紙がひらく。風の「ふわっ」（6.55 秒ごろが最大）。和音は B♭maj9(#11)
+    6.0〜7.4  表紙がひらく。和音は B♭maj9(#11)（表紙の風・着地の音は効果音として sfx.py でつくる）
     7.0       光が満ちる。和音がひらき（逆再生のふくらみが 7.0 で最大）、きらめきが降りそそぐ（7.0〜8.2）
     7.4〜9.0  落ち着く。8.25 に C9sus4、オルゴールの「ファ・ソ」が 9.0 の主題へつなぐ
   見開き 1・2（9〜27）やさしく、興味しんしん。オルゴールが主題、弦は薄く
@@ -59,7 +61,7 @@
     69.0      主和音 F に着地（ハープのアルペジオ、旋律はラをのばす。主題が始まった音に戻る＝めぐる）
     72.0      ムービー終わり。和音の余韻は 76.0 秒までに消える
   ページをめくる時刻 T（どれも旋律の音が T ちょうどに着地する。強いアクセントにはしない）
-    紙の音   T-0.7〜T+0.5（T-0.25 で最大。音楽より約 16 dB 小さい）
+    紙の音   曲には入れない（sfx.py の効果音を、サイトがめくりはじめの T-0.7 に鳴らす）
     18  ハープの上行グリッサンド           27  ガラスの鐘（木管が入る）
     36  ハープの下行グリッサンド           45  1 オクターブ半のグリッサンド＋鐘（主題が戻る）
     54  鐘＋短いグリッサンド               63  長いグリッサンド＋鐘（いちばん歌う見開きへ）
@@ -316,26 +318,6 @@ def pluck(freq, seed, length=0.9):
     return harp(freq, length, seed=seed, brightness=2.3)
 
 
-def page_swish(seed):
-    """紙をめくる「さらっ」という音。1.2 秒（T-0.7〜T+0.5）で、0.45 秒（T-0.25）がいちばん大きい。"""
-    dur, peak = 1.2, 0.45
-    n = seconds(dur)
-    t = np.arange(n) / SR
-    rise = np.sin(0.5 * np.pi * np.clip(t / peak, 0, 1)) ** 2.4
-    fall = np.clip((dur - t) / (dur - peak), 0, 1) ** 2.2
-    env = np.where(t < peak, rise, fall)
-    rng = np.random.default_rng(seed)
-    # 紙のこすれ：20 ミリ秒ほどの細かさで、不規則にゆれる
-    k = seconds(0.018)
-    grain = np.abs(rng.standard_normal(n // k + 3))
-    grain = np.interp(np.arange(n) / k, np.arange(len(grain)), grain)
-    grain = 0.5 + 0.5 * grain / grain.max()
-    hiss = sweep_noise(dur, 1500, 4200, width_oct=1.2, seed=seed, curve=1.0)
-    body = filtered_noise(dur, low=450, high=2200, seed=seed + 1)
-    sig = (0.85 * hiss + 0.4 * body) * env * grain
-    return sig / (np.max(np.abs(sig)) or 1)
-
-
 class LeadBus(Bus):
     """物語の時刻で書きこむと、lead 秒うしろ（ファイルの時刻）に置く書き込み先（ムービーの曲の前奏のぶん）。"""
 
@@ -345,16 +327,6 @@ class LeadBus(Bus):
 
     def add(self, sig, at, gain=1.0, pan=0.0):
         super().add(sig, at + self.lead, gain, pan)
-
-
-def add_moving(bus, sig, start, gain, pan_from, pan_to):
-    """左右の位置を動かしながら書きこむ（めくれる紙・風が横切る）。"""
-    s = seconds(start + getattr(bus, 'lead', 0.0))
-    e = min(bus.n, s + len(sig))
-    part = sig[: e - s] * gain
-    angle = (np.linspace(pan_from, pan_to, len(part)) + 1) * np.pi / 4
-    bus.data[0, s:e] += part * np.cos(angle)
-    bus.data[1, s:e] += part * np.sin(angle)
 
 
 def reverse_swell(bus, notes, end_at, length=1.0, gain=0.3, seed=0):
@@ -868,13 +840,7 @@ def intro(s):
     shape = np.where(tt < 2.95, (tt / 2.95) ** 2.2, np.cos(0.5 * np.pi * np.clip((tt - 2.95) / 0.35, 0, 1)) ** 2)
     s.air.add(sweep_noise(3.3, 700, 7000, width_oct=0.8, seed=160, curve=1.2) * shape, 3.0, 0.034)
 
-    # 6.0〜7.4：表紙がひらく（風が横切る「ふわっ」。6.55 秒ごろが最大）
-    n = seconds(1.8)
-    tt = np.arange(n) / SR
-    env = np.where(tt < 0.55, np.sin(0.5 * np.pi * tt / 0.55) ** 2, np.exp(-(tt - 0.55) / 0.28))
-    whoosh = sweep_noise(1.8, 260, 1900, width_oct=1.1, seed=170, curve=0.7) * env
-    weight = filtered_noise(1.8, low=70, high=420, seed=171) * env
-    add_moving(s.air, 0.8 * whoosh + 0.45 * weight, 6.0, 0.1, -0.4, 0.4)
+    # 6.0〜7.4：表紙がひらく。風・着地・ページの音は効果音（sfx.py）で、絵本の時計に合わせて鳴らす
 
     # 7.0：光が満ちる。B♭maj9(#11) の和音が 6.0 から立ちのぼって 7.0 でひらき、きらめきが降りそそぐ（〜8.2）
     strings(s.strings, ['F3', 'A3', 'D4', 'E4', 'C5'], 6.0, 2.3, 0.058, attack=1.0, release=1.6, seed=180, tilt=1.3)
@@ -926,25 +892,6 @@ def page_gestures(s):
         s.glass.add(glass(hz(name), 2.6, seed=6310 + i), 63.0 + 0.02 * i, 0.026, 0.35 - 0.7 * i)
 
 
-SWISH_DB = -16.0   # 紙の音の大きさ（いちばん大きい 0.4 秒で、同じ区間の音楽より何 dB 小さくするか。K 特性つき）
-
-
-def add_page_swishes(total):
-    """紙をめくる音（T-0.7〜T+0.5、T-0.25 で最大）を、そのときの音楽より SWISH_DB だけ小さく重ねる。"""
-    for k, T in enumerate(PAGE_TURNS):
-        tmp = Bus(2.8)
-        add_moving(tmp, page_swish(seed=8000 + 10 * k), 0.0, 1.0, 0.4, -0.4)   # めくれる紙が右から左へ
-        wet = reverb(tmp.data, IR_ROOM, wet=0.22)
-        a = seconds(T - 0.7 + MOVIE_LEAD)
-        p0, p1 = seconds(0.25), seconds(0.65)   # T-0.45〜T-0.05（紙の音がいちばん大きい 0.4 秒）
-        music = np.mean(np.sum(k_weight(total[:, a:a + seconds(1.2)])[:, p0:p1] ** 2, axis=0))
-        swish = np.mean(np.sum(k_weight(wet[:, :seconds(1.2)])[:, p0:p1] ** 2, axis=0))
-        gain = np.sqrt(music / swish) * 10 ** (SWISH_DB / 20)
-        end = min(total.shape[1], a + wet.shape[1])
-        total[:, a:end] += wet[:, : end - a] * gain
-    return total
-
-
 def movie_data():
     dur = MOVIE_END + MOVIE_TAIL
     s = Stems(dur, lead=MOVIE_LEAD)
@@ -952,7 +899,7 @@ def movie_data():
     accompany(s)
     melodies(s)
     page_gestures(s)
-    total = add_page_swishes(s.mix())
+    total = s.mix()
     # 72.0 秒からは新しい音を足さない。主和音の余韻が自然に消えていき、76.0 秒（ファイルでは 79.0 秒）で無音になる
     return fade_out(total, MOVIE_LEAD + MOVIE_END + 1.0, MOVIE_LEAD + dur)
 

@@ -37,6 +37,7 @@ import {
   whenOpeningAudioSettled,
   type OpeningAudioSession,
   type OpeningAudioSnapshot,
+  type OpeningEffect,
 } from '@/lib/opening-audio'
 import {
   OPENING_BOOK_COVER,
@@ -101,6 +102,8 @@ type DebugHandle = {
   audioState: () => string
   activeSources: () => number
   clockSource: () => 'audio' | 'fallback'
+  /** 鳴らした効果音（きっかけの時刻・鳴らしたときの絵本の時刻） */
+  effects: () => FiredEffect[]
 }
 
 declare global {
@@ -334,6 +337,29 @@ function overlaySchedule(spread: OpeningSpreadView): number[] {
 }
 
 const OVERLAY_SCHEDULES = OPENING_SPREADS.map(overlaySchedule)
+
+/* ---------- 効果音のきっかけ ---------- */
+
+// 絵本の時計がこの時刻を通りすぎたときに、効果音を鳴らす（曲の時計とは別。テロップで止まっていても絵とずれない）。
+// 表紙：封がとける瞬間（OPEN_UNLOCK）。見開き：めくりはじめ（T−0.7）。「動きを減らす」のときはめくらずにフェードで
+// 切りかわる（T−0.3〜T+0.3）が、同じ時刻から鳴らすと、紙が着地する音がフェードの終わり（T+0.35 ごろ）にそろう。
+// 音そのものは tools/opening-audio/sfx.py でつくる（時刻を変えたら、そちらも合わせる）
+// floor：そのきっかけの直前の止まり場所（テロップを見せてタップを待つ時刻）。これより前には鳴らさない
+type SoundCue = { at: number; floor: number; effect: OpeningEffect }
+type FiredEffect = { effect: OpeningEffect; at: number; fireAt: number; t: number; lead: number }
+const TURN_EFFECTS: readonly OpeningEffect[] = ['turn0', 'turn1', 'turn2']
+
+const holdBefore = (at: number) => OPENING_CAPTIONS.reduce((latest, caption) => (caption.hold < at && caption.hold > latest ? caption.hold : latest), Number.NEGATIVE_INFINITY)
+
+function soundCues(reduced: boolean): SoundCue[] {
+  const turns = OPENING_SPREADS.slice(1).map((spread, k) => ({ at: spread.start - OPENING_FLIP_BEFORE, effect: TURN_EFFECTS[k % TURN_EFFECTS.length] }))
+  return [{ at: OPEN_UNLOCK, effect: reduced ? 'open-reduced' : 'open' } as const, ...turns]
+    .map((cue) => ({ ...cue, floor: holdBefore(cue.at) }))
+}
+
+// 鳴らす時刻：音が耳に届くまでの遅れ（lead 秒。Bluetooth のイヤホンなど）のぶん、早めに鳴らす。
+// ただし止まり場所より前には鳴らさない（タップを待っているあいだに、表紙の音が先に鳴らないように）。そのときは少し遅れて聴こえる
+const cueFireAt = (cue: SoundCue, lead: number) => Math.max(cue.at - lead, cue.floor + 0.001)
 
 // 重ねた絵が消えはじめる時刻（次にめくる時刻の 0.9 秒前に消えおわる。最後の見開きは蔵書票が出るときに消えおわる）
 function overlayOutAt(index: number): number {
@@ -1485,6 +1511,10 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const revealedAtRef = useRef(0)
   const phaseRef = useRef('loading')
   const finishedRef = useRef(onFinished)
+  // 効果音：始めた時刻（これより前のきっかけは鳴らさない）・鳴らしたきっかけ・鳴らした記録（開発中の確認用）
+  const soundFromRef = useRef(Number.POSITIVE_INFINITY)
+  const soundDoneRef = useRef(new Set<number>())
+  const firedRef = useRef<FiredEffect[]>([])
 
   useEffect(() => {
     finishedRef.current = onFinished
@@ -1532,6 +1562,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       boostRef.current = begin.boost
       lastTimeRef.current = begin.t
       clockRef.current = createStoryClock(begin.t)
+      soundFromRef.current = begin.t
+      soundDoneRef.current.clear()
       session.start(begin.t)
       if (startOffset >= OPENING_BOOKPLATE_AT) {
         const final = deriveView(OPENING_BOOKPLATE_AT, reduced, null)
@@ -1552,6 +1584,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   useEffect(() => {
     if (!running) return
     let frame = 0
+    const cues = soundCues(reduced)
     const tick = () => {
       frame = window.requestAnimationFrame(tick)
       const root = rootRef.current
@@ -1570,6 +1603,17 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       const step = stepStoryClock(clockRef.current, performance.now())
       const t = step.t
       lastTimeRef.current = t
+      // 表紙がひらく・ページをめくる音（絵本の時計がきっかけを通ったとき）。1 フレームで進むのは最大 0.4 秒（早送り）なので、
+      // 鳴らすのが遅れても少しだけ（1 フレームほどの遅れは頭から鳴らし、遅れすぎたものは playEffect が鳴らさない）
+      const lead = session.effectLead()
+      cues.forEach((cue, index) => {
+        if (cue.at <= soundFromRef.current || soundDoneRef.current.has(index)) return
+        const fireAt = cueFireAt(cue, lead)
+        if (t < fireAt) return
+        soundDoneRef.current.add(index)
+        session.playEffect(cue.effect, t - fireAt)
+        if (import.meta.env.DEV) firedRef.current.push({ effect: cue.effect, at: cue.at, fireAt, t, lead })
+      })
       if (step.waiting !== waitingRef.current) {
         waitingRef.current = step.waiting
         setWaiting(step.waiting)
@@ -1772,6 +1816,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         audioState: () => openingAudioContextState(),
         activeSources: () => sessionRef.current?.activeSources() ?? 0,
         clockSource: () => sessionRef.current?.clockSource() ?? 'fallback',
+        effects: () => firedRef.current.slice(),
       }
       window.__openingDebug = handle
       return () => {
