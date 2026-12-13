@@ -1042,7 +1042,7 @@ export function playVitalityRiseSound(enabled: boolean, countMs = 1500) {
 // react：絵文字リアクション（ごく小さなきらめき）
 export type SalonRoomSound = 'open' | 'back' | 'send' | 'react'
 
-export function playSalonRoomSound(enabled: boolean, kind: SalonRoomSound, roomIndex = 0) {
+export function playSalonRoomSound(enabled: boolean, kind: SalonRoomSound) {
   if (!enabled) return
   let ctx: AudioContext
   try { ctx = context() } catch { return }
@@ -1051,15 +1051,12 @@ export function playSalonRoomSound(enabled: boolean, kind: SalonRoomSound, roomI
   // 何度も押す音なので、エコーにふれたときの音と同じくらいの大きさにする
   master.gain.value = 1.7
   master.connect(ctx.destination)
-  const pentatonic = [523.25, 587.33, 659.25, 783.99, 880, 1046.5]
 
   if (kind === 'open') {
-    const root = pentatonic[Math.abs(roomIndex) % pentatonic.length]
-    // 扉がすっと開くような空気の音と、そのルームの鈴を二つ
+    // ルームをえらんだとき：扉がすっと開くような空気の音と、やわらかく低い「とっ」だけ。
+    // 明るい鈴の「ポロん」は鳴らさない（どのルームでも同じ、控えめな音）
     softAir(ctx, master, now, 0.3, 700, 2600, 0.05)
-    softPop(ctx, master, now + 0.02, root * 0.75, root, 0.12, 0.08)
-    bell(ctx, master, root, now + 0.07, 0.5, 0.04)
-    bell(ctx, master, root * 1.5, now + 0.15, 0.55, 0.03)
+    softPop(ctx, master, now + 0.02, 300, 400, 0.1, 0.07)
   } else if (kind === 'back') {
     softAir(ctx, master, now, 0.26, 2200, 600, 0.045)
     softPop(ctx, master, now + 0.03, 660, 440, 0.13, 0.08)

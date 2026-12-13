@@ -297,8 +297,8 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
   // スワイプのネイティブリスナーからも最新の設定で鳴らせるよう、ref経由で読む。
   const soundOnRef = useRef(soundOn)
   soundOnRef.current = soundOn
-  const playSound = (kind: SalonRoomSound, roomId?: RoomId) => {
-    playSalonRoomSound(soundOnRef.current, kind, roomId ? ROOMS.findIndex((room) => room.id === roomId) : 0)
+  const playSound = (kind: SalonRoomSound) => {
+    playSalonRoomSound(soundOnRef.current, kind)
   }
   // ネイティブタッチリスナーは登録時のクロージャを参照するため、最新値はref経由で読む。
   const mobileViewRef = useRef<'rooms' | 'chat'>('rooms')
@@ -683,7 +683,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
 
   const openRoom = (roomId: RoomId) => {
     // 同じルームをもう一度押しただけのとき（PC）は鳴らさない
-    if (roomId !== selectedRoomId || mobileViewRef.current !== 'chat') playSound('open', roomId)
+    if (roomId !== selectedRoomId || mobileViewRef.current !== 'chat') playSound('open')
     if (swipeOutTimer.current) {
       window.clearTimeout(swipeOutTimer.current)
       swipeOutTimer.current = null
@@ -1271,7 +1271,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                 <div className="discord-learning-embed">
                   <BookOpen size={24} strokeWidth={1.4} aria-hidden="true" />
                   <div><strong>学びの書をつくる</strong><p>コンテンツの要点を読んで、自分の言葉で綴じます。</p></div>
-                  <button type="button" onClick={() => { playSound('open', 'share'); setLearningMode(true) }}>開く <ArrowUpRight size={16} /></button>
+                  <button type="button" onClick={() => { playSound('open'); setLearningMode(true) }}>開く <ArrowUpRight size={16} /></button>
                 </div>
               )}
               <div ref={messagesEndRef} />
