@@ -346,7 +346,7 @@ const OVERLAY_SCHEDULES = OPENING_SPREADS.map(overlaySchedule)
 // 音そのものは tools/opening-audio/sfx.py でつくる（時刻を変えたら、そちらも合わせる）
 // floor：そのきっかけの直前の止まり場所（テロップを見せてタップを待つ時刻）。これより前には鳴らさない
 type SoundCue = { at: number; floor: number; effect: OpeningEffect }
-type FiredEffect = { effect: OpeningEffect; at: number; fireAt: number; t: number; lead: number }
+type FiredEffect = { effect: OpeningEffect; at: number; fireAt: number; t: number; lead: number; rate: number }
 const TURN_EFFECTS: readonly OpeningEffect[] = ['turn0', 'turn1', 'turn2']
 const SHEET_EFFECTS: readonly OpeningEffect[] = ['sheet0', 'sheet1', 'sheet2']
 
@@ -1611,19 +1611,22 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         return
       }
       if (stageRef.current !== 'movie') return
+      // このフレームで絵本の時計が進む速さ（早送り中は TAP_FAST 倍）
+      const rate = clockRef.current.passing ? TAP_FAST : 1
       const step = stepStoryClock(clockRef.current, performance.now())
       const t = step.t
       lastTimeRef.current = t
-      // 表紙がひらく・ページをめくる音（絵本の時計がきっかけを通ったとき）。1 フレームで進むのは最大 0.4 秒（早送り）なので、
-      // 鳴らすのが遅れても少しだけ（1 フレームほどの遅れは頭から鳴らし、遅れすぎたものは playEffect が鳴らさない）
+      // 表紙がひらく・ページをめくる・学びのページが立ちのぼる音（絵本の時計がきっかけを通ったとき）。
+      // 早めに鳴らす秒（lead）も、遅れた秒（t − fireAt）も、ここでは物語の秒なので、早送り中は rate で割って実際の秒にする
+      // （1 フレームほどの遅れは頭から鳴らし、遅れすぎたものは playEffect が鳴らさない。学びのページの 2・3 枚目は早送りで通ることがある）
       const lead = session.effectLead()
       cues.forEach((cue, index) => {
         if (cue.at <= soundFromRef.current || soundDoneRef.current.has(index)) return
-        const fireAt = cueFireAt(cue, lead)
+        const fireAt = cueFireAt(cue, lead * rate)
         if (t < fireAt) return
         soundDoneRef.current.add(index)
-        session.playEffect(cue.effect, t - fireAt)
-        if (import.meta.env.DEV) firedRef.current.push({ effect: cue.effect, at: cue.at, fireAt, t, lead })
+        session.playEffect(cue.effect, (t - fireAt) / rate)
+        if (import.meta.env.DEV) firedRef.current.push({ effect: cue.effect, at: cue.at, fireAt, t, lead, rate })
       })
       if (step.waiting !== waitingRef.current) {
         waitingRef.current = step.waiting
