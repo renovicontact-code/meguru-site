@@ -17822,24 +17822,25 @@ html.motion-reduced .habitat-learning-signifier::before {
   to { opacity: 1; transform: scaleX(1); }
 }
 
-/* チャットルームへ（1.9 秒）：すみかの左の小道へ寄りながら、その道を画面の中ほどへ運ぶ（0〜1.2 秒）。
-   寄りきる手前で、あずまやの絵へ入れかわり（0.7〜1.2 秒）、飛び石が階段にとどくあたりから引いて、あずまや全体を見せる（〜1.67 秒）。
+/* チャットルームへ（1.18 秒：動画会員サイト・第2象限リストへのズームと同じ長さ）：すみかの左の小道へ寄りながら、
+   その道を画面の中ほどへ運ぶ（0〜0.83 秒）。寄りきる手前で、あずまやの絵へ入れかわり（0.45〜0.83 秒：ほかの二つの
+   入れかわり 38〜70% と同じ）、飛び石が階段にとどくあたりから引いて、あずまや全体を見せる（〜1.06 秒）。
    寄る点・運ぶ量（--journey-pan-*）・引く点は、絵が画面にどう置かれているかから App.tsx（chatJourneyStyles）が決める。
    終わりには影を外し、チャットルームの背景（同じ絵・同じ置き方）へ、そのまま引きつぐ */
 .scene-journey.is-chat .scene-journey-origin {
-  animation: sceneJourneyChatOrigin 1900ms linear both;
+  animation: sceneJourneyChatOrigin 1180ms linear both;
 }
 
 .scene-journey.is-chat .scene-journey-destination {
-  animation: sceneJourneyChatDestination 1900ms linear both;
+  animation: sceneJourneyChatDestination 1180ms linear both;
 }
 
 .scene-journey.is-chat .scene-journey-shade {
-  animation: sceneJourneyChatShade 1900ms ease-in-out both;
+  animation: sceneJourneyChatShade 1180ms ease-in-out both;
 }
 
 .scene-journey.is-chat .scene-journey-caption {
-  animation: sceneJourneyChatCaption 1900ms ease-out both;
+  animation: sceneJourneyChatCaption 1180ms ease-out both;
 }
 
 @keyframes sceneJourneyChatOrigin {
@@ -17848,38 +17849,38 @@ html.motion-reduced .habitat-learning-signifier::before {
     transform: translate(0, 0) scale(1);
     animation-timing-function: cubic-bezier(0.42, 0, 0.78, 0.5);
   }
-  37% {
+  38% {
     opacity: 1;
     transform: translate(calc(var(--journey-pan-x, 0px) * 0.55), calc(var(--journey-pan-y, 0px) * 0.55)) scale(2);
     animation-timing-function: cubic-bezier(0.22, 0.5, 0.5, 1);
   }
-  63%, 100% {
+  70%, 100% {
     opacity: 0;
     transform: translate(var(--journey-pan-x, 0px), var(--journey-pan-y, 0px)) scale(3.1);
   }
 }
 
 @keyframes sceneJourneyChatDestination {
-  0%, 37% {
+  0%, 38% {
     opacity: 0;
     transform: scale(1.62);
     animation-timing-function: cubic-bezier(0.2, 0.62, 0.32, 1);
   }
-  63% {
+  70% {
     opacity: 1;
   }
-  88%, 100% {
+  90%, 100% {
     opacity: 1;
     transform: scale(1);
   }
 }
 
 @keyframes sceneJourneyChatShade {
-  0%, 66% { opacity: 1; }
-  92%, 100% { opacity: 0; }
+  0%, 72% { opacity: 1; }
+  94%, 100% { opacity: 0; }
 }
 
-/* 小道の奥でひらく光：二つの絵が入れかわる間（0.55〜1.3 秒）だけ、寄りきる先をやわらかく明るくして、
+/* 小道の奥でひらく光：二つの絵が入れかわる間（0.38〜0.9 秒）だけ、寄りきる先をやわらかく明るくして、
    二枚が重なって見える時間を、アーチを抜けて光の中へ出る感じにする */
 .scene-journey-glow {
   position: absolute;
@@ -17898,20 +17899,20 @@ html.motion-reduced .habitat-learning-signifier::before {
 }
 
 .scene-journey.is-chat .scene-journey-glow {
-  animation: sceneJourneyChatGlow 1900ms linear both;
+  animation: sceneJourneyChatGlow 1180ms linear both;
 }
 
 @keyframes sceneJourneyChatGlow {
-  0%, 29% {
+  0%, 32% {
     opacity: 0;
     transform: scale(0.8);
     animation-timing-function: cubic-bezier(0.45, 0, 0.6, 1);
   }
-  48% {
+  54% {
     opacity: 0.6;
     animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
   }
-  69%, 100% {
+  76%, 100% {
     opacity: 0;
     transform: scale(1.3);
   }

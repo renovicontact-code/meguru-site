@@ -158,13 +158,14 @@ function JourneyArtwork({ landscapeSrc, portraitSrc, className = '', objectPosit
 
 // チャットルームへ：すみかの左の小道（飛び石からアーチをくぐって奥へ続く道）へ寄りながら、その道を画面の中ほどへ運び、
 // あずまやの絵（飛び石が階段までつづく）へ渡って、階段のあたりから引いてあずまや全体を見せてから、チャットルームを開く。
-// 時間と動きは App.css の sceneJourneyChat* と合わせる（寄る：0〜1.2 秒、絵が入れかわる：0.7〜1.2 秒、引く：0.7〜1.67 秒）。
-const CHAT_JOURNEY_MS = 1900
+// 長さと絵が入れかわる時刻は、動画会員サイト・第2象限リストへのズームと同じにする（全体 1.18 秒、絵が入れかわる：0.45〜0.83 秒）。
+// 時間と動きは App.css の sceneJourneyChat* と合わせる（寄る：0〜0.83 秒、引く：0.45〜1.06 秒）。
+const SCENE_JOURNEY_MS = 1180
 // すみかの絵（1024×1536）の上で寄っていく点：アーチの奥へ続く小道
 const CHAT_PATH_POINT = { x: 268, y: 832 }
 // あずまやの絵（同じ 1024×1536・同じ置き方）の上で、着いてから引いていく点：飛び石が階段にとどくところ
 const CHAT_PAVILION_POINT = { x: 330, y: 1180 }
-// 寄りの途中と終わり（sceneJourneyChatOrigin の 37% と 63%）の倍率と、道を画面の中ほどへ運ぶ割合
+// 寄りの途中と終わり（sceneJourneyChatOrigin の 38% と 70%）の倍率と、道を画面の中ほどへ運ぶ割合
 const CHAT_ZOOM_STEPS = [{ scale: 2, pan: 0.55 }, { scale: 3.1, pan: 1 }] as const
 
 // 絵が画面にどう置かれているか（cover・横は中央・縦は sanctuaryCoverPositionY）から、寄る点・運ぶ量・引く点を決める。
@@ -223,7 +224,8 @@ function SceneJourney({ destination, reduced, onComplete }: { destination: Scene
 
   useEffect(() => {
     const still = reduced
-    const timer = window.setTimeout(() => completeRef.current(), still ? 180 : destination === 'salon' ? CHAT_JOURNEY_MS : 1180)
+    // 行き先がどこでも同じ長さで切りかえる（チャットルームだけ遅い・速いがないように）
+    const timer = window.setTimeout(() => completeRef.current(), still ? 180 : SCENE_JOURNEY_MS)
     return () => window.clearTimeout(timer)
   }, [destination, reduced])
 
