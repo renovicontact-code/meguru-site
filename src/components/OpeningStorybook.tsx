@@ -2248,8 +2248,9 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
 // ページには何も刷らない（ひらいた本の紙のまま）。
 // 「動きを減らす」：物語と同じく本は降ろさず表紙も回さず、閉じた本をフェードで消してひらいた本を出す。どちらもタップ・キー操作で飛ばせる
 const LEARNING_FROM = OPENING_CLOCK_START
-const LEARNING_LANDED = INTRO.bookIn[1] + 0.3
-const LEARNING_RESUME = INTRO.lightGather[0] - 0.6
+// 飛ばすのは、本が止まって文字があらわれおえた（INTRO.bookIn[1] + 0.6）あとから、光の粒が出はじめる（INTRO.lightGather[0] - 0.2）前まで
+const LEARNING_LANDED = INTRO.bookIn[1] + 0.7
+const LEARNING_RESUME = INTRO.lightGather[0] - 0.4
 const LEARNING_UNTIL = 8.8
 const LEARNING_REDUCED = [INTRO.coverOpen[0] - 0.35, INTRO.coverOpen[0] + 0.75] as const
 // 本と文字があらわれる秒・終わりに薄れて学びのページへ渡る秒・飛ばしたときに薄れる秒（どれも実際の秒）
@@ -2274,9 +2275,11 @@ type LearningBookOpeningProps = {
   onReveal: () => void
   /** 薄れおえたとき */
   onDone: () => void
+  /** スキップのボタンを押したとき（学びのページのボタンの音を鳴らす。この演出は学びのページの画面の外に置くため、画面のボタンの音が自動では鳴らない） */
+  onSkipButton?: () => void
 }
 
-export function LearningBookOpening({ art, reduced, caption, onReveal, onDone }: LearningBookOpeningProps) {
+export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, onSkipButton }: LearningBookOpeningProps) {
   const from = reduced ? LEARNING_REDUCED[0] : LEARNING_FROM
   const until = reduced ? LEARNING_REDUCED[1] : LEARNING_UNTIL
   const [view, setView] = useState<BookView>(() => deriveBookView(from, reduced, null))
@@ -2398,7 +2401,7 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone }:
 
         <div className="opening-topbar">
           <div className="opening-controls">
-            <button type="button" className="opening-pill opening-skip" onClick={(event) => { event.stopPropagation(); skip() }}>スキップ</button>
+            <button type="button" className="opening-pill opening-skip" onClick={(event) => { event.stopPropagation(); if (!exitRef.current) onSkipButton?.(); skip() }}>スキップ</button>
           </div>
         </div>
 

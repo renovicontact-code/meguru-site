@@ -1032,7 +1032,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
       <Atmosphere quiet={quiet} />
       {!storyLearning && <Header screen={screen} soundOn={state.soundOn} onSound={toggleSound} onLibrary={openLibrary} onManage={() => openManage(canManage ? undefined : 'gifts')} onSettings={() => { setSettingsOpen(true); setConfirmReset(false) }} onExit={exitToTop} canManage={canManage} />}
       {renderScreen()}
-      {showBookIntro && <BookOpeningIntro reduced={reduced} onReveal={() => setBookIntro('revealing')} onDone={() => setBookIntro('done')} />}
+      {showBookIntro && <BookOpeningIntro reduced={reduced} onReveal={() => setBookIntro('revealing')} onDone={() => setBookIntro('done')} onSkipButton={() => sound('tap')} />}
       {tutorialOpen && screen === 'collection' && bookIntro === 'done' && (
         <ArchiveTutorial
           reduced={reduced}
