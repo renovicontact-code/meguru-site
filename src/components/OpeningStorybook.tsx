@@ -70,7 +70,7 @@ type OpeningStorybookProps = {
 }
 
 type Stage = 'loading' | 'movie' | 'name' | 'confirm' | 'welcome' | 'leaving'
-type OverlayState = { spread: number; t0: number; count: number; out: boolean }
+type OverlayState = { spread: number; t0: number; count: number; out: boolean; glow: boolean }
 type View = {
   // -1：はじまり（OPENING_CLOCK_START〜9 秒）、0〜：見開きの番号
   section: number
@@ -464,7 +464,9 @@ function deriveView(t: number, reduced: boolean, prev: View | null): View {
       const count = times.filter((at) => at <= t && at < outAt).length
       if (count > 0) {
         const t0 = prev?.overlay && prev.overlay.spread === section ? prev.overlay.t0 : t
-        overlay = { spread: section, t0, count, out: t >= outAt }
+        const glowAt = OPENING_SPREADS[section].overlayGlowAt
+        const glow = typeof glowAt === 'number' && Number.isFinite(glowAt) && t >= OPENING_SPREADS[section].start + glowAt
+        overlay = { spread: section, t0, count, out: t >= outAt, glow }
       }
     }
   }
@@ -497,7 +499,8 @@ function sameView(a: View, b: View): boolean {
     && a.caption === b.caption
     && a.leaving === b.leaving
     && (a.overlay === b.overlay || (a.overlay !== null && b.overlay !== null
-      && a.overlay.spread === b.overlay.spread && a.overlay.count === b.overlay.count && a.overlay.out === b.overlay.out))
+      && a.overlay.spread === b.overlay.spread && a.overlay.count === b.overlay.count && a.overlay.out === b.overlay.out
+      && a.overlay.glow === b.overlay.glow))
 }
 
 function phaseOf(stage: Stage, view: View): string {
@@ -1098,6 +1101,15 @@ const GLOW_MOTES: CSSProperties[] = Array.from({ length: 18 }, (_, index) => ({
 const GUTTER_X = 49.7
 const BOOK_HEIGHT_CQW = (569 / 746) * 100
 
+// 学びのページが光るときの、紙のまわりのきらめき（紙の箱に対する位置 %、大きさ、出はじめの秒）
+const PAGE_TWINKLES = [
+  { x: -6, y: 14, size: 1, at: 0.15 },
+  { x: 104, y: 30, size: 0.8, at: 0.55 },
+  { x: 96, y: 92, size: 1.1, at: 0.95 },
+  { x: 6, y: 78, size: 0.7, at: 1.35 },
+  { x: 52, y: -6, size: 0.9, at: 1.75 },
+] as const
+
 // learning-pages：とじ目の下から一枚ずつ立ちのぼる（中心の位置 %、傾き deg）。
 // 机のモニターにはかけず、モニターの上の壁と本棚の上のほうへ
 const LEARNING_PAGE_PLACES = [
@@ -1371,7 +1383,7 @@ function Overlay({ state, reduced }: { state: OverlayState; reduced: boolean }) 
   // 途中から始めたとき（?openingAt やタブの切りかえ）は、出るはずだった時刻から進んだ位置で動かす
   const delay = (k: number) => `${Math.min(0, (times[k] ?? state.t0) - state.t0).toFixed(3)}s`
   const items = Array.from({ length: Math.min(state.count, times.length) }, (_, k) => k)
-  const className = `opening-overlay is-${spread.overlay}${state.out ? ' is-out' : ''}`
+  const className = `opening-overlay is-${spread.overlay}${state.out ? ' is-out' : ''}${state.glow ? ' is-glowing' : ''}`
 
   switch (spread.overlay) {
     case 'glow':
@@ -1401,7 +1413,16 @@ function Overlay({ state, reduced }: { state: OverlayState; reduced: boolean }) 
                 } as CSSProperties}
               >
                 <div className="opening-ov-drift" style={{ animationDelay: `${(k * -1.3).toFixed(1)}s` }}>
+                  {/* 光らせるとき（is-glowing）だけ見える：紙のうしろの光の輪と、まわりのきらめき */}
+                  <i className="opening-ov-page-halo" style={{ animationDelay: `${(k * 0.35).toFixed(2)}s` }} />
                   <img src={siteUrl(OPENING_LEARNING_PAGES[k])} alt="" draggable={false} />
+                  {!reduced && PAGE_TWINKLES.map((twinkle, index) => (
+                    <i
+                      key={index}
+                      className="opening-ov-page-twinkle"
+                      style={{ '--tx': `${twinkle.x}%`, '--ty': `${twinkle.y}%`, '--ts': twinkle.size, animationDelay: `${(twinkle.at + k * 0.3).toFixed(2)}s` } as CSSProperties}
+                    />
+                  ))}
                 </div>
               </div>
             )
