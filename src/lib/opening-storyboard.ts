@@ -127,7 +127,7 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
       // 本が降りてきて、止まったところで止める
       { text: 'これは、[[学びの書]]。', start: 1.6, end: 3.1, hold: 2.6 },
       // 光が集まりはじめる前に止める
-      { text: 'これから資産形成を開始する\nあなたをサポートしてくれます。', start: 3.4, end: 4.5, hold: 4.0 },
+      { text: 'これから資産形成を開始する\nあなたをサポートしてくれる。', start: 3.4, end: 4.5, hold: 4.0 },
       // 光が集まりはじめたところで、この先への期待をもたせて止める
       { text: '一体どんな資産形成が\n待っているのか？', start: 4.55, end: 5.2, hold: 5.05 },
       // 光が集まりきって、表紙がひらく直前で止める（タップすると表紙がひらく）
@@ -144,7 +144,7 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
       overlay: 'none',
       captions: [
         { text: 'ここは人生を豊かにする資産形成を学ぶ\n[[めぐるマネーサロン]]。', start: 0.9, end: 4.5 },
-        { text: '資産形成の学びができるだけではなく、\nそれを毎日[[実践するための環境があります]]。', start: 4.8, end: 8.2 },
+        { text: '資産形成の学びができるだけではなく、\nそれを毎日[[実践するための環境がある]]。', start: 4.8, end: 8.2 },
       ],
       musicMood: '夜明け。7.0秒の光のあと、9.0秒の小節の頭でオルゴールが主題をはじめて歌う。弦はうすく、ハープは根音だけ。へ長調、mp。ゆっくりと、景色がひらけていく驚きを。',
     },
@@ -161,7 +161,7 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
       slots: 2,
       captions: [
         { text: 'まずは、動画で学習しよう。', start: 0.9, end: 4.2 },
-        { text: '見終えるたびに、\n学びの書にページがふえる。', start: 4.5, end: 8.2 },
+        { text: '見終えるたびに、\n[[学びのページ]]が手に入る。', start: 4.5, end: 8.2 },
         // めくらずに続けるので、ほかのテロップと同じく 0.3 秒あけてすぐ次を出す（あいだに何も起きない時間をつくらない）
         { text: '集めたページは、\u200b取っておいて。', start: 8.5, end: 12.5 },
         { text: 'きっと[[誰かを救う道具]]になるから。', start: 12.8, end: 17.2 },
@@ -188,14 +188,14 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
     },
     {
       id: 'daily',
-      purpose: '毎日の習慣化を進めることで、あなたの庭（芽のある庭）が育っていくことを伝え、闇雲な努力より正しい選択を積み重ねよう、と呼びかける。この庭はシーン1で目を覚ます庭と同じ場所で、物語への橋にもなる。芽が切れないよう focus を (0.8, 0.55) にして芽へ寄る。',
+      purpose: '毎日習慣を作ることで、あなたの庭（芽のある庭）が育っていくことを伝え、闇雲な努力より正しい選択を積み重ねよう、と呼びかける。この庭はシーン1で目を覚ます庭と同じ場所で、物語への橋にもなる。芽が切れないよう focus を (0.8, 0.55) にして芽へ寄る。',
       illustration: 'quadrant2/second-quadrant-garden.webp',
       focus: { x: 0.8, y: 0.55 },
       camera: 'push-in',
       overlay: 'none',
       captions: [
-        { text: '毎日習慣化を進めることで、\nあなたの庭が育っていきます。', start: 0.9, end: 4.3 },
-        { text: '闇雲な努力よりも、\n[[正しい選択]]を積み重ねていきましょう。', start: 4.6, end: 8.2 },
+        { text: '毎日習慣を作ることで、\nあなたの庭が育っていく。', start: 0.9, end: 4.3 },
+        { text: '闇雲な努力よりも、\n[[正しい選択]]を積み重ねていこう。', start: 4.6, end: 8.2 },
       ],
       musicMood: 'いちばん明るい日なた。45.0秒で主題が戻り、弦がふくらみ、木管の対旋律が主題と反対向きに動く。にぎやかすぎず、毎日の暮らしのように安定した歩みで、カメラが芽に寄っていく。',
     },
@@ -238,7 +238,7 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
     confirmYes: 'はじめる',
     confirmNo: '書きなおす',
     welcomeTitleTemplate: 'ようこそ、{name}さん',
-    welcomeCaption: 'いよいよ、\u200bあなたの資産形成が始まります。',
+    welcomeCaption: 'いよいよ、\u200bあなたの資産形成が始まる。',
   },
 }
 
