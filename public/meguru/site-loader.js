@@ -84,7 +84,7 @@
       font-weight: 400;
       letter-spacing: .1em;
     }
-    .meguru-site-loader__copy > small { color: #b8cdc3; font-size: 12px; letter-spacing: .12em; }
+    .meguru-site-loader__copy > small { justify-self: center; max-width: min(24em, 86vw); margin-top: 6px; color: #d9e6dd; font-family: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif; font-size: 14px; line-height: 1.8; letter-spacing: .08em; text-wrap: balance; word-break: auto-phrase; }
     .meguru-site-loader__line {
       position: relative;
       width: min(220px, 62vw);
@@ -131,13 +131,20 @@
     <div class="meguru-site-loader__copy">
       <span>MEGURU MONEY SALON</span>
       <strong>めぐるマネーサロン</strong>
-      <small>読み込んでいます…</small>
+      <small></small>
     </div>
     <div class="meguru-site-loader__line" aria-hidden="true"><i></i></div>
   `
   loader.querySelector('img')?.addEventListener('error', (event) => { event.currentTarget.hidden = true })
     root.appendChild(loader)
   }
+  // loading-lines:start（tools/site-loader/loading-lines.py が書く。ことばはそちらで直す）
+  if (!loader.dataset.line) {
+    loader.dataset.line = '1'
+    const quote = loader.querySelector('.meguru-site-loader__copy > small')
+    if (quote && !quote.textContent.trim()) { var q=["今日という一日を大切に生きる。", "昨日の自分より、一つ成長する。", "毎日の積み重ねが未来を変える。", "1日プラス1％は、365日で約37倍。", "時間を作って取り組むのが、第2象限。", "「できる・できない」ではなく、「やるかどうか」。", "学びはゴールではなく、始まり。", "結果は、先に積み重ねた代価のレシートである。", "限界を越えるのではなく、限界値を上げよう。", "一日一勝が、未来をつくる。", "今この時間にできる一歩を、大切にしよう。", "小さな行動が、自信になる。", "完璧を待たずに、まず一歩。", "未来のために、今できることを一つ。", "第2象限に、未来を変える時間を入れよう。", "今日の行動は、未来の資産になる。", "学んだら、少しだけやってみよう。", "自分との約束を、今日も一つ守ろう。", "今の一歩が、次の景色を変えていく。", "成功は、毎日の小さな行動から育つ。", "忙しい日ほど、自分のための時間をつくろう。", "迷ったら、まず5分だけ始めよう。", "今日を積み重ねた先に、なりたい自分がいる。", "未来は、今日の選択から変えていける。", "今日の自分にできることを、丁寧に重ねよう。"],k='meguru-loading-line',p=NaN,i=-1,c;try{c=JSON.parse(sessionStorage.getItem(k+'-carry')||'null');sessionStorage.removeItem(k+'-carry');if(c&&Date.now()-c.t<3000&&q[c.i])i=c.i}catch(e){}if(i<0){try{p=parseInt(localStorage.getItem(k),10)}catch(e){}i=Math.floor(Math.random()*q.length);if(i===p&&q.length>1)i=(i+1+Math.floor(Math.random()*(q.length-1)))%q.length;try{localStorage.setItem(k,String(i))}catch(e){}}addEventListener('pagehide',function(){if(document.querySelector('.meguru-site-loader:not(.is-leaving)'))try{sessionStorage.setItem(k+'-carry',JSON.stringify({i:i,t:Date.now()}))}catch(e){}});if(quote)(quote).textContent=q[i]; }
+  }
+  // loading-lines:end
   root.classList.add('meguru-site-loading', 'meguru-content-waiting')
   root.setAttribute('aria-busy', 'true')
 
