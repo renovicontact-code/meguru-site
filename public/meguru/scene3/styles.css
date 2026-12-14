@@ -698,13 +698,17 @@ html.motion-reduced .memory-echo::after { opacity: 0.44; }
 
 
 /* 重要語の伏字。本文の組版を保ったまま、押した部分だけを表示する。 */
+/* 伏字の使い方は読み落とされないよう、赤の太字で目立たせる */
 .learning-cloze-guide {
   margin: 0 0 20px;
   padding: 10px 12px;
-  border: 1px solid rgba(128, 106, 67, .34);
-  color: #5b4a2f;
-  background: rgba(230, 210, 154, .13);
-  font-size: 13px;
+  border: 1.5px solid rgba(179, 38, 30, .5);
+  border-radius: 6px;
+  color: #b3261e;
+  background: rgba(179, 38, 30, .07);
+  font-size: 14px;
+  /* サイト全体の本文の太さ（600 !important）より太くする */
+  font-weight: 800 !important;
   line-height: 1.7;
 }
 .learning-cloze {

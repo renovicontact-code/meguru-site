@@ -1001,6 +1001,50 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     }
   }, [echoGrowth, echoBaseSize, echoArtLoaded])
 
+  // 物語で受け取った学びの書（本の姿）も、孵化したエコーと同じ芝生の上に置く（下の「＋」には重ねない）。
+  const storyBookRef = useRef<HTMLImageElement>(null)
+  const storyBookShiftRef = useRef(0)
+  const [storyBookShift, setStoryBookShift] = useState(0)
+  useLayoutEffect(() => {
+    const book = storyBookRef.current
+    const root = rootRef.current
+    if (!showStoryBook || !book || !root) {
+      storyBookShiftRef.current = 0
+      setStoryBookShift(0)
+      return
+    }
+    const measure = () => {
+      const width = root.clientWidth
+      const height = root.clientHeight
+      if (!width || !height || !book.offsetHeight) return
+      // 本の絵は正方形の枠いっぱいに描かれているので、描かれている下端の割合をそのまま枠の高さに掛ける
+      const inkBottom = measureArtInk(book)?.bottom ?? 1
+      const rootBox = root.getBoundingClientRect()
+      const bookBox = book.getBoundingClientRect()
+      // 本は少し傾けてあるので、外枠ではなく中心から下端を求める（いまの移動ぶんは差し引く）
+      const center = (bookBox.top + bookBox.bottom) / 2 - rootBox.top - storyBookShiftRef.current
+      const naturalBottom = center + (inkBottom - 0.5) * book.offsetHeight
+      const artScale = Math.max(width / 1024, height / 1536)
+      const bgTop = ((height - 1536 * artScale) * sanctuaryCoverPositionY(width, height)) / 100
+      const feetY = Math.min(bgTop + ECHO_FEET_ART_Y * artScale, height - ECHO_FEET_CLEARANCE)
+      const shift = Math.round(feetY - naturalBottom)
+      if (Math.abs(shift - storyBookShiftRef.current) >= 1) {
+        storyBookShiftRef.current = shift
+        setStoryBookShift(shift)
+      }
+    }
+    measure()
+    const settle = window.setTimeout(measure, 700)
+    const observer = new ResizeObserver(measure)
+    observer.observe(root)
+    book.addEventListener('load', measure)
+    return () => {
+      window.clearTimeout(settle)
+      observer.disconnect()
+      book.removeEventListener('load', measure)
+    }
+  }, [showStoryBook])
+
   // 生命力カードは、エコー（弱ったドラゴン）にふれると出て、それ以外のところにふれると消える（Esc キーでも消える）。
   // 生命力が上がっていく演出のあいだは、数値の動きを見せるため消さない。
   useEffect(() => {
@@ -1236,8 +1280,12 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const placeAlerts = usePlaceAlerts()
   // 「＋」から回転して出てくる行き先。進行に応じて増え、並び順がそのまま円周上の順番になる。
   const videoPlaceEnabled = salonLearningReady || videoResumeAvailable || scene8HomeReady
-  // 学びの書は、物語で最初の本を受け取ってから開く。
-  const archivePlaceEnabled = storyBookCollected || dragonCompanion || eggReceived || evolved || videoLearningCompleted || storyLearningStep !== null
+  // 学びの書とチャットルームは、最初は鍵をかけておき、最初の動画を学び終えて学びのページを手に入れてから開く
+  // （物語で本を受け取っただけでは開かない。そのあとの物語の段階では、いつでも開ける）。
+  // storyLearningStep は見ない：シーン3の個別再生から戻ったときは、最初の動画の前でも 'video' になるため
+  // （シーン3を本当に終えていれば、最初の動画は学び終えている）。
+  const archivePlaceEnabled = videoLearningCompleted || dragonCompanion || eggReceived || evolved
+  const chatPlaceEnabled = archivePlaceEnabled
   const videoPill: PlacePill = {
     key: 'video',
     lines: !storyLearningStep && videoResumeAvailable ? ['動画の続き', 'を再生'] : ['動画で', '学習する'],
@@ -1256,13 +1304,13 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     {
       key: 'archive',
       lines: ['学びの', '書'],
-      note: archivePlaceEnabled ? undefined : '物語を進めると開きます',
+      note: archivePlaceEnabled ? undefined : '動画を学ぶと開きます',
       tone: 'azure',
       icon: <BookMarked size={21} strokeWidth={1.7} aria-hidden="true" />,
       disabled: !archivePlaceEnabled,
       onSelect: onArchive,
       ariaLabel: '学びの書をひらき、集めた学びのページを見る',
-      title: archivePlaceEnabled ? undefined : '物語を進めると開きます',
+      title: archivePlaceEnabled ? undefined : '動画を学ぶと開きます',
       cue: nextTask.kind === 'archive',
     },
     videoLearningCompleted
@@ -1271,7 +1319,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       : { key: 'quadrant2', lines: ['第2象限', 'リスト'], note: '動画を学ぶと開きます', tone: 'sage', icon: <Sprout size={21} strokeWidth={1.7} aria-hidden="true" />, disabled: true, ariaLabel: '第2象限リスト', title: '動画を学ぶと開きます' },
     videoPill,
     // サロン全体のチャットルーム（掲示板へズームしてから開く）。シーンの個別再生は右上へ移した。
-    { key: 'chat', lines: ['チャット', 'ルーム'], tone: 'violet', icon: <MessagesSquare size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onSalonLearning, ariaLabel: 'サロン全体のチャットルームをひらく', title: 'サロン全体のチャットルーム', alert: placeAlerts.chat > 0 ? { text: placeAlerts.mentions > 0 ? `@${alertCount(placeAlerts.mentions)}` : alertCount(placeAlerts.chat), label: placeAlerts.mentions > 0 ? `あなたあてのメンションが${placeAlerts.mentions}件、未読が${placeAlerts.chat}件あります` : `未読の投稿が${placeAlerts.chat}件あります`, mention: placeAlerts.mentions > 0 } : undefined },
+    { key: 'chat', lines: ['チャット', 'ルーム'], note: chatPlaceEnabled ? undefined : '動画を学ぶと開きます', tone: 'violet', icon: <MessagesSquare size={21} strokeWidth={1.7} aria-hidden="true" />, disabled: !chatPlaceEnabled, onSelect: onSalonLearning, ariaLabel: chatPlaceEnabled ? 'サロン全体のチャットルームをひらく' : 'チャットルーム', title: chatPlaceEnabled ? 'サロン全体のチャットルーム' : '動画を学ぶと開きます', alert: placeAlerts.chat > 0 ? { text: placeAlerts.mentions > 0 ? `@${alertCount(placeAlerts.mentions)}` : alertCount(placeAlerts.chat), label: placeAlerts.mentions > 0 ? `あなたあてのメンションが${placeAlerts.mentions}件、未読が${placeAlerts.chat}件あります` : `未読の投稿が${placeAlerts.chat}件あります`, mention: placeAlerts.mentions > 0 } : undefined },
   ]
   // 物語の進み具合で現れる行き先（外側の輪）。
   // シーン6・7・10は「次のシーンに進む」と右上の「シーン」から開くので、ここには置かない。
@@ -1356,7 +1404,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       />
       <SanctuaryLightCanvas reduced={reduced || backgroundPaused} />
       <div className="habitat-desk-layer" ref={deskLayerRef}>
-        <div className="habitat-companion" style={weakDragonLayout ?? (evolved && echoFeetShift ? { translate: `0 ${echoFeetShift}px` } : undefined)}>
+        <div className="habitat-companion" style={weakDragonLayout ?? (evolved && echoFeetShift ? { translate: `0 ${echoFeetShift}px` } : showStoryBook && storyBookShift ? { translate: `0 ${storyBookShift}px` } : undefined)}>
           {eggReceived && (
             <span className="habitat-echo-name" ref={echoNameRef} style={echoNameLift ? { translate: `0 ${-echoNameLift}px` } : undefined}>
               <i />{echoName}
@@ -1366,6 +1414,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
             <div className="habitat-ground-light" aria-hidden="true" />
             {showStoryBook && (
               <img
+                ref={storyBookRef}
                 className="habitat-story-book"
                 src={siteUrl(dragonVitality >= 51 ? 'meguru/scene2/assets/learning-book-clean.webp' : 'meguru/scene2/assets/learning-book.png')}
                 alt="手に入れた学びの書"
