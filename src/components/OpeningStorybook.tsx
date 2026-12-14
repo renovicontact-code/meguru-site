@@ -1024,6 +1024,7 @@ const bookRootStyle = (art: OpeningBookArt) => ({
   '--opening-art-mask': `url("${siteUrl(OPENING_PAGE_ART_MASK)}")`,
   '--opening-cover': `url("${siteUrl(art.cover)}")`,
   '--opening-book-open': `url("${siteUrl(art.open)}")`,
+  ...(art.edge ? { '--opening-cover-edge': art.edge } : {}),
 } as CSSProperties)
 const ROOT_STYLE = bookRootStyle(OPENING_BOOK_ART)
 

@@ -749,7 +749,7 @@
   transform: rotateY(90deg);
   will-change: opacity;
   border-radius: 0.3cqw;
-  background: linear-gradient(90deg, #fbe3c2, #eab7c6 30%, #d495ab 70%, #b97d96);
+  background: var(--opening-cover-edge, linear-gradient(90deg, #fbe3c2, #eab7c6 30%, #d495ab 70%, #b97d96));
 }
 
 /* 「動きを減らす」：表紙は回さず、閉じた本の位置（真ん中）に置いてフェードで消す */

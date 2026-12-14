@@ -2,6 +2,8 @@
 // パスはサイトの根からの相対パスで持ち、使うときに siteUrl() を通す。
 import { siteUrl } from '@/lib/site-root'
 import { OPENING_SPREADS, type OpeningOverlay } from '@/lib/opening-storyboard'
+import type { EchoBookId } from '@/lib/echo-book'
+import { CHOSEN_BOOK_EDGES, DRAGON_WORN_BOOK_EDGE } from '@/lib/chosen-book-edges'
 
 export const OPENING_BOOK_OPEN = 'meguru/opening/book-open.webp'
 export const OPENING_BOOK_COVER = 'meguru/opening/book-cover.webp'
@@ -18,6 +20,8 @@ export type OpeningBookArt = {
   inside: string
   emblem: { x: number; y: number }
   glints: readonly OpeningBookGlint[]
+  // 表紙の板の厚み（ひらくとき真横を向いた一瞬に見える帯）の色。なければ物語の本の桃色
+  edge?: string
 }
 export const OPENING_BOOK_ART: OpeningBookArt = {
   cover: OPENING_BOOK_COVER,
@@ -47,6 +51,26 @@ export const OPENING_BOOK_WORN_ART: OpeningBookArt = {
   glints: OPENING_BOOK_ART.glints.map((glint, index) => (
     index === 4 ? { ...glint, x: 52.5, y: 33.5 } : index === 5 ? { ...glint, x: 77, y: 44 } : index === 6 ? { ...glint, x: 60, y: 25 } : glint
   )),
+  edge: DRAGON_WORN_BOOK_EDGE,
+}
+
+// 卵から生まれたエコーの本の姿（シーン8で選ぶ 12 冊）。学びのページを開くときに、物語と同じ動きでひらく。
+// 表紙はユーザーの正面の表紙。ひらいた本と見返しは、物語の本のふちの革・隅の葉・金具を、その本の色に塗りかえたもの。
+// 古びた本（生命力 51％未満）は、斜めに置いた本のきれいな絵と古びた絵の色の差から作る（tools/learning-book/chosen-opening-art.py）。
+// 12 冊とも紋章の形と位置は同じ。物語の本より紋章が少し右上にあるので、ひらめきと、硬貨・亀の頭・矢印のきらめきはその位置に合わせる
+const CHOSEN_BOOK_GLINTS = OPENING_BOOK_ART.glints.map((glint, index) => (
+  index === 4 ? { ...glint, x: 50.5, y: 33 } : index === 5 ? { ...glint, x: 77, y: 41 } : index === 6 ? { ...glint, x: 58, y: 24 } : glint
+))
+export function chosenOpeningBookArt(id: EchoBookId, worn: boolean): OpeningBookArt {
+  const suffix = worn ? '-worn' : ''
+  return {
+    cover: `echo-books/opening/${id}-cover${suffix}.webp`,
+    open: `echo-books/opening/${id}-open${suffix}.webp`,
+    inside: `echo-books/opening/${id}-inside${suffix}.webp`,
+    emblem: { x: 50.4, y: 39.9 },
+    glints: CHOSEN_BOOK_GLINTS,
+    edge: CHOSEN_BOOK_EDGES[id]?.[worn ? 'worn' : 'intact'],
+  }
 }
 
 export const OPENING_PAPER_GRAIN = 'meguru/opening/paper-grain.webp'
