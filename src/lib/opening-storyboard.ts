@@ -34,7 +34,6 @@ export type OpeningSpread = {
 export type OpeningNamePage = {
   bookplateLabel: string
   title: string
-  hint: string
   placeholder: string
   submitLabel: string
   emptyError: string
@@ -232,7 +231,6 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
   namePage: {
     bookplateLabel: 'この本の持ち主',
     title: 'あなたの名前を教えて',
-    hint: 'この本は、きょうからあなたのもの。',
     placeholder: 'ニックネームでもいいよ',
     submitLabel: '書きこむ',
     emptyError: 'まだ白紙のまま。名前を書いてみて。',

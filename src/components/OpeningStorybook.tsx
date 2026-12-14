@@ -2177,7 +2177,6 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
 
             {stage === 'name' && (
               <>
-                <p id="opening-bookplate-hint" className="opening-bookplate-hint"><Phrases text={NAME_PAGE.hint} /></p>
                 <input
                   ref={inputRef}
                   className="opening-bookplate-input"
@@ -2188,7 +2187,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
                   enterKeyHint="done"
                   placeholder={NAME_PAGE.placeholder}
                   aria-labelledby="opening-bookplate-title"
-                  aria-describedby={inputError ? 'opening-bookplate-hint opening-bookplate-error' : 'opening-bookplate-hint'}
+                  aria-describedby={inputError ? 'opening-bookplate-error' : undefined}
                   aria-invalid={inputError ? true : undefined}
                   onChange={(event) => {
                     setValue(event.target.value)
