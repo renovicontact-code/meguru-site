@@ -60,9 +60,11 @@ export const OPENING_EFFECTS = {
   'glow-reduced': [35.55, 3.8],
 } as const
 export type OpeningEffect = keyof typeof OPENING_EFFECTS
-// 効果音ごとの大きさ（書いていないものは 1）。金融資産（asset0）の音は、ほかの資産の音より目立って聞こえるので、
-// オープニングでは 2/3（約 −3.5 dB）で鳴らす（動画会員サイトで資産を決定したときの音は、そのまま）
-const EFFECT_LEVELS: Partial<Record<OpeningEffect, number>> = { asset0: 2 / 3 }
+// 効果音ごとの大きさ（書いていないものは 1）。オープニングの四つの資産の音だけを、サイトの持ち主の聞こえ方に合わせて変える
+// （動画会員サイトで資産を決定したときの音は、そのまま）：
+// 金融資産（asset0）は目立って聞こえるので 2/3（約 −3.5 dB）、関係資産（asset2）・経験資産（asset3）は小さく聞こえるので 2 倍（+6 dB）。
+// 2 倍にしても、出力のピークは −13 dBFS ほどで、声や曲と重なっても割れない
+const EFFECT_LEVELS: Partial<Record<OpeningEffect, number>> = { asset0: 2 / 3, asset2: 2, asset3: 2 }
 // 効果音の大きさ。サイトのほかの効果音と同じく BGM の音量設定には連動させず、音のオン・オフ（音のボタン）だけに従う。
 // 学びのページの「ページをめくる」音（book-page-turn.mp3 を 0.6 で鳴らす）を目安にした値。
 // 見開きのめくる音は紙一枚の軽い音なので、それより少し（約 1.5 dB）小さく聴こえる
