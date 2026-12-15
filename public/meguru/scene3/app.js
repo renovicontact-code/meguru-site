@@ -34,6 +34,8 @@
   const OPEN_BOOK_RECT = Object.freeze({ x: 390, y: 580, width: 420, height: 330 })
   const CLOSED_BOOK_REVEAL_RECT = Object.freeze({ x: 485, y: 630, width: 230, height: 230 })
   const CLOSED_BOOK_REVEAL_GLOW_RECT = Object.freeze({ x: 425, y: 570, width: 350, height: 350 })
+  // s5の閉じた本は画面中央に置く（placeClosedBookReveal）。上の2つは光と本の大きさの比率だけに使う。
+  const CLOSED_BOOK_REVEAL_GLOW_RATIO = CLOSED_BOOK_REVEAL_GLOW_RECT.width / CLOSED_BOOK_REVEAL_RECT.width
   // 「本がふわりと浮かび上がった」ときの、本のうしろの光（開いた本を中心に広げる）
   const BOOK_RISE_LIGHT_RECT = Object.freeze({ x: 150, y: 330, width: 900, height: 860 })
 
@@ -536,6 +538,41 @@
     element.style.height = `${height}px`
   }
 
+  // 「本の様子が、おかしい。」までの閉じた本（s5）は、背景の机の位置ではなく、
+  // 見えている画面（地の文の枠より上）の中央に大きく表示する。
+  // まわりの光も、元と同じ比率（本の約1.5倍）で同じ中心に広げる。
+  function placeCentered(element, centerX, centerY, size) {
+    element.style.left = `${centerX - size / 2}px`
+    element.style.top = `${centerY - size / 2}px`
+    element.style.width = `${size}px`
+    element.style.height = `${size}px`
+  }
+
+  function placeClosedBookReveal() {
+    const width = visualStage.clientWidth
+    const height = visualStage.clientHeight
+    if (!width || !height) return
+    const stageBox = visualStage.getBoundingClientRect()
+    const panelBox = (narration.closest('.story-panel') || narration).getBoundingClientRect()
+    // 地の文の枠は、セリフの行数で上端が動く。行ごとに本が動かないよう、
+    // 動かない枠の下端から、2行分の枠の高さ（約100px）を引いた位置までを使う。
+    const captionReserve = Math.min(100, height * 0.2)
+    const panelBeside = panelBox.height > 0
+      && (panelBox.left >= stageBox.right - 1 || panelBox.right <= stageBox.left + 1)
+    const panelBottom = panelBox.height > 0
+      ? Math.min(height, Math.max(height * 0.5, panelBox.bottom - stageBox.top))
+      : height
+    const bottom = panelBeside ? height : panelBottom - captionReserve
+    // 上は「すみかにもどる」の下から使う。
+    const top = Math.min(Math.max(56, height * 0.07), bottom * 0.25)
+    const availableHeight = bottom - top
+    const size = Math.max(120, Math.min(width * 0.62, availableHeight * 0.72, 520))
+    const centerX = width / 2
+    const centerY = top + availableHeight / 2
+    placeCentered(bookLayer, centerX, centerY, size)
+    placeCentered(bindingGlow, centerX, centerY, size * CLOSED_BOOK_REVEAL_GLOW_RATIO)
+  }
+
   function layoutImageControls() {
     const current = currentStage()
     const closedBookReveal = isClosedBookReveal()
@@ -544,9 +581,11 @@
     placeRect(pageAura, current.aura)
     placeRect(pageGlow, current.pageGlow)
     placeRect(bookGlow, current.bookGlow)
-    placeRect(bindingGlow, closedBookReveal ? CLOSED_BOOK_REVEAL_GLOW_RECT : current.bindingGlow)
-    if (current.book || closedBookReveal) {
-      placeRect(bookLayer, closedBookReveal ? CLOSED_BOOK_REVEAL_RECT : CLOSED_BOOK_RECT)
+    if (closedBookReveal) {
+      placeClosedBookReveal()
+    } else {
+      placeRect(bindingGlow, current.bindingGlow)
+      if (current.book) placeRect(bookLayer, CLOSED_BOOK_RECT)
     }
     if (current.openBook) placeRect(openBookLayer, OPEN_BOOK_RECT)
     if (!bookRiseLight.hidden) placeRect(bookRiseLight, BOOK_RISE_LIGHT_RECT)
