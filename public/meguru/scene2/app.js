@@ -111,12 +111,15 @@
       action: '壁の紋章に触れる',
       hotspot: { x: 560, y: 715, width: 105, height: 120, label: '机のそばの壁にある紋章に触れる' },
       cue: { x: 565, y: 725, width: 90, height: 100 },
-      book: { x: 545, y: 795, width: 90, height: 90 },
+      // 閉じた本を大きく見せ、壁の紋章（およそ x 557〜641, y 727〜816）の左に並べて、
+      // 表紙の紋章と見比べられるようにする。本が紋章や触れる場所に重ならないよう、
+      // 視点を少し左へ寄せて、本と紋章の両方が画面に収まるようにする。
+      book: { x: 395, y: 690, width: 152, height: 152 },
       bookPose: 'desk',
       imageWidth: 1024,
       imageHeight: 1536,
       positionY: GARDEN_OBJECT_POSITION_Y,
-      zoom: { scale: 2.1, x: 605, y: 770, targetY: 0.42 },
+      zoom: { scale: 2.1, x: 560, y: 770, targetY: 0.42 },
     },
     {
       image: SCENE_ASSETS.wallClose,
