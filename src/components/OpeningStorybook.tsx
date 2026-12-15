@@ -6,7 +6,7 @@
 // ・requestAnimationFrame は1本だけ。見開き・テロップ・めくり・重ねる絵の数のような「切りかわる値」だけを React の state にし、
 //   表紙の角度・カメラ・めくっている紙の角度のような「なめらかに動く値」は、要素の style へ直接書く（毎フレーム描きなおさない）。
 // ・サイトの「動きを減らす」設定（html.motion-reduced）では、カメラもめくりも止め、フェードだけで同じ時間割を進める。
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Volume2, VolumeX } from 'lucide-react'
 import { siteUrl } from '@/lib/site-root'
@@ -2320,20 +2320,48 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
 
 /* ---------- 学びのページを開くとき ---------- */
 
-// 学びのページ（記憶の回廊のコレクション）を開くときも、物語のオープニングの最初と同じ動きで学びの書がひらく：
-// 閉じた本がきらきらと上から降りてくる → 光が集まる → 紋章がひらめいて封がとける → 表紙が持ちあがってひらく → ページがぱらぱらとめくれる。
-// 描き方（writeFrame）・時刻・光の粒は物語のものをそのまま使い、物語の時計のはじめ（OPENING_CLOCK_START）から
-// LEARNING_UNTIL 秒（ひらいた本の光が落ちつくところ）までを見せてから、ひらいた本ごと薄れて学びのページへ。
-// 物語では本が止まったあと、テロップを読むあいだ閉じた本のまま待つ。ここでは物語のテロップを出さず、止まって少ししたら
-// 光が集まりはじめるところへ進む（LEARNING_LANDED 秒から LEARNING_RESUME 秒へ。そのあいだ本の絵は動かないので、飛ばしてもつながって見える）。
-// ページには何も刷らない（ひらいた本の紙のまま）。
-// 「動きを減らす」：物語と同じく本は降ろさず表紙も回さず、閉じた本をフェードで消してひらいた本を出す。どちらもタップ・キー操作で飛ばせる
-const LEARNING_FROM = OPENING_CLOCK_START
-// 飛ばすのは、本が止まって文字があらわれおえた（INTRO.bookIn[1] + 0.6）あとから、光の粒が出はじめる（INTRO.lightGather[0] - 0.2）前まで
-const LEARNING_LANDED = INTRO.bookIn[1] + 0.7
-const LEARNING_RESUME = INTRO.lightGather[0] - 0.4
+// 学びのページ（記憶の回廊のコレクション）を開くときの、学びの書がひらく演出。
+// 本は降りてこない：はじめから画面のまんなかに閉じた本を置き、物語で封がとけるのを待つ姿（LEARNING_HOLD 秒）で止めておく。
+// 画面をタップすると、物語と同じく紋章がひらめいて封がとけ、表紙が持ちあがってひらき、ページがぱらぱらとめくれる。
+// 左へスライドすると、指の動きにあわせて表紙が持ちあがる（物語の時計を指で動かす。learningDragTime）。
+// 指をはなしたとき、表紙が少し持ちあがっていれば（または左へはらえば）そのままひらき、そうでなければ閉じた姿へもどる。
+// ひらいたら、LEARNING_UNTIL 秒（ひらいた本の光が落ちつくところ）で、ひらいた本ごと薄れて学びのページへ。
+// 描き方（writeFrame）・時刻・光の粒は物語のものをそのまま使う。ページには何も刷らない（ひらいた本の紙のまま）。
+// 「動きを減らす」：表紙は回さない。閉じた本で待ち、タップ（または左へスライド）で、閉じた本をフェードで消してひらいた本を出す。
+// どちらもスキップのボタン・Esc で飛ばせる（Enter・スペースはタップと同じく本をひらく）
+const LEARNING_HOLD = OPEN_UNLOCK - 0.05
+// 指で動かすとき：はじめの LEARNING_DRAG_UNLOCK の割合で封がとけて表紙が少し浮き（物語の OPEN_SWING[0] 秒まで）、
+// 残りで表紙が指の動きにそって LEARNING_DRAG_ANGLE 度（真上を少し過ぎたところ）まで持ちあがる
+const LEARNING_DRAG_UNLOCK = 0.1
+const LEARNING_DRAG_ANGLE = 95
+// 表紙がその角度になる物語の時刻（表紙が大きくひらくあいだは、角度が時刻とともに増えていくので、二分法で探す）
+function learningTimeForAngle(angle: number): number {
+  let low: number = OPEN_SWING[0]
+  let high: number = OPEN_SETTLE[0]
+  for (let i = 0; i < 24; i += 1) {
+    const mid = (low + high) / 2
+    if (coverAngle(mid) < angle) low = mid
+    else high = mid
+  }
+  return (low + high) / 2
+}
+// 指の進み（0〜1）を、物語の時刻へ
+function learningDragTime(hold: number, progress: number): number {
+  if (progress <= LEARNING_DRAG_UNLOCK) return hold + (OPEN_SWING[0] - hold) * (progress / LEARNING_DRAG_UNLOCK)
+  const q = (progress - LEARNING_DRAG_UNLOCK) / (1 - LEARNING_DRAG_UNLOCK)
+  return learningTimeForAngle(AJAR_REST + q * (LEARNING_DRAG_ANGLE - AJAR_REST))
+}
+// 指をはなしたときに、そのままひらく持ちあがりの割合と、左へはらう速さ（px/ms）
+const LEARNING_DRAG_COMMIT = 0.22
+const LEARNING_FLING = -0.45
+// スライドとみなす横の動き（px）・タップとみなす動きの上限（px）
+const LEARNING_DRAG_START = 10
+const LEARNING_TAP_SLOP = 12
+// 指をはなして閉じた姿へもどる秒
+const LEARNING_RETURN = 0.28
 const LEARNING_UNTIL = 8.8
-const LEARNING_REDUCED = [INTRO.coverOpen[0] - 0.35, INTRO.coverOpen[0] + 0.75] as const
+const LEARNING_REDUCED_HOLD = INTRO.coverOpen[0] - 0.35
+const LEARNING_REDUCED_UNTIL = INTRO.coverOpen[0] + 0.75
 // 本と文字があらわれる秒・終わりに薄れて学びのページへ渡る秒・飛ばしたときに薄れる秒（どれも実際の秒）
 const LEARNING_FADE_IN = 0.35
 const LEARNING_FADE_OUT = 0.6
@@ -2341,11 +2369,14 @@ const LEARNING_SKIP_FADE = 0.24
 // 本の絵の読み込みを待つのは、ここまで（遅い回線でも、それ以上は待たせずに始める）
 const LEARNING_READY_MAX_MS = 900
 
-// 学びのページの演出の時刻：始まってからの秒（elapsed）を物語の時刻へ。本が止まったあとの、テロップを待つところは飛ばす
-function learningClock(from: number, elapsed: number): number {
-  const t = from + elapsed
-  return from < LEARNING_LANDED && t > LEARNING_LANDED ? t + LEARNING_RESUME - LEARNING_LANDED : t
-}
+// hold：閉じた本で待っている・drag：指で表紙を動かしている・return：指をはなして閉じた姿へもどっている・play：ひらいている
+type LearningClock =
+  | { phase: 'hold' }
+  | { phase: 'drag'; t: number }
+  | { phase: 'return'; from: number; at: number }
+  | { phase: 'play'; from: number; at: number }
+
+type LearningPointer = { id: number; x: number; y: number; dragging: boolean; samples: { x: number; at: number }[] }
 
 type LearningBookOpeningProps = {
   /** 本の三枚の絵（生命力に合わせて、きれいな本か古びた本） */
@@ -2362,22 +2393,26 @@ type LearningBookOpeningProps = {
 }
 
 export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, onSkipButton }: LearningBookOpeningProps) {
-  const from = reduced ? LEARNING_REDUCED[0] : LEARNING_FROM
-  const until = reduced ? LEARNING_REDUCED[1] : LEARNING_UNTIL
-  const [view, setView] = useState<BookView>(() => deriveBookView(from, reduced, null))
+  const hold = reduced ? LEARNING_REDUCED_HOLD : LEARNING_HOLD
+  const until = reduced ? LEARNING_REDUCED_UNTIL : LEARNING_UNTIL
+  const [view, setView] = useState<BookView>(() => deriveBookView(hold, reduced, null))
   const [ready, setReady] = useState(false)
+  // ひらきはじめたか（タップ・スライドの案内を消す）
+  const [opening, setOpening] = useState(false)
   const rootStyle = useMemo(() => bookRootStyle(art), [art])
   const rootRef = useRef<HTMLDivElement>(null)
   const elsRef = useRef<FrameEls | null>(null)
   const viewRef = useRef(view)
-  const timeRef = useRef(from)
+  const timeRef = useRef(hold)
   const readyRef = useRef(false)
+  const clockRef = useRef<LearningClock>({ phase: 'hold' })
+  const pointerRef = useRef<LearningPointer | null>(null)
   // 終わり（または飛ばしたとき）に薄れはじめた時刻・薄れる秒・そのときの不透明度
   const exitRef = useRef<{ at: number; seconds: number; from: number } | null>(null)
   const callbacks = useRef({ onReveal, onDone })
   useEffect(() => { callbacks.current = { onReveal, onDone } })
 
-  // 本の絵を読みこんでから動かす（表紙のない数フレームを見せない）
+  // 本の絵を読みこんでから見せる（表紙のない数フレームを見せない）
   useEffect(() => {
     let cancelled = false
     const begin = () => {
@@ -2407,13 +2442,27 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
   }, [])
   const skip = useCallback(() => leave(LEARNING_SKIP_FADE), [leave])
 
+  // ひらく：いまの時刻（閉じた姿、または指で持ちあげたところ）から、ふつうの速さで進める
+  const open = useCallback(() => {
+    if (!readyRef.current || exitRef.current || clockRef.current.phase === 'play') return
+    clockRef.current = { phase: 'play', from: timeRef.current, at: performance.now() }
+    setOpening(true)
+  }, [])
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') skip()
+      if (event.key === 'Escape') skip()
+      else if (event.key === 'Enter' || event.key === ' ') {
+        // スキップのボタンを選んでいるときは、ボタンのほうを押す
+        const target = event.target instanceof Element ? event.target : null
+        if (target && rootRef.current?.contains(target) && target.closest('button')) return
+        event.preventDefault()
+        open()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [skip])
+  }, [skip, open])
 
   // 描きなおしたあと：動く要素をつかみなおし、いまの時刻の姿を描いてから画面に出す
   useLayoutEffect(() => {
@@ -2436,8 +2485,15 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
       if (!root) return
       const now = performance.now()
       if (readyRef.current && startedAt === null) startedAt = now
-      const elapsed = startedAt === null ? 0 : (now - startedAt) / 1000
-      const t = learningClock(from, elapsed)
+      const clock = clockRef.current
+      let t = hold
+      if (clock.phase === 'drag') t = clock.t
+      else if (clock.phase === 'play') t = Math.min(until, clock.from + (now - clock.at) / 1000)
+      else if (clock.phase === 'return') {
+        const q = clamp01((now - clock.at) / 1000 / LEARNING_RETURN)
+        t = clock.from + (hold - clock.from) * easeOut(q)
+        if (q >= 1) clockRef.current = { phase: 'hold' }
+      }
       timeRef.current = t
       const next = deriveBookView(t, reduced, viewRef.current)
       if (!sameBookView(next, viewRef.current)) {
@@ -2447,12 +2503,10 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
       const els = elsRef.current ?? collectFrameEls(root)
       elsRef.current = els
       writeFrame(els, t, reduced, 0, -1)
-      const shown = startedAt === null ? 0 : easeOut(clamp01(elapsed / LEARNING_FADE_IN))
+      const shown = startedAt === null ? 0 : easeOut(clamp01((now - startedAt) / 1000 / LEARNING_FADE_IN))
       put(root.querySelector<HTMLElement>('.opening-stage'), 'opacity', shown.toFixed(3))
-      // 文字は、物語と同じく本が降りて止まってから出す
-      const landed = easeOut(span(INTRO.bookIn[1], INTRO.bookIn[1] + 0.6, t))
-      put(root.querySelector<HTMLElement>('.opening-captions'), 'opacity', (shown * landed).toFixed(3))
-      if (t >= until && startedAt !== null) leave(LEARNING_FADE_OUT)
+      put(root.querySelector<HTMLElement>('.opening-captions'), 'opacity', shown.toFixed(3))
+      if (clock.phase === 'play' && t >= until) leave(LEARNING_FADE_OUT)
       const exit = exitRef.current
       if (!exit) return
       const p = clamp01((now - exit.at) / 1000 / exit.seconds)
@@ -2465,15 +2519,74 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
     }
     frame = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(frame)
-  }, [from, until, reduced, leave])
+  }, [hold, until, reduced, leave])
+
+  // 指で表紙を持ちあげる幅：閉じた本の表紙の幅くらい（左へこれだけ動かすと、表紙がほぼ真上に立つ）
+  const dragSpan = () => {
+    const book = rootRef.current?.querySelector<HTMLElement>('.opening-book')
+    const width = book?.getBoundingClientRect().width ?? 0
+    return Math.max(140, width * 0.5)
+  }
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    // ほかの指がふれているあいだの二本めの指は受けない（新しくふれた最初の指なら、前の指の続きは捨てる）
+    if (!readyRef.current || exitRef.current || (pointerRef.current && !event.isPrimary) || clockRef.current.phase === 'play') return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    pointerRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false, samples: [{ x: event.clientX, at: event.timeStamp }] }
+    try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* つかめなくても、動きは受けとれる */ }
+  }
+
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const pointer = pointerRef.current
+    if (!pointer || pointer.id !== event.pointerId || clockRef.current.phase === 'play') return
+    const dx = event.clientX - pointer.x
+    const dy = event.clientY - pointer.y
+    pointer.samples.push({ x: event.clientX, at: event.timeStamp })
+    if (pointer.samples.length > 6) pointer.samples.shift()
+    if (!pointer.dragging) {
+      if (dx > -LEARNING_DRAG_START || Math.abs(dx) < Math.abs(dy)) return
+      pointer.dragging = true
+    }
+    // 「動きを減らす」では表紙を指で回さない（はなしたときに、ひらくかどうかだけを決める）
+    if (reduced) return
+    const progress = clamp01(-dx / dragSpan())
+    clockRef.current = { phase: 'drag', t: learningDragTime(hold, progress) }
+  }
+
+  const release = (event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const pointer = pointerRef.current
+    if (!pointer || pointer.id !== event.pointerId) return
+    pointerRef.current = null
+    if (clockRef.current.phase === 'play') return
+    const dx = event.clientX - pointer.x
+    const dy = event.clientY - pointer.y
+    if (!pointer.dragging) {
+      // タップ：その場でひらく
+      if (!cancelled && Math.hypot(dx, dy) <= LEARNING_TAP_SLOP) open()
+      return
+    }
+    const first = pointer.samples[0]
+    const velocity = first && event.timeStamp > first.at ? (event.clientX - first.x) / (event.timeStamp - first.at) : 0
+    const progress = clamp01(-dx / dragSpan())
+    if (!cancelled && (progress >= LEARNING_DRAG_COMMIT || velocity <= LEARNING_FLING || (reduced && dx <= -40))) {
+      open()
+      return
+    }
+    // 閉じた姿へもどる
+    if (clockRef.current.phase === 'drag') clockRef.current = { phase: 'return', from: clockRef.current.t, at: performance.now() }
+  }
 
   // 学びのページの画面の外（body の直下）に置く。学びのページの CSS には同じ名前の部品（.opening-book など）があり、中に置くとその形がかかってしまう
   return createPortal(
     <div
       ref={rootRef}
-      className={`opening-storybook is-learning is-stage-movie${reduced ? ' is-reduced' : ''}`}
+      className={`opening-storybook is-learning is-stage-movie${reduced ? ' is-reduced' : ''}${opening ? ' is-opening' : ''}`}
       style={rootStyle}
-      onClick={skip}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={(event) => release(event, false)}
+      onPointerCancel={(event) => release(event, true)}
+      onLostPointerCapture={(event) => release(event, true)}
       role="presentation"
     >
       <BookArtContext.Provider value={art}>
@@ -2483,7 +2596,14 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
 
         <div className="opening-topbar">
           <div className="opening-controls">
-            <button type="button" className="opening-pill opening-skip" onClick={(event) => { event.stopPropagation(); if (!exitRef.current) onSkipButton?.(event.detail > 0 ? { x: event.clientX, y: event.clientY } : null); skip() }}>スキップ</button>
+            <button
+              type="button"
+              className="opening-pill opening-skip"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => { event.stopPropagation(); if (!exitRef.current) onSkipButton?.(event.detail > 0 ? { x: event.clientX, y: event.clientY } : null); skip() }}
+            >
+              スキップ
+            </button>
           </div>
         </div>
 
@@ -2495,8 +2615,6 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
                 <img src={siteUrl(OPENING_RAYS)} alt="" draggable={false} />
               </div>
             )}
-            {/* 降りてくる本のまわりの光（CSS で時刻どおりにきらめく。動きはじめたときに置く） */}
-            {ready && !reduced && view.cover && <FallSparkles />}
             <div className="opening-book">
               <img className="opening-book-open" src={siteUrl(art.open)} alt="" draggable={false} />
               {/* ひらいた本のページには何も刷らない（ページの光の切り抜きだけに使う） */}
@@ -2515,6 +2633,12 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
           {ready && caption && (
             <p className="opening-caption is-in" style={{ '--opening-caption-chars': captionLongestLine(caption) } as CSSProperties}>
               {caption}
+            </p>
+          )}
+          {ready && (
+            <p className="opening-open-hint">
+              <span>タップ、または左へスライドしてひらく</span>
+              <i />
             </p>
           )}
         </div>
