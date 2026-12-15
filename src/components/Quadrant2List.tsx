@@ -1,6 +1,6 @@
 import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, Ref } from 'react'
 import {
   ArrowLeft, Award, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, CirclePause, CirclePlay,
   Clock3, Droplet, Eye, GripVertical, LineChart, Pencil, Plus, Settings2, Sparkles, Sprout, Trash2, TreeDeciduous, X,
@@ -12,7 +12,7 @@ import {
   addDaysToKey, dayCompletionRate, formatDateKey, formatTreeName, getGrowthPraise, getQuadrant2DateKey, getTreeGrowth,
   growthPoints, isChecked, isTaskEligibleOn, isTaskPausedNow, isTaskPausedOn, loadQuadrant2State, makeQuadrant2Id,
   monthDateKeys, playAllDoneChime, playPhaseChime, playWaterDropSound, preloadQuadrant2Sounds, rateForKeys,
-  saveQuadrant2State, sortTasks, taskExistsOn, treePhaseImageUrl, weekdayOfKey,
+  saveQuadrant2State, sortTasks, taskExistsOn, treePhaseImageUrl, weekdayOfKey, WATER_FALL_MS,
 } from '@/lib/quadrant2'
 import type { Quadrant2GrowthEvent, Quadrant2State, Quadrant2Task, TreeGrowth } from '@/lib/quadrant2'
 import './Quadrant2List.css'
@@ -22,6 +22,10 @@ type AnalyticsPeriod = 'seven_days' | 'this_month' | 'last_month'
 type Toast = { id: number; text: string }
 type PhaseMilestone = { phase: number; title: string; stageName: string; heightM: number; imageUrl: string }
 type GrowthCelebration = { isTitleUnlock: boolean; title: string; stageName: string; heightM: number; praise: string; imageUrl: string }
+type WaterDrop = { id: number; x: number; y: number; fall: number }
+// 「勝」を押した直後に予約した演出（吹き出し・チャイム・お祝いなど）。すぐに取り消した時は、まとめて止める。
+type PendingCheck = { messageId: number; timers: number[]; stops: (() => void)[] }
+type Schedule = (callback: () => void, ms: number) => void
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'today', label: '今日' },
@@ -30,6 +34,65 @@ const TABS: { id: Tab; label: string }[] = [
 ]
 
 const BURST_MARKS = ['✦', '✧', '✶', '✺', '✧', '✦']
+// 水滴が木に落ちた時に、はねるしずくの行き先（落ちた所からの横・上の距離 px）
+const SPLASH_MARKS: [number, number][] = [[-27, -16], [-17, -27], [-6, -33], [7, -32], [18, -26], [28, -15]]
+// 水滴が落ち始める高さ（木の絵の枠の上から px）
+const WATER_DROP_START_Y = 12
+
+const motionReduced = () => document.documentElement.classList.contains('motion-reduced')
+
+// 水滴を落とす場所：木の絵の色のある部分のいちばん上のあたり（種・芽の先・葉の上）。
+// 絵（透過のある画像）の上の端と、その少し下の帯の真ん中を、縮小した絵から調べる。絵ごとに一度だけ調べて覚えておく。
+// x, y は絵の幅・高さに対する割合、width, height は絵のもとの大きさ。
+type TreeTop = { x: number; y: number; width: number; height: number }
+const treeTopCache = new Map<string, TreeTop | null>()
+const absoluteUrl = (url: string) => {
+  try { return new URL(url, document.baseURI).href } catch { return url }
+}
+function treeTopOf(img: HTMLImageElement) {
+  const key = img.currentSrc || img.src
+  if (treeTopCache.has(key)) return treeTopCache.get(key) ?? null
+  if (!img.complete || !img.naturalWidth) return null
+  let result: TreeTop | null = null
+  try {
+    const w = 90
+    const h = Math.max(1, Math.round(w * img.naturalHeight / img.naturalWidth))
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (context) {
+      context.drawImage(img, 0, 0, w, h)
+      const data = context.getImageData(0, 0, w, h).data
+      const solid = (x: number, y: number) => data[(y * w + x) * 4 + 3] > 60
+      let top = -1
+      let bottom = -1
+      for (let y = 0; y < h && top < 0; y += 1) for (let x = 0; x < w; x += 1) if (solid(x, y)) { top = y; break }
+      for (let y = h - 1; y >= 0 && bottom < 0; y -= 1) for (let x = 0; x < w; x += 1) if (solid(x, y)) { bottom = y; break }
+      if (top >= 0 && bottom >= top) {
+        const band = Math.max(2, Math.round((bottom - top) * 0.15))
+        let sum = 0
+        let count = 0
+        for (let y = top; y <= Math.min(h - 1, top + band); y += 1) for (let x = 0; x < w; x += 1) if (solid(x, y)) { sum += x; count += 1 }
+        if (count) result = { x: (sum / count + 0.5) / w, y: (top + (bottom - top) * 0.07 + 0.5) / h, width: img.naturalWidth, height: img.naturalHeight }
+      }
+    }
+  } catch {
+    result = null
+  }
+  treeTopCache.set(key, result)
+  return result
+}
+const treeTopOfUrl = (url: string) => treeTopCache.get(absoluteUrl(url)) ?? null
+// 次に育つ先の木の絵を先に読み込み、水滴を落とす場所を調べておく（押した時に、育ったあとの木のてっぺんに落とすため）
+function preloadTreeTop(url: string) {
+  const href = absoluteUrl(url)
+  if (treeTopCache.has(href)) return
+  const image = new Image()
+  image.decoding = 'async'
+  image.onload = () => { treeTopOf(image) }
+  image.src = href
+}
 const jpNumber = (value: number) => value.toLocaleString('ja-JP')
 
 function growthEvent(action: Quadrant2GrowthEvent['action'], delta: number, stageIndex: number, note?: string): Quadrant2GrowthEvent {
@@ -84,9 +147,10 @@ function DialogClose({ onClick, label = '閉じる' }: { onClick: () => void; la
   )
 }
 
-function TreeFigure({ growth, className = '' }: { growth: TreeGrowth; className?: string }) {
+function TreeFigure({ growth, className = '', imageRef }: { growth: TreeGrowth; className?: string; imageRef?: Ref<HTMLImageElement> }) {
   return (
     <img
+      ref={imageRef}
       className={`q2-tree-image ${className}`}
       src={growth.imageUrl}
       alt={`${growth.stageName}の木`}
@@ -210,6 +274,7 @@ export default function Quadrant2List({ onBack, soundOn = true }: { onBack: () =
   const [burstTaskId, setBurstTaskId] = useState<string | null>(null)
   const [wateringMessage, setWateringMessage] = useState<{ id: number; text: string } | null>(null)
   const [dropPopupId, setDropPopupId] = useState<number | null>(null)
+  const [waterDrops, setWaterDrops] = useState<WaterDrop[]>([])
   const [newTitle, setNewTitle] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editDraft, setEditDraft] = useState('')
@@ -226,6 +291,10 @@ export default function Quadrant2List({ onBack, soundOn = true }: { onBack: () =
   const listRef = useRef<HTMLUListElement>(null)
   const dragRef = useRef<{ id: string; timer: number; started: boolean; cleanup: () => void } | null>(null)
   const guideRef = useRef<HTMLDivElement>(null)
+  const treeStageRef = useRef<HTMLDivElement>(null)
+  const treeImageRef = useRef<HTMLImageElement>(null)
+
+  const pendingChecksRef = useRef(new Map<string, PendingCheck>())
 
   const later = useCallback((callback: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -233,9 +302,15 @@ export default function Quadrant2List({ onBack, soundOn = true }: { onBack: () =
       callback()
     }, ms)
     timersRef.current.push(id)
+    return id
   }, [])
 
   useEffect(() => () => timersRef.current.forEach((id) => window.clearTimeout(id)), [])
+  // 画面を離れたら、これから鳴る予定の水滴の音やチャイムも止める
+  useEffect(() => {
+    const pendingChecks = pendingChecksRef.current
+    return () => pendingChecks.forEach((pending) => pending.stops.forEach((stop) => stop()))
+  }, [])
   useEffect(() => { saveQuadrant2State(state) }, [state])
   useEffect(() => { preloadQuadrant2Sounds() }, [])
 
@@ -289,12 +364,29 @@ export default function Quadrant2List({ onBack, soundOn = true }: { onBack: () =
   const allDoneToday = todayTasks.length > 0 && todayChecked === todayTasks.length
   const treeName = formatTreeName(state.treeName)
   const nextPhaseRemaining = growth.nextPhaseThreshold === null ? 0 : Math.max(0, growth.nextPhaseThreshold - points)
+  const nextTreeImageUrl = useMemo(() => getTreeGrowth(points + 1).imageUrl, [points])
+  useEffect(() => { preloadTreeTop(nextTreeImageUrl) }, [nextTreeImageUrl])
 
   // ─── 今日の「勝」スタンプ ─────────────────────────────────
+
+  // 押した直後に取り消した時は、まだ出ていない演出と音を止め、出ている水滴・吹き出し・完了の表示も消す
+  const cancelPendingCheck = (taskId: string) => {
+    const pending = pendingChecksRef.current.get(taskId)
+    if (!pending) return
+    pendingChecksRef.current.delete(taskId)
+    pending.timers.forEach((id) => window.clearTimeout(id))
+    timersRef.current = timersRef.current.filter((id) => !pending.timers.includes(id))
+    pending.stops.forEach((stop) => stop())
+    setWaterDrops((drops) => drops.filter((drop) => drop.id !== pending.messageId))
+    setDropPopupId((id) => id === pending.messageId ? null : id)
+    setWateringMessage((message) => message?.id === pending.messageId ? null : message)
+  }
 
   const toggleToday = (taskId: string) => {
     const wasChecked = isChecked(state, taskId, today)
     if (wasChecked) {
+      cancelPendingCheck(taskId)
+      setAllDoneOpen(false)
       const hadDrop = state.drops[today]?.includes(taskId) ?? false
       const after = hadDrop ? getTreeGrowth(points - 1) : growth
       setState((prev) => ({
@@ -325,40 +417,107 @@ export default function Quadrant2List({ onBack, soundOn = true }: { onBack: () =
     setBurstTaskId(taskId)
     later(() => setBurstTaskId((id) => id === taskId ? null : id), 760)
     const messageId = Date.now()
-    setWateringMessage({ id: messageId, text: WATERING_ACKNOWLEDGEMENTS[Math.floor(Math.random() * WATERING_ACKNOWLEDGEMENTS.length)] })
-    later(() => setWateringMessage((message) => message?.id === messageId ? null : message), 2800)
+    const gainedDrop = !hadDrop && after.points > before.points
+    cancelPendingCheck(taskId)
+    const pending: PendingCheck = { messageId, timers: [], stops: [] }
+    pendingChecksRef.current.set(taskId, pending)
+    const schedule: Schedule = (callback, ms) => { pending.timers.push(later(callback, ms)) }
+
+    // 前の吹き出しが残っていると次の水滴が隠れるので、先に消す
+    setWateringMessage(null)
+    // 水滴が木の絵の上から落ち、木に届いたところで、しずく・吹き出し・木の揺れを出す（音は押した瞬間に鳴らし始め、落ちた時に届く）。
+    // 動きを減らす設定の時や、木の絵が出ていない時は水滴を出さず、待たずにすぐ知らせる。
+    const dropShown = dropWaterOnTree(messageId, after, schedule)
+    const land = dropShown ? WATER_FALL_MS : 0
+    pending.stops.push(playWaterDropSound(soundOn, { skipLead: !dropShown }))
+    if (gainedDrop) {
+      schedule(() => setDropPopupId(messageId), land)
+      schedule(() => setDropPopupId((id) => id === messageId ? null : id), land + 1100)
+    }
+    // 大きな木では吹き出しが木の上に重なるので、しぶきと波紋が見えてから吹き出しを出す
+    schedule(() => {
+      setWateringMessage({ id: messageId, text: WATERING_ACKNOWLEDGEMENTS[Math.floor(Math.random() * WATERING_ACKNOWLEDGEMENTS.length)] })
+      later(() => setWateringMessage((message) => message?.id === messageId ? null : message), 2800)
+    }, dropShown ? land + 420 : 0)
 
     const willBeAllDone = todayTasks.every((task) => task.id === taskId || isChecked(state, task.id, today))
     let celebrated = false
-    if (!hadDrop && after.points > before.points) {
-      setDropPopupId(messageId)
-      later(() => setDropPopupId((id) => id === messageId ? null : id), 1100)
+    if (gainedDrop) {
       if (after.phase > before.phase) {
         celebrated = true
-        playPhaseChime(soundOn)
-        later(() => setPhaseMilestone({ phase: after.phase, title: after.title, stageName: after.stageName, heightM: after.heightM, imageUrl: after.imageUrl }), 420)
+        pending.stops.push(playPhaseChime(soundOn, land + 200))
+        schedule(() => setPhaseMilestone({ phase: after.phase, title: after.title, stageName: after.stageName, heightM: after.heightM, imageUrl: after.imageUrl }), land + 480)
       } else if (titleUnlocked || after.stageIndex !== before.stageIndex) {
         celebrated = true
-        later(() => setCelebration({
+        schedule(() => setCelebration({
           isTitleUnlock: titleUnlocked,
           title: after.title,
           stageName: after.stageName,
           heightM: after.heightM,
           praise: getGrowthPraise(after.stageIndex, after.heightM),
           imageUrl: after.imageUrl,
-        }), 420)
+        }), land + 480)
       }
     }
 
+    // チャイムは水滴が落ちたあとに続けて鳴らす（重ねない）。
     if (willBeAllDone && !celebrated) {
-      // 全達成の時は水滴音を重ねず、達成チャイムだけを鳴らす。
-      playAllDoneChime(soundOn)
-      later(() => setAllDoneOpen(true), 360)
-      later(() => setAllDoneOpen(false), 4360)
-    } else {
-      playWaterDropSound(soundOn && !celebrated)
-      if (willBeAllDone) showToast('今日の水やり完了！')
+      // しずくが木にしみこむのを見届けてから、達成のチャイムと「今日の水やり完了！」を出す
+      pending.stops.push(playAllDoneChime(soundOn, land + 600))
+      schedule(() => setAllDoneOpen(true), land + 700)
+      schedule(() => setAllDoneOpen(false), land + 4700)
+    } else if (willBeAllDone) {
+      schedule(() => showToast('今日の水やり完了！'), land)
     }
+    // 演出がすべて終わったら、取り消し用の控えを片づける
+    schedule(() => {
+      if (pendingChecksRef.current.get(taskId) === pending) pendingChecksRef.current.delete(taskId)
+    }, land + 4800)
+  }
+
+  // 「勝」を押した時、木の絵の上から水滴を落とす。水滴を出したら true を返す。
+  // 動きを減らす設定の時と、木の絵が出ていない時（成長記録のタブなど）は落とさない。
+  const dropWaterOnTree = (id: number, target: Pick<TreeGrowth, 'imageUrl' | 'imageScale'>, schedule: Schedule) => {
+    if (motionReduced()) return false
+    const stage = treeStageRef.current
+    const img = treeImageRef.current
+    if (!stage || !img) return false
+    const stageBox = stage.getBoundingClientRect()
+    if (!stageBox.width || !stageBox.height) return false
+    let x = stageBox.width / 2
+    let y = stageBox.height * 0.62
+    // 押したことで木が次の段階に育つ時は、育ったあとの木の絵のてっぺんに落とす（先に読み込んで調べてある）
+    const top = treeTopOfUrl(target.imageUrl) ?? treeTopOf(img)
+    if (top) {
+      // 絵の枠（拡大・縮小する前の位置）と絵の縦横比から、実際に描かれる範囲を出す。
+      // 木の大きさの倍率は、枠の下の真ん中を中心にかかる。育つ途中の動きに左右されないよう、育ったあとの倍率で計算する。
+      const fit = Math.min(img.offsetWidth / top.width, img.offsetHeight / top.height)
+      const width = top.width * fit
+      const height = top.height * fit
+      const originX = img.offsetLeft + img.offsetWidth / 2
+      const originY = img.offsetTop + img.offsetHeight
+      const pointX = img.offsetLeft + (img.offsetWidth - width) / 2 + top.x * width
+      const pointY = img.offsetTop + (img.offsetHeight - height) / 2 + top.y * height
+      x = originX + (pointX - originX) * target.imageScale
+      y = originY + (pointY - originY) * target.imageScale
+    }
+    x = Math.max(18, Math.min(stageBox.width - 18, x))
+    y = Math.max(WATER_DROP_START_Y + 48, Math.min(stageBox.height - 14, y))
+    setWaterDrops((drops) => [...drops.slice(-3), { id, x, y, fall: y - WATER_DROP_START_Y }])
+    schedule(() => setWaterDrops((drops) => drops.filter((drop) => drop.id !== id)), WATER_FALL_MS + 1100)
+    // 水を受けた木が、少しふくらんで揺れ、うっすら水色に光る
+    schedule(() => {
+      const tree = treeImageRef.current
+      if (!tree || motionReduced() || typeof tree.animate !== 'function') return
+      const base = Number.parseFloat(getComputedStyle(tree).getPropertyValue('--q2-tree-scale')) || 1
+      tree.animate([
+        { transform: `scale(${base})`, filter: 'drop-shadow(0 0 0 rgba(79, 159, 172, 0))' },
+        { transform: `scale(${base * 1.04}, ${base * 0.955})`, filter: 'drop-shadow(0 0 14px rgba(79, 159, 172, 0.55))', offset: 0.26 },
+        { transform: `scale(${base * 0.985}, ${base * 1.025})`, offset: 0.56 },
+        { transform: `scale(${base})`, filter: 'drop-shadow(0 0 0 rgba(79, 159, 172, 0))' },
+      ], { duration: 780, easing: 'ease-out' })
+    }, WATER_FALL_MS)
+    return true
   }
 
   // 前日以前の記録は、成長のしずくを動かさずに付け外しできる。
@@ -730,11 +889,25 @@ export default function Quadrant2List({ onBack, soundOn = true }: { onBack: () =
             </button>
 
             <div className="q2-tree-card">
-              <div className="q2-tree-stage">
+              <div className="q2-tree-stage" ref={treeStageRef}>
                 <span className="q2-tree-chip"><TreeDeciduous size={14} aria-hidden="true" /> {treeName}</span>
+                {waterDrops.map((drop) => (
+                  <span
+                    key={drop.id}
+                    className="q2-water-fall"
+                    style={{ '--drop-x': `${drop.x}px`, '--drop-y': `${drop.y}px`, '--drop-fall': `${drop.fall}px`, '--drop-ms': `${WATER_FALL_MS}ms` } as CSSProperties}
+                    aria-hidden="true"
+                  >
+                    <i className="q2-water-glow" />
+                    <i className="q2-water-ripple" />
+                    <i className="q2-water-ripple is-late" />
+                    {SPLASH_MARKS.map(([sx, sy], index) => <i key={index} className="q2-water-splash" style={{ '--sx': `${sx}px`, '--sy': `${sy}px` } as CSSProperties} />)}
+                    <i className="q2-water-drop" />
+                  </span>
+                ))}
                 {wateringMessage && <p key={`bubble-${wateringMessage.id}`} className="q2-watering-bubble" role="status">{wateringMessage.text}</p>}
                 {dropPopupId !== null && <span key={`drop-${dropPopupId}`} className="q2-drop-popup"><Droplet size={14} aria-hidden="true" /> 成長のしずく +1滴</span>}
-                <TreeFigure key={growth.stageIndex} growth={growth} />
+                <TreeFigure key={growth.stageIndex} growth={growth} imageRef={treeImageRef} />
               </div>
               <div className="q2-drops">
                 <div className="q2-drops-head">

@@ -1,5 +1,5 @@
 import { siteUrl } from '@/lib/site-root'
-import waterDropUrl from '../assets/audio/quadrant2-water-drop.mp3'
+import waterPlopUrl from '../assets/audio/quadrant2-water-plop.mp3'
 
 // 第2象限リスト（一日一勝）のデータと計算。
 // 参考サイトの「一日一勝第2象限リスト」と同じ育ち方・称号・文言を、このサイトの端末内保存で再現する。
@@ -409,28 +409,54 @@ export const QUADRANT2_TUTORIAL_STEPS = [
 
 // ─── 効果音 ──────────────────────────────────────────────────
 
-let preloadedDrop: HTMLAudioElement | null = null
+/** 「勝」を押してから、水滴が木に落ちるまでの時間（ms）。水滴音の先頭の無音（0.5秒）と、鳴り始めの遅れを合わせた長さ。 */
+export const WATER_FALL_MS = 560
+
+// 水滴音（ぽちゃん）。木へ落ちるまでの0.5秒の無音が先頭に入っている。
+// 押した瞬間（タップの操作の中）で鳴らし始めるので、スマホでも止められずに、木に落ちた時に音が届く。
+// 続けて押しても重ねて鳴るよう、読み込み済みの音をいくつか用意して、空いているものから使う。
+const DROP_POOL_SIZE = 3
+const dropPool: HTMLAudioElement[] = []
 
 export function preloadQuadrant2Sounds() {
-  if (preloadedDrop) return
-  preloadedDrop = new Audio(waterDropUrl)
-  preloadedDrop.preload = 'auto'
-  preloadedDrop.load()
+  while (dropPool.length < DROP_POOL_SIZE) {
+    const audio = new Audio(waterPlopUrl)
+    audio.preload = 'auto'
+    audio.load()
+    dropPool.push(audio)
+  }
 }
 
-export function playWaterDropSound(enabled: boolean) {
-  if (!enabled) return
+/** 水滴の音の頭に入れてある無音の長さ。押した瞬間に鳴らし始めると、水滴が木に届いた時に「ぽちゃん」と聞こえる。 */
+export const WATER_SOUND_LEAD_MS = 500
+const NOOP = () => {}
+let dropSoundToken = 0
+const dropSoundTokens = new WeakMap<HTMLAudioElement, number>()
+
+/** 水滴の音。skipLead のときは頭の無音を飛ばしてすぐ鳴らす（水滴を見せない時）。戻り値で、この音だけを止められる。 */
+export function playWaterDropSound(enabled: boolean, options: { skipLead?: boolean } = {}): () => void {
+  if (!enabled) return NOOP
   preloadQuadrant2Sounds()
-  const audio = (preloadedDrop?.cloneNode(true) as HTMLAudioElement | undefined) ?? new Audio(waterDropUrl)
-  audio.volume = 0.72
+  const idle = dropPool.find((audio) => audio.paused || audio.ended)
+  const audio = idle ?? new Audio(waterPlopUrl)
+  const token = ++dropSoundToken
+  dropSoundTokens.set(audio, token)
+  try { audio.currentTime = options.skipLead ? (WATER_SOUND_LEAD_MS - 40) / 1000 : 0 } catch { /* まだ読み込み前 */ }
+  audio.volume = 0.85
   void audio.play().catch(() => {})
+  // 同じ音の部品が、あとから別の水滴に使い回されていたら止めない
+  return () => {
+    if (dropSoundTokens.get(audio) === token && !audio.paused) audio.pause()
+  }
 }
 
-function playChime(frequencies: number[], offsetsMs: number[], options: { master: number; lastLonger?: boolean; triangleUntil?: number; durationMs: number }) {
+function playChime(frequencies: number[], offsetsMs: number[], options: { master: number; lastLonger?: boolean; triangleUntil?: number; durationMs: number; delayMs?: number }): () => void {
   const AudioContextCtor = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-  if (!AudioContextCtor) return
+  if (!AudioContextCtor) return NOOP
+  // タップの操作の中で作り、鳴らす時刻だけを先に予約する（あとから作るとスマホでは鳴らないことがあるため）
   const context = new AudioContextCtor()
-  const now = context.currentTime
+  const delay = Math.max(0, options.delayMs ?? 0) / 1000
+  const now = context.currentTime + delay
   const master = context.createGain()
   master.gain.setValueAtTime(options.master, now)
   master.connect(context.destination)
@@ -450,17 +476,22 @@ function playChime(frequencies: number[], offsetsMs: number[], options: { master
     oscillator.start(start)
     oscillator.stop(end + 0.03)
   })
-  window.setTimeout(() => void context.close().catch(() => {}), options.durationMs + 160)
+  const close = () => {
+    if (context.state !== 'closed') void context.close().catch(() => {})
+  }
+  window.setTimeout(close, delay * 1000 + options.durationMs + 160)
+  // 取り消した時や画面を離れた時は、まだ鳴っていない分も含めて止める
+  return close
 }
 
-/** 今日のタスクをすべて終えた時の、三音の達成チャイム。 */
-export function playAllDoneChime(enabled: boolean) {
-  if (!enabled) return
-  playChime([1046.5, 1318.51, 1567.98], [45, 175, 305], { master: 0.1, durationMs: 1020 })
+/** 今日のタスクをすべて終えた時の、三音の達成チャイム。delayMs あとに鳴る（水滴が落ちてから）。 */
+export function playAllDoneChime(enabled: boolean, delayMs = 0): () => void {
+  if (!enabled) return NOOP
+  return playChime([1046.5, 1318.51, 1567.98], [45, 175, 305], { master: 0.1, durationMs: 1020, delayMs })
 }
 
-/** 10段階ごとのフェーズ到達時だけ鳴る、伸び上がる成長チャイム。 */
-export function playPhaseChime(enabled: boolean) {
-  if (!enabled) return
-  playChime([392, 523.25, 659.25, 783.99, 1046.5], [0, 105, 215, 340, 500], { master: 0.09, lastLonger: true, triangleUntil: 3, durationMs: 1280 })
+/** 10段階ごとのフェーズ到達時だけ鳴る、伸び上がる成長チャイム。delayMs あとに鳴る（水滴が落ちてから）。 */
+export function playPhaseChime(enabled: boolean, delayMs = 0): () => void {
+  if (!enabled) return NOOP
+  return playChime([392, 523.25, 659.25, 783.99, 1046.5], [0, 105, 215, 340, 500], { master: 0.09, lastLonger: true, triangleUntil: 3, durationMs: 1280, delayMs })
 }

@@ -427,7 +427,8 @@
 
 .q2-tree-chip {
   position: absolute;
-  z-index: 2;
+  /* 落ちてくる水滴（z-index: 2）が木の名前の上を通らないよう、名前を手前に出す */
+  z-index: 3;
   top: 12px;
   left: 12px;
   display: inline-flex;
@@ -489,6 +490,72 @@
   color: #ffffff;
   font-size: 12px;
   animation: q2DropUp 1100ms ease-out forwards;
+}
+
+/* 「勝」を押した時に、木の絵の上から落ちる水滴。落ちた所（--drop-x, --drop-y）を基準に、しずく・波紋・光を広げる。 */
+.q2-water-fall {
+  position: absolute;
+  z-index: 2;
+  top: var(--drop-y);
+  left: var(--drop-x);
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.q2-water-fall > i {
+  position: absolute;
+  display: block;
+  opacity: 0;
+}
+
+.q2-water-drop {
+  top: -31px;
+  left: -11px;
+  width: 22px;
+  height: 31px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 34'%3E%3Cdefs%3E%3CradialGradient id='g' cx='38%25' cy='64%25' r='72%25'%3E%3Cstop offset='0' stop-color='%23effcff'/%3E%3Cstop offset='.5' stop-color='%239bd8e4'/%3E%3Cstop offset='1' stop-color='%23338aa0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M12 1.5C12 1.5 3 15 3 23a9 9 0 0 0 18 0C21 15 12 1.5 12 1.5Z' fill='url(%23g)' stroke='%23276f7b' stroke-opacity='.5' stroke-width='1.1'/%3E%3Cellipse cx='8.4' cy='22.5' rx='2.1' ry='3.6' fill='%23fff' fill-opacity='.8' transform='rotate(18 8.4 22.5)'/%3E%3C/svg%3E") center / contain no-repeat;
+  filter: drop-shadow(0 2px 3px rgba(39, 111, 123, 0.28));
+  transform-origin: 50% 100%;
+  animation:
+    q2WaterFall var(--drop-ms) cubic-bezier(0.5, 0, 0.92, 0.5) both,
+    q2WaterAppear 140ms ease-out both,
+    q2WaterSplat 200ms var(--drop-ms) ease-out forwards;
+}
+
+.q2-water-glow {
+  top: -42px;
+  left: -42px;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(160, 224, 236, 0.62), rgba(160, 224, 236, 0.18) 45%, rgba(160, 224, 236, 0) 70%);
+  animation: q2WaterGlow 900ms var(--drop-ms) ease-out forwards;
+}
+
+.q2-water-ripple {
+  top: -8px;
+  left: -30px;
+  width: 60px;
+  height: 16px;
+  border: 2px solid rgba(51, 138, 160, 0.72);
+  border-radius: 50%;
+  animation: q2WaterRipple 820ms var(--drop-ms) cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+.q2-water-ripple.is-late {
+  border-width: 1.5px;
+  animation-delay: calc(var(--drop-ms) + 150ms);
+}
+
+.q2-water-splash {
+  top: -3px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f4fdff, #5fb3c4 70%);
+  animation: q2WaterSplash 560ms var(--drop-ms) cubic-bezier(0.25, 0.7, 0.4, 1) forwards;
 }
 
 .q2-drops {
@@ -2346,6 +2413,39 @@ thead .q2-cal-task-col {
   100% { opacity: 0; transform: translate(-50%, -6px); }
 }
 
+@keyframes q2WaterFall {
+  from { transform: translateY(calc(-1 * var(--drop-fall))) scale(0.8, 0.8); }
+  to { transform: translateY(0) scale(0.9, 1.2); }
+}
+
+@keyframes q2WaterAppear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes q2WaterSplat {
+  from { opacity: 1; transform: translateY(0) scale(0.9, 1.2); }
+  to { opacity: 0; transform: translateY(5px) scale(2.1, 0.2); }
+}
+
+@keyframes q2WaterGlow {
+  0% { opacity: 0; transform: scale(0.4); }
+  25% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+
+@keyframes q2WaterRipple {
+  0% { opacity: 0.95; transform: scale(0.15); }
+  100% { opacity: 0; transform: scale(1.55); }
+}
+
+@keyframes q2WaterSplash {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  12% { opacity: 1; }
+  55% { opacity: 1; transform: translate(calc(var(--sx) * 0.75), var(--sy)) scale(1); }
+  100% { opacity: 0; transform: translate(var(--sx), calc(var(--sy) * -0.15 + 6px)) scale(0.7); }
+}
+
 @keyframes q2DropUp {
   0% { opacity: 0; transform: translateY(10px); }
   20% { opacity: 1; transform: translateY(0); }
@@ -2396,6 +2496,11 @@ html.motion-reduced .q2-screen *::before,
 html.motion-reduced .q2-screen *::after {
   animation: none !important;
   transition: none !important;
+}
+
+/* 動きを減らす設定では、水滴は落とさない（音と吹き出しだけ） */
+html.motion-reduced .q2-water-fall {
+  display: none;
 }
 
 
