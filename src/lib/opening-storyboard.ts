@@ -156,7 +156,7 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
       camera: 'push-in',
       overlay: 'learning-pages',
       overlayTimes: [4.5, 5.25, 6],
-      // 「きっと誰かを救う道具になるから。」が出るのと同時に光らせる
+      // 「きっと誰かを救う道具になるから。」が出るのと同時に光らせる（光る音 glow も同時に鳴る。tools/opening-audio/sfx.py）
       overlayGlowAt: 12.8,
       slots: 2,
       captions: [

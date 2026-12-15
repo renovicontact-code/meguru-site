@@ -347,6 +347,7 @@ const OVERLAY_SCHEDULES = OPENING_SPREADS.map(overlaySchedule)
 // 切りかわる（T−0.3〜T+0.3）が、同じ時刻から鳴らすと、紙が着地する音がフェードの終わり（T+0.35 ごろ）にそろう。
 // 学びのページ（learning-pages）：1 枚ずつ本から立ちのぼる時刻（重ねた絵が出る時刻）に、乾いた紙がはじかれて舞う音。
 // 四つの資産（four-assets）：資産の絵が 1 つずつあらわれる時刻に、動画会員サイトでその資産を決定したときと同じ専用音。
+// 学びのページが光る（overlayGlowAt）：「きっと誰かを救う道具になるから。」が出て 3 枚が金色に光りはじめる時刻に、澄んだガラスの和音。
 // 音そのものは tools/opening-audio/sfx.py でつくる（時刻を変えたら、そちらも合わせる）
 // floor：そのきっかけの直前の止まり場所（テロップを見せてタップを待つ時刻）。これより前には鳴らさない
 type SoundCue = { at: number; floor: number; effect: OpeningEffect }
@@ -362,11 +363,23 @@ const overlayCues = (overlay: OpeningOverlay, effects: readonly OpeningEffect[])
 
 const holdBefore = (at: number) => OPENING_CAPTIONS.reduce((latest, caption) => (caption.hold < at && caption.hold > latest ? caption.hold : latest), Number.NEGATIVE_INFINITY)
 
+// 重ねた絵が光りはじめる時刻（見開きの overlayGlowAt 秒）に、光る音を鳴らす。deriveView() と同じく、そのとき重ねた絵が
+// もう出ていて、まだ消えはじめていない見開きだけ（絵が光らないのに音だけ鳴ることがないように）
+const glowCues = (effect: OpeningEffect) => OPENING_SPREADS.flatMap((spread) => {
+  const glowAt = spread.overlayGlowAt
+  if (typeof glowAt !== 'number' || !Number.isFinite(glowAt)) return []
+  const at = spread.start + glowAt
+  const shown = OVERLAY_SCHEDULES[spread.index].some((time) => time <= at)
+  return shown && at < overlayOutAt(spread.index) ? [{ at, effect }] : []
+})
+
 function soundCues(reduced: boolean): SoundCue[] {
   const turns = OPENING_SPREADS.slice(1).map((spread, k) => ({ at: spread.start - OPENING_FLIP_BEFORE, effect: TURN_EFFECTS[k % TURN_EFFECTS.length] }))
   const sheets = overlayCues('learning-pages', SHEET_EFFECTS)
   const assets = overlayCues('four-assets', ASSET_EFFECTS)
-  return [{ at: OPEN_UNLOCK, effect: reduced ? 'open-reduced' : 'open' } as const, ...turns, ...sheets, ...assets]
+  // 「動きを減らす」のときは星が瞬かないので、粒の音のない glow-reduced にする
+  const glows = glowCues(reduced ? 'glow-reduced' : 'glow')
+  return [{ at: OPEN_UNLOCK, effect: reduced ? 'open-reduced' : 'open' } as const, ...turns, ...sheets, ...assets, ...glows]
     .sort((a, b) => a.at - b.at)
     .map((cue) => ({ ...cue, floor: holdBefore(cue.at) }))
 }

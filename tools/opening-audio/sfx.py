@@ -1,4 +1,4 @@
-"""オープニングの効果音（学びの書がひらく音・ページをめくる音）をつくる。
+"""オープニングの効果音（学びの書がひらく音・ページをめくる音・学びのページの音・資産の音・ページが光る音）をつくる。
 
 使い方: python3 tools/opening-audio/sfx.py
 出力:   public/meguru/opening/audio/opening-sfx.mp3（いくつかの音を、あいだを空けて 1 つのファイルに並べたもの）
@@ -31,6 +31,12 @@
                   動画会員サイトで、その資産を決定したとき（「〇〇の動画へ進む」）に鳴る専用音と同じ音にする。
                   サイトの音（public/meguru/story-audio.js の orbitDecideGraph）を decide.cjs がブラウザでそのまま書き出し、
                   動画会員サイトで聞こえるのと同じ大きさになるように並べる（DECIDE_LEVEL）。響きや大きさの調整はしない
+    glow          机とモニターの見開きで、3 枚の学びのページが金色にやわらかく光る（「きっと誰かを救う道具になるから。」が
+                  出て光りはじめる瞬間を 0 とする。見開きの 12.8 秒＝opening-storyboard.ts の overlayGlowAt）。
+                  角のない澄んだガラスの和音（レ・ラ・ド・レ。曲のどの和音の上でも濁らない音だけ）がふわっと咲き、
+                  あたたかい響きと明るい空気がふくらんで、星が瞬くのに合わせて高いガラスの粒が 7 つ小さく鳴る（page_glow）
+    glow-reduced  「動きを減らす」のとき：星は出ないので、粒の音を入れない
+                  （glow と glow-reduced は、あとから足した音なので、ほかの音の頭の位置が変わらないよう、ファイルの最後に並べる）
 ■ 時刻は OpeningStorybook.tsx の OPEN_UNLOCK・OPEN_AJAR・OPEN_SWING・OPEN_SETTLE・RIFFLE_STARTS・RIFFLE_DURATIONS、
   coverAngle()・riffleEase・easeInOut と同じ（変えたら、ここも合わせて書きなおす）。
 """
@@ -64,6 +70,7 @@ FLIP_BEFORE, FLIP_AFTER = 0.7, 0.5
 # 大きさ（400 ミリ秒ごとのラウドネスの最大、LUFS）。サイトでは OPENING_SFX_GAIN をかけて鳴らす
 TURN_LOUDNESS = -22.0
 SHEET_LOUDNESS = -23.0
+GLOW_LOUDNESS = -23.0
 OPEN_LOUDNESS = -20.5
 REDUCED_LOUDNESS = -22.0
 TP_CEILING = -1.5
@@ -407,6 +414,76 @@ def sheet_rise(seed, target_pan, bright=1.0, land_gain=1.0):
     return out
 
 
+# ---------------------------------------------------------------- 学びのページが光る音
+
+# 音の高さ（Hz）。曲はヘ長調で、絵本の時計とは別に流れる（テロップで止まっているあいだも進む）ので、光る瞬間に
+# どの和音が鳴っているかは決まらない。そこで、曲のどの和音（F・Dm7・B♭・B♭maj7・Gm7・C7・Am7 など）の上でも濁らない
+# レ・ラ・ドだけを使う（ファは C7 のミとぶつかり、ソ・シ♭・ミは和音によってぶつかるので使わない）
+D5, A5, D6, A6, C7, D7 = 587.33, 880.0, 1174.66, 1760.0, 2093.0, 2349.32
+A7, C8, D8 = 3520.0, 4186.01, 4698.64
+# 3 枚の学びのページの左右の位置（sheet0〜2 と同じ。LEARNING_PAGE_PLACES の x＝25・50・67%）
+PAGE_PANS = (-0.45, 0.0, 0.3)
+# 紙のまわりで瞬く星（OpeningStorybook.tsx の PAGE_TWINKLES の at と、1 枚ごとの 0.3 秒ずつのずれ）は、
+# 光りはじめてから 0.15 秒より 0.1 秒おきに、つぎつぎと 0.88 秒かけて明るくなる（opening-page-twinkle：2.2 秒の 40%）。
+# 全部に粒の音をつけると風鈴のように鳴りつづけるので、ページごとに順に拾って 7 つだけ、星が半分ほど明るくなるところに置く
+# （紙、星の at、粒の高さ、大きさ）
+GLOW_SPARKLES = ((0, 0.15, C8, 1.0), (1, 0.15, A7, 0.9), (2, 0.15, D8, 0.8), (0, 0.95, A7, 0.65),
+                 (1, 0.95, C8, 0.55), (2, 0.95, A7, 0.45), (0, 1.75, D8, 0.35))
+TWINKLE_STEP, TWINKLE_SHOW = 0.3, 0.5
+
+
+def glass_tone(n, f, rng, decay=1.0, attack=0.03, detune=1.2, glint=0.035):
+    """やわらかいガラスの音（ガラスの器のふちを鳴らしたような、角のない澄んだ音）：ほとんど基音だけで、
+    鳴りはじめにだけ、ガラスらしい高い響き（基音の 2.76 倍）がほんの少しきらりと入る。
+    基音は detune Hz だけずらした 2 つの音を重ねて、ゆっくりうならせる（光が息をするように、明るさが揺れる）。
+    耳に痛くならないよう、9 kHz をこえる響きは入れない。"""
+    t = np.arange(n) / SR
+    ph = rng.uniform(0, 2 * np.pi, 4)
+    body = 0.5 * (np.sin(2 * np.pi * (f - detune / 2) * t + ph[0]) + np.sin(2 * np.pi * (f + detune / 2) * t + ph[1]))
+    out = body * np.exp(-t / decay)
+    if 2 * f < 9000:
+        out += 0.08 * np.sin(2 * np.pi * 2 * f * t + ph[2]) * np.exp(-t / (decay * 0.35))
+    if 2.76 * f < 9000:
+        out += glint * np.sin(2 * np.pi * 2.76 * f * t + ph[3]) * np.exp(-t / 0.07)
+    return out * (1 - np.exp(-t / attack))
+
+
+def page_glow(seed, sparkles=True):
+    """学びのページが金色にやわらかく光る（0 秒＝「きっと誰かを救う道具になるから。」が出て、光りはじめる瞬間）。
+    光の輪とふちの光は 0.9 秒でふわっと明るくなる（ease-out：出はじめがいちばん速い）ので、角のない澄んだガラスの和音
+    （レ・ラ・ド・レ）を、下から順にほんのわずかずつずらして咲かせ（0〜0.12 秒）、そのうしろで、あたたかい低めの響き
+    （レ・ラ）と、明るい空気の「ふわっ」を、光が広がる速さでふくらませる。そのあと、星が瞬くのに合わせて、
+    高いガラスの粒が小さく 7 つ鳴り、だんだん小さくなる。
+    sparkles=False：「動きを減らす」のとき（星は出ないので、粒の音は入れない）。"""
+    rng = np.random.default_rng(seed)
+    length = 3.2
+    n = seconds(length)
+    t = np.arange(n) / SR
+    out = np.zeros((2, n))
+    # 和音：まんなか（あたたかい下の声）から、左・右・まんなかへ。3 枚の紙の位置に散らす
+    for at, f, gain, pan, decay in ((0.0, D6, 0.5, PAGE_PANS[1], 1.15), (0.04, A6, 0.62, PAGE_PANS[0], 1.05),
+                                    (0.08, C7, 0.5, PAGE_PANS[2], 0.95), (0.12, D7, 0.4, PAGE_PANS[1], 0.9)):
+        place(out, glass_tone(n - seconds(at), f, rng, decay, attack=0.035), at, pan, gain)
+    # あたたかい響き（レ・ラの空 5 度）：光の輪が広がる速さ（1.2 秒）で、ゆっくりふくらんで消える
+    warm = sum(0.5 * np.sin(2 * np.pi * f * t + rng.uniform(0, 6.3)) for f in (D5, A5))
+    warm *= (1 - np.exp(-t / 0.22)) * np.exp(-t / 1.1)
+    place(out, warm, 0.0, 0.0, 0.2)
+    # 光が広がる空気の「ふわっ」：明るいところだけ。ふちの光が明るくなる 0.9 秒でふくらんで、ゆっくり消える
+    air = noise_band(n, 2400, 7500, rng) * (1 - np.exp(-t / 0.12)) * np.exp(-t / 0.75)
+    place(out, air, 0.0, np.linspace(-0.25, 0.25, n), 0.022)
+    if sparkles:
+        for page, star, f, gain in GLOW_SPARKLES:
+            when = star + page * TWINKLE_STEP + TWINKLE_SHOW
+            m = seconds(0.7)
+            ting = glass_tone(m, f, rng, decay=rng.uniform(0.22, 0.3), attack=0.004, detune=0.0, glint=0.0)
+            place(out, ting, when, PAGE_PANS[page] + rng.uniform(-0.15, 0.15), 0.24 * gain)
+    # 低いところは使わない（D5 より下を切る）。最後の 0.4 秒でそっと消す（finish の消し方より前に、ほぼ消えている）
+    out = highpass(out, 380)
+    k = seconds(0.4)
+    out[:, -k:] *= np.cos(0.5 * np.pi * np.linspace(0, 1, k)) ** 2
+    return out
+
+
 def cover_open(seed, reduced=False):
     """表紙がひらく（0 秒＝物語の OPEN_UNLOCK）。reduced：「動きを減らす」（表紙はフェード、ページはめくれない）。"""
     rng = np.random.default_rng(seed)
@@ -524,6 +601,10 @@ SEGMENTS = [
     ('asset1', lambda: decide_sound('human')),
     ('asset2', lambda: decide_sound('relationship')),
     ('asset3', lambda: decide_sound('experience')),
+    # 学びのページが光る（あとから足した音なので、ほかの音の頭の位置が変わらないよう、いちばん最後に並べる）。
+    # 澄んだ音が少しだけ広がるよう、部屋の響きはほかより少し多め
+    ('glow', lambda: finish(page_glow(7900), GLOW_LOUDNESS, tail=0.4, room=0.22)),
+    ('glow-reduced', lambda: finish(page_glow(7900, sparkles=False), GLOW_LOUDNESS, tail=0.4, room=0.22)),
 ]
 GAP = 0.4    # 音と音のあいだの無音（mp3 の頭の遅れ・前後のにじみがとなりにかからないように）
 
