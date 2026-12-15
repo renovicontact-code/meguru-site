@@ -67,6 +67,15 @@
 
 .scene[data-dragon="true"] .scene-image { object-position: 50% 75%; }
 
+/* シーン4では、ドラゴンが本に変わる場面（s8）と学びのページを開く場面（s6）も、
+   ドラゴンのいる場面（fullscreen-story.css の 50% 90%）と同じ位置で背景を止める。 */
+.scene[data-story="scene4"][data-stage="s6"] .scene-image,
+.scene[data-story="scene4"][data-stage="s8"] .scene-image { object-position: 50% 90%; }
+
+/* シーン4の最後の行動「引き続き学習をする」は、金色の文字で目立たせる。 */
+.meguru-direct-layer .final-actions #next-learning,
+.final-actions #next-learning { color: #ffe28f; }
+
 .scene[data-reaction="stroke"] .dragon-layer {
   filter: brightness(1.045) drop-shadow(0 18px 20px rgba(9, 25, 15, 0.24));
 }

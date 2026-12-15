@@ -1220,7 +1220,7 @@
       note.textContent = state.note
       state.next = () => state.onNext?.()
     } else if (state.step === 'scene4') {
-      next.textContent = 'シーン4へ進む'
+      next.textContent = '次へ進む'
       // 見出しで「獲得しました」と言っているので、ここでは次にすることだけを短く添える
       note.textContent = 'シーン4で、このページを届けましょう。'
       state.next = () => window.location.assign(`${siteRoot()}meguru/scene4/index.html`)

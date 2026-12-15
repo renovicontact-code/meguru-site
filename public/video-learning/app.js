@@ -624,7 +624,7 @@
     try { localStorage.removeItem(PLAYBACK_KEY) } catch { /* 学習とページの完了保存はすでに確認済み。 */ }
     complete.textContent = '初級ページを保存しました'
     window.MeguruVideoCatalog.markCurrentComplete()
-    chestComplete.textContent = currentEntry.flow === 'next' ? 'シーン4へ進む' : '次に進む'
+    chestComplete.textContent = currentEntry.flow === 'next' ? '次へ進む' : '次に進む'
     void celebrateLearning(chestComplete.textContent)
   }
 
@@ -643,7 +643,7 @@
       // シーン4の動画では、これまでどおり動画の題名を添える。
       title: currentEntry.flow === 'next' ? currentEntry.content?.title || currentEntry.title : '',
       nextLabel,
-      // 見出しとボタン（次に進む／シーン4へ進む）で伝わるので、説明の行は出さない
+      // 見出しとボタン（次に進む／次へ進む）で伝わるので、説明の行は出さない
       note: '',
       onNext: () => window.location.assign(nextUrl),
     })
