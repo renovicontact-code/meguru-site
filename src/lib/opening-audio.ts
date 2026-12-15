@@ -118,6 +118,9 @@ const EFFECT_LATE_LIMIT = 0.25
 const EFFECT_ON_TIME = 0.1
 // 出力の遅れ（Bluetooth のイヤホンなど）を見こんで、きっかけを早めに鳴らす量の上限
 const EFFECT_LEAD_MAX = 0.3
+// ページをめくる音（turn0〜2）が鳴るとき、前のページの効果音がまだ鳴っていたら、この秒で消す。
+// ふつうに読めば鳴りおえているが、早めにタップして進めると、光る音（3.8 秒）や資産の音（2.0 秒）の終わりが、めくる音や次の見開きにかかるため
+const PAGE_TURN_FADE = 0.3
 
 // ムービーの曲は、いまから 0.08 秒後に鳴り始めるように置く
 const START_LEAD = 0.08
@@ -317,7 +320,8 @@ export type OpeningAudioSession = {
    *  曲がもう名前のループ曲へ渡っているときは、そのまま流しつづける */
   skipToName: () => void
   /** 絵本の効果音を鳴らす。into：鳴らすはずだった時刻から何秒すぎているか（そのぶん途中から鳴らす）。
-   *  ムービーのあいだ、曲が音の時計で鳴っているときだけ鳴らす（音なしで進んでいるときは鳴らさない） */
+   *  ムービーのあいだ、曲が音の時計で鳴っているときだけ鳴らす（音なしで進んでいるときは鳴らさない）。
+   *  ページをめくる音のときは、まだ鳴っている前のページの効果音を 0.3 秒で消す */
   playEffect: (effect: OpeningEffect, into?: number) => void
   /** セリフの声を頭から鳴らす（前のセリフが鳴っていれば 0.12 秒で消す）。into：鳴らすはずだった時刻から何秒すぎているか
    *  （1 秒より遅れたら鳴らさない）。ムービーと歓迎のあいだ、曲が音の時計で鳴っているときだけ鳴らす。
@@ -344,7 +348,8 @@ export type OpeningAudioSession = {
   snapshot: () => OpeningAudioSnapshot
 }
 
-type Voice = { gain: GainNode; sources: Set<AudioBufferSourceNode>; stopped: boolean; timer: number }
+// effect：効果音の声なら、どの効果音か
+type Voice = { gain: GainNode; sources: Set<AudioBufferSourceNode>; stopped: boolean; timer: number; effect?: OpeningEffect }
 type LoopVoice = Voice & { anchor: number; from: number; next: number }
 
 export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnapshot) => void): OpeningAudioSession {
@@ -827,7 +832,14 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
       if (into > EFFECT_LATE_LIMIT) return
       const skip = into > EFFECT_ON_TIME ? into : 0
       if (skip >= length - 0.05) return
+      // ページをめくるときは、前のページの効果音（光る音・資産の音など）の残りをそっと消す
+      if (effect.startsWith('turn')) {
+        Array.from(effectVoices).forEach((other) => {
+          if (!other.effect?.startsWith('turn')) stopVoice(other, PAGE_TURN_FADE)
+        })
+      }
       const voice = makeVoice(ctx, 'effects')
+      voice.effect = effect
       effectVoices.add(voice)
       // 途中から鳴らすときは、0.03 秒で入る（「ぷつっ」とならないように）
       if (skip > 0) {
