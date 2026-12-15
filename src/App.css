@@ -18000,9 +18000,9 @@ html.motion-reduced .habitat-learning-signifier::before {
     object-position: 86% 48% !important;
   }
 
-  /* 中央に寄せた芽が少し見えるよう、上部に表示領域を残す。 */
+  /* ヘッダーのすぐ下からリストを始める（上の空きは詰める）。 */
   .quadrant2-panel {
-    margin-top: min(30vh, 230px);
+    margin-top: 12px;
   }
 }
 
