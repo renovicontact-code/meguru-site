@@ -9,12 +9,6 @@
     desk: ((window.__SITE_ROOT__||'/')+'meguru/assets/morning-garden.webp'),
     fullDragon: './assets/dragon-scene6.png',
     book: '../scene2/assets/learning-book-clean.webp',
-    valleyFlight: './assets/memory-valley-flight-wide.webp',
-    flight: './assets/memory-flight-wide.webp',
-    accident: './assets/memory-accident-wide.webp',
-    shelter: './assets/memory-egg-shelter-wide.webp',
-    time: './assets/memory-time-passing-wide.webp',
-    discovery: './assets/memory-book-discovery-wide.webp',
   })
   const DRAGON = { x: 212, y: 900, width: 600, height: 518 }
   const EMBLEM = { x: 512, y: 1159, width: 75, height: 75 }
@@ -25,33 +19,33 @@
     { id: 's1', dragon: true, status: true, next: 1, lines: ['ドラゴンが、ゆっくりと翼を広げた。', 'その目に、はっきりと力が戻っている。'] },
     { id: 's2', dragon: true, speaker: true, choices: true, lines: ['……もう、大丈夫。', '体が、こんなに軽い。', '君が何度も学んで、教えてくれたからだね。', '……それに、さっきまで読めなかった記憶も。', '今なら、開ける気がする。'] },
     { id: 's3', book: true, speaker: true, action: '記憶をたどる', nextLabel: '記憶をたどる', lines: ['前には読めなかったページが、はっきりと見える。', '……読める。', 'ここへ来る前のことも、思い出せる。'] },
-    // 回想は、短い一文ずつ切り替えて見せる（一度に出す文は、おおよそ20字まで）。
-    // 2026年12月：セリフの量を半分ほどに絞った（41文 → 18文）。
-    { id: 's4-intro', image: ASSETS.valleyFlight, memory: true, speaker: true, next: 4, lines: [
+    // 回想は、学びの書（エコーの本）がひらいて、絵本として見せる（memory-book.js）。一つの場面が見開き一枚、セリフは本の下に一文ずつ。
+    // plate：見開きの絵（memory-book.js の PLATES）。2026年12月：セリフの量を半分ほどに絞った（41文 → 18文）。
+    { id: 's4-intro', plate: 'sky', memory: true, speaker: true, next: 4, lines: [
       'あの時の僕は、広い空を飛んでいた。',
       'まだ知らない場所へ向かって。',
     ] },
-    { id: 's4a', image: ASSETS.flight, memory: true, speaker: true, next: 5, lines: [
+    { id: 's4a', plate: 'branch', memory: true, speaker: true, next: 5, lines: [
       '胸元には、大切な人へ届ける卵。',
       'そのとき、折れた枝が翼に当たった。',
       'とっさに、翼で卵を包んだ。',
       '卵だけは、落としたくなかった。',
     ] },
-    { id: 's4b', image: ASSETS.accident, memory: true, speaker: true, next: 6, lines: [
+    { id: 's4b', plate: 'fall', memory: true, speaker: true, next: 6, lines: [
       'そのまま、地面へ落ちた。',
       '強い衝撃。でも、卵は無事だった。',
     ] },
-    { id: 's4c', image: ASSETS.shelter, memory: true, speaker: true, next: 7, lines: [
+    { id: 's4c', plate: 'shelter', memory: true, speaker: true, next: 7, lines: [
       'けれど、翼も足も動かなかった。',
       '学びを受け取りに行くことも、できない。',
       'だから卵を、体の中にそっと隠した。',
     ] },
-    { id: 's4d', image: ASSETS.time, memory: true, speaker: true, next: 8, lines: [
+    { id: 's4d', plate: 'time', memory: true, speaker: true, next: 8, lines: [
       '長い、長い時間が流れた。',
       '力も、記憶の文字も、弱まっていった。',
       'それでも、卵のことは忘れなかった。',
     ] },
-    { id: 's4e', image: ASSETS.discovery, memory: true, speaker: true, next: 9, lines: [
+    { id: 's4e', plate: 'book', memory: true, speaker: true, next: 9, lines: [
       'いつの間にか、僕は本の姿で眠っていた。',
       'そこへ、君が来てくれた。',
       '君の学びが、僕をもう一度ひらいてくれた。',
@@ -69,7 +63,6 @@
   const scene = document.getElementById('scene')
   const visualStage = document.getElementById('visual-stage')
   const sceneImage = document.getElementById('scene-image')
-  const memoryBackdrop = document.getElementById('memory-artwork-backdrop')
   const narration = document.getElementById('narration')
   const narrationText = document.getElementById('narration-text')
   const nextLabel = document.getElementById('next-label')
@@ -80,11 +73,10 @@
   const dragonLayer = document.getElementById('dragon-layer')
   const dragonEmblem = document.getElementById('dragon-emblem')
   const bookLayer = document.getElementById('book-layer')
-  const memoryLabel = document.getElementById('memory-label')
   const recoveryStatus = document.getElementById('recovery-status')
-  const memoryNoise = document.getElementById('memory-sequence-noise')
-  const memoryNoiseContext = memoryNoise.getContext('2d')
-  const memoryNoiseImage = memoryNoiseContext?.createImageData(memoryNoise.width, memoryNoise.height) ?? null
+  const BOOK_STAGE = STAGES.findIndex((stage) => stage.id === 's3')
+  const AFTER_MEMORY = STAGES.findIndex((stage) => stage.id === 's5')
+  const MEMORY_STAGES = STAGES.filter((stage) => stage.memory)
 
   function readProgress() {
     try { return { ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') } } catch { return {} }
@@ -111,9 +103,7 @@
   let typeController = null
   let advancing = false
   let transitioning = false
-  let memoryAtmosphereActive = false
-  let memoryNoiseFrame = 0
-  let memoryNoiseLastFrame = 0
+  let memoryBook = null
 
   if (!PREVIEW_MODE && !progress.recoverySnapshot) {
     writeProgress({ recoverySnapshot: 100, recoveryAchievedAt: new Date().toISOString() })
@@ -171,7 +161,6 @@
     actionButton.disabled = !actionReady
     choiceGroup.hidden = !choicesReady
     recoveryStatus.hidden = !current.status
-    memoryLabel.hidden = !current.memory
 
     scene.dataset.stage = current.id
     scene.dataset.preview = String(PREVIEW_MODE)
@@ -208,8 +197,8 @@
     const width = visualStage.clientWidth
     const height = visualStage.clientHeight
     const wideView = width >= 900 || width / height >= 1.2
-    // 庭の場面は、ドラゴンでも本でも同じ位置の芝生を映す（記憶の原画だけは別の構図）。
-    const positionY = current.memory ? 0.4 : 0.9
+    // 庭の場面は、ドラゴンでも本でも同じ位置の芝生を映す。
+    const positionY = 0.9
     const rects = current.book ? [BOOK] : []
     const transform = sceneTransform(rects, positionY)
     placeRect(bindingGlow, GLOW, transform)
@@ -232,185 +221,27 @@
     window.MeguruSceneLayout.placeGroundBook(bookLayer, visualStage, document.querySelector('.story-panel'))
   }
 
-  function renderMemoryNoise() {
-    if (!memoryNoiseContext || !memoryNoiseImage) return
-    const { width, height } = memoryNoise
-    const pixels = memoryNoiseImage.data
-    for (let y = 0; y < height; y += 1) {
-      const rowBrightness = Math.random() < 0.06 ? 0.36 : 1
-      for (let x = 0; x < width; x += 1) {
-        const index = (y * width + x) * 4
-        const value = Math.floor(Math.random() * 256 * rowBrightness)
-        pixels[index] = value
-        pixels[index + 1] = value
-        pixels[index + 2] = value
-        pixels[index + 3] = 255
-      }
-    }
-    memoryNoiseContext.putImageData(memoryNoiseImage, 0, 0)
-  }
-
-  function stopMemoryNoise() {
-    window.cancelAnimationFrame(memoryNoiseFrame)
-    memoryNoiseFrame = 0
-    memoryNoiseLastFrame = 0
-  }
-
-  function startMemoryNoise() {
-    stopMemoryNoise()
-    renderMemoryNoise()
-    if (window.MeguruMotion.reduced()) return
-    const animate = (timestamp) => {
-      if (!memoryAtmosphereActive) {
-        stopMemoryNoise()
-        return
-      }
-      if (timestamp - memoryNoiseLastFrame >= 90) {
-        renderMemoryNoise()
-        memoryNoiseLastFrame = timestamp
-      }
-      memoryNoiseFrame = window.requestAnimationFrame(animate)
-    }
-    memoryNoiseFrame = window.requestAnimationFrame(animate)
-  }
-
-  function syncMemoryAtmosphere(active) {
-    memoryNoise.hidden = !active
-    if (active) visualStage.dataset.memoryAtmosphere = 'true'
-    else delete visualStage.dataset.memoryAtmosphere
-    if (memoryAtmosphereActive === active) return
-    memoryAtmosphereActive = active
-    if (active) {
-      startMemoryNoise()
-      window.MeguruStory.startSandstorm()
-    } else {
-      stopMemoryNoise()
-      window.MeguruStory.stopSandstorm()
-    }
-  }
-
-  function makeMemoryDissolveClone(source, kind, phase) {
-    const clone = source.cloneNode(true)
-    clone.removeAttribute('id')
-    clone.hidden = false
-    clone.setAttribute('aria-hidden', 'true')
-    const cloneClass = kind === 'image'
-      ? 'memory-image-dissolve-clone'
-      : kind === 'backdrop' ? 'memory-backdrop-dissolve-clone' : 'memory-entity-dissolve-clone'
-    clone.classList.add(cloneClass, `is-${phase}`)
-    if (kind === 'image' && /memory-(?:valley-flight|flight|accident|egg-shelter|time-passing|book-discovery)(?:-wide)?\.(?:png|webp)/.test(source.currentSrc || source.src)) {
-      clone.classList.add('is-memory-artwork')
-    }
-    clone.style.setProperty('visibility', 'visible', 'important')
-    clone.style.transition = 'none'
-    clone.style.pointerEvents = 'none'
-    return clone
-  }
-
-  async function decodeImage(src) {
-    const loader = new Image()
-    loader.src = src
-    try { if (typeof loader.decode === 'function') await loader.decode() } catch { /* 読み込み済み画像で続行 */ }
-    return loader
-  }
-
-  async function runMemoryDissolve(nextIndex) {
-    const nextStage = STAGES[nextIndex]
-    // 次の背景と、一緒に現れるドラゴン・本も先に絵を用意しておく（溶け込む途中で抜けて見えないように）。
-    const [loader] = await Promise.all([
-      decodeImage(nextStage.image || ASSETS.desk),
-      nextStage.dragon ? decodeImage(dragonLayer.currentSrc || dragonLayer.src) : null,
-      nextStage.book ? decodeImage(bookLayer.currentSrc || bookLayer.src) : null,
-    ])
-
-    const commitWithoutDissolve = () => {
-      stageIndex = nextIndex
-      lineIndex = 0
-      writeProgress({ stage: currentStage().id, lineIndex: 0 })
-      renderStage()
-      transitioning = false
-      updateControls()
-      layoutImageControls()
-    }
-    if (!loader.naturalWidth) {
-      commitWithoutDissolve()
-      return
-    }
-
-    const oldImage = makeMemoryDissolveClone(sceneImage, 'image', 'old')
-    const oldBackdrop = !memoryBackdrop.hidden ? makeMemoryDissolveClone(memoryBackdrop, 'backdrop', 'old') : null
-    const oldBook = !bookLayer.hidden ? makeMemoryDissolveClone(bookLayer, 'entity', 'old') : null
-    const oldDragon = !dragonLayer.hidden ? makeMemoryDissolveClone(dragonLayer, 'entity', 'old') : null
-    visualStage.dataset.memoryDissolve = 'preparing'
-    stageIndex = nextIndex
-    lineIndex = 0
-    writeProgress({ stage: currentStage().id, lineIndex: 0 })
-    renderStage()
-    // 複製する前に、現れるドラゴンや本を今の画面の位置に合わせておく。
-    layoutImageControls()
-
-    const newImage = makeMemoryDissolveClone(sceneImage, 'image', 'new')
-    const newBackdrop = nextStage.memory ? makeMemoryDissolveClone(memoryBackdrop, 'backdrop', 'new') : null
-    const newBook = nextStage.book ? makeMemoryDissolveClone(bookLayer, 'entity', 'new') : null
-    // 回想から庭へ戻るとき、ドラゴンも庭と一緒にゆっくり現れる（先にくっきり映って、庭に隠れ、また出る…を防ぐ）。
-    const newDragon = nextStage.dragon ? makeMemoryDissolveClone(dragonLayer, 'entity', 'new') : null
-    const glowShown = !bindingGlow.hidden
-    const visibility = [
-      sceneImage,
-      ...(newBackdrop ? [memoryBackdrop] : []),
-      ...(newBook ? [bookLayer] : []),
-      ...(newDragon ? [dragonLayer] : []),
-      ...(glowShown ? [bindingGlow] : []),
-    ].map((element) => ({
-      element,
-      value: element.style.visibility,
-      priority: element.style.getPropertyPriority('visibility'),
-    }))
-    for (const { element } of visibility) element.style.setProperty('visibility', 'hidden', 'important')
-    const clones = [oldBackdrop, oldImage, oldBook, oldDragon, newBackdrop, newImage, newBook, newDragon].filter(Boolean)
-    visualStage.append(...clones)
-    syncMemoryAtmosphere(true)
-
-    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-      visualStage.dataset.memoryDissolve = 'running'
-      window.setTimeout(() => {
-        for (const { element, value, priority } of visibility) {
-          if (value) element.style.setProperty('visibility', value, priority)
-          else element.style.removeProperty('visibility')
-        }
-        for (const clone of clones) clone.remove()
-        // 庭に戻りきってから、ドラゴンのまわりの光をふわっと灯し直す。
-        if (glowShown && !bindingGlow.hidden && !window.MeguruMotion.reduced()) {
-          bindingGlow.style.animation = 'none'
-          void bindingGlow.offsetWidth
-          bindingGlow.style.removeProperty('animation')
-        }
-        delete visualStage.dataset.memoryDissolve
-        transitioning = false
-        syncMemoryAtmosphere(Boolean(currentStage().memory))
-        updateControls()
-        layoutImageControls()
-      }, 1290)
-    }))
-  }
-
-  function renderStage() {
+  // quiet：セリフを打ちださずに場面だけ用意する（絵本が閉じて庭へ戻るとき、絵本が消えてから打ちはじめる）
+  function renderStage(options = {}) {
     const current = currentStage()
     if (current.id === 's7' || current.id === 's8') prepareEggIntro()
-    sceneImage.src = current.image || ASSETS.desk
-    // 横長に描き広げた記憶の絵は、PCでは画面いっぱいに、縦長の画面では中央を切り抜いて見せる
-    sceneImage.classList.toggle('is-wide-memory', Boolean(current.memory) && /-wide\.(?:png|webp)$/.test(sceneImage.src))
-    sceneImage.alt = current.memory ? '庭の学び舎で、ドラゴンに残っていた旅の記憶をたどっている' : current.dragon ? '庭の机の前で、元気を取り戻したドラゴンがいる' : '現在の学びの書が開かれ、古い記憶が読める状態です'
-    memoryBackdrop.hidden = !current.memory
-    if (current.memory) memoryBackdrop.src = current.image
+    sceneImage.src = ASSETS.desk
+    sceneImage.alt = current.dragon ? '庭の机の前で、元気を取り戻したドラゴンがいる' : '現在の学びの書が開かれ、古い記憶が読める状態です'
     dragonLayer.hidden = !current.dragon
     dragonEmblem.hidden = true
     bookLayer.hidden = !current.book
     bindingGlow.hidden = !current.dragon && !current.book
-    syncMemoryAtmosphere(Boolean(current.memory) || Boolean(visualStage.dataset.memoryDissolve))
     renderChoices()
-    updateControls()
-    startTypewriter(current.lines[lineIndex])
+    if (options.quiet) {
+      typeController?.cancel()
+      typeController = null
+      narrationText.textContent = ''
+      typing = true
+      updateControls()
+    } else {
+      updateControls()
+      startTypewriter(current.lines[lineIndex])
+    }
     window.requestAnimationFrame(layoutImageControls)
   }
 
@@ -420,27 +251,62 @@
     typing = false
     transitioning = true
     updateControls()
-    const memoryDissolve = (currentStage().memory || STAGES[nextIndex].memory) && !window.MeguruMotion.reduced()
-    if (memoryDissolve) {
-      void runMemoryDissolve(nextIndex)
-      return
-    }
-    const sameBackground = (currentStage().image || ASSETS.desk) === (STAGES[nextIndex].image || ASSETS.desk)
-    // 同じ庭が続く場面では背景を暗くせず、イラストとセリフだけを切り替える。
-    visualStage.classList.toggle('is-changing', !sameBackground)
+    // 庭の場面どうしなので背景は暗くせず、イラストとセリフだけを切り替える。
     const duration = window.MeguruMotion.reduced() ? 0 : 180
     window.setTimeout(() => {
       stageIndex = nextIndex
       lineIndex = 0
       writeProgress({ stage: currentStage().id, lineIndex: 0 })
       renderStage()
-      if (!sameBackground) window.requestAnimationFrame(() => visualStage.classList.remove('is-changing'))
       window.setTimeout(() => {
         transitioning = false
         updateControls()
         layoutImageControls()
       }, duration)
     }, duration)
+  }
+
+  // 回想：エコーの学びの書がひらいて、絵本になる（memory-book.js）。読み終えるか「スキップ」で本が閉じ、庭（s5）へ戻る。
+  // intro：表紙がひらくところから。false なら、途中で離れた見開き・セリフから（ひらいた本で）始める。
+  function openMemoryBook({ intro, spread = 0, line = 0 }) {
+    if (memoryBook) return
+    typeController?.cancel()
+    typing = false
+    transitioning = true
+    updateControls()
+    const returnToGarden = () => {
+      stageIndex = AFTER_MEMORY
+      lineIndex = 0
+      writeProgress({ stage: currentStage().id, lineIndex: 0 })
+      transitioning = false
+      // 絵本の陰で本からドラゴンへ入れ替えるので、共通の入れ替えディゾルブ（scene-light.js）は重ねない
+      // （重ねると、絵本が消えていくあいだドラゴンが隠れたままになる）。変化の知らせを受けたあとで印を外す
+      visualStage.dataset.entityDissolveSkip = 'true'
+      renderStage({ quiet: true })
+      window.setTimeout(() => { delete visualStage.dataset.entityDissolveSkip }, 0)
+    }
+    if (!window.MeguruMemoryBook) {
+      // 絵本の部品を読みこめなかったときは、回想を飛ばして物語を続ける
+      returnToGarden()
+      startTypewriter(currentStage().lines[lineIndex])
+      return
+    }
+    memoryBook = window.MeguruMemoryBook.open({
+      spreads: MEMORY_STAGES.map((stage) => ({ plate: stage.plate, lines: stage.lines })),
+      spread,
+      line,
+      intro,
+      reduced: window.MeguruMotion.reduced(),
+      scene,
+      onLine: (index, at) => writeProgress({ stage: MEMORY_STAGES[index].id, lineIndex: at }),
+      onReturn: returnToGarden,
+      onClosed: () => {
+        memoryBook = null
+        // 絵本へ移していた操作先を、庭のセリフ（読み進めるボタン）へ戻す（キーボードでも続けて読めるように）
+        if (!document.activeElement || document.activeElement === document.body) narration.focus({ preventScroll: true })
+        startTypewriter(currentStage().lines[lineIndex])
+      },
+    })
   }
 
   function advanceNarration() {
@@ -459,7 +325,7 @@
 
   function performAction() {
     if (!canAct()) return
-    if (currentStage().id === 's3') goToStage(3)
+    if (currentStage().id === 's3') openMemoryBook({ intro: true })
     else if (currentStage().id === 's6') goToStage(11)
   }
 
@@ -554,18 +420,24 @@
   window.addEventListener('resize', layoutImageControls, { passive: true })
   window.addEventListener('orientationchange', layoutImageControls, { passive: true })
   if ('ResizeObserver' in window) new ResizeObserver(layoutImageControls).observe(visualStage)
-  window.addEventListener('pagehide', () => {
-    stopMemoryNoise()
-    window.MeguruStory.stopSandstorm()
-  }, { once: true })
-
-  for (const source of [ASSETS.valleyFlight, ASSETS.flight, ASSETS.accident, ASSETS.shelter, ASSETS.time, ASSETS.discovery]) {
-    const preload = new Image()
-    preload.src = source
-  }
+  // 回想の絵本の絵と音は、ページを読みこみ終えてから先に取りよせておく（本をひらいたときに、白い紙が見えないように）
+  const preloadMemoryBook = () => window.setTimeout(() => window.MeguruMemoryBook?.preload(), 1200)
+  if (document.readyState === 'complete') preloadMemoryBook()
+  else window.addEventListener('load', preloadMemoryBook, { once: true })
 
   // BGMはシーンの最初から流す（ブラウザが自動再生を止めた場合は、最初のタップで始まる）。
   window.MeguruStory.registerBgm('./assets/scene6-bgm.mp3')
   window.MeguruStory.bindClickSound(document)
-  renderStage()
+  // 回想の途中で離れたときは、庭（本の場面）を後ろに置いて、絵本をその見開き・セリフからひらく
+  const resumeMemory = currentStage().memory
+    ? { spread: MEMORY_STAGES.indexOf(currentStage()), line: lineIndex }
+    : null
+  if (resumeMemory) {
+    stageIndex = BOOK_STAGE
+    lineIndex = STAGES[BOOK_STAGE].lines.length - 1
+    renderStage({ quiet: true })
+    openMemoryBook({ intro: false, ...resumeMemory })
+  } else {
+    renderStage()
+  }
 })()

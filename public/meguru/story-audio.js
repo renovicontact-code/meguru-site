@@ -522,6 +522,106 @@
     return orbitDecideGraph(context, masterGain, options)
   }
 
+  // ---- 効果音のファイルから区間を切りだして鳴らす（シーン6の回想の絵本で、オープニングの「本がひらく・ページをめくる・光る」音を使う） ----
+  // ファイルは preloadSprite で先に読みこむ（音声の経路は作らないので、操作の前でもよい）。
+  // 読みこみや変換が遅れたときは、遅れた分だけ先から鳴らして、絵とずれないようにする（lateLimit 秒より遅れたら鳴らさない）。
+  const spriteFiles = new Map()
+  const spriteBuffers = new WeakMap()
+
+  function preloadSprite(src) {
+    if (!src || spriteFiles.has(src)) return
+    spriteFiles.set(src, fetch(src).then((response) => (response.ok ? response.arrayBuffer() : null)).catch(() => null))
+  }
+
+  function spriteBuffer(context, src) {
+    preloadSprite(src)
+    let buffers = spriteBuffers.get(context)
+    if (!buffers) {
+      buffers = new Map()
+      spriteBuffers.set(context, buffers)
+    }
+    if (!buffers.has(src)) buffers.set(src, spriteFiles.get(src).then((bytes) => (bytes ? decodeAudio(context, bytes) : null)))
+    return buffers.get(src)
+  }
+
+  // head：区間の始まり（秒）、length：長さ（秒）、options.level：大きさ（masterGain に対する倍率。既定 1）
+  function playSprite(src, head, length, options = {}) {
+    if (!src || document.hidden) return false
+    const context = ensureAudio()
+    if (!context || !masterGain || context.state === 'closed') return false
+    const requestedAt = performance.now()
+    const lateLimit = Number.isFinite(options.lateLimit) ? options.lateLimit : 0.35
+    const level = Math.max(0, Math.min(2, Number(options.level ?? 1) || 0))
+    spriteBuffer(context, src).then((buffer) => {
+      if (!buffer || !masterGain || context.state !== 'running' || document.hidden) return
+      const late = Math.max(0, (performance.now() - requestedAt) / 1000)
+      if (late > lateLimit) return
+      const offset = head + late
+      const duration = Math.min(length - late, buffer.duration - offset)
+      if (duration <= 0.08) return
+      const source = context.createBufferSource()
+      const gain = context.createGain()
+      const at = context.currentTime + 0.005
+      source.buffer = buffer
+      // 途中から鳴らすときは「プツッ」といわないよう、ごく短く立ち上げる。終わりも短く消す
+      gain.gain.setValueAtTime(late > 0.03 ? 0 : level, at)
+      if (late > 0.03) gain.gain.linearRampToValueAtTime(level, at + 0.02)
+      gain.gain.setValueAtTime(level, at + Math.max(0.03, duration - 0.06))
+      gain.gain.linearRampToValueAtTime(0, at + duration)
+      source.connect(gain)
+      gain.connect(masterGain)
+      source.onended = () => { try { source.disconnect(); gain.disconnect() } catch { /* 停止済み */ } }
+      source.start(at, offset, duration + 0.02)
+    })
+    return true
+  }
+
+  // ぶつかる・落ちる音（シーン6の回想）：低い「ドン」、スマートフォンでも聞こえる中ほどの響き、土や枝のざらっとした音。strength：0.1〜1.2
+  function playImpact(strength = 1) {
+    const context = ensureAudio()
+    if (!context || !masterGain || context.state !== 'running' || document.hidden) return false
+    const power = Math.max(0.1, Math.min(1.2, Number(strength) || 1))
+    const now = context.currentTime + 0.005
+    const parts = []
+    const thump = (type, from, to, peak, decay) => {
+      const oscillator = context.createOscillator()
+      const gain = context.createGain()
+      oscillator.type = type
+      oscillator.frequency.setValueAtTime(from, now)
+      oscillator.frequency.exponentialRampToValueAtTime(to, now + decay * 0.9)
+      gain.gain.setValueAtTime(0.0001, now)
+      gain.gain.exponentialRampToValueAtTime(peak * power, now + 0.012)
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + decay)
+      oscillator.connect(gain)
+      gain.connect(masterGain)
+      oscillator.start(now)
+      oscillator.stop(now + decay + 0.04)
+      parts.push(oscillator, gain)
+      return oscillator
+    }
+    thump('sine', 94, 40, 0.24, 0.44)
+    thump('triangle', 210, 105, 0.075, 0.22)
+    const length = Math.floor(context.sampleRate * 0.26)
+    const buffer = context.createBuffer(1, length, context.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let index = 0; index < length; index += 1) data[index] = (Math.random() * 2 - 1) * (1 - index / length) ** 2.2
+    const noise = context.createBufferSource()
+    const band = context.createBiquadFilter()
+    const noiseGain = context.createGain()
+    noise.buffer = buffer
+    band.type = 'bandpass'
+    band.frequency.value = 620
+    band.Q.value = 0.7
+    noiseGain.gain.value = 0.1 * power
+    noise.connect(band)
+    band.connect(noiseGain)
+    noiseGain.connect(masterGain)
+    noise.start(now)
+    parts.push(noise, band, noiseGain)
+    noise.onended = () => window.setTimeout(() => parts.forEach((node) => { try { node.disconnect() } catch { /* 切りはなし済み */ } }), 400)
+    return true
+  }
+
   function playBookOpen() {
     // 紙を擦るような帯域ノイズを、開き始めとめくり終わりの二段階で鳴らす。
     const context = ensureAudio()
@@ -1321,6 +1421,9 @@
     preloadOrbitIntro,
     playOrbitTick,
     playOrbitDecide,
+    preloadSprite,
+    playSprite,
+    playImpact,
     startSandstorm,
     stopSandstorm,
     audioState: () => audioContext?.state ?? 'not-created',

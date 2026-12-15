@@ -16,19 +16,21 @@
   <link rel="stylesheet" href="../scene2/styles.css?v=20261207-echo-caption-match">
   <link rel="stylesheet" href="../scene3/styles.css?v=20261214-cloze-guide-red">
   <link rel="stylesheet" href="../scene4/styles.css?v=20261202-echo-caption">
-  <link rel="stylesheet" href="./styles.css?v=20261208-short-memory">
+  <link rel="stylesheet" href="./styles.css?v=20261216-memory-book">
+  <link rel="stylesheet" href="./memory-book.css?v=20261216-memory-book2">
   <link rel="stylesheet" href="../fullscreen-story.css">
   <script src="../inline-video.js?v=20261208-keep-bgm"></script>
   <script src="../site-loader.js?v=20261215-loading-line"></script>
   <script src="../scene-return.js?v=20261215-resume"></script>
   <script src="../motion-preference.js" defer></script>
   <script src="../scene-layout.js" defer></script>
-  <script src="../story-audio.js?v=20261215-live-intensity" defer></script>
+  <script src="../story-audio.js?v=20261216-memory-book" defer></script>
   <script src="../memory-echo.js?v=20261202-soft-memory" defer></script>
   <script src="../sanctuary-light.js" defer></script>
   <script src="../scene-light.js?v=20261207-site-motion" defer></script>
   <script src="../video-ambient.js?v=20261208-ambient" defer></script>
-  <script src="./app.js?v=20261215-resume" defer></script>
+  <script src="./memory-book.js?v=20261216-memory-book2" defer></script>
+  <script src="./app.js?v=20261216-memory-book2" defer></script>
   <script src="../tap-anywhere.js" defer></script>
   <link rel="stylesheet" href="../direct-controls.css">
   <link rel="stylesheet" href="../ground-book.css">
@@ -41,15 +43,12 @@
     <h1 class="sr-only">シーン6</h1>
     <a class="home-link" href="../../" aria-label="すみかにもどる">すみかにもどる</a>
     <section id="visual-stage" class="visual-stage" aria-label="場面画像">
-      <img id="memory-artwork-backdrop" class="memory-artwork-backdrop" src="./assets/memory-flight-wide.webp" alt="" width="2458" height="1536" draggable="false" aria-hidden="true" hidden>
       <img id="scene-image" class="scene-image" src="../../meguru/assets/morning-garden.webp" alt="庭の机の前で、元気を取り戻したドラゴンが翼を広げている" width="1024" height="1536" draggable="false" fetchpriority="high">
       <canvas class="komorebi-canvas sanctuary-scene-light" aria-hidden="true" data-effect="sunlight-wind-motes" data-frame="0"></canvas>
-      <canvas id="memory-sequence-noise" class="memory-sequence-noise" width="240" height="160" aria-hidden="true" hidden></canvas>
       <div id="binding-glow" class="binding-glow" aria-hidden="true" hidden></div>
       <img id="dragon-layer" class="dragon-layer" src="./assets/dragon-scene6.png" alt="" draggable="false">
       <img id="dragon-emblem" class="dragon-emblem" src="../scene3/assets/emblem-gold.png" alt="" draggable="false" hidden>
       <img id="book-layer" class="book-layer is-ground-book" src="../scene2/assets/learning-book-ground-pastel.webp" alt="" width="1536" height="1024" draggable="false" hidden>
-      <span id="memory-label" class="memory-label" hidden>記憶</span>
       <p id="recovery-status" class="recovery-status" hidden>ドラゴンの生命力が回復した<strong>100％</strong></p>
     </section>
     <section class="story-panel" aria-label="地の文と行動">
