@@ -292,7 +292,21 @@ async function servePage(request, env, url, tokenHash) {
   response.headers.delete('Content-Length')
   response.headers.delete('ETag')
   response.headers.delete('Last-Modified')
-  let rewriter = new HTMLRewriter().on('head', { element(element) { element.prepend(injected, { html: true }) } })
+  // 会員の記録とスクリプトは、ロード画面（<head> のはじめの meguru-site-loader-boot）のすぐあとに入れる。
+  // 先にロード画面（ことばも）が出て、記録やスクリプトを読むあいだも見えている。ページのほかのスクリプトよりは前。
+  // ロード画面のないページは、<head> のはじめ（<meta charset> のあと）に入れる
+  let placed = false
+  const place = {
+    element(element) {
+      if (placed || (element.tagName === 'meta' && element.hasAttribute('charset'))) return
+      placed = true
+      if (element.tagName === 'script' && element.getAttribute('id') === 'meguru-site-loader-boot') element.after(injected, { html: true })
+      else element.before(injected, { html: true })
+    },
+  }
+  let rewriter = new HTMLRewriter()
+    .on('head > *', place)
+    .on('head', { element(element) { element.onEndTag((end) => { if (!placed) { placed = true; end.before(injected, { html: true }) } }) } })
   // 全体管理で保存した動画一覧も、版ごとの URL にする（ページを開くたびに確かめに来ない）
   if (Number.isSafeInteger(boot.videoSiteRev)) {
     const src = `${VIDEO_SITE_DATA}?rev=${boot.videoSiteRev}`

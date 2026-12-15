@@ -7,6 +7,11 @@
     python3 -I tools/site-loader/loading-lines.py
 
 前の回と同じことばは続けて出さない（前の番号はこの端末の localStorage に覚えておく）。
+
+site-loader.js を書きかえたら、各ページの site-loader.js?v=… の版も上げること
+（?v= 付きのスクリプトは端末に 7 日残るので、版が同じだと古いロード画面が出つづける）。
+ロード画面（meguru-site-loader-boot）は各ページの <head> のいちばん上（<meta charset> のすぐあと）に置く。
+Worker は会員の記録とスクリプトをそのすぐあとに入れるので、読み込みのあいだもことばの入ったロード画面が見える。
 """
 import glob
 import json
