@@ -20,6 +20,9 @@ export const OPENING_BGM_LUFS = -16
 const REFERENCE_LUFS = -17
 const REFERENCE_BASE = 0.273
 export const OPENING_BGM_BASE = REFERENCE_BASE * 10 ** ((REFERENCE_LUFS - OPENING_BGM_LUFS) / 20)
+// オープニングの曲（ムービー・名前のループ・歓迎）だけを、上の大きさの 2/3（約 −3.5 dB）で鳴らす。
+// セリフの声がつき、曲が声のじゃまにならないように（BGM の音量設定は、この上にかかる）。3 曲は切れ目なく受け渡すので、同じ割合にそろえる
+const OPENING_MUSIC_LEVEL = 2 / 3
 
 const SETTINGS_KEY = 'meguru-echo-prototype-v1'
 const FILES = {
@@ -57,6 +60,9 @@ export const OPENING_EFFECTS = {
   'glow-reduced': [35.55, 3.8],
 } as const
 export type OpeningEffect = keyof typeof OPENING_EFFECTS
+// 効果音ごとの大きさ（書いていないものは 1）。金融資産（asset0）の音は、ほかの資産の音より目立って聞こえるので、
+// オープニングでは 2/3（約 −3.5 dB）で鳴らす（動画会員サイトで資産を決定したときの音は、そのまま）
+const EFFECT_LEVELS: Partial<Record<OpeningEffect, number>> = { asset0: 2 / 3 }
 // 効果音の大きさ。サイトのほかの効果音と同じく BGM の音量設定には連動させず、音のオン・オフ（音のボタン）だけに従う。
 // 学びのページの「ページをめくる」音（book-page-turn.mp3 を 0.6 で鳴らす）を目安にした値。
 // 見開きのめくる音は紙一枚の軽い音なので、それより少し（約 1.5 dB）小さく聴こえる
@@ -101,7 +107,8 @@ export function openingLineSeconds(line: OpeningLine): number {
   return OPENING_LINES[line][1]
 }
 // セリフの大きさ。効果音と同じく BGM の音量設定には連動させず、音のオン・オフ（音のボタン）だけに従う。
-// 声のファイルは -18 LUFS なので、出力は約 -20 LUFS。曲（ふだんの音量 57 で約 -30 LUFS）より 10 dB ほど大きく、曲にうもれない
+// 声のファイルは -18 LUFS なので、出力は約 -20 LUFS。曲（ふだんの音量 57 で約 -34 LUFS。OPENING_MUSIC_LEVEL で 2/3 にしている）より
+// 14 dB ほど大きく、曲にうもれない
 const OPENING_LINE_GAIN = 0.8
 // 次のセリフが始まったとき（タップで先へ進んだとき）、前のセリフを消す秒
 const LINE_HANDOFF = 0.12
@@ -109,6 +116,8 @@ const LINE_HANDOFF = 0.12
 const LINE_LATE_LIMIT = 1.0
 // 声のファイルのデコードを待つのは、この秒数まで（それより遅れたら、そのセリフは鳴らさない）
 const LINE_DECODE_WAIT_MS = 1500
+// どのセリフも、声の終わりのあとに 0.15 秒の余白がある（tools/opening-audio/voice.py の TAIL）。ここまで来たら読みおえたとみなす
+const LINE_SPEECH_TAIL = 0.15
 
 // 効果音を鳴らすのが遅れたとき、この秒数までなら途中から鳴らす（それより遅れたら、絵とずれるので鳴らさない）
 const EFFECT_LATE_LIMIT = 0.25
@@ -330,6 +339,9 @@ export type OpeningAudioSession = {
   playLine: (line: OpeningLine, into?: number) => boolean
   /** 鳴っているセリフを seconds 秒で消す（スキップしたとき） */
   stopLine: (seconds: number) => void
+  /** セリフの声を読んでいるあいだ（デコードを待っているあいだも）true。絵本は、読みおえるまで次へ進ませない。
+   *  音を消しているとき・音が鳴らせていないとき（声が聞こえないとき）は false */
+  lineBusy: () => boolean
   /** 鳴らした音が耳に届くまでの遅れ（秒）。効果音のきっかけを、このぶん早めに鳴らす（音が鳴っていなければ 0） */
   effectLead: () => number
   /** 名前を決めたとき：ループ曲を 1.2 秒で消し、歓迎の曲を鳴らす */
@@ -383,6 +395,10 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
   // 鳴っているセリフ。lineGen は、最後に頼まれたセリフの番号（デコードを待っているあいだに次のセリフが来たら、前のは鳴らさない）
   let lineVoice: Voice | null = null
   let lineGen = 0
+  // 鳴っているセリフの声が読みおわる時刻（音の時計）。デコードを待っているセリフは、その番号（lineGen）と待つ期限（performance.now()）
+  let lineEndAt = 0
+  let linePendingGen = 0
+  let linePendingUntil = 0
   let loopVoice: LoopVoice | null = null
   const voices = new Set<Voice>()
   const effectVoices = new Set<Voice>()
@@ -431,7 +447,7 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
     frozenAt = document.hidden ? performance.now() : null
   }
 
-  // 曲：声 → volume（BGM の音量設定）→ fade → mute → 出力。効果音：声 → effects（決まった大きさ）→ fade → mute → 出力。
+  // 曲：声 → volume（BGM の音量設定 × OPENING_MUSIC_LEVEL）→ fade → mute → 出力。効果音：声 → effects（決まった大きさ）→ fade → mute → 出力。
   // セリフ：声 → lines（決まった大きさ）→ fade → mute → 出力。
   // 音のボタン（mute）と、最後にすべてを消す fadeOutAll（fade）は、曲にも効果音にもセリフにも効く
   const ensureNodes = (ctx: AudioContext) => {
@@ -443,7 +459,7 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
     fade.gain.value = 1
     fade.connect(mute)
     const volume = ctx.createGain()
-    volume.gain.value = bgmOutputGain(settings.bgmVolume, OPENING_BGM_BASE)
+    volume.gain.value = bgmOutputGain(settings.bgmVolume, OPENING_BGM_BASE) * OPENING_MUSIC_LEVEL
     volume.connect(fade)
     const effects = ctx.createGain()
     effects.gain.value = OPENING_SFX_GAIN
@@ -841,10 +857,12 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
       const voice = makeVoice(ctx, 'effects')
       voice.effect = effect
       effectVoices.add(voice)
+      const level = EFFECT_LEVELS[effect] ?? 1
+      voice.gain.gain.value = level
       // 途中から鳴らすときは、0.03 秒で入る（「ぷつっ」とならないように）
       if (skip > 0) {
         voice.gain.gain.setValueAtTime(0, ctx.currentTime)
-        voice.gain.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.03)
+        voice.gain.gain.linearRampToValueAtTime(level, ctx.currentTime + 0.03)
       }
       playSource(ctx, voice, buffer, ctx.currentTime, head + skip, undefined, undefined, length - skip, () => {
         if (voice.sources.size === 0) stopVoice(voice, 0)
@@ -858,6 +876,7 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
       const asked = performance.now()
       const play = (buffer: AudioBuffer) => {
         const ctx = context
+        if (token === linePendingGen) linePendingUntil = 0
         // 待っているあいだに次のセリフが来た・スキップした・遅れすぎたときは鳴らさない
         if (token !== lineGen || !canPlay() || !ctx || performance.now() - asked > LINE_DECODE_WAIT_MS) return
         const [head, length] = OPENING_LINES[line]
@@ -870,11 +889,30 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
           stopVoice(voice, 0)
           if (lineVoice === voice) lineVoice = null
         })
+        lineEndAt = ctx.currentTime + length - LINE_SPEECH_TAIL
       }
       const buffer = buffers.get('voice')
       if (buffer) play(buffer)
-      else void decodeTrack('voice').then((loaded) => { if (loaded) play(loaded) })
+      else {
+        linePendingGen = token
+        linePendingUntil = asked + LINE_DECODE_WAIT_MS
+        void decodeTrack('voice').then((loaded) => {
+          if (loaded) play(loaded)
+          else if (token === linePendingGen) linePendingUntil = 0
+        })
+      }
       return !failed.has('voice')
+    },
+    lineBusy() {
+      if (disposed || ending || muted) return false
+      if (linePendingGen === lineGen && performance.now() < linePendingUntil) return true
+      const ctx = context
+      if (!lineVoice || lineVoice.stopped || !ctx) return false
+      // 画面に戻って、止めておいた音が動きだすのを待っているあいだは、声は止まった時刻から続くので、まだ読んでいるとみなす
+      // （動きださなければ、1.5 秒で音なしに切りかえて声を止めるので、待ちつづけることはない）
+      if (ctx.state !== 'running') return pausedByVisibility && clock === 'audio' && ctx.currentTime < lineEndAt
+      // 耳に届いている時刻で比べる（Bluetooth のイヤホンなどで遅れて聞こえるぶんも、読みおえるまで待つ）
+      return audioNow(ctx) < lineEndAt
     },
     stopLine(seconds) {
       if (disposed) return

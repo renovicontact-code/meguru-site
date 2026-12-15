@@ -96,7 +96,7 @@ type View = {
 type DebugHandle = {
   time: () => number
   readonly phase: string
-  /** テロップを見せたまま、タップを待っているか */
+  /** テロップを見せたまま、タップを待っているか（セリフの声を読みおえて「次へ」が出ているか） */
   waiting: () => boolean
   /** 画面をタップしたのと同じ */
   advance: () => void
@@ -360,7 +360,8 @@ const OVERLAY_SCHEDULES = OPENING_SPREADS.map(overlaySchedule)
 // 学びのページが光る（overlayGlowAt）：「きっと誰かを救う道具になるから。」が出て 3 枚が金色に光りはじめる時刻に、澄んだガラスの和音。
 // 音そのものは tools/opening-audio/sfx.py でつくる（時刻を変えたら、そちらも合わせる）
 // セリフの声（line）：テロップが出る時刻に、そのテロップの声（絵コンテの voice。tools/opening-audio/voice.py で書き出す）を頭から鳴らす。
-// テロップはどれもタップを待って止まるので、声は読みおえるまで鳴る（読みおえる前にタップして次のテロップが出たら、前の声は消える）
+// テロップはどれもタップを待って止まり、声を読みおえるまでは「次へ」を出さず、タップも受けない（音を消しているときは待たない。
+// そのときに次のテロップが出たら、前の声は消える）
 // floor：そのきっかけの直前の止まり場所（テロップを見せてタップを待つ時刻）。これより前には鳴らさない
 type SoundCue = { at: number; floor: number } & ({ effect: OpeningEffect } | { line: OpeningLine })
 type FiredEffect = { effect?: OpeningEffect; line?: OpeningLine; at: number; fireAt: number; t: number; lead: number; rate: number }
@@ -1834,9 +1835,11 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
             : { effect: cue.effect, at: cue.at, fireAt, t, lead, rate })
         }
       })
-      if (step.waiting !== waitingRef.current) {
-        waitingRef.current = step.waiting
-        setWaiting(step.waiting)
+      // 「次へ」は、止まり場所に来て、そのテロップのセリフの声を読みおえてから出す
+      const ready = step.waiting && !session.lineBusy()
+      if (ready !== waitingRef.current) {
+        waitingRef.current = ready
+        setWaiting(ready)
       }
       const next = deriveView(t, reduced, viewRef.current)
       if (!sameView(next, viewRef.current)) {
@@ -1881,13 +1884,16 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   }, [reduced])
 
   // 次へ：テロップを見せて止まっているときは先へ進め、止まる前なら止まる時刻まで早送りして、そのまま進める。
-  // ページをめくっているあいだなど、テロップが出たばかり（0.5 秒まで）のタップは受けない
+  // ページをめくっているあいだなど、テロップが出たばかり（0.5 秒まで）のタップは受けない。
+  // セリフの声を読んでいるあいだも受けない（読みおえてから進む。音を消しているときは待たない）
   const advance = useCallback(() => {
-    if (stageRef.current !== 'movie' || !sessionRef.current?.isStarted()) return
+    const session = sessionRef.current
+    if (stageRef.current !== 'movie' || !session?.isStarted()) return
     const clock = clockRef.current
     const caption = OPENING_CAPTIONS[clock.next]
     const now = performance.now()
     if (!caption || clock.passing || clock.t < caption.start + OPENING_HOLD_AFTER_START) return
+    if (session.lineBusy()) return
     if (now - lastTapRef.current < TAP_DEBOUNCE_MS) return
     lastTapRef.current = now
     if (clock.t >= caption.hold) clock.next += 1
