@@ -1011,7 +1011,7 @@
         }
         // 前の曲が消えるまで無音で鳴らして待っていたので、曲の頭に戻してから大きくする
         try { element.currentTime = 0 } catch { /* 戻せなくても、そのまま大きくする */ }
-        fadeBgmIn(element, bgmTargetVolume())
+        fadeBgmIn(element)
       })
     }
     // 許可された環境では、ユーザー操作を待たずにBGMを開始する。
@@ -1030,7 +1030,7 @@
     bgmElement.volume = bgmTargetVolume()
   }
 
-  function fadeBgmIn(element, targetVolume) {
+  function fadeBgmIn(element) {
     window.cancelAnimationFrame(bgmFadeFrame)
     const startedAt = performance.now()
     const fade = (now) => {
@@ -1040,12 +1040,13 @@
       }
       const progress = Math.min(1, (now - startedAt) / BGM_FADE_IN_MS)
       const eased = progress * progress * (3 - 2 * progress)
-      setBgmLevel(element, targetVolume, eased)
+      // 大きくしている途中で強さ（setBgmIntensity）が変わっても、いまの強さに向けて大きくする
+      setBgmLevel(element, bgmTargetVolume(), eased)
       if (progress < 1) {
         bgmFadeFrame = window.requestAnimationFrame(fade)
       } else {
         bgmFadeFrame = 0
-        setBgmLevel(element, targetVolume, 1)
+        setBgmLevel(element, bgmTargetVolume(), 1)
       }
     }
     bgmFadeFrame = window.requestAnimationFrame(fade)
@@ -1067,7 +1068,7 @@
     element.play().then(() => {
       if (element !== bgmElement || bgmStopped || !bgmWanted) return
       // 前の曲がまだ消えていく途中なら、消えきるまで無音のまま待つ（registerBgm で大きくする）
-      if (!bgmHold) fadeBgmIn(element, targetVolume)
+      if (!bgmHold) fadeBgmIn(element)
       window.dispatchEvent(new Event('meguru:audio-ready'))
     }).catch(() => {
       if (!bgmHold) setBgmLevel(element, targetVolume, 1)

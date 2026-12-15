@@ -177,7 +177,8 @@
   let monitorVideoStarted = false
   let monitorVideoFinished = false
   let monitorBackgroundReady = null
-  const RESTART_MODE = new URLSearchParams(window.location.search).get('restart') === '1'
+  // トップページの「続きから見る」（?resume=1）で開いたときは、途中でやめたところから始める
+  const RESUME_MODE = new URLSearchParams(window.location.search).get('resume') === '1'
   let introActive = new URLSearchParams(window.location.search).get('start') !== 'scene2'
   let introLineIndex = 0
   let introPreludeIndex = -1
@@ -237,6 +238,7 @@
     scene.dataset.phase = introPreludeIndex >= 0 ? 'ellipsis' : finalLine ? 'final' : 'story'
     scene.dataset.ellipsisBeat = introPreludeIndex >= 0 ? String(introPreludeIndex + 1) : ''
     scene.dataset.line = String(introLineIndex + 1)
+    saveResumePoint({ part: 'scene1', line: introLineIndex, prelude: introPreludeIndex })
     typeController?.cancel()
     typing = true
     updateIntroControls()
@@ -252,8 +254,10 @@
   }
 
   function startScene1Intro() {
-    scene.dataset.scene1Intro = 'dark'
-    scene.dataset.awakening = 'dark'
+    // 続きから見るときは、庭が見えたところから
+    const awake = introLineIndex > 0 ? 'complete' : 'dark'
+    scene.dataset.scene1Intro = awake
+    scene.dataset.awakening = awake
     sceneImage.src = SCENE_ASSETS.garden
     sceneImage.alt = '朝の庭にたたずむ小さな学び舎'
     sceneImage.style.objectPosition = '50% 52%'
@@ -340,6 +344,26 @@
     window.setTimeout(() => { introAdvancing = false }, 180)
   }
 
+
+  function savedProgress() {
+    try { return JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}') || {} } catch { return {} }
+  }
+
+  // 物語の中での位置の前後（シーン1のト書き → 「...」 → シーン2の場面とセリフ）
+  function resumeOrder(point) {
+    if (!point || typeof point !== 'object') return -1
+    if (point.part === 'scene2') return 1000 + (Number(point.sceneIndex) || 0) * 100 + (Number(point.lineIndex) || 0) + (point.monitorSeen === true ? 0.5 : 0)
+    if (point.part === 'scene1') return (Number(point.line) || 0) + (Number(point.prelude) >= 0 ? (Number(point.prelude) + 1) / 10 : 0)
+    return -1
+  }
+
+  // 途中でやめた場合に、トップページの「続きから見る」で戻る位置。見終えたあとに見直すときは残さない。
+  // いちばん先まで見たところを残す（「シーン」から最初を見直しても、続きの位置は前に戻さない）
+  function saveResumePoint(point) {
+    const saved = savedProgress()
+    if (saved.completedAt || resumeOrder(saved.resume) > resumeOrder(point)) return
+    recordProgress({ resume: { ...point, savedAt: new Date().toISOString() } })
+  }
 
   function recordProgress(patch) {
     try {
@@ -478,6 +502,7 @@
   async function finishMonitorVideo() {
     if (monitorVideoFinished) return
     monitorVideoFinished = true
+    saveResumePoint({ part: 'scene2', sceneIndex, lineIndex, monitorSeen: true })
     monitorVideo.pause()
     window.MeguruInlineVideo?.leaveNativeFullscreen(monitorVideo)
     // 次の背景を準備するまで、動画の最終フレームのまま待機する。
@@ -514,6 +539,7 @@
 
   function startCurrentLine() {
     const current = SCENES[sceneIndex]
+    saveResumePoint({ part: 'scene2', sceneIndex, lineIndex, monitorSeen: monitorVideoFinished })
     syncDigitalMonitor()
     if (current.quoteAfterDescription && lineIndex === 1) {
       typeController?.cancel()
@@ -872,12 +898,66 @@
     preload.src = source
   }
 
+  // 続きから見る：シーン1はト書きの位置、シーン2は場面とセリフの位置に戻す
+  const resumePoint = (() => {
+    if (!RESUME_MODE) return null
+    const saved = savedProgress()
+    if (saved.completedAt || !saved.resume || typeof saved.resume !== 'object') return null
+    return saved.resume
+  })()
+  // シーン2へ進んだあとも、アドレスは ?start=scene1 のまま（再読み込みしたときもシーン2の続きから）
+  if (resumePoint?.part === 'scene2') introActive = false
+  if (introActive && resumePoint?.part === 'scene1') {
+    const line = Math.floor(Number(resumePoint.line))
+    if (Number.isFinite(line) && line > 0) {
+      introLineIndex = Math.min(line, INTRO_LINES.length - 1)
+      const prelude = Math.floor(Number(resumePoint.prelude))
+      // 「...」は「それは...」の次に3回出る
+      introPreludeIndex = introLineIndex === INTRO_LINES.length - 2 && prelude >= 0 && prelude < INTRO_PRELUDES.length ? prelude : -1
+    }
+  } else if (!introActive && resumePoint?.part === 'scene2') {
+    const index = Math.floor(Number(resumePoint.sceneIndex))
+    if (Number.isFinite(index) && index >= 0 && index < SCENES.length) {
+      sceneIndex = index
+      let line = Math.max(0, Math.min(Math.floor(Number(resumePoint.lineIndex)) || 0, videoIntroLines().length - 1))
+      if (SCENES[sceneIndex].videoIntro) {
+        // モニターの映像を見終えていれば、映像のあとの書斎から。見る前なら、壁の紋章に触れるところから
+        if (resumePoint.monitorSeen === true && line >= 2) {
+          monitorVideoStarted = true
+          monitorVideoFinished = true
+        } else if (line >= 2) line = 1
+      }
+      lineIndex = line
+    }
+  }
+
+  // 見終える前は、再読み込みしても続きから見られるように、アドレスに印をつけておく
+  if (!RESUME_MODE && !savedProgress().completedAt) {
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.set('resume', '1')
+      window.history.replaceState(window.history.state, '', url)
+    } catch { /* 印がなくても、トップページから続きを見られる */ }
+  }
+
   window.MeguruStory.registerBgm(introActive ? '../scene1/assets/scene1-bgm.mp3' : './assets/scene2-bgm.mp3')
   window.MeguruStory.bindClickSound(document)
-  if (introActive) startScene1Intro()
-  else {
+  if (introActive) {
+    // 「...」で少しずつ大きくしたBGMの強さも戻す
+    const intensity = introPreludeIndex > 0 ? INTRO_BGM_INTENSITY[introPreludeIndex - 1]
+      : introPreludeIndex < 0 && introLineIndex === INTRO_LINES.length - 1 ? INTRO_BGM_INTENSITY[INTRO_BGM_INTENSITY.length - 1]
+      : 1
+    if (intensity !== 1) window.MeguruStory.setBgmIntensity(intensity)
+    startScene1Intro()
+  } else {
     scene.dataset.scene1Intro = 'complete'
     scene.dataset.awakening = 'complete'
     renderScene()
+    if (monitorVideoFinished) {
+      sceneImage.src = SCENE_ASSETS.wallWithMonitor
+      sceneImage.alt = '机の上に青いガラスモニターが表示されている書斎と、壁の亀の円環印'
+      scene.dataset.monitorVideo = 'complete'
+      updateControls()
+    }
   }
 })()

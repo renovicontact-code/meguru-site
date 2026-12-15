@@ -17,13 +17,13 @@
   <link rel="stylesheet" href="./monitor-video.css?v=20261201-video-color">
   <script src="../inline-video.js?v=20261208-keep-bgm"></script>
   <script src="../site-loader.js?v=20261207-site-motion"></script>
-  <script src="../scene-return.js"></script>
+  <script src="../scene-return.js?v=20261215-resume"></script>
   <script src="../motion-preference.js" defer></script>
   <script src="../scene-layout.js" defer></script>
-  <script src="../story-audio.js?v=20261209-egg-receive" defer></script>
+  <script src="../story-audio.js?v=20261215-live-intensity" defer></script>
   <script src="../sanctuary-light.js" defer></script>
   <script src="../scene-light.js?v=20261207-site-motion" defer></script>
-  <script src="./app.js?v=20261215-emblem-book" defer></script>
+  <script src="./app.js?v=20261215-resume" defer></script>
   <script src="../tap-anywhere.js" defer></script>
   <link rel="stylesheet" href="../sanctuary-light.css">
   <link rel="stylesheet" href="../text-weight.css?v=20261208-fill-lines">
@@ -33,7 +33,16 @@
     <script>
       // シーン1から始めるときは、最初の表示から暗転にしておく（app.js を待つと、明るい庭が一瞬見えてから暗くなるため）
       (() => {
-        if (new URLSearchParams(location.search).get('start') === 'scene2') return
+        const params = new URLSearchParams(location.search)
+        if (params.get('start') === 'scene2') return
+        // 続きから見るときは、庭が見えたあとのト書きから（app.js の続きの位置と同じ判定）
+        if (params.get('resume') === '1') {
+          try {
+            const saved = JSON.parse(localStorage.getItem('meguru-scene2-progress-v1') || '{}') || {}
+            const point = !saved.completedAt && saved.resume ? saved.resume : null
+            if (point && (point.part === 'scene2' || (point.part === 'scene1' && Math.floor(Number(point.line)) > 0))) return
+          } catch (error) { /* 暗転から始める */ }
+        }
         const scene = document.getElementById('scene')
         scene.dataset.scene1Intro = 'dark'
         scene.dataset.awakening = 'dark'

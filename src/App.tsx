@@ -39,6 +39,22 @@ import type { FinancialEchoVitalityReaction } from './lib/echo'
 import { EchoNameContext } from './lib/echo-name'
 import { DEFAULT_BGM_VOLUME, migrateBgmVolume, normalizeBgmVolume, playSceneJourneySound, resumeBackgroundAudio, syncLearningBookBgm, syncSanctuaryBgm, updateBgmVolume } from './lib/sound'
 import type { SanctuaryTheme } from './lib/sanctuary'
+
+declare global {
+  interface Window {
+    /** public/meguru/scene-return.js（途中でやめたシーンの記録） */
+    MeguruSceneReturn?: { pending?: () => { scene: number; label: string; path: string } | null }
+  }
+}
+
+function readResumeScene(): { label: string; path: string } | null {
+  try {
+    const pending = window.MeguruSceneReturn?.pending?.()
+    return pending && typeof pending.label === 'string' && typeof pending.path === 'string' ? { label: pending.label, path: pending.path } : null
+  } catch {
+    return null
+  }
+}
 import { isSanctuaryTheme } from './lib/sanctuary'
 import { loadSalonProfile, SALON_PROFILE_REGISTRATION_KEY, SALON_PROFILE_STORAGE_KEY } from './lib/salon-profile'
 import { storedEchoBookFields } from './lib/echo-book'
@@ -487,10 +503,27 @@ export default function App() {
   const [videoLearningCompleted, setVideoLearningCompleted] = useState(hasCompletedVideoLearning)
   const salonLearningReady = scene2LearningReady || scene5Available || previewSalonLearningReady || storyLearningStep !== null
   const [videoResumeAvailable] = useState(hasVideoPlaybackResume)
-  // シーン6を見届けたら、「次の一歩」では案内しない（「＋」の「回復後の記憶」からはいつでも開ける）。
+  // 途中でやめたシーン。トップページの「次の一歩」から続きを見られる
+  const [resumeScene, setResumeScene] = useState(readResumeScene)
+  useEffect(() => {
+    // 戻るボタンで表示し直したときなど、別の画面でシーンを見終えていれば案内を外す
+    const refresh = () => setResumeScene((current) => {
+      const next = readResumeScene()
+      return current?.label === next?.label && current?.path === next?.path ? current : next
+    })
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
+    window.addEventListener('pageshow', refresh)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('pageshow', refresh)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
+  // シーン6を見届けたら（卵を受け取りにドラゴンについていったら）、「次の一歩」では案内しない。
+  // 「あとで」を押したときは途中のままなので、「次の一歩」から続きを見られる。
   const [scene6Completed] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem('meguru-scene6-progress-v1') || '{}').completed === true
+      return JSON.parse(localStorage.getItem('meguru-scene6-progress-v1') || '{}').nextSceneReady === true
     } catch {
       return false
     }
@@ -507,9 +540,11 @@ export default function App() {
     try {
       const scene6 = JSON.parse(localStorage.getItem('meguru-scene6-progress-v1') || '{}')
       const scene7 = JSON.parse(localStorage.getItem('meguru-scene7-progress-v1') || '{}')
+      // シーン7は自己分析ワークへ進んだところで見終えたことにする
+      const scene7Done = scene7.homeReturned === true || scene7.selfAnalysisReady === true
       return {
-        available: !scene7.homeReturned && (scene6.nextSceneReady === true || Boolean(scene7.stage)),
-        homeReady: scene7.homeReturned === true,
+        available: !scene7Done && (scene6.nextSceneReady === true || Boolean(scene7.stage)),
+        homeReady: scene7Done,
         inheritance: Boolean(localStorage.getItem('meguru-echo-inheritance-v1')),
       }
     } catch {
@@ -523,7 +558,7 @@ export default function App() {
       const main = JSON.parse(localStorage.getItem('meguru-echo-prototype-v1') || '{}')
       const work = JSON.parse(localStorage.getItem('meguru-self-analysis-v1') || '{}')
       return {
-        available: Boolean(scene8.stage) || work.completed === true || (scene7.homeReturned === true && main.eggReceived === true),
+        available: Boolean(scene8.stage) || work.completed === true || ((scene7.homeReturned === true || scene7.selfAnalysisReady === true) && main.eggReceived === true),
         selfCompleted: work.completed === true,
         homeReady: scene8.completed === true,
       }
@@ -547,7 +582,7 @@ export default function App() {
       const scene7 = JSON.parse(localStorage.getItem('meguru-scene7-progress-v1') || '{}')
       const archive = JSON.parse(localStorage.getItem('meguru-echo-archive-v1') || '{}')
       const book = [...(archive.books || []), ...(archive.catalogBooks || [])].find((item) => item.id === config.contentId)
-      if (!book || !config.contentId || scene7.homeReturned !== true) return false
+      if (!book || !config.contentId || (scene7.homeReturned !== true && scene7.selfAnalysisReady !== true)) return false
       const learned = book.learningCompleted === true || Boolean(book.learningCompletedAt) || Boolean(book.sharedAt)
       return learned && typeof book.note === 'string' && book.note.trim().length > 0
     } catch {
@@ -1370,6 +1405,7 @@ export default function App() {
           scene9Available={scene9Available}
           scene9Completed={scene9Completed}
           scene10Available={scene10Available}
+          resumeScene={resumeScene}
           form={evolutionForm ?? dominantGenre(stats)}
           rebelType={echoRebelType}
           adolescentAsset={echoAdolescentAsset}

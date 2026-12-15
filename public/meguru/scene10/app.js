@@ -297,10 +297,18 @@
       stageIndex = nextIndex
       lineIndex = 0
       writeProgress({ stage: currentStage().id, lineIndex: 0 })
+      resumeAfterDefer()
       renderStage()
       window.requestAnimationFrame(() => visualStage.classList.remove('is-changing'))
       window.setTimeout(() => { transitioning = false; updateControls(); layoutImageControls() }, duration)
     }, duration)
+  }
+
+  // 「あとで見る」のあとに続きを見始めたら、途中のシーンとして記録し直す（トップページの「続きから見る」に出す）
+  function resumeAfterDefer() {
+    if (PREVIEW_MODE || progress.deferred !== true) return
+    writeProgress({ deferred: false })
+    window.MeguruSceneReturn?.mark(10)
   }
 
   function advanceNarration() {
@@ -310,6 +318,7 @@
       advancing = true
       lineIndex += 1
       writeProgress({ stage: currentStage().id, lineIndex })
+      resumeAfterDefer()
       evolutionGlow.hidden = !currentStage().evolution
       updateControls()
       updateStir()

@@ -26,7 +26,8 @@
   }
 
   function mark(scene) {
-    if (!SCENE_KEYS[scene]) return
+    // 見終えたシーンを見直しても、途中のシーンの印は上書きしない
+    if (!SCENE_KEYS[scene] || completed(scene)) return
     try { localStorage.setItem(ACTIVE_KEY, JSON.stringify({ scene, updatedAt: new Date().toISOString() })) } catch { /* 保存できない場合も現在の物語は継続 */ }
   }
 
@@ -37,8 +38,11 @@
   function completed(scene) {
     const progress = read(SCENE_KEYS[scene])
     if (scene === 2) return Boolean(progress.completedAt)
-    if ([3, 4, 5, 6, 8].includes(scene)) return progress.completed === true || progress.homeReturned === true
-    if (scene === 7) return progress.homeReturned === true
+    // シーン6は「あとで」を押しても途中のまま（卵を受け取りに進んだときに見終えたことにする）
+    if (scene === 6) return progress.nextSceneReady === true
+    if ([3, 4, 5, 8].includes(scene)) return progress.completed === true || progress.homeReturned === true
+    // シーン7は自己分析ワークへ進んだところで見終えたことにする
+    if (scene === 7) return progress.homeReturned === true || progress.selfAnalysisReady === true
     if (scene === 9) return progress.deferred === true || progress.introCompleted === true
     if (scene === 10) return progress.completed === true || progress.homeReturned === true || progress.deferred === true
     return true
@@ -112,12 +116,28 @@
     }
   }
 
-  function destination(scene) {
-    if (scene === 2) return ((window.__SITE_ROOT__||'/')+'meguru/scene2/index.html?start=scene1&restart=1')
-    return `${(window.__SITE_ROOT__||'/')}meguru/scene${scene}/index.html?restart=1`
+  function registered() {
+    try { return localStorage.getItem(REGISTERED_KEY) === 'true' } catch { return false }
   }
 
-  window.MeguruSceneReturn = Object.freeze({ mark, clear })
+  // 途中でやめたシーン（トップページの「次の一歩」で「続きから見る」を出す）
+  function pending() {
+    if (!registered()) return null
+    const scene = activeScene()
+    if (!scene || completed(scene)) return null
+    // path はサイトのルートからの相対パス
+    const progress = read(SCENE_KEYS[scene])
+    if (scene === 2) {
+      // シーン1はシーン2のページの中で流れる
+      const part = progress.resume?.part === 'scene2' ? 'scene2' : 'scene1'
+      return { scene: part === 'scene1' ? 1 : 2, label: part === 'scene1' ? 'シーン1' : 'シーン2', path: `meguru/scene2/index.html?start=${part}&resume=1` }
+    }
+    // シーン7は、最初の映像を見たあと（場面が保存されている）なら映像を飛ばして続きから
+    const query = scene === 7 && progress.stage ? '?intro=done' : ''
+    return { scene, label: `シーン${scene}`, path: `meguru/scene${scene}/index.html${query}` }
+  }
+
+  window.MeguruSceneReturn = Object.freeze({ mark, clear, pending })
 
   const sceneMatch = location.pathname.match(/\/meguru\/scene(2|3|4|5|6|7|8|9|10)\//)
   if (sceneMatch) {
@@ -126,25 +146,12 @@
     const scene = Number(sceneMatch[1])
     if (params.get('restart') === '1') resetProgress(scene)
     mark(scene)
-    document.addEventListener('click', (event) => {
-      const target = event.target instanceof Element ? event.target : null
-      if (target?.closest('.home-link, [data-choice="later"], [data-choice="home"], #home-return, #workshop-home')) clear()
-    }, true)
     return
   }
 
+  // トップページ: 見終えたシーンの印は外す（途中のシーンは「次の一歩」から続きを見られる）
   const siteRootPath = new URL(window.__SITE_ROOT__ || '/', location.href).pathname
   if (location.pathname !== siteRootPath && location.pathname !== siteRootPath + 'index.html') return
-  try { if (localStorage.getItem(REGISTERED_KEY) !== 'true') return } catch { return }
   const scene = activeScene()
-  if (!scene) return
-  if (completed(scene)) {
-    clear()
-    return
-  }
-  if (!resetProgress(scene)) {
-    clear()
-    return
-  }
-  location.replace(destination(scene))
+  if (scene && completed(scene)) clear()
 })()

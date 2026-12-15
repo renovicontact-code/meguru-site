@@ -167,10 +167,15 @@
   // 以前の「学びの記録を受け取る」場面（s7）で止まっていた場合は、自己分析ワークへの案内から再開する。
   const savedStage = progress.stage === 's7' ? 's8' : progress.stage
   let stageIndex = Math.max(0, STAGES.findIndex((item) => item.id === savedStage))
+  let restoredLine = Number(progress.lineIndex) || 0
   if (progress.titleShown || progress.homeReturned) stageIndex = STAGES.findIndex((item) => item.id === 's11')
   else if (progress.dragonDeparted) stageIndex = Math.max(stageIndex, STAGES.findIndex((item) => item.id === 's10'))
-  else if (progress.eggReceived && stageIndex < stageIndexById('s4')) stageIndex = stageIndexById('s4')
-  let lineIndex = Math.max(0, Math.min(Number(progress.lineIndex) || 0, STAGES[stageIndex].lines.length - 1))
+  else if (progress.eggReceived && stageIndex < stageIndexById('s4')) {
+    // 卵を受け取った直後にやめた場合は、受け取ったあとの場面の最初から
+    stageIndex = stageIndexById('s4')
+    restoredLine = 0
+  }
+  let lineIndex = Math.max(0, Math.min(restoredLine, STAGES[stageIndex].lines.length - 1))
 
   function stageIndexById(id) {
     return Math.max(0, STAGES.findIndex((item) => item.id === id))
@@ -197,6 +202,8 @@
   function finishIntroVideo() {
     if (introVideoFinished) return
     introVideoFinished = true
+    // 映像を見終えた位置を残す（トップページの「続きから見る」で映像を飛ばせるように）
+    if (!PREVIEW_MODE && !progress.stage) writeProgress({ stage: currentStage().id, lineIndex })
     introPlayRequested = false
     introStarting = false
     window.clearTimeout(introLoadTimer)

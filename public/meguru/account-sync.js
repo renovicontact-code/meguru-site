@@ -639,7 +639,11 @@
       s.scenes = {}
       for (let n = 2; n <= 10; n += 1) {
         const p = scene(n)
-        s.scenes[n] = n === 2 ? Boolean(p.completedAt) : n === 7 ? p.homeReturned === true : n === 9 ? p.introCompleted === true : p.completed === true || p.homeReturned === true
+        s.scenes[n] = n === 2 ? Boolean(p.completedAt)
+          : n === 6 ? p.nextSceneReady === true
+          : n === 7 ? p.homeReturned === true || p.selfAnalysisReady === true
+          : n === 9 ? p.introCompleted === true
+          : p.completed === true || p.homeReturned === true
       }
       s.s9Deferred = scene(9).deferred === true
     })

@@ -71,7 +71,8 @@
   }
 
   function invitationEligible() {
-    if (!config.contentId || scene7.homeReturned !== true) return false
+    // シーン7は自己分析ワークへ進んだところで見終えたことにする
+    if (!config.contentId || (scene7.homeReturned !== true && scene7.selfAnalysisReady !== true)) return false
     const book = [...(archive.books || []), ...(archive.catalogBooks || [])].find((item) => item.id === config.contentId)
     if (!book) return false
     const learned = book.learningCompleted === true || Boolean(book.learningCompletedAt) || Boolean(book.sharedAt)
@@ -291,6 +292,8 @@
       stageIndex = nextIndex
       lineIndex = 0
       writeProgress({ stage: currentStage().id, lineIndex: 0, deferred: false })
+      // 「あとで見る」のあとに続きを見始めたら、途中のシーンとして記録し直す（見終えていれば記録されない）
+      if (!PREVIEW_MODE) window.MeguruSceneReturn?.mark(9)
       if (currentStage().id === 's7') completeScene9()
       renderStage()
       window.requestAnimationFrame(() => visualStage.classList.remove('is-changing'))

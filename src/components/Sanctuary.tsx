@@ -140,6 +140,8 @@ type SanctuaryProps = {
   scene6Completed: boolean
   scene9Completed: boolean
   scene10Available: boolean
+  /** 途中でやめたシーン（public/meguru/scene-return.js の pending()）。「次の一歩」で続きから見られる */
+  resumeScene: { label: string; path: string } | null
   form: GenreId
   rebelType: EchoRebelTypeId | null
   adolescentAsset: GenreId | null
@@ -677,7 +679,7 @@ function usePlaceAlerts() {
 
 const alertCount = (count: number) => (count > 99 ? '99+' : String(count))
 
-export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, form, rebelType, adolescentAsset, theme, reduced, backgroundPaused = false, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onEvolveEcho, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
+export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, resumeScene, form, rebelType, adolescentAsset, theme, reduced, backgroundPaused = false, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onEvolveEcho, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
   const weakDragonCompanion = dragonCompanion && !eggReceived && !evolved
@@ -1259,6 +1261,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     : siteUrl('meguru/act2/index.html')
   // 現在の進行から、次に必要な一つの操作を案内する。
   const nextTask = (() => {
+    // 途中でやめたシーンがあれば、まずその続きを案内する
+    if (resumeScene) return { kind: 'resume', title: `${resumeScene.label}の続きを見よう`, body: '途中でやめたところから、物語の続きを見られます。「続きから見る」を押してください。' } as const
     if (scene5Ready) return { kind: 'scene5', title: '物語の続きへ進もう', body: 'エコーの生命力が戻ってきました。「次のシーンに進む」から、シーン5を再生してください。' } as const
     if (storyLearningStep === 'video') return { kind: 'video', title: '次の動画を学んでみよう', body: '「＋」から「動画で学習する」を選んでください。次の動画学習が開きます。' } as const
     if (storyLearningStep === 'continue') return { kind: 'video', title: '学習の続きへ進もう', body: '「＋」から動画学習を開き、学びのページをドラゴンに届けましょう。' } as const
@@ -1658,7 +1662,13 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         <span>次の一歩</span>
         <h2>{nextTask.title}</h2>
         <p>{nextTask.body}</p>
-        {NEXT_SCENE_HREFS[nextTask.kind] && (
+        {nextTask.kind === 'resume' && resumeScene ? (
+          <a className="habitat-next-scene-button" href={siteUrl(resumeScene.path)} tabIndex={sceneMenuOpen ? -1 : undefined}>
+            <Play size={15} aria-hidden="true" />
+            <span>続きから見る</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </a>
+        ) : NEXT_SCENE_HREFS[nextTask.kind] && (
           <a className="habitat-next-scene-button" href={siteUrl(NEXT_SCENE_HREFS[nextTask.kind] as string)} tabIndex={sceneMenuOpen ? -1 : undefined}>
             <Play size={15} aria-hidden="true" />
             <span>次のシーンに進む</span>

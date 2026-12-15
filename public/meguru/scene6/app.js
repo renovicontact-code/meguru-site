@@ -467,7 +467,8 @@
     if (transitioning || typing) return
     if (id === 'open') goToStage(2)
     else if (id === 'later') {
-      if (!progress.completed) writeProgress({ completed: true, completedAt: new Date().toISOString() })
+      // 見終えたことにはしない（トップページの「次の一歩」から、この場面の続きを見られる）
+      writeProgress({ stage: currentStage().id, lineIndex, deferred: true })
       window.location.assign((window.__SITE_ROOT__||'/'))
     } else if (id === 'follow') {
       if (!progress.completed) writeProgress({ completed: true, completedAt: new Date().toISOString() })
