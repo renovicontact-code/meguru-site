@@ -20,7 +20,7 @@
     { id: 's1', next: 1, lines: ['学びの机に、一通の案内が届いている。'] },
     { id: 's2', choices: true, lines: ['学びのページと、同じ名前が記されている。'] },
     { id: 's3', letter: true, lines: [''] },
-    { id: 's4', recording: true, next: 4, lines: ['こんにちは。Mr.Sこと、サワタクです。'] },
+    { id: 's4', recording: true, next: 4, lines: ['こんにちは。サワタクです。'] },
     { id: 's5', recording: true, choices: true, lines: ['ここで出会った学びを、皆さんの暮らしの中でも役立ててほしいと思っています。', '今も、サロン生の皆さんと一緒に、始め方や続け方を考える時間を開いています。', '開催内容を見て、参加できそうな機会があれば、一緒に考えてみましょう。'] },
     { id: 's6', workshop: true, lines: [''] },
     { id: 's7', choices: true, lines: ['案内は、すみかの「＋」からいつでも開けます。'] },
@@ -134,11 +134,11 @@
     nextLabel.hidden = typing || transitioning || blocking || (current.choices && last)
     nextLabel.textContent = '次へ'
     narration.setAttribute('aria-label', '次のセリフを表示する')
-    // 録画の言葉は Mr.S、2つめの場面の二言目はエコーのセリフとして見せる
+    // 録画の言葉はサワタク、2つめの場面の二言目はエコーのセリフとして見せる
     const mrSpeaking = Boolean(current.recording)
     const echoSpeaking = current.id === 's2' && main.evolutionStage > 0 && lineIndex === 1
     speaker.hidden = !(mrSpeaking || echoSpeaking)
-    speaker.textContent = mrSpeaking ? 'Mr.S' : echoDisplayName()
+    speaker.textContent = mrSpeaking ? 'サワタク' : echoDisplayName()
     scene.dataset.echoDialogue = String(!speaker.hidden)
     // 生まれたエコーのセリフ枠は、姿に合わせた色にする（../speaker-colors.css）
     scene.dataset.speakerRole = echoSpeaking ? 'echo' : mrSpeaking ? 'mr-s' : ''
@@ -216,7 +216,7 @@
     const rows = [
       ['正式なワークショップ名', config.title],
       ['内容', config.content],
-      ['主催', hasDetails ? 'Mr.S（サワタク）' : ''],
+      ['主催', hasDetails ? 'サワタク' : ''],
       ['形式', hasDetails ? 'オンラインのライブ開催' : ''],
       ['開催日時', config.date],
       ['所要時間', config.duration],

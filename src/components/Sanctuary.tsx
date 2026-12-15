@@ -1265,7 +1265,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     if (storyLearningStep === 'loop') return { kind: 'video', title: '次の動画で、エコーに力を', body: '「＋」から次の動画を学び、学びのページを与えて生命力を高めましょう。' } as const
     if (scene7Available) return { kind: 'scene7', title: '物語の続きを見届けよう', body: '「次のシーンに進む」から、シーン7を再生してください。' } as const
     if (scene7HomeReady && scene8Available && !scene8HomeReady) return { kind: 'self-analysis', title: '自己分析ワークを始めよう', body: selfAnalysisCompleted ? '「＋」から「卵の様子を見る」を開き、孵化を見届けましょう。' : '「＋」から「自己分析ワーク」を選びましょう。大切にしたいことや望む暮らしを見つめ、ワークを終えると卵が孵化します。' } as const
-    if (scene9Available && !scene9Completed) return { kind: 'scene9', title: 'Mr.Sからの招待を確認しよう', body: '「次のシーンに進む」から、Mr.Sからの招待を開いてください。' } as const
+    if (scene9Available && !scene9Completed) return { kind: 'scene9', title: 'サワタクからの招待を確認しよう', body: '「次のシーンに進む」から、サワタクからの招待を開いてください。' } as const
     if (scene10Available) return { kind: 'scene10', title: 'エコーの成長を見届けよう', body: '「次のシーンに進む」から、エコーの成長を見届けてください。' } as const
     if (scene6Available && !scene6Completed) return { kind: 'scene6', title: '回復後の記憶を開こう', body: '「次のシーンに進む」から、エコーの回復後の記憶を確認してください。' } as const
     if (eggReceived && !evolved) return { kind: 'birth', title: 'エコーの進化先を選ぼう', body: '「＋」から「進化先を選ぶ」を選び、卵の様子を確認してください。' } as const
@@ -1339,7 +1339,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     title: evolveNote ?? 'エコーを進化させる',
   })
   if (eggReceived && !evolved) storyPills.push({ key: 'birth', lines: ['進化先を', '選ぶ'], tone: 'rose', icon: <Sparkles size={21} strokeWidth={1.7} aria-hidden="true" />, onSelect: onBirth, ariaLabel: 'エコーの進化先を選ぶ', cue: nextTask.kind === 'birth' })
-  if (scene9Available) storyPills.push({ key: 'scene9', lines: ['Mr.Sから', 'の招待'], tone: 'violet', icon: <Mail size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene9/index.html'), ariaLabel: 'Mr.Sからの招待を開く', cue: nextTask.kind === 'scene9' })
+  if (scene9Available) storyPills.push({ key: 'scene9', lines: ['サワタク', 'の招待'], tone: 'violet', icon: <Mail size={21} strokeWidth={1.7} aria-hidden="true" />, href: siteUrl('meguru/scene9/index.html'), ariaLabel: 'サワタクからの招待を開く', cue: nextTask.kind === 'scene9' })
   if (scene7HomeReady && !scene8HomeReady) {
     storyPills.push({
       key: 'self-analysis',
