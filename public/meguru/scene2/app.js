@@ -189,7 +189,7 @@
     'ただ一つだけ、わかることがある。',
     'なぜここに来たのか？',
     'それは...',
-    '人生をもっと豊かにしたい',
+    '人生をもっと豊かにするためだ。',
   ])
   const INTRO_PRELUDES = Object.freeze(['...', '...', '...'])
   const INTRO_BGM_INTENSITY = Object.freeze([1, 1.25, 1.6])
@@ -213,7 +213,7 @@
     scene.dataset.cueVisible = 'false'
   }
 
-  // 「人生をもっと豊かにしたい」のあいだはBGMを流したままにし、
+  // 「人生をもっと豊かにするためだ。」のあいだはBGMを流したままにし、
   // 机が光る場面へ移るときに、少しずつ小さくして消す。
   const INTRO_BGM_FADE_OUT_MS = 3200
 
@@ -261,6 +261,8 @@
     digitalMonitor.hidden = true
     pageText.hidden = true
     deskGlow.hidden = true
+    // 最後の一文を1行に収める文字サイズは、この文字数から決める（scene1/styles.css）。
+    narration.style.setProperty('--final-line-chars', String(Array.from(INTRO_LINES[INTRO_LINES.length - 1]).length))
     renderIntroLine()
     layoutImageControls()
   }
@@ -286,7 +288,7 @@
       if (introEndingStep === 0) {
         introAdvancing = true
         introEndingStep = 1
-        // 別のト書きへ替えず、「人生をもっと豊かにしたい」を残したまま光を現す。
+        // 別のト書きへ替えず、「人生をもっと豊かにするためだ。」を残したまま光を現す。
         revealIntroDesk()
         narration.disabled = true
         nextLabel.hidden = true

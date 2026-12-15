@@ -231,6 +231,8 @@ html.story-booting body {
 
 .scene[data-phase="final"] .narration {
   grid-template-columns: minmax(0, 1fr) auto;
+  /* 最後の一文の文字サイズを、セリフ枠の幅（100cqi）から決めるための基準にする。 */
+  container-type: inline-size;
 }
 
 .scene[data-phase="ellipsis"] .narration-text {
@@ -239,14 +241,30 @@ html.story-booting body {
   letter-spacing: 0.28em;
 }
 
+/* 最後の一文（人生をもっと豊かにするためだ。）は、どの画面幅でも1行に収める。
+   全角の文字数（--final-line-chars、app.js が本文から設定）と字間から、
+   セリフ枠の内側の幅（--final-content）から「次へ」の列と余白（--final-label-space）を除いた幅に
+   ちょうど入る大きさを決める。--final-content は画面幅から求めた値で、各レイアウトの枠の幅に合わせる。 */
 .scene[data-phase="final"] .narration-text {
+  --final-tracking: 0.06;
+  --final-label-space: 56px;
+  --final-max-size: 42px;
+  --final-content: calc(min(720px, 100vw - 32px) - 60px);
+  --final-ems: calc(var(--final-line-chars, 15) * (1 + var(--final-tracking)));
   justify-self: center;
   color: var(--scene-wish);
-  font-size: clamp(28px, 5vw, 42px);
+  font-size: min(var(--final-max-size), calc((var(--final-content) - var(--final-label-space)) / var(--final-ems)));
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: calc(var(--final-tracking) * 1em);
   text-align: center;
   white-space: nowrap;
+}
+
+/* コンテナ単位が使える端末では、実際のセリフ枠の幅（100cqi）でも確かめ、小さいほうを使う。 */
+@supports (width: 1cqi) {
+  .scene[data-phase="final"] .narration-text {
+    font-size: min(var(--final-max-size), calc((var(--final-content) - var(--final-label-space)) / var(--final-ems)), calc((100cqi - var(--final-label-space)) / var(--final-ems)));
+  }
 }
 
 .narration:hover:not(:disabled) .next-label,
@@ -354,8 +372,10 @@ html.story-booting body {
   }
 
   .scene[data-phase="final"] .narration-text {
-    font-size: clamp(20px, 5.7vw, 24px);
-    letter-spacing: 0.04em;
+    --final-tracking: 0.04;
+    --final-label-space: 46px;
+    --final-max-size: 24px;
+    --final-content: calc(100vw - 60px);
   }
 
   .next-label {
@@ -378,6 +398,10 @@ html.story-booting body {
   .narration-text {
     font-size: 16px;
     line-height: 1.65;
+  }
+
+  .scene[data-phase="final"] .narration-text {
+    --final-content: calc(min(640px, 100vw - 32px) - 48px);
   }
 }
 
