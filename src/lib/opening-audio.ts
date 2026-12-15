@@ -3,6 +3,8 @@
 // 絵本を読みおえたら skipToName() で蔵書票の音にそろえる。
 // 効果音（表紙がひらく・ページをめくる・学びのページ・資産・ページが光る音）は曲には入れず、絵本の時計がその時刻を通ったときに playEffect() で鳴らす
 // （テロップで止まっていても、絵の動きとずれない）。
+// セリフの声（opening-voice.mp3）も同じく、絵本の時計がテロップの出る時刻を通ったときに playLine() で頭から鳴らす。
+// 歓迎の「ようこそ。」と「いよいよ…」は、歓迎の画面の時間割（OpeningStorybook.tsx）で鳴らす。
 // 以下は音の時計の説明。音が鳴っているあいだは AudioContext の時刻（耳に届いている時刻）、
 // 音が使えないとき（ファイルがない・読めない・ブラウザが音を止めている）は performance.now() の時計で、音なしで同じように進む。
 // - 「サロンに参加する」のタップの中で prepareOpeningAudio() を呼び、音を鳴らせる状態にしてデコードを始める。
@@ -25,6 +27,7 @@ const FILES = {
   loop: 'meguru/opening/audio/opening-name-loop.mp3',
   welcome: 'meguru/opening/audio/opening-welcome.mp3',
   sfx: 'meguru/opening/audio/opening-sfx.mp3',
+  voice: 'meguru/opening/audio/opening-voice.mp3',
 } as const
 export type OpeningAudioTrack = keyof typeof FILES
 const TRACKS = Object.keys(FILES) as OpeningAudioTrack[]
@@ -60,6 +63,53 @@ export type OpeningEffect = keyof typeof OPENING_EFFECTS
 // 資産の音（asset0〜3）は、動画会員サイトと同じ大きさに聞こえるよう、この値の分を割り戻して書き出してある。
 // 変えたら tools/opening-audio/sfx.py の OPENING_SFX_GAIN も同じ値にして、書き出しなおす
 const OPENING_SFX_GAIN = 0.56
+/** セリフの声：opening-voice.mp3 の中の [頭の秒, 長さ]（tools/opening-audio/voice.py を実行したときに表示される値と同じ）。
+ *  L001〜L021 は物語のテロップを順に読んだもの、L022 は歓迎の「ようこそ。」、L023 は歓迎のテロップ。
+ *  どのテロップで鳴らすかは、opening-storyboard.ts のテロップの voice に書く。
+ *  どのセリフも頭に 0.04 秒、終わりに 0.15 秒の余白があり、同じ大きさ（-18 LUFS）にそろえてある */
+export const OPENING_LINES = {
+  L001: [0.4, 1.9],
+  L002: [2.7, 4.23],
+  L003: [7.33, 2.82],
+  L004: [10.55, 2.27],
+  L005: [13.22, 5.35],
+  L006: [18.97, 6.27],
+  L007: [25.64, 2.31],
+  L008: [28.35, 3.23],
+  L009: [31.98, 2.44],
+  L010: [34.82, 3.19],
+  L011: [38.41, 2.37],
+  L012: [41.18, 4.76],
+  L013: [46.34, 5.26],
+  L014: [52.0, 6.55],
+  L015: [58.95, 4.59],
+  L016: [63.94, 4.44],
+  L017: [68.78, 4.46],
+  L018: [73.64, 4.3],
+  L019: [78.34, 3.72],
+  L020: [82.46, 4.74],
+  L021: [87.6, 2.65],
+  L022: [90.65, 0.72],
+  L023: [91.77, 3.17],
+} as const
+export type OpeningLine = keyof typeof OPENING_LINES
+export function isOpeningLine(value: unknown): value is OpeningLine {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(OPENING_LINES, value)
+}
+/** セリフの長さ（秒）。歓迎の画面を、セリフを読みおえるまで閉じないために使う */
+export function openingLineSeconds(line: OpeningLine): number {
+  return OPENING_LINES[line][1]
+}
+// セリフの大きさ。効果音と同じく BGM の音量設定には連動させず、音のオン・オフ（音のボタン）だけに従う。
+// 声のファイルは -18 LUFS なので、出力は約 -20 LUFS。曲（ふだんの音量 57 で約 -30 LUFS）より 10 dB ほど大きく、曲にうもれない
+const OPENING_LINE_GAIN = 0.8
+// 次のセリフが始まったとき（タップで先へ進んだとき）、前のセリフを消す秒
+const LINE_HANDOFF = 0.12
+// セリフのきっかけがこの秒数より遅れて届いたら鳴らさない（テロップと声がずれすぎる）
+const LINE_LATE_LIMIT = 1.0
+// 声のファイルのデコードを待つのは、この秒数まで（それより遅れたら、そのセリフは鳴らさない）
+const LINE_DECODE_WAIT_MS = 1500
+
 // 効果音を鳴らすのが遅れたとき、この秒数までなら途中から鳴らす（それより遅れたら、絵とずれるので鳴らさない）
 const EFFECT_LATE_LIMIT = 0.25
 // きっかけは描くフレームごとに見るので、たいてい 1 フレームぶん（〜17 ミリ秒。重い端末では数十ミリ秒）遅れて気づく。
@@ -197,12 +247,12 @@ function unlock(ctx: AudioContext) {
   }
 }
 
-/** 入口の画面を開いたときに呼ぶ：3曲と効果音のファイルだけを先に取ってくる（再生の準備はタップのあと） */
+/** 入口の画面を開いたときに呼ぶ：3曲と効果音・セリフの声のファイルだけを先に取ってくる（再生の準備はタップのあと） */
 export function preloadOpeningAudio() {
   TRACKS.forEach((track) => { void fetchTrack(track) })
 }
 
-/** 「サロンに参加する」のタップの中で呼ぶ：音を鳴らせる状態にして、3曲と効果音のデコードを始める */
+/** 「サロンに参加する」のタップの中で呼ぶ：音を鳴らせる状態にして、3曲と効果音・セリフの声のデコードを始める */
 export function prepareOpeningAudio() {
   const ctx = ensureContext()
   if (!ctx) return
@@ -269,6 +319,13 @@ export type OpeningAudioSession = {
   /** 絵本の効果音を鳴らす。into：鳴らすはずだった時刻から何秒すぎているか（そのぶん途中から鳴らす）。
    *  ムービーのあいだ、曲が音の時計で鳴っているときだけ鳴らす（音なしで進んでいるときは鳴らさない） */
   playEffect: (effect: OpeningEffect, into?: number) => void
+  /** セリフの声を頭から鳴らす（前のセリフが鳴っていれば 0.12 秒で消す）。into：鳴らすはずだった時刻から何秒すぎているか
+   *  （1 秒より遅れたら鳴らさない）。ムービーと歓迎のあいだ、曲が音の時計で鳴っているときだけ鳴らす。
+   *  鳴らした（または、デコードを待って鳴らす）ときは true。音を消しているときも、効果音と同じく消したまま鳴らす
+   *  （途中で音を出すと、そこから聞こえる）ので true */
+  playLine: (line: OpeningLine, into?: number) => boolean
+  /** 鳴っているセリフを seconds 秒で消す（スキップしたとき） */
+  stopLine: (seconds: number) => void
   /** 鳴らした音が耳に届くまでの遅れ（秒）。効果音のきっかけを、このぶん早めに鳴らす（音が鳴っていなければ 0） */
   effectLead: () => number
   /** 名前を決めたとき：ループ曲を 1.2 秒で消し、歓迎の曲を鳴らす */
@@ -316,8 +373,11 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
   // 「音なしにする」予約の世代。新しい猶予を始めたら、前の予約は効かなくする
   let silentGen = 0
   let listenedContext: AudioContext | null = null
-  let nodes: { fade: GainNode; mute: GainNode; volume: GainNode; effects: GainNode } | null = null
+  let nodes: { fade: GainNode; mute: GainNode; volume: GainNode; effects: GainNode; lines: GainNode } | null = null
   let movieVoice: Voice | null = null
+  // 鳴っているセリフ。lineGen は、最後に頼まれたセリフの番号（デコードを待っているあいだに次のセリフが来たら、前のは鳴らさない）
+  let lineVoice: Voice | null = null
+  let lineGen = 0
   let loopVoice: LoopVoice | null = null
   const voices = new Set<Voice>()
   const effectVoices = new Set<Voice>()
@@ -367,7 +427,8 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
   }
 
   // 曲：声 → volume（BGM の音量設定）→ fade → mute → 出力。効果音：声 → effects（決まった大きさ）→ fade → mute → 出力。
-  // 音のボタン（mute）と、最後にすべてを消す fadeOutAll（fade）は、曲にも効果音にも効く
+  // セリフ：声 → lines（決まった大きさ）→ fade → mute → 出力。
+  // 音のボタン（mute）と、最後にすべてを消す fadeOutAll（fade）は、曲にも効果音にもセリフにも効く
   const ensureNodes = (ctx: AudioContext) => {
     if (nodes) return nodes
     const mute = ctx.createGain()
@@ -382,14 +443,17 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
     const effects = ctx.createGain()
     effects.gain.value = OPENING_SFX_GAIN
     effects.connect(fade)
-    nodes = { fade, mute, volume, effects }
+    const lines = ctx.createGain()
+    lines.gain.value = OPENING_LINE_GAIN
+    lines.connect(fade)
+    nodes = { fade, mute, volume, effects, lines }
     return nodes
   }
 
-  const makeVoice = (ctx: AudioContext, bus: 'music' | 'effects' = 'music'): Voice => {
+  const makeVoice = (ctx: AudioContext, bus: 'music' | 'effects' | 'lines' = 'music'): Voice => {
     const gain = ctx.createGain()
     const out = ensureNodes(ctx)
-    gain.connect(bus === 'effects' ? out.effects : out.volume)
+    gain.connect(bus === 'effects' ? out.effects : bus === 'lines' ? out.lines : out.volume)
     const voice: Voice = { gain, sources: new Set(), stopped: false, timer: 0 }
     voices.add(voice)
     return voice
@@ -446,10 +510,18 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
     Array.from(effectVoices).forEach((voice) => stopVoice(voice, fadeSeconds))
   }
 
+  const stopLine = (fadeSeconds: number) => {
+    // デコードを待っているセリフも、鳴らさないようにする
+    lineGen += 1
+    stopVoice(lineVoice, fadeSeconds)
+    lineVoice = null
+  }
+
   const stopAllVoices = () => {
     Array.from(voices).forEach((voice) => stopVoice(voice, 0))
     movieVoice = null
     loopVoice = null
+    lineVoice = null
   }
 
   // ループ曲：複製を 12.0 秒ごとに音の時計の上へ置き、末尾の 0.6 秒で次の複製へ受け渡す（ceremony-audio.js と同じ）
@@ -766,6 +838,36 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
         if (voice.sources.size === 0) stopVoice(voice, 0)
       })
     },
+    playLine(line, into = 0) {
+      const canPlay = () => !disposed && !ending && started && (stage === 'movie' || stage === 'welcome')
+        && status === 'playing' && clock === 'audio' && !document.hidden && context !== null && context.state === 'running'
+      if (!canPlay() || into > LINE_LATE_LIMIT) return false
+      const token = ++lineGen
+      const asked = performance.now()
+      const play = (buffer: AudioBuffer) => {
+        const ctx = context
+        // 待っているあいだに次のセリフが来た・スキップした・遅れすぎたときは鳴らさない
+        if (token !== lineGen || !canPlay() || !ctx || performance.now() - asked > LINE_DECODE_WAIT_MS) return
+        const [head, length] = OPENING_LINES[line]
+        stopVoice(lineVoice, LINE_HANDOFF)
+        const voice = makeVoice(ctx, 'lines')
+        lineVoice = voice
+        // セリフは途中から鳴らさず、いつも頭から（頭の 0.04 秒は無音）
+        playSource(ctx, voice, buffer, ctx.currentTime, head, undefined, undefined, length, () => {
+          if (voice.sources.size > 0) return
+          stopVoice(voice, 0)
+          if (lineVoice === voice) lineVoice = null
+        })
+      }
+      const buffer = buffers.get('voice')
+      if (buffer) play(buffer)
+      else void decodeTrack('voice').then((loaded) => { if (loaded) play(loaded) })
+      return !failed.has('voice')
+    },
+    stopLine(seconds) {
+      if (disposed) return
+      stopLine(seconds)
+    },
     effectLead() {
       const ctx = context
       if (disposed || clock !== 'audio' || status !== 'playing' || !ctx || ctx.state !== 'running') return 0
@@ -857,6 +959,7 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
           nodes.mute.disconnect()
           nodes.volume.disconnect()
           nodes.effects.disconnect()
+          nodes.lines.disconnect()
         } catch {
           // 切りはなし済み
         }

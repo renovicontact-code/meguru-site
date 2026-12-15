@@ -32,12 +32,15 @@ import {
 } from '@/lib/opening-storyboard'
 import {
   createOpeningAudioSession,
+  isOpeningLine,
   openingAudioContextState,
+  openingLineSeconds,
   readOpeningSoundOn,
   whenOpeningAudioSettled,
   type OpeningAudioSession,
   type OpeningAudioSnapshot,
   type OpeningEffect,
+  type OpeningLine,
 } from '@/lib/opening-audio'
 import {
   OPENING_BOOK_ART,
@@ -102,7 +105,7 @@ type DebugHandle = {
   audioState: () => string
   activeSources: () => number
   clockSource: () => 'audio' | 'fallback'
-  /** 鳴らした効果音（きっかけの時刻・鳴らしたときの絵本の時刻） */
+  /** 鳴らした効果音とセリフの声（きっかけの時刻・鳴らしたときの絵本の時刻） */
   effects: () => FiredEffect[]
 }
 
@@ -129,6 +132,13 @@ const WELCOME_FINISH_MS = 7200
 // 「動きを減らす」：札を消し（1.4〜1.9、CSS）、ひらいた本から閉じた本へフェードで切りかえる
 const WELCOME_REDUCED_CLOSE = [1.6, 2.2] as const
 const WELCOME_FINISH_REDUCED_MS = 4200
+// 歓迎のセリフの声：見出し（「ようこそ、…さん」）が出てすぐに「ようこそ。」、テロップが出るとき（CSS の animation-delay と同じ）に
+// 「いよいよ…」。声が聞こえているときは、読みおえて少し（0.35 秒）たつまで暗転しない（「動きを減らす」では、そのぶん閉じた本を長く見せる）。
+// 光（WELCOME_GLOW_MS）は声を待たない：「…始まる」を読むあいだに光がひろがり、読みおえてから暗転する
+const WELCOME_TITLE_VOICE_MS = 300
+const WELCOME_CAPTION_MS = 3800
+const WELCOME_CAPTION_REDUCED_MS = 1900
+const WELCOME_AFTER_LINE_MS = 350
 
 /* ---------- タップで進む絵本の時計 ---------- */
 
@@ -349,9 +359,11 @@ const OVERLAY_SCHEDULES = OPENING_SPREADS.map(overlaySchedule)
 // 四つの資産（four-assets）：資産の絵が 1 つずつあらわれる時刻に、動画会員サイトでその資産を決定したときと同じ専用音。
 // 学びのページが光る（overlayGlowAt）：「きっと誰かを救う道具になるから。」が出て 3 枚が金色に光りはじめる時刻に、澄んだガラスの和音。
 // 音そのものは tools/opening-audio/sfx.py でつくる（時刻を変えたら、そちらも合わせる）
+// セリフの声（line）：テロップが出る時刻に、そのテロップの声（絵コンテの voice。tools/opening-audio/voice.py で書き出す）を頭から鳴らす。
+// テロップはどれもタップを待って止まるので、声は読みおえるまで鳴る（読みおえる前にタップして次のテロップが出たら、前の声は消える）
 // floor：そのきっかけの直前の止まり場所（テロップを見せてタップを待つ時刻）。これより前には鳴らさない
-type SoundCue = { at: number; floor: number; effect: OpeningEffect }
-type FiredEffect = { effect: OpeningEffect; at: number; fireAt: number; t: number; lead: number; rate: number }
+type SoundCue = { at: number; floor: number } & ({ effect: OpeningEffect } | { line: OpeningLine })
+type FiredEffect = { effect?: OpeningEffect; line?: OpeningLine; at: number; fireAt: number; t: number; lead: number; rate: number }
 const TURN_EFFECTS: readonly OpeningEffect[] = ['turn0', 'turn1', 'turn2']
 const SHEET_EFFECTS: readonly OpeningEffect[] = ['sheet0', 'sheet1', 'sheet2']
 const ASSET_EFFECTS: readonly OpeningEffect[] = ['asset0', 'asset1', 'asset2', 'asset3']
@@ -374,13 +386,20 @@ const glowCues = (effect: OpeningEffect) => OPENING_SPREADS.flatMap((spread) => 
   return at < overlayOutAt(spread.index) ? [{ at, effect }] : []
 })
 
+// テロップが出る時刻に、そのテロップのセリフの声（声のないテロップでは鳴らさない）
+const lineCues = (): { at: number; line: OpeningLine }[] => OPENING_CAPTIONS.flatMap((caption) => (
+  isOpeningLine(caption.voice) ? [{ at: caption.start, line: caption.voice }] : []
+))
+
 function soundCues(reduced: boolean): SoundCue[] {
   const turns = OPENING_SPREADS.slice(1).map((spread, k) => ({ at: spread.start - OPENING_FLIP_BEFORE, effect: TURN_EFFECTS[k % TURN_EFFECTS.length] }))
   const sheets = overlayCues('learning-pages', SHEET_EFFECTS)
   const assets = overlayCues('four-assets', ASSET_EFFECTS)
   // 「動きを減らす」のときは星が瞬かないので、粒の音のない glow-reduced にする
   const glows = glowCues(reduced ? 'glow-reduced' : 'glow')
-  return [{ at: OPEN_UNLOCK, effect: reduced ? 'open-reduced' : 'open' } as const, ...turns, ...sheets, ...assets, ...glows]
+  const effects: { at: number; effect: OpeningEffect }[] = [{ at: OPEN_UNLOCK, effect: reduced ? 'open-reduced' : 'open' }, ...turns, ...sheets, ...assets, ...glows]
+  const cues: ({ at: number; effect: OpeningEffect } | { at: number; line: OpeningLine })[] = [...effects, ...lineCues()]
+  return cues
     .sort((a, b) => a.at - b.at)
     .map((cue) => ({ ...cue, floor: holdBefore(cue.at) }))
 }
@@ -1734,7 +1753,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     if (stage === 'welcome' || stage === 'leaving') writeClose(els, (performance.now() - welcomeStartRef.current) / 1000, reduced)
   }, [stage, view, reduced])
 
-  // 暗転があけたら始める。曲がまだ読めていなければ、閉じた本のまま最大 6 秒待つ（?openingAt では待たない）
+  // 暗転があけたら始める。曲（とセリフの声）がまだ読めていなければ、閉じた本のまま最大 6 秒待つ（?openingAt では待たない）
   useEffect(() => {
     if (!revealed) return
     const session = sessionRef.current
@@ -1742,7 +1761,12 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     let cancelled = false
     revealedAtRef.current = performance.now()
     const track = startOffset >= OPENING_BOOKPLATE_AT - 0.5 ? 'loop' : 'movie'
-    void whenOpeningAudioSettled(track, fromTop ? HOLD_MAX_MS : 0).then(() => {
+    const wait = fromTop ? HOLD_MAX_MS : 0
+    // ムービーから始めるときは、セリフの声も最初のテロップに間に合うよう、同じ最長の時間まで一緒に待つ
+    const settled = track === 'movie'
+      ? Promise.all([whenOpeningAudioSettled('movie', wait), whenOpeningAudioSettled('voice', wait)])
+      : whenOpeningAudioSettled(track, wait)
+    void settled.then(() => {
       if (cancelled || session.isStarted()) return
       // ふつうは本が降りはじめる前（OPENING_CLOCK_START）から時計を進める。曲も同じ物語の時刻から鳴らす
       // （曲のファイルは物語の −3.0 秒から始まる。opening-audio.ts の MOVIE_LEAD）
@@ -1793,7 +1817,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       const step = stepStoryClock(clockRef.current, performance.now())
       const t = step.t
       lastTimeRef.current = t
-      // 表紙がひらく・ページをめくる・学びのページが立ちのぼる・資産があらわれる・学びのページが光る音（絵本の時計がきっかけを通ったとき）。
+      // 表紙がひらく・ページをめくる・学びのページが立ちのぼる・資産があらわれる・学びのページが光る音と、テロップのセリフの声（絵本の時計がきっかけを通ったとき）。
       // 早めに鳴らす秒（lead）も、遅れた秒（t − fireAt）も、ここでは物語の秒なので、早送り中は rate で割って実際の秒にする
       // （1 フレームほどの遅れは頭から鳴らし、遅れすぎたものは playEffect が鳴らさない。学びのページの 2・3 枚目は早送りで通ることがある）
       const lead = session.effectLead()
@@ -1802,8 +1826,13 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         const fireAt = cueFireAt(cue, lead * rate)
         if (t < fireAt) return
         soundDoneRef.current.add(index)
-        session.playEffect(cue.effect, (t - fireAt) / rate)
-        if (import.meta.env.DEV) firedRef.current.push({ effect: cue.effect, at: cue.at, fireAt, t, lead, rate })
+        if ('line' in cue) session.playLine(cue.line, (t - fireAt) / rate)
+        else session.playEffect(cue.effect, (t - fireAt) / rate)
+        if (import.meta.env.DEV) {
+          firedRef.current.push('line' in cue
+            ? { line: cue.line, at: cue.at, fireAt, t, lead, rate }
+            : { effect: cue.effect, at: cue.at, fireAt, t, lead, rate })
+        }
       })
       if (step.waiting !== waitingRef.current) {
         waitingRef.current = step.waiting
@@ -1836,6 +1865,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   // スキップ：音はムービーから名前のループへ、絵は最後の見開きへ（フェードで切りかえる）
   const skip = useCallback(() => {
     if (stageRef.current !== 'movie') return
+    // スキップしたら、読んでいるセリフの声も消す（読みおえて蔵書票へ進んだときは、最後のセリフをそのまま読みおえる）
+    sessionRef.current?.stopLine(0.25)
     sessionRef.current?.skipToName()
     const final = deriveView(OPENING_BOOKPLATE_AT, reduced, null)
     viewRef.current = final
@@ -1974,24 +2005,54 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     return () => window.cancelAnimationFrame(frame)
   }, [stage, reduced])
 
-  // 歓迎：名前を書き、札をしまって本を閉じ、閉じた本にテロップを添えたら光へ。光がひろがったら暗転へ引きつぐ
+  // 歓迎：名前を書き、札をしまって本を閉じ、閉じた本にテロップを添えたら光へ。光がひろがったら暗転へ引きつぐ。
+  // セリフの声：見出しが出たら「ようこそ。」、テロップが出たら「いよいよ…」。声が聞こえているときは、読みおえるまで暗転しない
   useEffect(() => {
     if (stage !== 'welcome') return
     const timers: number[] = []
+    const startedAt = performance.now()
+    let finishTimer = 0
+    // テロップの声を鳴らしたとき：読みおえて少したつ時刻（歓迎が始まってからのミリ秒）
+    let lineDoneMs = 0
     const finish = () => {
+      // 音を消したまま鳴らしていた声を、途中で音を出して聞いているときは、読みおえるまで待つ
+      if (lineDoneMs && sessionRef.current?.snapshot().muted === false && performance.now() < startedAt + lineDoneMs) {
+        finishAt(lineDoneMs)
+        return
+      }
       stageRef.current = 'leaving'
       setStage('leaving')
       // 「動きを減らす」では 0.4 秒で移るので、音もそれまでに消しきる
       sessionRef.current?.fadeOutAll(reduced ? 0.3 : 1.2)
       finishedRef.current()
     }
-    if (reduced) {
-      timers.push(window.setTimeout(finish, WELCOME_FINISH_REDUCED_MS))
-    } else {
-      timers.push(window.setTimeout(() => setGlowing(true), WELCOME_GLOW_MS))
-      timers.push(window.setTimeout(finish, WELCOME_FINISH_MS))
+    // 歓迎が始まってから ms ミリ秒のときに、暗転へ移る（あとから延ばすときは、前の予約を取り消す）
+    const finishAt = (ms: number) => {
+      window.clearTimeout(finishTimer)
+      finishTimer = window.setTimeout(finish, Math.max(0, startedAt + ms - performance.now()))
     }
-    return () => timers.forEach((id) => window.clearTimeout(id))
+    const baseFinish = reduced ? WELCOME_FINISH_REDUCED_MS : WELCOME_FINISH_MS
+    const captionMs = reduced ? WELCOME_CAPTION_REDUCED_MS : WELCOME_CAPTION_MS
+    const titleVoice = NAME_PAGE.welcomeTitleVoice
+    const captionVoice = NAME_PAGE.welcomeCaptionVoice
+    if (isOpeningLine(titleVoice)) {
+      timers.push(window.setTimeout(() => { sessionRef.current?.playLine(titleVoice) }, WELCOME_TITLE_VOICE_MS))
+    }
+    if (isOpeningLine(captionVoice)) {
+      timers.push(window.setTimeout(() => {
+        const session = sessionRef.current
+        if (!session?.playLine(captionVoice)) return
+        lineDoneMs = captionMs + openingLineSeconds(captionVoice) * 1000 + WELCOME_AFTER_LINE_MS
+        // 音を消しているときは、いつもどおりの時刻に暗転する（あとで音を出したら finish() が待つ）
+        if (!session.snapshot().muted) finishAt(Math.max(baseFinish, lineDoneMs))
+      }, captionMs))
+    }
+    if (!reduced) timers.push(window.setTimeout(() => setGlowing(true), WELCOME_GLOW_MS))
+    finishAt(baseFinish)
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id))
+      window.clearTimeout(finishTimer)
+    }
   }, [stage, reduced])
 
   // 開発中だけ：画面の確認に使う、時計と状態の窓口

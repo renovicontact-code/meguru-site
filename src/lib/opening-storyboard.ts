@@ -5,7 +5,8 @@ import { siteUrl } from '@/lib/site-root'
 
 // hold：タップで進む絵本で、このテロップを見せたまま止めておく時刻（start と同じ数え方）。なければ決まった規則で決める
 // text の [[…]] は、色をつけて目立たせる語（例：[[学びの書]]）
-export type OpeningCaption = { text: string; start: number; end: number; hold?: number }
+// voice：このテロップが出るときに鳴らすセリフの声（opening-audio.ts の OPENING_LINES のキー。tools/opening-audio/voice.py で書き出す）
+export type OpeningCaption = { text: string; start: number; end: number; hold?: number; voice?: string }
 export type OpeningCamera = 'push-in' | 'pull-out' | 'pan-left' | 'pan-right' | 'drift' | 'still'
 export type OpeningOverlay = 'none' | 'glow' | 'learning-pages' | 'four-assets' | 'echo-forms' | 'community' | 'circulation'
 
@@ -43,6 +44,9 @@ export type OpeningNamePage = {
   confirmNo: string
   welcomeTitleTemplate: string
   welcomeCaption: string
+  // 歓迎の見出し（「ようこそ。」まで。名前は読まない）と、歓迎のテロップのセリフの声（OPENING_LINES のキー）
+  welcomeTitleVoice?: string
+  welcomeCaptionVoice?: string
 }
 
 export type OpeningStoryboard = {
@@ -126,13 +130,13 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
   intro: {
     captions: [
       // 本が降りてきて、止まったところで止める
-      { text: 'これは、[[学びの書]]。', start: 1.6, end: 3.1, hold: 2.6 },
+      { text: 'これは、[[学びの書]]。', start: 1.6, end: 3.1, hold: 2.6, voice: 'L001' },
       // 光が集まりはじめる前に止める
-      { text: 'これから資産形成を開始する\nあなたをサポートしてくれる。', start: 3.4, end: 4.5, hold: 4.0 },
+      { text: 'これから資産形成を開始する\nあなたをサポートしてくれる。', start: 3.4, end: 4.5, hold: 4.0, voice: 'L002' },
       // 光が集まりはじめたところで、この先への期待をもたせて止める
-      { text: '一体どんな資産形成が\n待っているのか？', start: 4.55, end: 5.2, hold: 5.05 },
+      { text: '一体どんな資産形成が\n待っているのか？', start: 4.55, end: 5.2, hold: 5.05, voice: 'L003' },
       // 光が集まりきって、表紙がひらく直前で止める（タップすると表紙がひらく）
-      { text: 'それでは、\u200b一緒に見ていこう。', start: 5.3, end: 8.6, hold: 5.8 },
+      { text: 'それでは、\u200b一緒に見ていこう。', start: 5.3, end: 8.6, hold: 5.8, voice: 'L004' },
     ],
   },
   spreads: [
@@ -144,8 +148,8 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
       camera: 'push-in',
       overlay: 'none',
       captions: [
-        { text: 'ここは人生を豊かにする資産形成を学ぶ\n[[めぐるマネーサロン]]。', start: 0.9, end: 4.5 },
-        { text: '資産形成の学びができるだけではなく、\nそれを毎日[[実践するための環境がある]]。', start: 4.8, end: 8.2 },
+        { text: 'ここは人生を豊かにする資産形成を学ぶ\n[[めぐるマネーサロン]]。', start: 0.9, end: 4.5, voice: 'L005' },
+        { text: '資産形成の学びができるだけではなく、\nそれを毎日[[実践するための環境がある]]。', start: 4.8, end: 8.2, voice: 'L006' },
       ],
       musicMood: '夜明け。7.0秒の光のあと、9.0秒の小節の頭でオルゴールが主題をはじめて歌う。弦はうすく、ハープは根音だけ。へ長調、mp。ゆっくりと、景色がひらけていく驚きを。',
     },
@@ -161,11 +165,11 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
       overlayGlowAt: 12.8,
       slots: 2,
       captions: [
-        { text: 'まずは、動画で学習しよう。', start: 0.9, end: 4.2 },
-        { text: '見終えるたびに、\n[[学びのページ]]が手に入る。', start: 4.5, end: 8.2 },
+        { text: 'まずは、動画で学習しよう。', start: 0.9, end: 4.2, voice: 'L007' },
+        { text: '見終えるたびに、\n[[学びのページ]]が手に入る。', start: 4.5, end: 8.2, voice: 'L008' },
         // めくらずに続けるので、ほかのテロップと同じく 0.3 秒あけてすぐ次を出す（あいだに何も起きない時間をつくらない）
-        { text: '集めたページは、\u200b取っておいて。', start: 8.5, end: 12.5 },
-        { text: 'きっと[[誰かを救う道具]]になるから。', start: 12.8, end: 17.2 },
+        { text: '集めたページは、\u200b取っておいて。', start: 8.5, end: 12.5, voice: 'L009' },
+        { text: 'きっと[[誰かを救う道具]]になるから。', start: 12.8, end: 17.2, voice: 'L010' },
       ],
       musicMood: 'やさしく、興味しんしん。主題のつづきで高いファまで上り、ハープが4分音符で歩きだす。学びのページが立ちのぼる22.5／23.25／24.0秒（見開き内4.5／5.25／6.0）に、小さなガラスのきらめきを一つずつ、拍の上で。27.0秒の偽終止（Dm）から木管が中間部の旋律を歌い、「誰かを救う道具になるから」で落ち着く。',
     },
@@ -179,11 +183,11 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
       // 四つの資産の絵は、それぞれの説明のテロップが出るのと同時に出す
       overlayTimes: [2.35, 3.75, 5.15, 6.55],
       captions: [
-        { text: '豊かさは、\nお金だけじゃない。', start: 0.9, end: 2.0 },
-        { text: 'お金を守る、稼ぐ、\n増やす[[『金融資産』]]', start: 2.3, end: 3.4 },
-        { text: '健康や習慣管理、\nAI活用スキルなどの[[『人的資産』]]', start: 3.7, end: 4.8 },
-        { text: '他者の力を借りる力、\n大切な人を良い方向へ導く[[『関係資産』]]', start: 5.1, end: 6.2 },
-        { text: '時間やお金を\nどのように使うか考える[[『経験資産』]]', start: 6.5, end: 8.2 },
+        { text: '豊かさは、\nお金だけじゃない。', start: 0.9, end: 2.0, voice: 'L011' },
+        { text: 'お金を守る、稼ぐ、\n増やす[[『金融資産』]]', start: 2.3, end: 3.4, voice: 'L012' },
+        { text: '健康や習慣管理、\nAI活用スキルなどの[[『人的資産』]]', start: 3.7, end: 4.8, voice: 'L013' },
+        { text: '他者の力を借りる力、\n大切な人を良い方向へ導く[[『関係資産』]]', start: 5.1, end: 6.2, voice: 'L014' },
+        { text: '時間やお金を\nどのように使うか考える[[『経験資産』]]', start: 6.5, end: 8.2, voice: 'L015' },
       ],
       musicMood: '澄んで、前向きに。Am7→Dm7→Gm7→C7と下りながら主題の再現へ向かう。38.25／40.5／41.25／42.0秒（金貨・腕・握手のハート・山が出るころ）に、やわらかな鐘を一つずつ。42.0秒からオルゴールが旋律に重なる。絵本はタップで進むので、鐘と絵はぴったりそろわなくてよい。',
     },
@@ -195,8 +199,8 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
       camera: 'push-in',
       overlay: 'none',
       captions: [
-        { text: '毎日習慣を作ることで、\nあなたの庭が育っていく。', start: 0.9, end: 4.3 },
-        { text: '闇雲な努力よりも、\n[[正しい選択]]を積み重ねていこう。', start: 4.6, end: 8.2 },
+        { text: '毎日習慣を作ることで、\nあなたの庭が育っていく。', start: 0.9, end: 4.3, voice: 'L016' },
+        { text: '闇雲な努力よりも、\n[[正しい選択]]を積み重ねていこう。', start: 4.6, end: 8.2, voice: 'L017' },
       ],
       musicMood: 'いちばん明るい日なた。45.0秒で主題が戻り、弦がふくらみ、木管の対旋律が主題と反対向きに動く。にぎやかすぎず、毎日の暮らしのように安定した歩みで、カメラが芽に寄っていく。',
     },
@@ -209,8 +213,8 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
       overlay: 'community',
       overlayTimes: [1.5, 2.25, 3, 3.75],
       captions: [
-        { text: 'チャットで学びをアウトプットしあい、\nワークショップで考えあう。', start: 0.9, end: 4.5 },
-        { text: 'はじめるのも、続けるのも、\nひとりじゃない。', start: 4.8, end: 8.2 },
+        { text: 'チャットで学びをアウトプットしあい、\nワークショップで考えあう。', start: 0.9, end: 4.5, voice: 'L018' },
+        { text: 'はじめるのも、続けるのも、\nひとりじゃない。', start: 4.8, end: 8.2, voice: 'L019' },
       ],
       musicMood: 'いちばんあたたかく、にぎやか。木管の対旋律が主題の10度下で寄りそい、会話のように受けこたえる。アバターが入る55.5／56.25／57.0／57.75秒は拍の上で、はじく低音が軽く弾む。仲間と一緒にいる夕暮れの気分。',
     },
@@ -223,8 +227,8 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
       overlay: 'circulation',
       overlayTimes: [4.5],
       captions: [
-        { text: '急がなくても大丈夫。\n亀のように、一歩ずつ。', start: 0.9, end: 4.5 },
-        { text: 'さあ、\nあなたの番がめぐってきた。', start: 4.8, end: 8.2 },
+        { text: '急がなくても大丈夫。\n亀のように、一歩ずつ。', start: 0.9, end: 4.5, voice: 'L020' },
+        { text: 'さあ、\nあなたの番がめぐってきた。', start: 4.8, end: 8.2, voice: 'L021' },
       ],
       musicMood: 'いちばん歌う。65.25秒ごろ主題の最高音（高いファ）を長くのばし、67.5秒に輪が描かれはじめ、69.0秒、「めぐってきた」が読まれるところで主和音Fに着地する（旋律は主題が始まったラに戻る＝めぐる）。そのまま72.0秒までのばし、同じ和音から名前のループへ切れ目なく渡す。',
     },
@@ -240,6 +244,8 @@ export const OPENING_STORYBOARD: OpeningStoryboard = {
     confirmNo: '書きなおす',
     welcomeTitleTemplate: 'ようこそ、{name}さん',
     welcomeCaption: 'いよいよ、\u200bあなたの資産形成が始まる。',
+    welcomeTitleVoice: 'L022',
+    welcomeCaptionVoice: 'L023',
   },
 }
 
@@ -296,7 +302,7 @@ export const OPENING_SPREADS: OpeningSpreadView[] = OPENING_STORYBOARD.spreads
     focusY: clamp01(spread.focus?.y),
   }))
 
-export type OpeningTimedCaption = { text: string; start: number; end: number; hold: number; key: string; spread: number }
+export type OpeningTimedCaption = { text: string; start: number; end: number; hold: number; key: string; spread: number; voice?: string }
 
 /* ---------- タップで進む絵本 ----------
    絵本は、テロップを一つ見せるごとに物語の時計を止め、画面をタップ（Enter・スペース・→）するまで待つ。
@@ -322,6 +328,7 @@ export const OPENING_CAPTIONS: OpeningTimedCaption[] = [
     hold: captionHold(caption, false),
     key: `intro-${index}`,
     spread: -1,
+    voice: caption.voice,
   })),
   ...OPENING_SPREADS.flatMap((spread) => spread.captions.map((caption, index) => ({
     text: caption.text,
@@ -330,6 +337,7 @@ export const OPENING_CAPTIONS: OpeningTimedCaption[] = [
     hold: spread.start + captionHold(caption, spread.overlay !== 'none', spread.seconds),
     key: `${spread.id}-${spread.index}-${index}`,
     spread: spread.index,
+    voice: caption.voice,
   }))),
 ].sort((a, b) => a.start - b.start)
 
