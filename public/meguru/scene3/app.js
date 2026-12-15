@@ -59,7 +59,7 @@
       lines: [
         'ページを受け取ると、さっきの本が光り出した',
         '学べば、生きる。',
-        '本に書いていたあのセリフが\n頭に思い浮かんだ。',
+        'さっき本に書いていたあのセリフが\n頭に思い浮かんだ。',
         '本に近づけたら何か起こるのだろうか？',
       ],
       action: 'ページを本に近づける',
@@ -336,6 +336,26 @@
     window.requestAnimationFrame(layoutImageControls)
   }
 
+  // 1行に収まらない狭い画面（幅360px以下の端末など）では、「セリフ／が」のような
+  // 泣き別れを避けて、意味の切れ目で3行に組み直す。広い画面では元の2行のまま。
+  const NARROW_LINE_BREAKS = Object.freeze({
+    'さっき本に書いていたあのセリフが\n頭に思い浮かんだ。': 'さっき本に書いていた\nあのセリフが\n頭に思い浮かんだ。',
+  })
+
+  function lineForWidth(text) {
+    const narrowText = NARROW_LINE_BREAKS[text]
+    if (!narrowText) return text
+    const available = narrationText.clientWidth
+    if (!available) return text
+    const probe = document.createElement('span')
+    probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;white-space:pre;pointer-events:none'
+    probe.textContent = text.split('\n').reduce((longest, part) => (Array.from(part).length > Array.from(longest).length ? part : longest), '')
+    narrationText.appendChild(probe)
+    const fits = probe.getBoundingClientRect().width <= available
+    probe.remove()
+    return fits ? text : narrowText
+  }
+
   function startTypewriter(text) {
     typeController?.cancel()
     syncLineVisuals()
@@ -351,7 +371,7 @@
     typing = true
     updateControls()
     // 回想中も、地の文は通常の緑のパネルで1文字ずつ表示する。
-    typeController = window.MeguruStory.typeText(narrationText, text, {
+    typeController = window.MeguruStory.typeText(narrationText, lineForWidth(text), {
       onComplete: () => {
         typing = false
         typeController = null
