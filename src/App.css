@@ -17307,13 +17307,13 @@ html.motion-reduced .discord-chat { transition: none !important; }
 }
 
 
-/* 第2象限リストの仮画面。サロンと同じ水彩背景に、読みやすいパネルを重ねる。 */
+/* 第2象限リスト。昼の花壇の背景に、生成りの紙のパネルを重ねる明るい画面。 */
 .quadrant2-screen {
   position: relative;
   min-height: 100vh;
   min-height: 100dvh;
-  background: #1f1f1f;
-  color: #f0ead2;
+  background: #f4efe2;
+  color: #2f2a20;
   font-family: var(--font-serif);
 }
 
@@ -17325,8 +17325,8 @@ html.motion-reduced .discord-chat { transition: none !important; }
   justify-content: space-between;
   gap: 16px;
   padding: 14px 20px;
-  border-bottom: 1px solid rgba(238, 214, 159, 0.2);
-  background: rgba(21, 23, 36, 0.78);
+  border-bottom: 1px solid rgba(128, 96, 36, 0.18);
+  background: rgba(255, 252, 244, 0.86);
   backdrop-filter: blur(12px);
 }
 
@@ -17339,7 +17339,7 @@ html.motion-reduced .discord-chat { transition: none !important; }
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: #f0ead2;
+  color: #2f2a20;
   font-family: inherit;
   font-size: 14px;
   cursor: pointer;
@@ -17347,11 +17347,11 @@ html.motion-reduced .discord-chat { transition: none !important; }
 
 .quadrant2-back:hover,
 .quadrant2-back:focus-visible {
-  background: rgba(238, 214, 159, 0.12);
+  background: rgba(128, 96, 36, 0.1);
 }
 
 .quadrant2-header-title {
-  color: #f1dfb4;
+  color: #80601e;
   font-size: 13px;
   letter-spacing: 0.12em;
 }
@@ -17362,10 +17362,10 @@ html.motion-reduced .discord-chat { transition: none !important; }
   width: min(720px, calc(100% - 32px));
   margin: 40px auto 56px;
   padding: 28px 26px 22px;
-  border: 1px solid rgba(238, 214, 159, 0.26);
+  border: 1px solid rgba(128, 96, 36, 0.2);
   border-radius: 18px;
-  background: rgba(24, 26, 36, 0.78);
-  box-shadow: 0 18px 50px rgba(10, 12, 18, 0.4);
+  background: rgba(255, 251, 242, 0.93);
+  box-shadow: 0 18px 50px rgba(70, 52, 20, 0.18);
   backdrop-filter: blur(10px);
 }
 
@@ -17835,7 +17835,8 @@ html.motion-reduced .habitat-learning-signifier::before {
   animation: sceneJourneyChatDestination 1180ms linear both;
 }
 
-.scene-journey.is-chat .scene-journey-shade {
+.scene-journey.is-chat .scene-journey-shade,
+.scene-journey.is-quadrant2 .scene-journey-shade {
   animation: sceneJourneyChatShade 1180ms ease-in-out both;
 }
 
@@ -17977,20 +17978,19 @@ html.motion-reduced .habitat-learning-signifier::before {
 }
 
 
-/* 第2象限は、添付の花壇クローズアップを到着先の背景にする。 */
+/* 第2象限は、添付の花壇クローズアップを到着先の背景にする。
+   明るい画面なので暗くも白くもせず、移動の最後に見える絵（移動の暗い影は最後に消える）とまったく同じ見え方のまま切りかえる。 */
 .quadrant2-screen .dragon-salon-backdrop {
-  opacity: 0.94;
+  opacity: 1;
 }
 
 .quadrant2-screen .dragon-salon-backdrop img {
   object-position: 50% 50%;
-  filter: saturate(0.9) brightness(0.96);
+  filter: none;
 }
 
 .quadrant2-screen .dragon-salon-backdrop::after {
-  background:
-    linear-gradient(100deg, rgba(20, 27, 26, 0.28), rgba(25, 30, 28, 0.14) 52%, rgba(20, 27, 26, 0.26)),
-    linear-gradient(180deg, rgba(19, 26, 25, 0.12), rgba(19, 25, 25, 0.42));
+  background: none;
 }
 
 /* スマホでは、右側に描かれた芽が画面の正面に来るように同じ位置へ寄せる。 */
@@ -18037,6 +18037,8 @@ html.motion-reduced .scene-journey-caption,
 
 html.motion-reduced .scene-journey.is-chat .scene-journey-shade,
 .scene-journey.is-reduced.is-chat .scene-journey-shade,
+html.motion-reduced .scene-journey.is-quadrant2 .scene-journey-shade,
+.scene-journey.is-reduced.is-quadrant2 .scene-journey-shade,
 html.motion-reduced .scene-journey-glow,
 .scene-journey.is-reduced .scene-journey-glow {
   opacity: 0;
