@@ -39,13 +39,13 @@ export function bgmOutputGain(volume: number, base: number) {
 
 let sharedContext: AudioContext | null = null
 // すみかのBGMは2曲構成。最初の一曲はランダムに選ばれ、以降は終わるたびにもう一曲へ交互に切り替わる。
-// 2026年12月：ピアノ中心のカフェ風ジャズ（オリジナル曲）に差しかえた。tools/sanctuary-audio/render.py で合成している。
 const SANCTUARY_TRACK_URLS = [
-  'sanctuary-cafe-01.mp3',
-  'sanctuary-cafe-02.mp3',
+  'sanctuary-bgm-01.mp3',
+  'sanctuary-bgm-02.mp3',
 ].map((filename) => siteUrl(`audio/sanctuary/${filename}`))
-// 旧すみかBGM（-17.0 LUFS・基準0.273）と同じ聴こえ方の音量。新しい2曲はどちらも -17.0 LUFS に仕上げてあるので、同じ0.273。
-const SANCTUARY_BGM_BASE_VOLUMES = [0.273, 0.273]
+// 旧すみかBGM（-17.0 LUFS・基準0.273）と同じ聴こえ方の音量になるよう、
+// 各曲のラウドネス（01: -15.0 LUFS、02: -14.6 LUFS）から差分を補正した基準音量。
+const SANCTUARY_BGM_BASE_VOLUMES = [0.217, 0.207]
 // 各曲のラウドネス差を補正し、デフォルト音量ではすみかのBGMと同程度の出力にそろえる。
 const LEARNING_BOOK_BGM_BASE_VOLUMES = [0.281, 0.211, 0.187]
 const LEARNING_BOOK_TRACK_URLS = [
