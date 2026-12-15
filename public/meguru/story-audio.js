@@ -544,16 +544,48 @@
     return buffers.get(src)
   }
 
-  // head：区間の始まり（秒）、length：長さ（秒）、options.level：大きさ（masterGain に対する倍率。既定 1）
-  function playSprite(src, head, length, options = {}) {
-    if (!src || document.hidden) return false
+  // 鳴らす前に、ファイルを音声へ変換しておく（最初の音が、変換を待つあいだに欠けたり、遅れすぎて鳴らなかったりしないように）。
+  // 音を消す設定のときは、ファイルを読みこむだけ
+  function prepareSprite(src) {
+    preloadSprite(src)
     const context = ensureAudio()
-    if (!context || !masterGain || context.state === 'closed') return false
+    if (context && context.state !== 'closed') spriteBuffer(context, src)
+  }
+
+  // head：区間の始まり（秒）、length：長さ（秒）、options.level：大きさ（masterGain に対する倍率。既定 1）
+  // 戻り値：止めるための手がかり（stop(フェード秒)）。鳴らせないときは null
+  function playSprite(src, head, length, options = {}) {
+    if (!src || document.hidden) return null
+    const context = ensureAudio()
+    if (!context || !masterGain || context.state === 'closed') return null
     const requestedAt = performance.now()
     const lateLimit = Number.isFinite(options.lateLimit) ? options.lateLimit : 0.35
     const level = Math.max(0, Math.min(2, Number(options.level ?? 1) || 0))
+    let stopped = false
+    let playing = null
+    const handle = {
+      // 途中で止める（画面を離れるときなど）。まだ鳴りはじめていなければ、鳴らさない
+      stop(fade = 0.15) {
+        if (stopped) return
+        stopped = true
+        if (!playing) return
+        const { source, gain } = playing
+        const now = context.currentTime
+        const seconds = Math.max(0.02, Number(fade) || 0)
+        try {
+          if (gain.gain.cancelAndHoldAtTime) gain.gain.cancelAndHoldAtTime(now)
+          else {
+            const value = gain.gain.value
+            gain.gain.cancelScheduledValues(now)
+            gain.gain.setValueAtTime(value, now)
+          }
+          gain.gain.linearRampToValueAtTime(0, now + seconds)
+          source.stop(now + seconds + 0.02)
+        } catch { /* もう鳴り終わっている */ }
+      },
+    }
     spriteBuffer(context, src).then((buffer) => {
-      if (!buffer || !masterGain || context.state !== 'running' || document.hidden) return
+      if (stopped || !buffer || !masterGain || context.state !== 'running' || document.hidden) return
       const late = Math.max(0, (performance.now() - requestedAt) / 1000)
       if (late > lateLimit) return
       const offset = head + late
@@ -572,8 +604,9 @@
       gain.connect(masterGain)
       source.onended = () => { try { source.disconnect(); gain.disconnect() } catch { /* 停止済み */ } }
       source.start(at, offset, duration + 0.02)
+      playing = { source, gain }
     })
-    return true
+    return handle
   }
 
   // ぶつかる・落ちる音（シーン6の回想）：低い「ドン」、スマートフォンでも聞こえる中ほどの響き、土や枝のざらっとした音。strength：0.1〜1.2
@@ -1422,6 +1455,7 @@
     playOrbitTick,
     playOrbitDecide,
     preloadSprite,
+    prepareSprite,
     playSprite,
     playImpact,
     startSandstorm,

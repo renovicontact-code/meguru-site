@@ -119,6 +119,8 @@
   const CAMERA_SECONDS = 16
   // テロップを出してから、次のタップを受けつけるまで（続けて押して、読まずに進まないように）
   const TAP_GAP = 0.4
+  // 表紙と最初の見開きの絵の読みこみを待つ、いちばん長い時間（秒）。過ぎたら絵を待たずに動きだす
+  const ART_WAIT = 2.5
   const NEXT_HINT_AFTER = 0.75
 
   function coverAngle(t) {
@@ -1071,11 +1073,14 @@
       backdrop.append(mote)
     }
     const top = el('div', 'mb-top')
+    // 回想の途中でも、シーンと同じくすみかへ戻れる（進みぐあいは、そのセリフまで保存されている）
+    const home = el('a', 'mb-home', { href: ROOT })
+    home.textContent = 'すみかにもどる'
     const badge = el('span', 'mb-badge')
     badge.textContent = 'エコーの記憶'
     const skip = el('button', 'mb-pill mb-skip', { type: 'button' })
     skip.textContent = 'スキップ'
-    top.append(badge, skip)
+    top.append(home, badge, skip)
     const stage = el('div', 'mb-stage', { 'aria-hidden': 'true' })
     const wrap = el('div', 'mb-wrap')
     const halo = el('div', 'mb-halo')
@@ -1123,14 +1128,30 @@
       }
       return decoded.get(plate.image)
     }
+    // 表紙・ひらいた本・最初に見せる見開きを先に読みこみ、そろうまでは動きださない
+    // （遅い回線でも、絵のない所で表紙だけが動いたり、文字だけが先に出たりしないように）。長引いたら ART_WAIT 秒で始める
+    const firstArt = [ART.cover, ART.open, ART.inside].map((src) => decodePlate({ image: src }))
+    firstArt.push(decodePlate(spreads[state.spread].art))
     for (const spread of spreads) decodePlate(spread.art)
-    for (const src of [ART.open, ART.cover, ART.inside]) decodePlate({ image: src })
-    window.MeguruStory?.preloadSprite?.(SFX.src)
+    let artReady = false
+    Promise.race([Promise.all(firstArt), new Promise((resolve) => window.setTimeout(resolve, ART_WAIT * 1000))]).then(() => { artReady = true })
+    // 効果音のファイルは、最初の音（表紙がひらく音）までに音声へ変換しておく
+    if (window.MeguruStory?.prepareSprite) window.MeguruStory.prepareSprite(SFX.src)
+    else window.MeguruStory?.preloadSprite?.(SFX.src)
 
+    // 鳴らしている効果音（庭へ戻るときに、すぐ消せるように）
+    const sounding = []
     function sound(name) {
       const segment = SFX[name]
-      if (!segment) return
-      window.MeguruStory?.playSprite?.(SFX.src, segment[0], segment[1], { level: SFX_LEVEL })
+      if (!segment || state.leaving) return
+      const handle = window.MeguruStory?.playSprite?.(SFX.src, segment[0], segment[1], { level: SFX_LEVEL })
+      if (!handle || typeof handle.stop !== 'function') return
+      const now = performance.now()
+      for (let i = sounding.length - 1; i >= 0; i -= 1) if (sounding[i].until < now) sounding.splice(i, 1)
+      sounding.push({ handle, until: now + (segment[1] + 0.6) * 1000 })
+    }
+    function silence() {
+      for (const entry of sounding.splice(0)) entry.handle.stop(0.15)
     }
 
     // 見開きの中の動き（本の側の操作）
@@ -1153,12 +1174,13 @@
       },
     }
 
+    // 動きを減らす設定：光や粒は出さず、音・ぶつかる音・絵の色あせだけを起こす（見開きの動きは shake の中で止めてある）
+    const quietFx = new Proxy({}, { get: () => () => {} })
     function startSpreadFx(index, line) {
       fx.clear()
-      if (reduced) return
       const program = PROGRAMS[spreads[index].plate]
-      program?.ambient?.(fx)
-      program?.lines?.[line]?.(fx, bookApi)
+      if (!reduced) program?.ambient?.(fx)
+      program?.lines?.[line]?.(reduced ? quietFx : fx, bookApi)
     }
 
     // ---- テロップ ----
@@ -1183,7 +1205,7 @@
       next.hidden = true
       showCaption(spreads[index].lines[line])
       options.onLine?.(index, line)
-      if (fresh && !reduced) PROGRAMS[spreads[index].plate]?.lines?.[line]?.(fx, bookApi)
+      if (fresh) PROGRAMS[spreads[index].plate]?.lines?.[line]?.(reduced ? quietFx : fx, bookApi)
     }
 
     // ---- ひらく（表紙がひらき、ページがぱらぱらとめくれる） ----
@@ -1440,6 +1462,13 @@
       options.onLine?.(index, 0)
     }
 
+    // 続きから：その見開き・そのセリフの動きと文字を出す（読みこみ画面の陰で、ぶつかる音や光を終わらせないよう、見えてから）
+    function beginResume() {
+      startSpreadFx(state.spread, state.line)
+      if (state.line === 0) enterLineAfterFlip(state.spread)
+      else enterLine(state.spread, state.line, false)
+    }
+
     // ---- 閉じる ----
     function startClose() {
       next.hidden = true
@@ -1498,6 +1527,7 @@
       state.leaving = true
       state.phase = 'leave'
       next.hidden = true
+      silence()
       options.onReturn?.({ skipped })
       root.classList.add('is-leaving')
       window.setTimeout(() => {
@@ -1509,6 +1539,7 @@
     function dispose() {
       if (state.closed) return
       state.closed = true
+      silence()
       window.cancelAnimationFrame(state.raf)
       document.removeEventListener('keydown', onKey, true)
       window.removeEventListener('resize', onResize)
@@ -1536,13 +1567,15 @@
       if (state.leaving) return
       if (event.key === 'Escape') {
         event.preventDefault()
+        window.MeguruStory?.activateAudio?.()
         leave(true)
         return
       }
       if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowRight') {
         const target = event.target instanceof Element ? event.target : null
-        if (target && root.contains(target) && target.closest('button')) return
+        if (target && root.contains(target) && target.closest('button, a')) return
         event.preventDefault()
+        window.MeguruStory?.activateAudio?.()
         advance()
       }
     }
@@ -1550,9 +1583,11 @@
       fx.invalidate()
     }
 
+    // 本に触れたら進む。BGM もここで始める（シーンのボタンを押さずに続きからひらいたとき、BGM を始めるきっかけがほかにない）
     root.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null
-      if (target?.closest('.mb-skip')) return
+      if (target?.closest('.mb-skip, .mb-home')) return
+      window.MeguruStory?.activateAudio?.()
       advance()
     })
     skip.addEventListener('click', (event) => {
@@ -1575,8 +1610,10 @@
       const dt = state.last === null ? 0 : Math.min(0.1, Math.max(0, (now - state.last) / 1000))
       state.last = now
       state.clock += dt
-      if (state.phase === 'intro') {
-        state.t += dt
+      if (state.phase === 'resume') {
+        if (artReady && !document.documentElement.classList.contains('meguru-content-waiting')) beginResume()
+      } else if (state.phase === 'intro') {
+        if (artReady) state.t += dt
         if (!state.introSounded && state.t >= (reduced ? REDUCED_OPEN[0] : UNLOCK)) {
           state.introSounded = true
           sound(reduced ? 'open-reduced' : 'open')
@@ -1630,6 +1667,8 @@
     } else {
       // 続きから：ひらいた本で、その見開き・そのセリフから
       state.phase = 'resume'
+      // 本のうしろの光は、ひらき終えたときと同じ明るさから（閉じるときに急に点かないように）
+      put(halo, 'opacity', reduced ? '0.32' : '0.322')
       put(cover.box, 'display', 'none')
       put(book, 'transform', 'none')
       clipOpenBook(null)
@@ -1641,17 +1680,6 @@
     }
     takeFocus()
     window.requestAnimationFrame(() => root.classList.add('is-shown'))
-    if (!intro) {
-      startSpreadFx(state.spread, state.line)
-      if (state.line === 0) enterLineAfterFlip(state.spread)
-      else {
-        state.phase = 'read'
-        state.shownAt = 0
-        showCaption(spreads[state.spread].lines[state.line])
-        options.onLine?.(state.spread, state.line)
-      }
-      if (spreads[state.spread].plate === 'time' && state.line >= 1) bookApi.fadeArt(true)
-    }
     state.raf = window.requestAnimationFrame(frame)
 
     return {

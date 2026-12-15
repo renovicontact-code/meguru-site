@@ -104,6 +104,7 @@
   let advancing = false
   let transitioning = false
   let memoryBook = null
+  let refocusNarration = false
 
   if (!PREVIEW_MODE && !progress.recoverySnapshot) {
     writeProgress({ recoverySnapshot: 100, recoveryAchievedAt: new Date().toISOString() })
@@ -122,6 +123,11 @@
         typing = false
         typeController = null
         updateControls()
+        if (refocusNarration) {
+          refocusNarration = false
+          const active = document.activeElement
+          if ((!active || active === document.body) && !narration.disabled) narration.focus({ preventScroll: true })
+        }
       },
     })
   }
@@ -302,8 +308,9 @@
       onReturn: returnToGarden,
       onClosed: () => {
         memoryBook = null
-        // 絵本へ移していた操作先を、庭のセリフ（読み進めるボタン）へ戻す（キーボードでも続けて読めるように）
-        if (!document.activeElement || document.activeElement === document.body) narration.focus({ preventScroll: true })
+        // 絵本へ移していた操作先を、庭のセリフ（読み進めるボタン）へ戻す（キーボードでも続けて読めるように）。
+        // ボタンは文字を打ち終えるまで押せないので、打ち終えたところで戻す
+        refocusNarration = true
         startTypewriter(currentStage().lines[lineIndex])
       },
     })
