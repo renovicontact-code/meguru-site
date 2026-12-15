@@ -1055,7 +1055,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
         <StoryLearningAcquisition
           title={storyAcquisition.title}
           reduced={reduced}
-          continueLabel={nextStoryTask ? 'シーン4の続きを再生する' : 'シーン3へ進む'}
+          continueLabel={nextStoryTask ? 'シーン4の続きを再生する' : '次に進む'}
           onContinue={() => onStoryLearningComplete?.()}
         />
       )}

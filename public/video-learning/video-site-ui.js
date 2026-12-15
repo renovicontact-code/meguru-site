@@ -1205,7 +1205,10 @@
 
   function setCelebrationActions(root, state) {
     const bookTitle = state.story ? state.title : state.content?.title || state.task.title
-    root.querySelector('[data-celebrate-book]').textContent = !state.story && state.acquiredCount > 1 ? `${bookTitle}　ほか${state.acquiredCount - 1}枚` : bookTitle
+    const book = root.querySelector('[data-celebrate-book]')
+    book.textContent = !state.story && state.acquiredCount > 1 ? `${bookTitle}　ほか${state.acquiredCount - 1}枚` : bookTitle
+    // 題名を出さない画面（最初に貰う「学びのページ」）では、行ごと出さない（余白も残さない）
+    book.hidden = !book.textContent
     root.querySelector('.vs-celebrate-kicker').textContent = state.story ? '動画学習お疲れ様でした' : 'タスク完了・動画学習お疲れ様でした'
     root.querySelector('.vs-celebrate-done').innerHTML = `${icon.check}${state.story ? '学習完了' : 'タスク完了'}`
     const note = root.querySelector('[data-celebrate-note]')

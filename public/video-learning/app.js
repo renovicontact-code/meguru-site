@@ -624,7 +624,7 @@
     try { localStorage.removeItem(PLAYBACK_KEY) } catch { /* 学習とページの完了保存はすでに確認済み。 */ }
     complete.textContent = '初級ページを保存しました'
     window.MeguruVideoCatalog.markCurrentComplete()
-    chestComplete.textContent = currentEntry.flow === 'next' ? 'シーン4へ進む' : 'シーン3へ進む'
+    chestComplete.textContent = currentEntry.flow === 'next' ? 'シーン4へ進む' : '次に進む'
     void celebrateLearning(chestComplete.textContent)
   }
 
@@ -639,9 +639,11 @@
     const shown = window.MeguruVideoSiteUI?.celebrate?.({
       frame: lesson.querySelector('.video-learning-frame'),
       stamp: lessonStamp,
-      title: currentEntry.content?.title || currentEntry.title,
+      // 最初に貰う「学びのページ」の画面では、見出し（「学びのページ」を獲得しました！）の下に文字を出さない。
+      // シーン4の動画では、これまでどおり動画の題名を添える。
+      title: currentEntry.flow === 'next' ? currentEntry.content?.title || currentEntry.title : '',
       nextLabel,
-      // 見出し（「学びのページ」を獲得しました！）とボタン（シーン3へ進む）で伝わるので、説明の行は出さない
+      // 見出しとボタン（次に進む／シーン4へ進む）で伝わるので、説明の行は出さない
       note: '',
       onNext: () => window.location.assign(nextUrl),
     })
