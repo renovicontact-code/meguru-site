@@ -20136,6 +20136,8 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
   isolation: isolate;
 }
 .habitat-place-launcher.is-open { z-index: 46; }
+/* 解放された行き先がまだないときは「＋」を見せない（場所は残して、エコーの立ち位置を変えない） */
+.habitat-place-launcher.is-empty { visibility: hidden; pointer-events: none; }
 
 .habitat-place-trigger {
   position: relative;

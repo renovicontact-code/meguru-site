@@ -1324,8 +1324,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   // 物語の進み具合で現れる行き先（外側の輪）。
   // シーン6・7・10は「次のシーンに進む」と右上の「シーン」から開くので、ここには置かない。
   const storyPills: PlacePill[] = []
-  // 進化：いまは条件なしで、いつでも「＋」に出しておく（進化の条件はあとで決め、満たしたときだけ出す予定）。
-  // 孵化する前と、いまの最後の姿（思春期）では押せない。
+  // 進化：卵が孵化すると「＋」に出る。いまの最後の姿（思春期）では、もう進化しないので出さない。
   const evolveNote = !evolved ? '孵化すると進化できます' : stage >= 3 ? 'いまの最後の姿です' : undefined
   storyPills.push({
     key: 'evolve',
@@ -1354,8 +1353,13 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       cue: nextTask.kind === 'self-analysis',
     })
   }
-  const placePills: PlacePill[] = [...corePills, ...storyPills]
-  const placeOrbit = placeOrbitLayout(corePills.length, storyPills.length)
+  // 「＋」には、解放された行き先だけを出す（鍵をかけた行き先は、解放されるまで表示しない）。
+  // 学びの書・第2象限リスト・チャットルームは最初の動画学習を終えたとき、動画で学習するはシーン2を終えたとき、
+  // 進化は卵が孵化したとき、自己分析ワークは卵を受け取ったときに現れる。
+  const unlockedCorePills = corePills.filter((pill) => !pill.disabled)
+  const unlockedStoryPills = storyPills.filter((pill) => !pill.disabled)
+  const placePills: PlacePill[] = [...unlockedCorePills, ...unlockedStoryPills]
+  const placeOrbit = placeOrbitLayout(unlockedCorePills.length, unlockedStoryPills.length)
   const placeNextTaskInMenu = placePills.some((pill) => pill.cue && !pill.disabled)
   const placeAlertPills = placePills.filter((pill) => pill.alert && !pill.disabled)
   const placeAlertTotal = (placeAlertPills.some((pill) => pill.key === 'chat') ? placeAlerts.chat : 0) + (placeAlertPills.some((pill) => pill.key === 'video') ? placeAlerts.video : 0)
@@ -1714,8 +1718,11 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
 
       <div
         ref={placeLauncherRef}
-        className={`habitat-place-launcher${placeMenuOpen ? ' is-open' : ''}${videoLearningCompleted ? ' has-quadrant2' : ''}`}
+        className={`habitat-place-launcher${placeMenuOpen ? ' is-open' : ''}${videoLearningCompleted ? ' has-quadrant2' : ''}${placePills.length ? '' : ' is-empty'}`}
         style={{ '--place-orbit-count': placePills.length } as CSSProperties}
+        // 解放された行き先がまだ一つもない（物語を始める前）ときは、「＋」を見せない。
+        // 場所はそのまま残し、エコーの立ち位置が解放の前後で変わらないようにする。
+        inert={placePills.length === 0}
       >
         <button
           ref={placeMenuTriggerRef}
