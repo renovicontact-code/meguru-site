@@ -363,14 +363,15 @@ const overlayCues = (overlay: OpeningOverlay, effects: readonly OpeningEffect[])
 
 const holdBefore = (at: number) => OPENING_CAPTIONS.reduce((latest, caption) => (caption.hold < at && caption.hold > latest ? caption.hold : latest), Number.NEGATIVE_INFINITY)
 
-// 重ねた絵が光りはじめる時刻（見開きの overlayGlowAt 秒）に、光る音を鳴らす。deriveView() と同じく、そのとき重ねた絵が
-// もう出ていて、まだ消えはじめていない見開きだけ（絵が光らないのに音だけ鳴ることがないように）
+// 学びのページが光りはじめる時刻に、光る音を鳴らす（光の輪・ふちの光・星は学びのページにしかないので、ほかの重ね絵では鳴らさない）。
+// 光って見えはじめる時刻は deriveView() と同じ：見開きの overlayGlowAt 秒。そのときまだ紙が出ていなければ、1 枚目が出る時刻
+// （出たときにはもう光っている）。紙が消えはじめたあとなら、光って見えないので鳴らさない
 const glowCues = (effect: OpeningEffect) => OPENING_SPREADS.flatMap((spread) => {
   const glowAt = spread.overlayGlowAt
-  if (typeof glowAt !== 'number' || !Number.isFinite(glowAt)) return []
-  const at = spread.start + glowAt
-  const shown = OVERLAY_SCHEDULES[spread.index].some((time) => time <= at)
-  return shown && at < overlayOutAt(spread.index) ? [{ at, effect }] : []
+  const times = OVERLAY_SCHEDULES[spread.index]
+  if (spread.overlay !== 'learning-pages' || typeof glowAt !== 'number' || !Number.isFinite(glowAt) || !times.length) return []
+  const at = Math.max(spread.start + glowAt, Math.min(...times))
+  return at < overlayOutAt(spread.index) ? [{ at, effect }] : []
 })
 
 function soundCues(reduced: boolean): SoundCue[] {
@@ -1792,7 +1793,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       const step = stepStoryClock(clockRef.current, performance.now())
       const t = step.t
       lastTimeRef.current = t
-      // 表紙がひらく・ページをめくる・学びのページが立ちのぼる音（絵本の時計がきっかけを通ったとき）。
+      // 表紙がひらく・ページをめくる・学びのページが立ちのぼる・資産があらわれる・学びのページが光る音（絵本の時計がきっかけを通ったとき）。
       // 早めに鳴らす秒（lead）も、遅れた秒（t − fireAt）も、ここでは物語の秒なので、早送り中は rate で割って実際の秒にする
       // （1 フレームほどの遅れは頭から鳴らし、遅れすぎたものは playEffect が鳴らさない。学びのページの 2・3 枚目は早送りで通ることがある）
       const lead = session.effectLead()

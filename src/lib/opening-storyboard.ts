@@ -22,7 +22,8 @@ export type OpeningSpread = {
   overlayTimes?: number[]
   // 四つの財産の下に小さく添える名前（絵コンテで指定したときだけ）
   overlayLabels?: string[]
-  // 重ねた絵を光らせはじめる時刻（見開きの始まりからの秒）。なければ光らせない
+  // 重ねた絵を光らせはじめる時刻（見開きの始まりからの秒）。なければ光らせない。学びのページ（learning-pages）だけ
+  // （光の輪・ふちの光・星と、光る音 glow は、学びのページのためのもの。ほかの重ね絵では光らず、音も鳴らない）
   overlayGlowAt?: number
   // 見開きの始まりからの秒
   captions: OpeningCaption[]

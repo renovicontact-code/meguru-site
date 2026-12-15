@@ -1,7 +1,7 @@
 // オープニングの音（ムービーの曲・名前のループ曲・歓迎の曲と、絵本の効果音）。
 // 絵本はタップで進むので、絵本の時計（OpeningStorybook.tsx）とこの音の時計は別に進む。曲は 72 秒で名前のループ曲へ渡り、
 // 絵本を読みおえたら skipToName() で蔵書票の音にそろえる。
-// 効果音（表紙がひらく・ページをめくる）は曲には入れず、絵本の時計がその時刻を通ったときに playEffect() で鳴らす
+// 効果音（表紙がひらく・ページをめくる・学びのページ・資産・ページが光る音）は曲には入れず、絵本の時計がその時刻を通ったときに playEffect() で鳴らす
 // （テロップで止まっていても、絵の動きとずれない）。
 // 以下は音の時計の説明。音が鳴っているあいだは AudioContext の時刻（耳に届いている時刻）、
 // 音が使えないとき（ファイルがない・読めない・ブラウザが音を止めている）は performance.now() の時計で、音なしで同じように進む。
@@ -712,7 +712,7 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
       // 絵本をゆっくり読んで、ムービーの曲がもう名前のループ曲へ渡っているときは、そのまま流しつづける。
       // 渡す直前（1.5 秒以内：ループ曲の頭はもう 72 秒ちょうどに並べてある）も、並べたとおりに受け渡す（つなぎ目で音を落とさない）
       const nearHandover = clock === 'audio' && status === 'playing' && loopVoice !== null && time() >= OPENING_BOOKPLATE_AT - PUMP_AHEAD
-      // 鳴っている効果音（表紙・ページ）は、0.25 秒で消す
+      // 鳴っている効果音（表紙・ページ・資産・光る音）は、0.25 秒で消す
       stopEffects(0.25)
       if (time() >= OPENING_BOOKPLATE_AT || nearHandover) {
         stage = 'name'

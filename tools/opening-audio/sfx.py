@@ -425,21 +425,23 @@ A7, C8, D8 = 3520.0, 4186.01, 4698.64
 PAGE_PANS = (-0.45, 0.0, 0.3)
 # 紙のまわりで瞬く星（OpeningStorybook.tsx の PAGE_TWINKLES の at と、1 枚ごとの 0.3 秒ずつのずれ）は、
 # 光りはじめてから 0.15 秒より 0.1 秒おきに、つぎつぎと 0.88 秒かけて明るくなる（opening-page-twinkle：2.2 秒の 40%）。
-# 全部に粒の音をつけると風鈴のように鳴りつづけるので、ページごとに順に拾って 7 つだけ、星が半分ほど明るくなるところに置く
+# 全部に粒の音をつけると風鈴のように鳴りつづけるので、ページごとに順に拾って 7 つだけ、星がほぼいちばん明るくなるところ（0.7 秒。明るさ 9 割ほど）に置く
 # （紙、星の at、粒の高さ、大きさ）
 GLOW_SPARKLES = ((0, 0.15, C8, 1.0), (1, 0.15, A7, 0.9), (2, 0.15, D8, 0.8), (0, 0.95, A7, 0.65),
                  (1, 0.95, C8, 0.55), (2, 0.95, A7, 0.45), (0, 1.75, D8, 0.35))
-TWINKLE_STEP, TWINKLE_SHOW = 0.3, 0.5
+TWINKLE_STEP, TWINKLE_SHOW = 0.3, 0.7
 
 
-def glass_tone(n, f, rng, decay=1.0, attack=0.03, detune=1.2, glint=0.035):
+def glass_tone(n, f, rng, decay=1.0, attack=0.03, detune=0.38, glint=0.035):
     """やわらかいガラスの音（ガラスの器のふちを鳴らしたような、角のない澄んだ音）：ほとんど基音だけで、
     鳴りはじめにだけ、ガラスらしい高い響き（基音の 2.76 倍）がほんの少しきらりと入る。
-    基音は detune Hz だけずらした 2 つの音を重ねて、ゆっくりうならせる（光が息をするように、明るさが揺れる）。
+    基音には detune Hz だけずらした小さな音（2 割）を重ねて、ゆっくり、浅くうならせる（光の輪が息をする 2.6 秒に近い周期で、
+    明るさが 4 dB ほどだけ揺れる。音が消えるほど深くは揺らさない）。2 つは同じ位相から始めるので、どの音もいちばん明るい
+    ところから鳴りはじめ、detune=0（きらめきの粒）なら、ただ 1 つの音になる（大きさが偶然で変わらない）。
     耳に痛くならないよう、9 kHz をこえる響きは入れない。"""
     t = np.arange(n) / SR
     ph = rng.uniform(0, 2 * np.pi, 4)
-    body = 0.5 * (np.sin(2 * np.pi * (f - detune / 2) * t + ph[0]) + np.sin(2 * np.pi * (f + detune / 2) * t + ph[1]))
+    body = 0.8 * np.sin(2 * np.pi * (f - detune / 2) * t + ph[0]) + 0.2 * np.sin(2 * np.pi * (f + detune / 2) * t + ph[0])
     out = body * np.exp(-t / decay)
     if 2 * f < 9000:
         out += 0.08 * np.sin(2 * np.pi * 2 * f * t + ph[2]) * np.exp(-t / (decay * 0.35))
@@ -476,7 +478,7 @@ def page_glow(seed, sparkles=True):
             when = star + page * TWINKLE_STEP + TWINKLE_SHOW
             m = seconds(0.7)
             ting = glass_tone(m, f, rng, decay=rng.uniform(0.22, 0.3), attack=0.004, detune=0.0, glint=0.0)
-            place(out, ting, when, PAGE_PANS[page] + rng.uniform(-0.15, 0.15), 0.24 * gain)
+            place(out, ting, when, PAGE_PANS[page] + rng.uniform(-0.15, 0.15), 0.2 * gain)
     # 低いところは使わない（D5 より下を切る）。最後の 0.4 秒でそっと消す（finish の消し方より前に、ほぼ消えている）
     out = highpass(out, 380)
     k = seconds(0.4)
