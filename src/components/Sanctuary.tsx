@@ -1663,16 +1663,18 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         <h2>{nextTask.title}</h2>
         <p>{nextTask.body}</p>
         {nextTask.kind === 'resume' && resumeScene ? (
-          <a className="habitat-next-scene-button" href={siteUrl(resumeScene.path)} tabIndex={sceneMenuOpen ? -1 : undefined}>
+          <a className="habitat-next-scene-button is-next-task" href={siteUrl(resumeScene.path)} tabIndex={sceneMenuOpen ? -1 : undefined}>
             <Play size={15} aria-hidden="true" />
             <span>続きから見る</span>
             <ArrowRight size={15} aria-hidden="true" />
+            {nextTaskCue}
           </a>
         ) : NEXT_SCENE_HREFS[nextTask.kind] && (
-          <a className="habitat-next-scene-button" href={siteUrl(NEXT_SCENE_HREFS[nextTask.kind] as string)} tabIndex={sceneMenuOpen ? -1 : undefined}>
+          <a className="habitat-next-scene-button is-next-task" href={siteUrl(NEXT_SCENE_HREFS[nextTask.kind] as string)} tabIndex={sceneMenuOpen ? -1 : undefined}>
             <Play size={15} aria-hidden="true" />
             <span>次のシーンに進む</span>
             <ArrowRight size={15} aria-hidden="true" />
+            {nextTaskCue}
           </a>
         )}
       </section>
