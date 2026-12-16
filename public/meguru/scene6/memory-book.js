@@ -120,7 +120,7 @@
   // テロップを出してから、次のタップを受けつけるまで（続けて押して、読まずに進まないように）
   const TAP_GAP = 0.4
   // 表紙と最初の見開きの絵の読みこみを待つ、いちばん長い時間（秒）。過ぎたら絵を待たずに動きだす
-  const ART_WAIT = 2.5
+  const ART_WAIT = 3.5
   const NEXT_HINT_AFTER = 0.75
 
   function coverAngle(t) {
@@ -1055,6 +1055,7 @@
       flip: null,
       leaving: false,
       focused: false,
+      coverTimer: 0,
     }
     state.line = Math.max(0, Math.min(spreads[state.spread].lines.length - 1, options.line || 0))
     const intro = options.intro !== false
@@ -1528,6 +1529,7 @@
       state.phase = 'leave'
       next.hidden = true
       silence()
+      resumeGardenLight()
       options.onReturn?.({ skipped })
       root.classList.add('is-leaving')
       window.setTimeout(() => {
@@ -1536,10 +1538,16 @@
       }, skipped ? 520 : 720)
     }
 
+    function resumeGardenLight() {
+      window.clearTimeout(state.coverTimer)
+      delete document.documentElement.dataset.sceneLightPaused
+    }
+
     function dispose() {
       if (state.closed) return
       state.closed = true
       silence()
+      resumeGardenLight()
       window.cancelAnimationFrame(state.raf)
       document.removeEventListener('keydown', onKey, true)
       window.removeEventListener('resize', onResize)
@@ -1680,6 +1688,10 @@
     }
     takeFocus()
     window.requestAnimationFrame(() => root.classList.add('is-shown'))
+    // 本が庭をおおい終えたら、うしろの庭の木もれ日を止める（見えないので。庭へ戻りはじめたら、また動かす）
+    state.coverTimer = window.setTimeout(() => {
+      if (!state.leaving && !state.closed) document.documentElement.dataset.sceneLightPaused = 'true'
+    }, 700)
     state.raf = window.requestAnimationFrame(frame)
 
     return {

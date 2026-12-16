@@ -427,8 +427,9 @@
   window.addEventListener('resize', layoutImageControls, { passive: true })
   window.addEventListener('orientationchange', layoutImageControls, { passive: true })
   if ('ResizeObserver' in window) new ResizeObserver(layoutImageControls).observe(visualStage)
-  // 回想の絵本の絵と音は、ページを読みこみ終えてから先に取りよせておく（本をひらいたときに、白い紙が見えないように）
-  const preloadMemoryBook = () => window.setTimeout(() => window.MeguruMemoryBook?.preload(), 1200)
+  // 回想の絵本の絵と音は、ページを読みこみ終えてから先に取りよせておく（本をひらいたときに、白い紙が見えないように）。
+  // 「記憶をたどる」の場面から始まるときは、すぐ本をひらけるので、待たずに取りよせる
+  const preloadMemoryBook = () => window.setTimeout(() => window.MeguruMemoryBook?.preload(), currentStage().id === 's3' ? 0 : 1200)
   if (document.readyState === 'complete') preloadMemoryBook()
   else window.addEventListener('load', preloadMemoryBook, { once: true })
 

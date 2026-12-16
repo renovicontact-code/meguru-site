@@ -212,7 +212,9 @@
         frame = 0
         return
       }
-      if (now - lastDraw >= 1000 / 30) {
+      // 上に画面全体をおおうもの（シーン6の回想の絵本など）が出ているあいだは描かない（見えない光で、スマートフォンを重くしない）
+      const covered = document.documentElement.dataset.sceneLightPaused === 'true'
+      if (!covered && now - lastDraw >= 1000 / 30) {
         draw(now)
         lastDraw = now
       }
