@@ -37,7 +37,8 @@ import type { EchoRebelTypeId } from './lib/echo-art'
 import { isEchoRebelType, normalizeEchoAsset, preloadEchoArt, randomEchoAsset, randomEchoRebelType } from './lib/echo-art'
 import type { FinancialEchoVitalityReaction } from './lib/echo'
 import { EchoNameContext } from './lib/echo-name'
-import { DEFAULT_BGM_VOLUME, migrateBgmVolume, normalizeBgmVolume, playSceneJourneySound, resumeBackgroundAudio, syncLearningBookBgm, syncSanctuaryBgm, updateBgmVolume } from './lib/sound'
+import { DEFAULT_BGM_VOLUME, DEFAULT_SANCTUARY_BGM_CHOICE, migrateBgmVolume, normalizeBgmVolume, normalizeSanctuaryBgmChoice, playSceneJourneySound, resumeBackgroundAudio, syncLearningBookBgm, syncSanctuaryBgm, updateBgmVolume } from './lib/sound'
+import type { SanctuaryBgmChoice } from './lib/sound'
 import type { SanctuaryTheme } from './lib/sanctuary'
 
 declare global {
@@ -81,6 +82,8 @@ type SavedPrototype = {
   motionPreference: MotionPreference
   soundOn: boolean
   bgmVolume: number
+  // トップページで流す曲（'auto'：おまかせ）
+  sanctuaryBgmChoice: SanctuaryBgmChoice
   sanctuaryTheme: SanctuaryTheme
   adminMode: boolean
   echoCustomName: string | null
@@ -365,6 +368,7 @@ function loadPrototype(): SavedPrototype {
           motionPreference: parsed.motionPreference === 'reduced' ? 'reduced' : 'full',
           soundOn: parsed.soundOn !== false,
           bgmVolume: migrateBgmVolume(parsed.bgmVolume),
+          sanctuaryBgmChoice: normalizeSanctuaryBgmChoice(parsed.sanctuaryBgmChoice),
           sanctuaryTheme: isSanctuaryTheme(parsed.sanctuaryTheme) ? parsed.sanctuaryTheme : 'night',
           adminMode: parsed.adminMode === true,
           echoCustomName: normalizeEchoName(parsed.echoCustomName),
@@ -384,7 +388,7 @@ function loadPrototype(): SavedPrototype {
   } catch {
     // A blocked or malformed local store should never prevent the prototype from opening.
   }
-  return { books: INITIAL_BOOKS, memories: INITIAL_MEMORIES, stats: INITIAL_STATS, evolved: false, evolutionStage: 0, evolutionForm: null, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference: 'full', soundOn: true, bgmVolume: DEFAULT_BGM_VOLUME, sanctuaryTheme: 'night', adminMode: false, echoCustomName: null, financialEchoVitality: 100, financialEchoLastLearningAt: new Date(loadedAt).toISOString(), financialEchoRecentGenres: INITIAL_MEMORIES.slice(0, 4).map((memory) => memory.genre), financialEchoAppliedDecayHours: 0, echoRebelType: null, echoAdolescentAsset: null, echoVitalityAllFormsSince: new Date(loadedAt).toISOString() }
+  return { books: INITIAL_BOOKS, memories: INITIAL_MEMORIES, stats: INITIAL_STATS, evolved: false, evolutionStage: 0, evolutionForm: null, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference: 'full', soundOn: true, bgmVolume: DEFAULT_BGM_VOLUME, sanctuaryBgmChoice: DEFAULT_SANCTUARY_BGM_CHOICE, sanctuaryTheme: 'night', adminMode: false, echoCustomName: null, financialEchoVitality: 100, financialEchoLastLearningAt: new Date(loadedAt).toISOString(), financialEchoRecentGenres: INITIAL_MEMORIES.slice(0, 4).map((memory) => memory.genre), financialEchoAppliedDecayHours: 0, echoRebelType: null, echoAdolescentAsset: null, echoVitalityAllFormsSince: new Date(loadedAt).toISOString() }
 }
 
 // ログインが切れた（または別のタブでログアウトした）ときの小さなお知らせ。
@@ -611,6 +615,7 @@ export default function App() {
   const vitalityReactionId = useRef(0)
   const [soundOn, setSoundOn] = useState(initial.soundOn)
   const [bgmVolume, setBgmVolume] = useState(initial.bgmVolume)
+  const [sanctuaryBgmChoice, setSanctuaryBgmChoice] = useState<SanctuaryBgmChoice>(initial.sanctuaryBgmChoice)
   // 「すみかの空」の設定はなくした。空は既定の夜で固定する（以前に選んだ空は使わない）。
   const sanctuaryTheme: SanctuaryTheme = 'night'
   const [salonProfile, setSalonProfile] = useState(loadSalonProfile)
@@ -805,8 +810,8 @@ export default function App() {
 
   useEffect(() => {
     const sanctuaryActive = !openingVisible && view === 'home' && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !showSalonLearning && !dragonGiftBook
-    syncSanctuaryBgm(archiveOpen || sanctuaryActive, archiveOpen ? soundOn && archiveSoundOn : soundOn, bgmVolume)
-  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
+    syncSanctuaryBgm(archiveOpen || sanctuaryActive, archiveOpen ? soundOn && archiveSoundOn : soundOn, bgmVolume, sanctuaryBgmChoice)
+  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume, sanctuaryBgmChoice])
 
   useEffect(() => {
     const learningBookActive = !openingVisible && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
@@ -828,7 +833,7 @@ export default function App() {
       resumeBackgroundAudio()
       const overlayOpen = showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || teachingBook || showTutorial || showSalonLearning || dragonGiftBook
       const learningBookActive = !openingVisible && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
-      syncSanctuaryBgm(archiveOpen || (!openingVisible && view === 'home' && !overlayOpen), archiveOpen ? soundOn && archiveSoundOn : soundOn, bgmVolume)
+      syncSanctuaryBgm(archiveOpen || (!openingVisible && view === 'home' && !overlayOpen), archiveOpen ? soundOn && archiveSoundOn : soundOn, bgmVolume, sanctuaryBgmChoice)
       syncLearningBookBgm(!archiveOpen && learningBookActive, soundOn, bgmVolume)
     }
     document.addEventListener('visibilitychange', resume)
@@ -839,7 +844,7 @@ export default function App() {
       window.removeEventListener('pageshow', resume)
       window.removeEventListener('focus', resume)
     }
-  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
+  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume, sanctuaryBgmChoice])
 
   useEffect(() => {
     try {
@@ -850,7 +855,7 @@ export default function App() {
         evolved: evolutionStage > 0,
         evolutionStage, evolutionForm, eggReceived, dragonCompanion,
         dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds,
-        motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode,
+        motionPreference, soundOn, bgmVolume, sanctuaryBgmChoice, sanctuaryTheme, adminMode,
         echoCustomName, financialEchoVitality,
         financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayHours,
         echoRebelType, echoAdolescentAsset, echoVitalityAllFormsSince,
@@ -858,7 +863,7 @@ export default function App() {
     } catch {
       // The experience remains fully usable for this visit when storage is unavailable.
     }
-  }, [books, memories, stats, evolutionStage, evolutionForm, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode, echoCustomName, financialEchoVitality, financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayHours, echoRebelType, echoAdolescentAsset, echoVitalityAllFormsSince])
+  }, [books, memories, stats, evolutionStage, evolutionForm, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference, soundOn, bgmVolume, sanctuaryBgmChoice, sanctuaryTheme, adminMode, echoCustomName, financialEchoVitality, financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayHours, echoRebelType, echoAdolescentAsset, echoVitalityAllFormsSince])
 
   useEffect(() => {
     // 名前を確定するまでは初期プロフィールを保存せず、未登録状態を上書きしない。
@@ -1216,6 +1221,7 @@ export default function App() {
         motionPreference,
         soundOn,
         bgmVolume,
+        sanctuaryBgmChoice,
         sanctuaryTheme,
         adminMode,
         echoCustomName,
@@ -1267,7 +1273,7 @@ export default function App() {
       return
     }
     window.location.href = siteUrl('')
-  }, [motionPreference, soundOn, bgmVolume, sanctuaryTheme, adminMode, echoCustomName, archiveSoundOn])
+  }, [motionPreference, soundOn, bgmVolume, sanctuaryBgmChoice, sanctuaryTheme, adminMode, echoCustomName, archiveSoundOn])
   const clearFinancialVitalityReaction = useCallback(() => setFinancialVitalityReaction(null), [])
   const commitFinancialEchoVitality = useCallback((value: number) => {
     const next = normalizeFinancialEchoVitality(value)
@@ -1535,6 +1541,8 @@ export default function App() {
           soundOn={soundOn}
           reduced={reduced}
           bgmVolume={bgmVolume}
+          sanctuaryBgmChoice={sanctuaryBgmChoice}
+          sanctuaryBgmPlaying={(archiveOpen ? soundOn && archiveSoundOn : soundOn) && (archiveOpen || (!openingVisible && view === 'home' && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !showSalonLearning && !dragonGiftBook))}
           financialVitality={financialEchoVitality}
           customName={echoCustomName}
           defaultName={getEchoName(evolutionStage, evolutionForm ?? dominantGenre(stats), echoRebelType)}
@@ -1547,6 +1555,7 @@ export default function App() {
           onFinancialVitalityCommit={commitFinancialEchoVitality}
           onSoundChange={setSoundOn}
           onBgmVolumeChange={changeBgmVolume}
+          onSanctuaryBgmChoiceChange={setSanctuaryBgmChoice}
           onReducedChange={(value) => changeMotionPreference(value ? 'reduced' : 'full')}
           onClose={closeSettings}
         />

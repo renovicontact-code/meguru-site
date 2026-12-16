@@ -38,14 +38,27 @@ export function bgmOutputGain(volume: number, base: number) {
 }
 
 let sharedContext: AudioContext | null = null
-// すみかのBGMは2曲構成。最初の一曲はランダムに選ばれ、以降は終わるたびにもう一曲へ交互に切り替わる。
-const SANCTUARY_TRACK_URLS = [
-  'sanctuary-bgm-01.mp3',
-  'sanctuary-bgm-02.mp3',
-].map((filename) => siteUrl(`audio/sanctuary/${filename}`))
-// 旧すみかBGM（-17.0 LUFS・基準0.273）と同じ聴こえ方の音量になるよう、
-// 各曲のラウドネス（01: -15.0 LUFS、02: -14.6 LUFS）から差分を補正した基準音量。
-const SANCTUARY_BGM_BASE_VOLUMES = [0.217, 0.207]
+// トップページ（すみか）のBGMの一覧。設定画面の「トップページのBGM」に、この順で並ぶ。
+// 曲を増やすときは、public/audio/sanctuary/ にファイルを置き、ここに1行足すだけでよい（id は保存に使うので、あとから変えない）。
+// base：曲ごとの基準音量。旧すみかBGM（-17.0 LUFS・基準0.273）と同じ聴こえ方になるよう、曲のラウドネスから補正する
+// （01: -15.0 LUFS → 0.217、02: -14.6 LUFS → 0.207。-17 LUFS の曲なら 0.273 が目安）。
+export const SANCTUARY_BGM_TRACKS = [
+  { id: 'sanctuary-01', title: 'すみかの曲1', file: 'sanctuary-bgm-01.mp3', base: 0.217 },
+  { id: 'sanctuary-02', title: 'すみかの曲2', file: 'sanctuary-bgm-02.mp3', base: 0.207 },
+] as const satisfies ReadonlyArray<{ id: string; title: string; file: string; base: number }>
+
+// 「おまかせ」は、全部の曲をかわるがわる流す（最初の一曲はランダム、以降は直前と違う曲。2曲なら交互）。
+// 曲を選ぶと、その曲だけをくり返す。
+export type SanctuaryBgmChoice = 'auto' | (typeof SANCTUARY_BGM_TRACKS)[number]['id']
+export const DEFAULT_SANCTUARY_BGM_CHOICE: SanctuaryBgmChoice = 'auto'
+
+// 保存された値を確かめる。一覧にない曲（あとで外した曲など）は「おまかせ」に戻す。
+export function normalizeSanctuaryBgmChoice(value: unknown): SanctuaryBgmChoice {
+  return SANCTUARY_BGM_TRACKS.find((track) => track.id === value)?.id ?? DEFAULT_SANCTUARY_BGM_CHOICE
+}
+
+const SANCTUARY_TRACK_URLS = SANCTUARY_BGM_TRACKS.map((track) => siteUrl(`audio/sanctuary/${track.file}`))
+const SANCTUARY_BGM_BASE_VOLUMES = SANCTUARY_BGM_TRACKS.map((track) => track.base)
 // 各曲のラウドネス差を補正し、デフォルト音量ではすみかのBGMと同程度の出力にそろえる。
 const LEARNING_BOOK_BGM_BASE_VOLUMES = [0.281, 0.211, 0.187]
 const LEARNING_BOOK_TRACK_URLS = [
@@ -437,6 +450,8 @@ type HtmlBgmController = {
   sync: (active: boolean, enabled: boolean, volume?: number) => void
   applyVolume: (volume: number) => void
   playIfWanted: () => void
+  // 曲を1つに決めてくり返す（null：複数曲をかわるがわる流す）。鳴っている曲が変わるときは、フェードアウトしてから切り替える。
+  choose: (index: number | null) => void
 }
 
 function reportAudioPlayback(audio: HTMLAudioElement) {
@@ -459,6 +474,11 @@ function createHtmlBgm(source: string | string[], base: number | number[]): Html
   let startTimer = 0
   let stopTimer = 0
   let fadeFrame = 0
+  // 選ばれた曲（null：かわるがわる）。曲を選び直したとき、鳴っている曲を止めきってから差し替えるための印。
+  let fixedIndex: number | null = null
+  let switchPending = false
+
+  const looping = () => !playlist || fixedIndex !== null
 
   const baseForTrack = () => Array.isArray(base) ? base[trackIndex] : base
   const target = () => baseForTrack() * BGM_OUTPUT_LEVEL * normalizeBgmVolume(volume) / 100
@@ -466,13 +486,13 @@ function createHtmlBgm(source: string | string[], base: number | number[]): Html
   const ensure = () => {
     if (!audio) {
       audio = new Audio(urls[trackIndex])
-      audio.loop = !playlist
+      audio.loop = looping()
       audio.preload = 'auto'
       audio.volume = target()
       gain = createBgmGain(audio)
       if (playlist) {
         audio.addEventListener('ended', () => {
-          if (!wanted || !audio) return
+          if (!wanted || !audio || looping()) return
           // 直前と同じ曲だけは避け、それ以外の曲から次の一曲を選び直す（2曲なら必ず交互になる）。
           const previous = trackIndex
           const candidate = Math.floor(Math.random() * (urls.length - 1))
@@ -486,8 +506,22 @@ function createHtmlBgm(source: string | string[], base: number | number[]): Html
     return audio
   }
 
+  // 選び直した曲へ差し替える（止まっているときだけ呼ぶ）。差し替えたら true
+  const applyPendingSwitch = () => {
+    if (!switchPending || !audio) return false
+    switchPending = false
+    if (fixedIndex === null || fixedIndex === trackIndex) return false
+    trackIndex = fixedIndex
+    audio.loop = looping()
+    audio.src = urls[trackIndex]
+    audio.load()
+    return true
+  }
+
   const fadeIn = () => {
     const element = ensure()
+    // 曲の差し替えを待っている途中で鳴らし直すときは、先に選んだ曲へ替える
+    applyPendingSwitch()
     const wasPaused = element.paused
     window.cancelAnimationFrame(fadeFrame)
     fadeFrame = 0
@@ -532,9 +566,15 @@ function createHtmlBgm(source: string | string[], base: number | number[]): Html
       stopTimer = window.setTimeout(() => {
         audio?.pause()
         stopTimer = 0
+        // 曲を選び直して止めたとき：選んだ曲に差し替えて鳴らし直す。
+        // まだ流すべき状態（wanted）なら、差し替えがなくても必ず鳴らし直し、無音のまま残さない。
+        applyPendingSwitch()
+        if (wanted) scheduleStart()
       }, 420)
     } else {
       audio.pause()
+      applyPendingSwitch()
+      if (wanted) scheduleStart()
     }
   }
 
@@ -585,7 +625,8 @@ function createHtmlBgm(source: string | string[], base: number | number[]): Html
     },
     applyVolume(nextVolume) {
       volume = normalizeBgmVolume(nextVolume)
-      if (!audio || !wanted) return
+      // 曲の切り替えでフェードアウトしている途中は、止めていく曲の音量を戻さない（次の曲がこの音量で始まる）
+      if (!audio || !wanted || stopTimer !== 0) return
       if (sharedContext && gain) {
         const now = sharedContext.currentTime
         gain.gain.cancelScheduledValues(now)
@@ -599,13 +640,45 @@ function createHtmlBgm(source: string | string[], base: number | number[]): Html
       if (bgmStartDelaySec() > 0 || anyOtherBgmEngaged(engaged)) return
       fadeIn()
     },
+    choose(index) {
+      const next = index !== null && Number.isInteger(index) && index >= 0 && index < urls.length ? index : null
+      if (next === fixedIndex) return
+      fixedIndex = next
+      if (audio) audio.loop = looping()
+      // 「おまかせ」に戻したとき・鳴っている曲を選んだときは、そのまま流し続ける
+      if (fixedIndex === null || fixedIndex === trackIndex) {
+        const cancelled = switchPending
+        switchPending = false
+        // 切り替えのフェードアウトの途中で選び直したときは、止めずに音量を戻す
+        if (cancelled && stopTimer !== 0 && wanted) fadeIn()
+        return
+      }
+      if (!audio) {
+        // まだ鳴らしていない：最初からこの曲で始める
+        trackIndex = fixedIndex
+        return
+      }
+      switchPending = true
+      if (stopTimer !== 0) return // フェードアウトの途中：止まったところで差し替える
+      if (!audio.paused) {
+        fadeOut()
+        return
+      }
+      applyPendingSwitch()
+      if (wanted) scheduleStart()
+    },
   }
 }
 
 const sanctuaryTrack = createHtmlBgm(SANCTUARY_TRACK_URLS, SANCTUARY_BGM_BASE_VOLUMES)
 const learningBookTrack = createHtmlBgm(LEARNING_BOOK_TRACK_URLS, LEARNING_BOOK_BGM_BASE_VOLUMES)
 
-export function syncSanctuaryBgm(active: boolean, enabled: boolean, bgmVolume = DEFAULT_BGM_VOLUME) {
+export function syncSanctuaryBgm(active: boolean, enabled: boolean, bgmVolume = DEFAULT_BGM_VOLUME, choice?: SanctuaryBgmChoice) {
+  // 曲の選択を先に反映し、鳴らし始める曲を選んだ曲にする
+  if (choice !== undefined) {
+    const index = SANCTUARY_BGM_TRACKS.findIndex((track) => track.id === choice)
+    sanctuaryTrack.choose(index >= 0 ? index : null)
+  }
   sanctuaryTrack.sync(active, enabled, bgmVolume)
 }
 

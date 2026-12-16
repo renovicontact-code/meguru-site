@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { LogOut, Settings2, Sparkles, UserRound, Users, Volume2, VolumeX, X } from 'lucide-react'
+import { LogOut, Music, Settings2, Sparkles, UserRound, Users, Volume2, VolumeX, X } from 'lucide-react'
 import type { SalonProfile } from '../lib/salon-profile'
 import { SALON_DISPLAY_NAME_MAX_LENGTH } from '../lib/salon-profile'
 import { useEchoText } from '../lib/echo-name'
@@ -13,11 +13,16 @@ import SalonProfileSettings from './SalonProfileSettings'
 import NotificationSettings from './NotificationSettings'
 import { siteUrl } from '@/lib/site-root'
 import { accountsEnabled, currentMember, errorMessage, isAdmin, logout, ROLE_LABELS } from '../lib/account'
+import { SANCTUARY_BGM_TRACKS } from '../lib/sound'
+import type { SanctuaryBgmChoice } from '../lib/sound'
 
 type SettingsDialogProps = {
   soundOn: boolean
   reduced: boolean
   bgmVolume: number
+  sanctuaryBgmChoice: SanctuaryBgmChoice
+  // いま、トップページのBGMが実際に流れているか（チャットルームなど、ほかの画面から開いたときは false）
+  sanctuaryBgmPlaying: boolean
   financialVitality: number
   customName: string | null
   defaultName: string
@@ -31,9 +36,18 @@ type SettingsDialogProps = {
   onFinancialVitalityCommit: (value: number) => void
   onSoundChange: (enabled: boolean) => void
   onBgmVolumeChange: (volume: number) => void
+  onSanctuaryBgmChoiceChange: (choice: SanctuaryBgmChoice) => void
   onReducedChange: (reduced: boolean) => void
   onClose: () => void
 }
+
+// トップページのBGMの選択肢（曲は src/lib/sound.ts の SANCTUARY_BGM_TRACKS に足すと、ここにも並ぶ）
+// 曲数は number として扱う（一覧は as const のため、そのままでは曲を足したときに型の比較が通らなくなる）
+const SANCTUARY_BGM_TRACK_COUNT: number = SANCTUARY_BGM_TRACKS.length
+const SANCTUARY_BGM_OPTIONS: Array<{ id: SanctuaryBgmChoice; title: string; note: string }> = [
+  { id: 'auto', title: 'おまかせ', note: SANCTUARY_BGM_TRACK_COUNT === 2 ? '2曲を交互に' : `${SANCTUARY_BGM_TRACK_COUNT}曲をかわるがわる` },
+  ...SANCTUARY_BGM_TRACKS.map((track) => ({ id: track.id, title: track.title, note: 'この曲をくり返す' })),
+]
 
 const FINANCIAL_VITALITY_PRESETS = [
   { value: 100, label: '通常' },
@@ -42,7 +56,7 @@ const FINANCIAL_VITALITY_PRESETS = [
   { value: 10, label: 'うずくまり' },
 ]
 
-export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialVitality, customName, defaultName, canRename, salonProfile, echoAvatar, echoLook, onSalonProfileChange, onRename, onFinancialVitalityCommit, onSoundChange, onBgmVolumeChange, onReducedChange, onClose }: SettingsDialogProps) {
+export default function SettingsDialog({ soundOn, reduced, bgmVolume, sanctuaryBgmChoice, sanctuaryBgmPlaying, financialVitality, customName, defaultName, canRename, salonProfile, echoAvatar, echoLook, onSalonProfileChange, onRename, onFinancialVitalityCommit, onSoundChange, onBgmVolumeChange, onSanctuaryBgmChoiceChange, onReducedChange, onClose }: SettingsDialogProps) {
   const echoText = useEchoText()
   const [draftVitality, setDraftVitality] = useState(financialVitality)
   const [vitalityInput, setVitalityInput] = useState(String(financialVitality))
@@ -251,6 +265,37 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, financialV
                     onChange={(event) => onBgmVolumeChange(Number(event.target.value))}
                   />
                   <output htmlFor="bgm-volume-setting" aria-hidden="true">{bgmVolume}%</output>
+                </div>
+              </div>
+
+              <div className="settings-preference-row settings-bgm-row">
+                <div className="settings-preference-icon" aria-hidden="true"><Music size={20} /></div>
+                <div className="settings-preference-copy">
+                  <strong id="sanctuary-bgm-title">トップページのBGM</strong>
+                  <span>{!soundOn ? '音声がオフのため、いまは流れません' : sanctuaryBgmPlaying ? '選んだ曲に、すぐ切り替わります' : 'トップページにもどると、選んだ曲が流れます'}</span>
+                </div>
+                <div className="settings-bgm-options" role="radiogroup" aria-labelledby="sanctuary-bgm-title">
+                  {SANCTUARY_BGM_OPTIONS.map((option) => {
+                    const checked = option.id === sanctuaryBgmChoice
+                    return (
+                      <label key={option.id} className="settings-bgm-option" data-state={checked ? 'checked' : 'unchecked'}>
+                        <input
+                          type="radio"
+                          name="sanctuary-bgm"
+                          value={option.id}
+                          checked={checked}
+                          onChange={() => onSanctuaryBgmChoiceChange(option.id)}
+                        />
+                        <span className="settings-bgm-mark" aria-hidden="true">
+                          {checked && sanctuaryBgmPlaying ? <span className="settings-bgm-playing"><i /><i /><i /></span> : <span className="settings-bgm-dot" />}
+                        </span>
+                        <span className="settings-bgm-copy">
+                          <strong>{option.title}</strong>
+                          <small>{option.note}</small>
+                        </span>
+                      </label>
+                    )
+                  })}
                 </div>
               </div>
 
