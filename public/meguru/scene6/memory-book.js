@@ -68,6 +68,10 @@
   /* ---------- 本の形（オープニングと同じ値） ---------- */
 
   const COVER_HINGE_X = 49.6
+  // 表紙が左に伏せているあいだ（90° より大きい）は、右ページを表紙の下へ少しだけ差しこんで切る。
+  // 蝶番の線ちょうどで切ると、表紙のふちとページのふちが同じ画素で半分ずつ透け、のどに暗い線が出る
+  const SEAM_TUCK = 0.3
+  const hingeClip = (angle) => COVER_HINGE_X - (angle > 90 ? SEAM_TUCK : 0)
   const COVER_IMAGE_WIDTH = 57.17
   const COVER_SPINE = 0.09556
   const COVER_REACH = COVER_IMAGE_WIDTH * (1 - COVER_SPINE)
@@ -1056,6 +1060,7 @@
       leaving: false,
       focused: false,
       coverTimer: 0,
+      nextHadFocus: false,
     }
     state.line = Math.max(0, Math.min(spreads[state.spread].lines.length - 1, options.line || 0))
     const intro = options.intro !== false
@@ -1102,7 +1107,9 @@
     stage.append(wrap)
     const captions = el('div', 'mb-captions', { 'aria-live': 'polite' })
     const next = el('button', 'mb-next', { type: 'button' })
-    next.append(document.createTextNode('タップで次へ'), el('i'))
+    const nextLabel = el('span', 'mb-next-label')
+    nextLabel.textContent = 'タップで次へ'
+    next.append(nextLabel, el('i'))
     next.hidden = true
     root.append(backdrop, top, stage, captions, next)
 
@@ -1175,6 +1182,39 @@
       },
     }
 
+    // いま見えている光や粒を写した画布。めくる紙や、閉じるときに運ぶ左ページに貼り、すっと消す
+    // （本物の画布は本物の見開きの中にあり、めくる紙に隠されるので、写しがないと一度に消えて見える）
+    function stillFx() {
+      if (reduced) return null
+      return fx.canvases.map((source) => {
+        const copy = el('canvas', `${source.className} is-still`)
+        copy.width = source.width
+        copy.height = source.height
+        if (source.style.mixBlendMode) copy.style.mixBlendMode = source.style.mixBlendMode
+        try {
+          copy.getContext('2d')?.drawImage(source, 0, 0)
+        } catch { /* 写せないときは、何も描かない */ }
+        return copy
+      })
+    }
+
+    // 「タップで次へ」を隠す・出す。このボタンを押して隠れるときは、操作先を本（ダイアログ）の中に残し、
+    // 次に出したときにボタンへ戻す（キーボードや読み上げで、操作先がページの外へ外れないように）
+    function hideNext() {
+      if (document.activeElement === next) {
+        state.nextHadFocus = true
+        root.focus({ preventScroll: true })
+      }
+      next.hidden = true
+    }
+    function showNext() {
+      next.hidden = false
+      if (!state.nextHadFocus) return
+      state.nextHadFocus = false
+      const active = document.activeElement
+      if (!active || active === root || active === document.body) next.focus({ preventScroll: true })
+    }
+
     // 動きを減らす設定：光や粒は出さず、音・ぶつかる音・絵の色あせだけを起こす（見開きの動きは shake の中で止めてある）
     const quietFx = new Proxy({}, { get: () => () => {} })
     function startSpreadFx(index, line) {
@@ -1203,7 +1243,7 @@
       state.spread = index
       state.line = line
       state.shownAt = state.clock
-      next.hidden = true
+      hideNext()
       showCaption(spreads[index].lines[line])
       options.onLine?.(index, line)
       if (fresh) PROGRAMS[spreads[index].plate]?.lines?.[line]?.(reduced ? quietFx : fx, bookApi)
@@ -1240,7 +1280,7 @@
       const under = span(AJAR[0], AJAR[0] + 0.06, t).toFixed(3)
       put(openArt, 'opacity', under)
       put(pages, 'opacity', under)
-      clipOpenBook(done ? null : COVER_HINGE_X)
+      clipOpenBook(done ? null : hingeClip(angle))
       put(cover.inside, 'opacity', t < RIFFLE_FIRST_DOWN ? '1' : '0')
       fade(cover.ground, 1 - span(AJAR[0], AJAR[0] + 0.3, t))
       // 紋章のひらめきと、ひろがる光の輪
@@ -1270,16 +1310,21 @@
       if (riffle) put(riffle.riffle, '--mb-art-in', artIn)
     }
 
+    // ページ（絵の入った紙）は clip-path ではなくマスクで切る。clip-path だと、切り口の 1 画素に
+    // 紙の形のマスクの外の絵がにじみ出て、のどの上のくぼみに細い線が立つ（Chrome、2 倍の画面で確認）
     function clipOpenBook(edge) {
       if (edge === null) {
         put(openArt, 'clip-path', 'none')
-        put(pages, 'clip-path', 'none')
+        put(pages, '-webkit-mask-image', 'none')
+        put(pages, 'mask-image', 'none')
         put(glow, 'clip-path', 'none')
         return
       }
       const pagesEdge = Math.max(0, ((edge - PAGES_LEFT) / PAGES_WIDTH) * 100).toFixed(2)
+      const cut = `linear-gradient(90deg, transparent ${pagesEdge}%, #000 ${pagesEdge}%)`
       put(openArt, 'clip-path', `inset(-8% -8% -8% ${edge.toFixed(2)}%)`)
-      put(pages, 'clip-path', `inset(-2% -2% -2% ${pagesEdge}%)`)
+      put(pages, '-webkit-mask-image', cut)
+      put(pages, 'mask-image', cut)
       put(glow, 'clip-path', `inset(-2% -2% -2% ${pagesEdge}%)`)
     }
 
@@ -1288,7 +1333,9 @@
       if (opacity > 0) put(cover.shineBand, 'transform', `translate3d(${(-76.92 + 98.46 * clamp01(p)).toFixed(2)}%, 0, 0)`)
     }
 
-    function drawCover(angle, slide, light) {
+    // closing：閉じるとき。表紙がページの上に伏せているあいだ（179.5° 以上）は、本の絵が自分の影を左右とも出しているので、
+    // 表紙の影は出さない（二重にしない）。本の絵の左半分を切りはじめるのと同じ角度で、表紙の影に受けわたす
+    function drawCover(angle, slide, light, closing = false) {
       const rad = (angle * Math.PI) / 180
       const sin = Math.sin(rad)
       put(cover.box, 'perspective-origin', `${cameraX(slide).toFixed(2)}% ${CAMERA_Y}%`)
@@ -1299,10 +1346,12 @@
       fade(cover.insideLight, angle > 88 ? 0.75 * light * sin : 0)
       fade(cover.insideShade, angle > 88 ? 0.42 * sin ** 1.6 : 0)
       fade(cover.edge, sin ** 0.7 * (angle <= 90 ? 1 : clamp01((96 - angle) / 6)))
-      fade(cover.shadow, clamp01((angle - 120) / 60) ** 2)
+      fade(cover.shadow, closing && angle >= 179.5 ? 0 : clamp01((angle - 120) / 60) ** 2)
       const roll = spineRoll(angle)
       put(cover.spine, 'transform', `rotateY(${(-roll).toFixed(2)}deg)`)
       fade(cover.spineShade, 0.7 * (roll / 88))
+      // 背表紙が真横を向く（ひらききる）ころには消す。残すと、のどに 1px の細い線が見える
+      fade(cover.spine, clamp01((87.8 - roll) / 2.8))
     }
 
     function projectedLeafEdge(inner, outer, slide) {
@@ -1366,7 +1415,7 @@
     function startFlip() {
       const from = state.spread
       const to = from + 1
-      next.hidden = true
+      hideNext()
       showCaption('')
       state.phase = 'flip'
       state.t = 0
@@ -1385,7 +1434,7 @@
       const faded = state.faded
       const flip = el('div', 'mb-flip')
       const halfLeft = el('div', 'mb-flip-half is-left')
-      halfLeft.append(buildSheet(fromArt, end, { faded }))
+      halfLeft.append(buildSheet(fromArt, end, { faded, fx: stillFx() }))
       const halfRight = el('div', 'mb-flip-half is-right')
       halfRight.append(buildSheet(toArt, start))
       const castRight = el('div', 'mb-flip-cast is-right')
@@ -1400,7 +1449,7 @@
       leaf.style.setProperty('--mb-ss', String(ss))
       const front = el('div', 'mb-leaf-face is-front')
       const shadeFront = el('i', 'mb-leaf-shade')
-      front.append(buildSheet(fromArt, end, { faded }), shadeFront)
+      front.append(buildSheet(fromArt, end, { faded, fx: stillFx() }), shadeFront)
       const back = el('div', 'mb-leaf-face is-back')
       const shadeBack = el('i', 'mb-leaf-shade')
       back.append(buildSheet(toArt, start), shadeBack)
@@ -1458,7 +1507,7 @@
       state.spread = index
       state.line = 0
       state.shownAt = state.clock
-      next.hidden = true
+      hideNext()
       showCaption(spreads[index].lines[0])
       options.onLine?.(index, 0)
     }
@@ -1470,9 +1519,18 @@
       else enterLine(state.spread, state.line, false)
     }
 
+    // ひらくときだけの光（うしろの光の筋・ページの光）を消し、描かないようにする
+    // （最後の値が薄く残ったまま回りつづけ、見えない層として重さだけが残らないように）
+    function hideIntroLight() {
+      fade(glow, 0)
+      put(glow, 'display', 'none')
+      fade(rays, 0)
+      put(rays, 'display', 'none')
+    }
+
     // ---- 閉じる ----
     function startClose() {
-      next.hidden = true
+      hideNext()
       showCaption('')
       state.phase = 'close'
       state.t = 0
@@ -1480,11 +1538,11 @@
       if (reduced) return
       // 表紙の裏に、最後の見開きを運ばせる（左ページが表紙といっしょに持ちあがる）
       const art = spreads[state.spread].art
-      const carried = buildSheet(art, stillCameraTransform(cameraAt(art, Math.min(1, state.cameraT / CAMERA_SECONDS), reduced)), { faded: state.faded })
+      const carried = buildSheet(art, stillCameraTransform(cameraAt(art, Math.min(1, state.cameraT / CAMERA_SECONDS), reduced)), { faded: state.faded, fx: stillFx() })
       cover.carry.replaceChildren(carried)
       put(cover.inside, 'opacity', '0')
       put(cover.box, 'display', 'block')
-      drawCover(180, 1, 0.3)
+      drawCover(180, 1, 0.3, true)
     }
 
     function writeClose(s) {
@@ -1505,13 +1563,13 @@
       const bounce = span(CLOSE[1], CLOSE[1] + CLOSE_BOUNCE, s)
       const angle = close < 1 ? 180 * (1 - closeEase(close)) : 4 * Math.sin(Math.PI * bounce) * (1 - bounce)
       const slide = easeInOut(clamp01((angle - 20) / 140))
-      drawCover(angle, slide, 0.3)
+      drawCover(angle, slide, 0.3, true)
       if (angle < 30) fade(cover.edge, Math.sin((angle * Math.PI) / 180) ** 0.7 * clamp01((angle - 4) / 26))
       put(book, 'transform', `translate3d(${(-COVER_CENTER_SHIFT * (1 - slide)).toFixed(3)}%, 0, 0)`)
       const under = angle < 90 ? easeInOut(clamp01((angle - 32) / 50)) : 1
       put(openArt, 'opacity', under.toFixed(3))
       put(pages, 'opacity', under.toFixed(3))
-      clipOpenBook(angle < 179.5 ? COVER_HINGE_X : null)
+      clipOpenBook(angle < 179.5 ? hingeClip(angle) : null)
       fade(cover.ground, 1 - clamp01(angle / 25))
       put(halo, 'opacity', (0.32 + 0.3 * easeInOut(close)).toFixed(3))
       const closedAt = CLOSE[1]
@@ -1636,6 +1694,7 @@
           put(pages, 'opacity', '1')
           put(pages, '--mb-art-in', '1')
           put(book, 'transform', 'none')
+          hideIntroLight()
           startSpreadFx(state.spread, 0)
           enterLineAfterFlip(state.spread)
         }
@@ -1650,7 +1709,7 @@
         if (state.t >= (reduced ? REDUCED_CLOSE_END : CLOSE_END)) leave(false)
       }
       if (state.phase === 'read') {
-        if (next.hidden && state.clock - state.shownAt >= NEXT_HINT_AFTER) next.hidden = false
+        if (next.hidden && state.clock - state.shownAt >= NEXT_HINT_AFTER) showNext()
       }
       // カメラ：読んでいるあいだ、ゆっくり動かす
       if (live?.mbCamera && (state.phase === 'read' || state.phase === 'intro')) {
@@ -1677,6 +1736,7 @@
       state.phase = 'resume'
       // 本のうしろの光は、ひらき終えたときと同じ明るさから（閉じるときに急に点かないように）
       put(halo, 'opacity', reduced ? '0.32' : '0.322')
+      hideIntroLight()
       put(cover.box, 'display', 'none')
       put(book, 'transform', 'none')
       clipOpenBook(null)

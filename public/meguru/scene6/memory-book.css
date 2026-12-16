@@ -339,6 +339,21 @@
   pointer-events: none;
 }
 
+/* めくりはじめ・閉じはじめ：めくる紙に写した光や粒を、本物と同じくらいの速さですっと消す */
+.mb-fx.is-still {
+  animation: mb-fx-still-out 0.45s ease-out forwards;
+}
+
+@keyframes mb-fx-still-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
 /* 印刷された絵本らしく：とじ目の影、ページのふくらみ、紙の目、ふちのかげり（オープニングと同じ） */
 .mb-print {
   position: absolute;
@@ -522,13 +537,15 @@
   mask: var(--mb-cover-img) 0 0 / 100% 100% no-repeat;
 }
 
-/* 左へ倒れた表紙の影（ひらいた本の左半分と同じ影） */
+/* 左へ倒れた表紙の影（ひらいた本の左半分と同じ影）。
+   右のふちは蝶番（49.6%）より 0.3% 手前の 49.3% で切る（右ページを表紙の下へ差しこむ位置：memory-book.js の SEAM_TUCK）。
+   この影は本の絵より上に重なるので、蝶番ちょうどで切ると、合成のずれで右ページに 1px の暗い線がはみ出す */
 .mb-cover-shadow {
   position: absolute;
   inset: 0;
   opacity: 0;
   pointer-events: none;
-  clip-path: inset(-20% 50.4% -20% -20%);
+  clip-path: inset(-20% 50.7% -20% -20%);
   will-change: opacity;
 }
 
@@ -1017,6 +1034,31 @@
   .mb-next {
     min-height: 34px;
     bottom: calc(max(10px, env(safe-area-inset-bottom)) + 2px);
+  }
+}
+
+/* 横向きの小さなスマートフォン：本は高さで大きさが決まり、右に余白ができるので、
+   「タップで次へ」をテロップの行から本の右わきへ上げる（長いテロップの終わりに重ならないように） */
+@media (orientation: landscape) and (max-width: 700px) and (min-aspect-ratio: 17/10) {
+  .mb-next {
+    bottom: calc(var(--mb-captions) + 6px);
+  }
+}
+
+/* 横長でも本の右わきに余白のない小さな画面：「タップで次へ」を矢印だけの丸いボタンにする（読み上げでは名前が残る） */
+@media (orientation: landscape) and (max-width: 700px) and (max-aspect-ratio: 1699/1000) {
+  .mb-next {
+    gap: 0;
+    padding: 0 13px;
+  }
+
+  .mb-next-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
