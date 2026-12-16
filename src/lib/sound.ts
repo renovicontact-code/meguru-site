@@ -1022,6 +1022,46 @@ export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSo
   }, 2400)
 }
 
+// 芝生の学びの書にふれたときの音。持ち上がる小さな「ぽふ」と、パタンと落ちる革の音、舞い上がるホコリの「ふわぁ」。
+// きれいになった本のときは、ホコリの音の代わりに小さな鈴を鳴らす。
+// 本が落ちる時刻は、Sanctuary.tsx の動き（920ms の 55％）に合わせる。演出が「静止」のときは、すぐに落ちる音だけ鳴らす。
+// 返す関数を呼ぶと、まだ鳴っていない着地の音（パタンとホコリ）を止める（跳ねている途中でもう一度ふれたとき用）。
+export function playStoryBookTouchSound(enabled: boolean, reduced = false, clean = false): (() => void) | null {
+  if (!enabled) return null
+  let ctx: AudioContext
+  try { ctx = context() } catch { return null }
+  const now = ctx.currentTime + 0.01
+  const master = ctx.createGain()
+  master.gain.value = 1.2
+  master.connect(ctx.destination)
+  const landingBus = ctx.createGain()
+  landingBus.connect(master)
+  const land = now + (reduced ? 0 : 0.49)
+  if (!reduced) {
+    // 持ち上がる：小さく軽い「ぽふ」と、表紙をなでる紙のこすれ
+    softPop(ctx, master, now, 300, 210, 0.11, 0.05)
+    softAir(ctx, master, now, 0.16, 2600, 3600, 0.012)
+  }
+  // 落ちる：低く鈍い革の「パタン」
+  softPop(ctx, landingBus, land, 170, 72, 0.22, 0.17)
+  softPop(ctx, landingBus, land + 0.003, 520, 260, 0.06, 0.03)
+  if (clean) {
+    bell(ctx, landingBus, 1046.5, land + 0.06, 0.7, 0.022)
+    bell(ctx, landingBus, 1318.51, land + 0.14, 0.6, 0.014)
+  } else {
+    // 舞い上がるホコリ：こもった空気の音が、ふわっと広がって消える
+    softAir(ctx, landingBus, land + 0.01, 0.62, 950, 360, 0.055)
+    softAir(ctx, landingBus, land + 0.05, 0.42, 2300, 1300, 0.016)
+  }
+  window.setTimeout(() => master.disconnect(), 2200)
+  return () => {
+    const at = ctx.currentTime
+    landingBus.gain.cancelScheduledValues(at)
+    landingBus.gain.setValueAtTime(landingBus.gain.value, at)
+    landingBus.gain.linearRampToValueAtTime(0, at + 0.02)
+  }
+}
+
 // 効果音をいま鳴らせるか。ページを開いてからまだ一度もふれていないと、iPhone などでは鳴らせない（タップのあとなら鳴らせる）
 export async function soundUnlocked(timeoutMs = 350): Promise<boolean> {
   let ctx: AudioContext

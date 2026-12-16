@@ -131,3 +131,45 @@ html .sanctuary-habitat.is-responding .habitat-echo-image {
     radial-gradient(circle, var(--mote-color, #ffe3a3) 0, transparent 34%);
   filter: drop-shadow(0 0 4px var(--mote-color, #ffe3a3));
 }
+
+/* 芝生の学びの書にふれたときのホコリ。動きは Sanctuary.tsx の playStoryBookTouch が Web Animations で再生する。 */
+.story-book-fx {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.story-book-fx > span {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* ホコリのかたまり。日に照らされた、乾いた土と紙の色の、やわらかいもや。 */
+.story-book-puff {
+  width: var(--puff-size, 40px);
+  height: calc(var(--puff-size, 40px) * 0.78);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 55%, rgba(238, 226, 202, 0.86) 0, rgba(218, 202, 174, 0.58) 34%, rgba(194, 176, 146, 0.24) 58%, transparent 72%);
+  filter: blur(1.5px);
+}
+
+/* きれいになった本のときは、ホコリの代わりに、あたたかい光のもや。 */
+.story-book-puff.is-clean {
+  background: radial-gradient(ellipse at 50% 55%, rgba(255, 240, 200, 0.6) 0, rgba(255, 222, 150, 0.3) 36%, rgba(255, 214, 140, 0.1) 60%, transparent 72%);
+}
+
+/* 日ざしの中で光る、細かなホコリの粒。 */
+.story-book-speck {
+  width: var(--speck-size, 3px);
+  height: var(--speck-size, 3px);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffaf0 0, rgba(246, 232, 204, 0.9) 45%, transparent 72%);
+  box-shadow: 0 0 5px rgba(255, 238, 200, 0.75);
+}
+
+.story-book-speck.is-clean {
+  background: radial-gradient(circle, #fffdf4 0, #ffe3a3 46%, transparent 72%);
+  box-shadow: 0 0 8px #ffd98e, 0 0 2px rgba(255, 170, 70, 0.8);
+}

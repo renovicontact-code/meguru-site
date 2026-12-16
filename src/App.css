@@ -7484,21 +7484,44 @@ a.habitat-touch-button:focus-visible {
   animation: habitatGroundBreathe 6s ease-in-out infinite;
 }
 
-.habitat-story-book {
+/* 芝生に置かれた学びの書。ふれると跳ねて、ホコリが舞う（Sanctuary.tsx の playStoryBookTouch）。 */
+.habitat-story-book-button {
   position: absolute;
   z-index: 2;
   bottom: 30px;
   left: 50%;
   width: 132px;
   height: 132px;
-  object-fit: contain;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  /* 本の傾きはボタンごとつける（以前と同じく、本の中心を軸に傾ける） */
   transform: translateX(-50%) rotate(-4deg);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.habitat-story-book-button:focus-visible {
+  outline: 2px solid var(--habitat-primitive-dawn);
+  outline-offset: 5px;
+}
+
+.habitat-story-book {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  /* 跳ねる・つぶれる動きは、本の下の辺を支点にする（地面から浮かないように） */
+  transform-origin: 50% 90%;
   filter: drop-shadow(0 16px 18px color-mix(in oklch, var(--habitat-primitive-night) 54%, transparent));
   pointer-events: none;
 }
 
 @media (max-width: 699px) {
-  .habitat-story-book { width: 116px; height: 116px; bottom: 34px; }
+  .habitat-story-book-button { width: 116px; height: 116px; bottom: 34px; }
 }
 
 .habitat-island {

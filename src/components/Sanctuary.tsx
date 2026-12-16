@@ -15,7 +15,7 @@ import { echoExpressionArt, preloadEchoExpressions } from '../lib/echo-art'
 import { useEchoText } from '../lib/echo-name'
 import type { SanctuaryTheme } from '../lib/sanctuary'
 import { dragonVitalityAppearance } from '../lib/sanctuary'
-import { playCompanionTouchSound, playPlaceMenuSound, playVitalityRiseSound, soundUnlocked } from '../lib/sound'
+import { playCompanionTouchSound, playPlaceMenuSound, playStoryBookTouchSound, playVitalityRiseSound, soundUnlocked } from '../lib/sound'
 import { createLinePicker, ECHO_TAP_LINES, echoLineExpression, EGG_TAP_LINES, eggWarmth } from '../lib/companion-lines'
 import './CompanionTouch.css'
 import { newVideoCount } from '../lib/video-news'
@@ -598,6 +598,175 @@ function playCompanionTouch({ event, image, layer, tone, reduced }: {
   }
 }
 
+// 芝生に置かれた学びの書にふれたとき：ぐっと沈んでから跳ね、パタンと落ちたところでホコリが舞う。
+// きれいになった本（生命力51以上の絵）のときは、ホコリの代わりに金色のきらめきが立つ。
+// 本の絵は正方形いっぱいに描かれているので、下の辺（高さの約9割）を地面とみなす。
+const STORY_BOOK_TOUCH_MS = 920
+const STORY_BOOK_LANDING = 0.55
+const STORY_BOOK_GROUND_Y = 0.9
+const MAX_STORY_BOOK_FX_NODES = 72
+const STORY_BOOK_FRAMES: Keyframe[] = [
+  { offset: 0, translate: '0px 0px', scale: '1 1', rotate: '0deg', easing: 'cubic-bezier(.3,0,.2,1)' },
+  { offset: 0.1, translate: '0px 2px', scale: '1.035 0.95', rotate: '0deg', easing: 'cubic-bezier(.2,.75,.25,1)' },
+  { offset: 0.34, translate: '0px -18px', scale: '0.98 1.03', rotate: '-5deg', easing: 'cubic-bezier(.55,0,.75,.95)' },
+  { offset: STORY_BOOK_LANDING, translate: '0px 1px', scale: '1.06 0.92', rotate: '1.5deg', easing: 'cubic-bezier(.2,.7,.3,1)' },
+  { offset: 0.68, translate: '0px -4px', scale: '0.99 1.012', rotate: '-1deg', easing: 'ease-in-out' },
+  { offset: 0.8, translate: '0px 0px', scale: '1.012 0.99', rotate: '0.5deg', easing: 'ease-in-out' },
+  { offset: 0.9, translate: '0px -1px', scale: '1 1', rotate: '-0.2deg', easing: 'ease-out' },
+  { offset: 1, translate: '0px 0px', scale: '1 1', rotate: '0deg' },
+]
+
+// 跳ねている途中でもう一度ふれたら、まだ来ていない着地（パタンの音と、地面のホコリ）は取り消して、
+// 新しい跳ねの着地にだけ音とホコリを出す（本が宙にあるのに「パタン」と鳴らないように）。
+type StoryBookLanding = { at: number; animations: Animation[]; cancelSound: (() => void) | null }
+const storyBookLandings = new WeakMap<HTMLElement, StoryBookLanding>()
+
+function playStoryBookTouch({ event, image, layer, reduced, clean, sound }: {
+  event: Pick<ReactMouseEvent<HTMLElement>, 'detail' | 'clientX' | 'clientY'>
+  image: HTMLImageElement | null
+  layer: HTMLElement | null
+  reduced: boolean
+  clean: boolean
+  // 音を鳴らし、まだ鳴っていない着地の音を止める関数を返す（音が出ないときは null）
+  sound: () => (() => void) | null
+}) {
+  const pending = layer ? storyBookLandings.get(layer) : undefined
+  if (layer) storyBookLandings.delete(layer)
+  if (pending && performance.now() < pending.at) {
+    for (const animation of pending.animations) animation.cancel()
+    pending.cancelSound?.()
+  }
+  const cancelSound = sound()
+  if (!layer || typeof layer.animate !== 'function') return
+  const box = layer.getBoundingClientRect()
+  if (!box.width || !box.height) return
+  const width = box.width
+  const height = box.height
+  const groundY = height * STORY_BOOK_GROUND_Y
+  // キーボード操作（clientX が 0）のときは、表紙の中ほどにふれたことにする。
+  const fromPointer = event.detail > 0 && (event.clientX !== 0 || event.clientY !== 0)
+  const touchX = fromPointer ? Math.min(width, Math.max(0, event.clientX - box.left)) : width * 0.5
+  const touchY = fromPointer ? Math.min(height, Math.max(0, event.clientY - box.top)) : height * 0.5
+
+  // 何度も続けてふれても、粒が増えすぎないように、古いものから消して新しい分の場所をあける。
+  const groundPuffs = 11
+  const specks = clean ? 12 : 14
+  const burst = reduced ? 4 : 5 + groundPuffs + specks
+  while (layer.firstElementChild && layer.childElementCount + burst > MAX_STORY_BOOK_FX_NODES) layer.firstElementChild.remove()
+  const spawn = (className: string, x: number, y: number) => {
+    const node = document.createElement('span')
+    node.className = className
+    node.style.left = `${x}px`
+    node.style.top = `${y}px`
+    layer.appendChild(node)
+    return node
+  }
+  const removeAfter = (node: HTMLElement, animation: Animation) => {
+    const cleanup = () => node.remove()
+    animation.addEventListener('finish', cleanup)
+    animation.addEventListener('cancel', cleanup)
+  }
+  const puffClass = `story-book-puff${clean ? ' is-clean' : ''}`
+  const speckClass = `story-book-speck${clean ? ' is-clean' : ''}`
+
+  // サイト内の演出設定が「静止」のときは、本は動かさず、足もとに淡いもやが出て消えるだけにする。
+  if (reduced) {
+    for (let index = 0; index < 4; index += 1) {
+      const puff = spawn(puffClass, width * (0.2 + index * 0.2), groundY - randomBetween(0, 8))
+      puff.style.setProperty('--puff-size', `${randomBetween(38, 52).toFixed(0)}px`)
+      removeAfter(puff, puff.animate(
+        [{ opacity: 0, transform: 'translate(-50%, -50%)' }, { opacity: 0.55, transform: 'translate(-50%, -50%)', offset: 0.3 }, { opacity: 0, transform: 'translate(-50%, -50%)' }],
+        { duration: 900, easing: 'ease-out', fill: 'both' },
+      ))
+    }
+    return
+  }
+
+  // 本の動き。続けてふれたときは、いまの姿勢から次の動きを始める（カクッと戻らないように）。
+  if (image && typeof image.animate === 'function') {
+    const previous = companionBodyAnimations.get(image)
+    const frames = STORY_BOOK_FRAMES.map((frame) => ({ ...frame }))
+    if (previous && previous.playState === 'running') {
+      const computed = window.getComputedStyle(image)
+      frames[0] = {
+        ...frames[0],
+        translate: computed.translate && computed.translate !== 'none' ? computed.translate : '0px 0px',
+        scale: computed.scale && computed.scale !== 'none' ? computed.scale : '1 1',
+        rotate: computed.rotate && computed.rotate !== 'none' ? computed.rotate : '0deg',
+      }
+    }
+    previous?.cancel()
+    companionBodyAnimations.set(image, image.animate(frames, { duration: STORY_BOOK_TOUCH_MS }))
+  }
+
+  // ふれた瞬間：表紙に積もったホコリが、ふれたところから少しだけ舞い上がる。
+  for (let index = 0; index < 5; index += 1) {
+    const puff = spawn(puffClass, touchX + randomBetween(-18, 18), touchY + randomBetween(-10, 10))
+    const size = randomBetween(26, 40)
+    const driftX = randomBetween(-28, 28)
+    const rise = randomBetween(20, 42)
+    puff.style.setProperty('--puff-size', `${size.toFixed(0)}px`)
+    removeAfter(puff, puff.animate(
+      [
+        { opacity: 0, transform: 'translate(-50%, -50%) translate(0px, 0px) scale(.4)' },
+        { opacity: 0.62, transform: `translate(-50%, -50%) translate(${driftX * 0.4}px, ${-rise * 0.4}px) scale(.85)`, offset: 0.25 },
+        { opacity: 0, transform: `translate(-50%, -50%) translate(${driftX}px, ${-rise}px) scale(1.5)` },
+      ],
+      { duration: randomBetween(900, 1200), delay: index * 30, easing: 'cubic-bezier(.2,.6,.3,1)', fill: 'both' },
+    ))
+  }
+
+  // パタンと落ちたところ：本の下の辺から、ホコリが地面をはうように左右へ広がって、ふわっと昇る。
+  const landing = STORY_BOOK_TOUCH_MS * STORY_BOOK_LANDING - 20
+  const landingAnimations: Animation[] = []
+  for (let index = 0; index < groundPuffs; index += 1) {
+    const along = 0.08 + (0.84 * index) / (groundPuffs - 1)
+    const side = along < 0.5 ? -1 : 1
+    const startX = width * along + randomBetween(-6, 6)
+    const startY = groundY + randomBetween(-8, 4)
+    const spread = (Math.abs(along - 0.5) * 2) * randomBetween(36, 66) + randomBetween(8, 16)
+    const rise = randomBetween(14, 36)
+    const size = randomBetween(40, 68)
+    const puff = spawn(puffClass, startX, startY)
+    puff.style.setProperty('--puff-size', `${size.toFixed(0)}px`)
+    const groundAnimation = puff.animate(
+      [
+        { opacity: 0, transform: 'translate(-50%, -50%) translate(0px, 0px) scale(.35)' },
+        { opacity: 0.92, transform: `translate(-50%, -50%) translate(${side * spread * 0.45}px, ${-rise * 0.3}px) scale(1)`, offset: 0.18 },
+        { opacity: 0.5, transform: `translate(-50%, -50%) translate(${side * spread * 0.85}px, ${-rise * 0.75}px) scale(1.55)`, offset: 0.55 },
+        { opacity: 0, transform: `translate(-50%, -50%) translate(${side * spread}px, ${-rise}px) scale(1.95)` },
+      ],
+      { duration: randomBetween(1150, 1650), delay: landing + randomBetween(0, 70), easing: 'cubic-bezier(.16,.7,.3,1)', fill: 'both' },
+    )
+    removeAfter(puff, groundAnimation)
+    landingAnimations.push(groundAnimation)
+  }
+
+  // 日ざしの中を、細かなホコリの粒がきらきらとゆっくり昇っていく。
+  for (let index = 0; index < specks; index += 1) {
+    const startX = width * randomBetween(0.12, 0.88)
+    const startY = groundY - randomBetween(0, height * 0.35)
+    const rise = randomBetween(46, 120)
+    const drift = randomBetween(-24, 24)
+    const sway = randomBetween(6, 14) * (Math.random() < 0.5 ? -1 : 1)
+    const speck = spawn(speckClass, startX, startY)
+    speck.style.setProperty('--speck-size', `${randomBetween(2, clean ? 5 : 3.6).toFixed(1)}px`)
+    const speckAnimation = speck.animate(
+      [
+        { opacity: 0, transform: 'translate(-50%, -50%) translate(0px, 0px)' },
+        { opacity: 0.95, transform: `translate(-50%, -50%) translate(${drift * 0.3 + sway}px, ${-rise * 0.3}px)`, offset: 0.2 },
+        { opacity: 0.35, transform: `translate(-50%, -50%) translate(${drift * 0.7 - sway}px, ${-rise * 0.7}px)`, offset: 0.62 },
+        { opacity: 0.8, transform: `translate(-50%, -50%) translate(${drift * 0.85 + sway * 0.5}px, ${-rise * 0.86}px)`, offset: 0.78 },
+        { opacity: 0, transform: `translate(-50%, -50%) translate(${drift}px, ${-rise}px)` },
+      ],
+      { duration: randomBetween(1900, 2900), delay: landing - 60 + index * 40 + randomBetween(0, 120), easing: 'cubic-bezier(.25,.5,.35,1)', fill: 'both' },
+    )
+    removeAfter(speck, speckAnimation)
+    landingAnimations.push(speckAnimation)
+  }
+  storyBookLandings.set(layer, { at: performance.now() + landing, animations: landingAnimations, cancelSound })
+}
+
 const LEGACY_STORY_ACTS_VISIBLE = false
 
 const STORY_SCENE_LINKS = Array.from({ length: 10 }, (_, index) => {
@@ -1005,6 +1174,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
 
   // 物語で受け取った学びの書（本の姿）も、孵化したエコーと同じ芝生の上に置く（下の「＋」には重ねない）。
   const storyBookRef = useRef<HTMLImageElement>(null)
+  const storyBookFxRef = useRef<HTMLSpanElement>(null)
   const storyBookShiftRef = useRef(0)
   const [storyBookShift, setStoryBookShift] = useState(0)
   useLayoutEffect(() => {
@@ -1022,7 +1192,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       // 本の絵は正方形の枠いっぱいに描かれているので、描かれている下端の割合をそのまま枠の高さに掛ける
       const inkBottom = measureArtInk(book)?.bottom ?? 1
       const rootBox = root.getBoundingClientRect()
-      const bookBox = book.getBoundingClientRect()
+      // ふれて跳ねている途中でも測りまちがえないよう、動かない外側のボタンの枠で測る
+      const bookBox = (book.parentElement ?? book).getBoundingClientRect()
       // 本は少し傾けてあるので、外枠ではなく中心から下端を求める（いまの移動ぶんは差し引く）
       const center = (bookBox.top + bookBox.bottom) / 2 - rootBox.top - storyBookShiftRef.current
       const naturalBottom = center + (inkBottom - 0.5) * book.offsetHeight
@@ -1066,6 +1237,19 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       document.removeEventListener('keydown', hideOnEscape)
     }
   }, [dragonInfoVisible, risePhase])
+
+  // 芝生に置かれた学びの書にふれる（跳ねて、ホコリが舞う）
+  const storyBookClean = dragonVitality >= 51
+  const touchStoryBook = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    playStoryBookTouch({
+      event,
+      image: storyBookRef.current,
+      layer: storyBookFxRef.current,
+      reduced,
+      clean: storyBookClean,
+      sound: () => playStoryBookTouchSound(soundOn, reduced, storyBookClean),
+    })
+  }
 
   const touchEgg = (event: ReactMouseEvent<HTMLButtonElement>) => {
     setWhisperTap((count) => count + 1)
@@ -1421,15 +1605,18 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
           <div className={`habitat-echo-stage${evolved && echoSize ? ' has-echo-size' : ''}`} style={evolved && echoSize ? { '--echo-size': `${echoSize}px`, '--echo-ground-shift': `${echoGroundShift}px` } as CSSProperties : undefined}>
             <div className="habitat-ground-light" aria-hidden="true" />
             {showStoryBook && (
-              <img
-                ref={storyBookRef}
-                className="habitat-story-book"
-                src={siteUrl(dragonVitality >= 51 ? 'meguru/scene2/assets/learning-book-clean.webp' : 'meguru/scene2/assets/learning-book.png')}
-                alt="手に入れた学びの書"
-                width="1254"
-                height="1254"
-                draggable="false"
-              />
+              <button type="button" className="habitat-story-book-button" onClick={touchStoryBook} aria-label="手に入れた学びの書にふれる">
+                <img
+                  ref={storyBookRef}
+                  className="habitat-story-book"
+                  src={siteUrl(storyBookClean ? 'meguru/scene2/assets/learning-book-clean.webp' : 'meguru/scene2/assets/learning-book.png')}
+                  alt=""
+                  width="1254"
+                  height="1254"
+                  draggable="false"
+                />
+                <span className="story-book-fx" ref={storyBookFxRef} aria-hidden="true" />
+              </button>
             )}
             {eggReceived ? (
               <button
