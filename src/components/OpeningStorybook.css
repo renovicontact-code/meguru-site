@@ -1090,13 +1090,10 @@
   animation-fill-mode: both;
 }
 
-/* 本の金の飾りのきらめき（opacity は降りはじめに上げ、表紙がひらきはじめたら下げる） */
+/* 本の金の飾りのきらめき（opacity は降りはじめに上げ、表紙がひらきはじめたら下げる）。
+   ひとつひとつの明るさと大きさは JS（CoverBox）が毎フレーム書く */
 .opening-cover-glints {
   opacity: var(--opening-glints, 0);
-}
-
-.opening-cover-glints i {
-  animation: opening-glint 2.2s ease-in-out infinite both;
 }
 
 /* ---------- 光：表紙に集まる粒、ひらいたときの光 ---------- */
@@ -1718,10 +1715,6 @@
   transition: filter 1.3s ease-in;
 }
 
-.opening-storybook.is-skipped .opening-stage {
-  animation: opening-fade-in 0.8s ease-out both;
-}
-
 .opening-bookplate-layer {
   position: fixed;
   z-index: 3;
@@ -2288,11 +2281,6 @@
   0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
   22% { opacity: 1; transform: translate(calc(-50% + var(--dx) * 0.15), calc(-50% + var(--dy) * 0.15)) scale(1); }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.6); }
-}
-
-@keyframes opening-glint {
-  0%, 60%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(0deg); }
-  78% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(45deg); }
 }
 
 @keyframes opening-caption-in {

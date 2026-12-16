@@ -327,7 +327,7 @@ export type OpeningAudioSnapshot = { status: OpeningAudioStatus; muted: boolean 
 export type OpeningAudioSession = {
   /** 物語の offset 秒から始める（何度呼んでも1回だけ） */
   start: (offset?: number) => void
-  /** 蔵書票へ（スキップ・絵本を読みおえたとき）：ムービーの曲を 0.8 秒で消し、名前のループ曲を 1.0 秒で入れる。時計は 72 秒へ進む。
+  /** 蔵書票へ（絵本を読みおえたとき）：ムービーの曲を 0.8 秒で消し、名前のループ曲を 1.0 秒で入れる。時計は 72 秒へ進む。
    *  曲がもう名前のループ曲へ渡っているときは、そのまま流しつづける */
   skipToName: () => void
   /** 絵本の効果音を鳴らす。into：鳴らすはずだった時刻から何秒すぎているか（そのぶん途中から鳴らす）。
@@ -339,7 +339,7 @@ export type OpeningAudioSession = {
    *  鳴らした（または、デコードを待って鳴らす）ときは true。音を消しているときも、効果音と同じく消したまま鳴らす
    *  （途中で音を出すと、そこから聞こえる）ので true */
   playLine: (line: OpeningLine, into?: number) => boolean
-  /** 鳴っているセリフを seconds 秒で消す（スキップしたとき） */
+  /** 鳴っているセリフを seconds 秒で消す */
   stopLine: (seconds: number) => void
   /** セリフの声を読んでいるあいだ（デコードを待っているあいだも）true。絵本は、読みおえるまで次へ進ませない。
    *  音を消しているとき・音が鳴らせていないとき（声が聞こえないとき）は false */
@@ -371,7 +371,7 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
   let disposed = false
   let started = false
   let ending = false
-  // 'movie'：ムービーの曲（72 秒で名前のループ曲へ受け渡す）、'name'：スキップしたあとのループ曲、'welcome'：歓迎の曲
+  // 'movie'：ムービーの曲（72 秒で名前のループ曲へ受け渡す）、'name'：名前のループ曲、'welcome'：歓迎の曲
   let stage: 'movie' | 'name' | 'welcome' = 'movie'
   let status: OpeningAudioStatus = 'idle'
   let muted = !settings.soundOn

@@ -120,8 +120,6 @@ const NAME_PAGE = OPENING_STORYBOARD.namePage
 // 「動きを減らす」では、めくりの代わりに T-0.3〜T+0.3 の 0.6 秒で絵を入れかえる
 const CROSSFADE_HALF = 0.3
 const CAPTION_FADE_OUT = 0.4
-// スキップは、始まって 1.5 秒（本が降りてくる途中）から出す
-const SKIP_VISIBLE_AT = OPENING_CLOCK_START + 1.5
 // 曲のデコードが間に合わないときに、閉じた本のまま待つ最長の時間
 const HOLD_MAX_MS = 6000
 // 歓迎（秒は「はじめる」を押してから）：名前を書きおえ（0.2〜1.7）、少し読めたら札を本へしまい（2.6〜3.3、CSS）、
@@ -1440,10 +1438,39 @@ function Riffle({ blank = false }: { blank?: boolean }) {
   )
 }
 
+// 表紙の金の飾りのきらめき（2.2 秒で一回）：0〜60% は消えていて、78% でいちばん明るく大きく（45° 回る）、100% でまた消える
+const GLINT_PERIOD = 2.2
+function writeGlint(el: HTMLElement, seconds: number) {
+  const p = seconds < 0 ? 0 : (seconds % GLINT_PERIOD) / GLINT_PERIOD
+  const k = p < 0.6 ? 0 : p < 0.78 ? easeInOut((p - 0.6) / 0.18) : 1 - easeInOut((p - 0.78) / 0.22)
+  put(el, 'opacity', k.toFixed(3))
+  put(el, 'transform', `translate(-50%, -50%) scale(${(0.2 + 0.8 * k).toFixed(3)}) rotate(${(45 * k).toFixed(1)}deg)`)
+}
+
 // 表紙（背・回る板）と、閉じた本の影・すきまからもれる光・金の飾りのきらめき。
 // 板の裏は、ひらくときは表紙の裏の見返し。carry を渡すと、見返しのかわりにそれを運ぶ（歓迎で閉じるとき：最後の見開きの左ページ）
 function CoverBox({ reduced, carry }: { reduced: boolean; carry?: ReactNode }) {
   const art = useContext(BookArtContext)
+  const glintsRef = useRef<HTMLSpanElement>(null)
+  // きらめきは CSS のアニメーションにせず、ここで毎フレーム書く。Safari では、テロップでタップを待って絵が止まっているあいだ、
+  // 表紙の中の CSS のきらめきが光ったまま固まって見えることがあったため（ほかの光と同じく、時刻から明るさを計算して書く）。
+  // 表紙が隠れているとき・きらめきの入れもの（--opening-glints）が 0 のときは書かない
+  useEffect(() => {
+    const box = glintsRef.current
+    const cover = box?.parentElement
+    if (!box || !cover) return
+    const items = Array.from(box.children) as HTMLElement[]
+    const born = performance.now()
+    let frame = 0
+    const tick = () => {
+      frame = window.requestAnimationFrame(tick)
+      if (cover.style.display === 'none' || !(Number(cover.style.getPropertyValue('--opening-glints')) > 0)) return
+      const seconds = (performance.now() - born) / 1000
+      items.forEach((el, index) => writeGlint(el, seconds - (art.glints[index]?.delay ?? 0)))
+    }
+    frame = window.requestAnimationFrame(tick)
+    return () => window.cancelAnimationFrame(frame)
+  }, [art, reduced])
   return (
     <div className="opening-coverbox">
       <span className="opening-cover-ground"><span><i /></span></span>
@@ -1474,9 +1501,9 @@ function CoverBox({ reduced, carry }: { reduced: boolean; carry?: ReactNode }) {
         {!reduced && <i className="opening-cover-edge" />}
       </div>
       {!reduced && (
-        <span className="opening-cover-glints">
+        <span ref={glintsRef} className="opening-cover-glints">
           {art.glints.map((glint, index) => (
-            <i key={index} style={{ '--x': `${glint.x}%`, '--y': `${glint.y}%`, '--s': `${glint.size}px`, animationDelay: `${glint.delay}s` } as CSSProperties} />
+            <i key={index} style={{ '--x': `${glint.x}%`, '--y': `${glint.y}%`, '--s': `${glint.size}px` } as CSSProperties} />
           ))}
         </span>
       )}
@@ -1680,18 +1707,17 @@ function Overlay({ state, reduced }: { state: OverlayState; reduced: boolean }) 
 /* ---------- 本体 ---------- */
 
 export default function OpeningStorybook({ revealed, preview, initialName, error, onConfirmName, onFinished }: OpeningStorybookProps) {
-  const [startOffset] = useState(readOpeningAt)
+  // 最初の物語はスキップできない。途中から始める ?openingAt は、確認用（開発中とプレビュー）だけ
+  const [startOffset] = useState(() => (import.meta.env.DEV || preview ? readOpeningAt() : 0))
   // ふつうに始めるとき（?openingAt なし）だけ、曲を待ちながら本が降りてくるところから始める
   const fromTop = startOffset === 0
   const [reduced] = useState(() => document.documentElement.classList.contains('motion-reduced'))
   const [stage, setStage] = useState<Stage>('loading')
   const [view, setView] = useState<View>(() => deriveView(fromTop ? OPENING_CLOCK_START : startOffset, reduced, null))
   const [audio, setAudio] = useState<OpeningAudioSnapshot>(() => ({ status: 'idle', muted: !readOpeningSoundOn() }))
-  const [skipVisible, setSkipVisible] = useState(false)
   // テロップを見せたままタップを待っているか・これまでに進めた回数（最初だけ「タップで次へ」と書く）
   const [waiting, setWaiting] = useState(false)
   const [taps, setTaps] = useState(0)
-  const [skipped, setSkipped] = useState(false)
   const [glowing, setGlowing] = useState(false)
   const [value, setValue] = useState(initialName === 'あなた' ? '' : initialName)
   const [inputError, setInputError] = useState('')
@@ -1710,7 +1736,6 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const welcomeStartRef = useRef(0)
   const viewRef = useRef(view)
   const stageRef = useRef(stage)
-  const skipRef = useRef(false)
   const lastTimeRef = useRef(startOffset > 0 ? startOffset : OPENING_CLOCK_START)
   const clockRef = useRef<StoryClock>(createStoryClock(startOffset))
   const waitingRef = useRef(false)
@@ -1846,11 +1871,6 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         viewRef.current = next
         setView(next)
       }
-      const showSkip = t >= SKIP_VISIBLE_AT && t < OPENING_BOOKPLATE_AT
-      if (showSkip !== skipRef.current) {
-        skipRef.current = showSkip
-        setSkipVisible(showSkip)
-      }
       writeFrame(els, t, reduced, boostRef.current, viewRef.current.flip)
       if (t >= OPENING_BOOKPLATE_AT) {
         // 読みおえた：曲がまだムービーの曲なら、名前のループ曲へ受け渡す（もう渡っていれば、そのまま）
@@ -1864,24 +1884,6 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     frame = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(frame)
   }, [running, reduced, startOffset, fromTop])
-
-  // スキップ：音はムービーから名前のループへ、絵は最後の見開きへ（フェードで切りかえる）
-  const skip = useCallback(() => {
-    if (stageRef.current !== 'movie') return
-    // スキップしたら、読んでいるセリフの声も消す（読みおえて蔵書票へ進んだときは、最後のセリフをそのまま読みおえる）
-    sessionRef.current?.stopLine(0.25)
-    sessionRef.current?.skipToName()
-    const final = deriveView(OPENING_BOOKPLATE_AT, reduced, null)
-    viewRef.current = final
-    stageRef.current = 'name'
-    skipRef.current = false
-    setView(final)
-    setSkipped(true)
-    setSkipVisible(false)
-    waitingRef.current = false
-    setWaiting(false)
-    setStage('name')
-  }, [reduced])
 
   // 次へ：テロップを見せて止まっているときは先へ進め、止まる前なら止まる時刻まで早送りして、そのまま進める。
   // ページをめくっているあいだなど、テロップが出たばかり（0.5 秒まで）のタップは受けない。
@@ -1919,22 +1921,17 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (stageRef.current !== 'movie') return
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        skip()
-        return
-      }
       if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'ArrowRight' && event.key !== 'PageDown') return
       const target = event.target as HTMLElement | null
       if (target?.closest('input, textarea, select')) return
-      // ボタン（スキップ・音・次へ）を選んでいるときの Enter・スペースは、そのボタンのもの。→ と PageDown はいつでも次へ
+      // ボタン（音・次へ）を選んでいるときの Enter・スペースは、そのボタンのもの。→ と PageDown はいつでも次へ
       if ((event.key === 'Enter' || event.key === ' ') && target?.closest('button, a')) return
       event.preventDefault()
       if (!event.repeat) advance()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [skip, advance])
+  }, [advance])
 
   // 見ている見開きの次の絵を、先に読みこんでおく
   useEffect(() => {
@@ -2135,7 +2132,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   return (
     <div
       ref={rootRef}
-      className={`opening-storybook is-stage-${stage}${reduced ? ' is-reduced' : ''}${skipped ? ' is-skipped' : ''}${glowing ? ' is-glowing' : ''}${revealed ? ' is-revealed' : ''}`}
+      className={`opening-storybook is-stage-${stage}${reduced ? ' is-reduced' : ''}${glowing ? ' is-glowing' : ''}${revealed ? ' is-revealed' : ''}`}
       style={ROOT_STYLE}
       onClick={(event) => {
         // 絵本の上のどこをタップしても次へ（ボタンや蔵書票の上は除く）
@@ -2151,9 +2148,6 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       <div className="opening-topbar">
         {preview && <span className="opening-preview-tag">プレビュー</span>}
         <div className="opening-controls">
-          {skipVisible && stage === 'movie' && (
-            <button type="button" className="opening-pill opening-skip" onClick={skip}>スキップ</button>
-          )}
           <button
             type="button"
             className="opening-pill opening-sound"

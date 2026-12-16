@@ -52,7 +52,7 @@
     },
     {
       image: SCENE_ASSETS.garden,
-      alt: '拾った羽と金色の紋章のある本が机の上に置かれている',
+      alt: '拾い上げた、羽と金色の紋章のある本が目の前に大きく見えている',
       lines: [
         '本をそっと拾い、手に取った。',
         '表紙には、\n亀をかたどった紋章が刻まれている。',
@@ -63,6 +63,8 @@
       spotlight: true,
       book: DESK_BOOK_RECT,
       bookPose: 'desk',
+      // 手に取った本は、画面に大きく見せる（placeHeldBook）。触れる場所と光の輪も、その本に合わせる
+      heldBook: true,
       imageWidth: 1024,
       imageHeight: 1536,
       positionY: GARDEN_OBJECT_POSITION_Y,
@@ -711,6 +713,28 @@
     bookSpotlight.style.setProperty('--spot-ry', `${Math.round(Math.max(90, radiusY))}px`)
   }
 
+  function setBox(element, rect) {
+    element.style.left = `${rect.left}px`
+    element.style.top = `${rect.top}px`
+    element.style.width = `${rect.width}px`
+    element.style.height = `${rect.height}px`
+  }
+
+  // 本を拾って手に取った場面：本を画面に大きく見せる。上の「すみかにもどる」と下の文章の枠のあいだの高さの 9 割、
+  // 画面の幅の 8 割までの正方形の箱に、本の絵を入れる（拾うときは、床の本の位置から大きくなりながら持ちあがる）
+  function placeHeldBook() {
+    const stageRect = visualStage.getBoundingClientRect()
+    if (!stageRect.width || !stageRect.height) return null
+    const narrationTop = narration.getBoundingClientRect().top - stageRect.top
+    const top = 60
+    const bottom = Math.min(stageRect.height, narrationTop > 0 ? narrationTop : stageRect.height) - 14
+    const room = Math.max(0, bottom - top)
+    const size = Math.max(120, Math.min(room * 0.9, stageRect.width * 0.8, 640))
+    const rect = { left: (stageRect.width - size) / 2, top: top + room / 2 - size / 2, width: size, height: size }
+    setBox(bookLayer, rect)
+    return rect
+  }
+
   function layoutImageControls() {
     const current = SCENES[sceneIndex]
     applyImageView()
@@ -733,15 +757,23 @@
         objectCue.style.width = `${cueSize}px`
         objectCue.style.height = `${cueSize}px`
       }
-    } else if (current.hotspot) {
+    } else if (current.hotspot && !current.heldBook) {
       const rect = placeRect(objectHotspot, current.hotspot, 44)
       if (rect && current.deskGlow) placeCircle(deskGlow, current.hotspot)
       if (rect && current.cue) placeCircle(objectCue, current.cue)
     }
     const bookRect = current.openBook
       ? placeRect(openBookLayer, OPEN_BOOK_RECT)
+      : current.heldBook ? placeHeldBook()
       : current.book ? placeRect(bookLayer, current.book) : null
     if (current.spotlight && bookRect) placeSpotlight(bookRect, Boolean(current.openBook))
+    if (current.heldBook && bookRect) {
+      // 触れる場所は本そのもの（箱のふちの余白を少し除く）、光の輪は本の真ん中に
+      const inset = bookRect.width * 0.08
+      setBox(objectHotspot, { left: bookRect.left + inset, top: bookRect.top + inset, width: bookRect.width - inset * 2, height: bookRect.height - inset * 2 })
+      const cue = Math.min(150, Math.max(64, bookRect.width * 0.5))
+      setBox(objectCue, { left: bookRect.left + (bookRect.width - cue) / 2, top: bookRect.top + (bookRect.height - cue) / 2, width: cue, height: cue })
+    }
 
     if (!current.showPageText) return
     placeRect(pageText, PAGE_TEXT_RECT)
