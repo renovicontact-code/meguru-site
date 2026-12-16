@@ -187,12 +187,14 @@
   let introEndingStep = 0
   let introAdvancing = false
   let introGlowStarted = false
+  // シーン1のト書きは、言葉の途中で折り返さない。「｜」の位置（目に見えない区切りになる）と句読点のあとでだけ折り返す。
+  // 最後の一文は1行に収める文字サイズを字数から決めるため、区切りを入れない。
+  const phrases = (line) => line.split('｜').join('\u200B')
   const INTRO_LINES = Object.freeze([
-    '暖かい木漏れ日を感じた。',
-    '目を覚ますと、そこには広い庭があった。',
-    '見覚えのない庭だ。',
-    'どうしてここにいるのか、思い出せない。',
-    'ただ一つだけ、わかることがある。',
+    phrases('暖かい｜木漏れ日を｜感じた。'),
+    phrases('目を開けると、｜本で見た｜あの庭にいた。'),
+    phrases('……でも、｜誰がわたしを、｜ここへ｜招いたんだろう？'),
+    phrases('ただ一つだけ、｜わかることがある。'),
     'なぜここに来たのか？',
     'それは...',
     '人生をもっと豊かにするためだ。',
@@ -240,6 +242,7 @@
     scene.dataset.phase = introPreludeIndex >= 0 ? 'ellipsis' : finalLine ? 'final' : 'story'
     scene.dataset.ellipsisBeat = introPreludeIndex >= 0 ? String(introPreludeIndex + 1) : ''
     scene.dataset.line = String(introLineIndex + 1)
+    narrationText.dataset.wrap = 'phrase'
     saveResumePoint({ part: 'scene1', line: introLineIndex, prelude: introPreludeIndex })
     typeController?.cancel()
     typing = true
@@ -283,6 +286,7 @@
     scene.dataset.awakening = 'complete'
     scene.dataset.phase = 'story'
     delete scene.dataset.ellipsisBeat
+    delete narrationText.dataset.wrap
     sceneIndex = 0
     lineIndex = 0
     // HTML遷移を挟まず、同じ庭・同じ光のレイヤーで机のト書きへ進む。
