@@ -474,7 +474,7 @@ def write_site(books):
     lines = ',\n'.join('    ' + json.dumps(entry, ensure_ascii=False, separators=(',', ':')) for entry in entries)
     (SITE / 'index.js').write_text(
         '// 学びのページの一覧（Googleドライブ「学びのページ｜修正版」から取り込み。tools/learning-pages/import_drive_docs.py で作る。手で書き換えない）\n'
-        '// video … そのページを獲得できる動画（Vimeo の動画ID）。動画会員サイトは、動画を完了したあと、ページごとにクイズに答えると渡す\n'
+        '// video … そのページを獲得できる動画（Vimeo の動画ID）。動画会員サイトは、「タスクを完了する」を押したあと、ページごとにクイズに答えて提出すると渡す\n'
         '// rev … ページの中身の版。中身が変わると変わり、獲得済みのページも新しい中身に置き換わる\n'
         '// 中身（初級・中級・上級と5つの質問）は pages/<id>.json にあり、獲得するときに読み込む。builtIn は learning-pages.js に入っている物語の最初のページ\n'
         '// quiz … 学びのページ獲得前クイズ（quizzes/<id>.json）の版。初級・中級・上級のクイズがそろっているページだけにある\n'

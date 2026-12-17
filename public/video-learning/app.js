@@ -711,7 +711,7 @@
       // 見出しとボタン（次に進む／次へ進む）で伝わるので、説明の行は出さない
       note: '',
       onNext: () => window.location.assign(nextUrl),
-      // クイズを提出したあとは、完了の印（学習完了）を省き、ページの獲得から見せる
+      // クイズを提出したあとも、完了の印（学習完了）→ ページの獲得、の順に見せる
       quiz,
     })
     if (!shown) void startCeremony().catch(() => showChestReward())
@@ -728,7 +728,7 @@
   function openPlayer() {
     renderOverview()
     const note = document.getElementById('video-learning-note')
-    if (note) note.textContent = currentEntry.flow === 'first' && !currentEntry.completed ? '動画を最後まで見なくても、学習を完了できます。完了すると、動画の内容をふり返るクイズ（4問）に進みます。' : '動画を最後まで見なくても、学習を完了できます。'
+    if (note) note.textContent = currentEntry.flow === 'first' && !currentEntry.completed ? '動画を最後まで見なくても、学習を完了できます。「学習を完了する」を押すと、動画の内容をふり返るクイズ（4問）に進みます。答えて提出すると、学習が完了します。' : '動画を最後まで見なくても、学習を完了できます。'
     if (lessonStamp) lessonStamp.hidden = !currentEntry.completed
     document.body.classList.add('is-video-player-open')
     lesson.hidden = false

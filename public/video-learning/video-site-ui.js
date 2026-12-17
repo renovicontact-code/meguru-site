@@ -697,7 +697,7 @@
   // 学びのページの獲得条件。どの級も「学びのページ獲得前クイズ」（選択式3問と記述式1問）に答えて提出すると獲得する。
   // 正解の数は問わない。中級・上級は、物語のシーン5のあとに解放される
   const PAGE_STAGES = [
-    ['初級', '動画を見たあと、初級のクイズ（4問）に答えると獲得'],
+    ['初級', '初級のクイズ（4問）に答えると獲得'],
     ['中級', '初級の獲得後、中級のクイズ（4問）に答えると獲得'],
     ['上級', '中級の獲得後、上級のクイズ（4問）に答えると獲得'],
   ]
@@ -713,7 +713,8 @@
     ['中級', 'この動画のページには、中級のクイズがありません'],
     ['上級', 'この動画のページには、上級のクイズがありません'],
   ]
-  function pageSteps(stage, quizzable = true) {
+  // done … タスクを完了済みか（未完了なら、初級は「タスクを完了する」から始めると案内する）
+  function pageSteps(stage, quizzable = true, done = true) {
     if (!quizzable) {
       return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件">${PLAIN_PAGE_STAGES.map(([label, text], index) => {
         const status = stage > index ? 'is-done' : index > 0 ? 'is-none' : 'is-next'
@@ -724,7 +725,8 @@
     return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件">${PAGE_STAGES.map(([label, text], index) => {
       const sealed = !open && index > 0 && stage <= index
       const status = stage > index ? 'is-done' : sealed ? 'is-sealed' : stage === index ? 'is-next' : ''
-      return `<li class="${status} tier-${index + 1}"><b>${label}</b><span>${text}</span><small>${stage > index ? '獲得済み' : sealed ? `${icon.lock}未解放` : stage === index ? '次はここ' : ''}</small></li>`
+      const note = index === 0 && !done ? '「タスクを完了する」を押して、初級のクイズ（4問）に答えると獲得' : text
+      return `<li class="${status} tier-${index + 1}"><b>${label}</b><span>${note}</span><small>${stage > index ? '獲得済み' : sealed ? `${icon.lock}未解放` : stage === index ? '次はここ' : ''}</small></li>`
     }).join('')}</ol><p class="vs-page-rule">${esc(QUIZ_RULE)}</p>${open || stage >= 3 ? '' : `<p class="vs-page-sealed">${icon.lock}<span>${esc(stage === 2 ? window.MeguruLearningPages.STAGES_LOCKED_MESSAGE.replace('中級・上級', '上級') : window.MeguruLearningPages.STAGES_LOCKED_MESSAGE)}</span></p>`}`
   }
 
@@ -757,8 +759,8 @@
     // クイズのあるページは、1ページずつクイズに答えて受け取る
     if (done && page.some) return `まだ受け取っていないページが${page.missing.length}枚あります。クイズに答えると、1ページずつエコーの本に加わります。`
     if (done) return count > 1 ? `この動画の学びのページは${count}枚です。初級のクイズに答えると、1ページずつエコーの本に加わります。` : '初級のクイズに答えると、エコーの本に加わります。'
-    if (page.some) return `動画を見終えてタスクを完了すると、まだ受け取っていない${page.missing.length}枚のクイズに進みます。`
-    return count > 1 ? `動画を見終えてタスクを完了すると、初級のクイズに進みます（この動画の学びのページは${count}枚。1ページずつ答えます）。` : '動画を見終えてタスクを完了すると、初級のクイズに進みます。答えると、エコーの本に加わります。'
+    if (page.some) return `「タスクを完了する」を押すと、まだ受け取っていない${page.missing.length}枚のクイズに進みます。答えて提出すると、タスクが完了します。`
+    return count > 1 ? `「タスクを完了する」を押すと、初級のクイズに進みます（この動画の学びのページは${count}枚。1ページずつ答えます）。答えて提出すると、タスクが完了します。` : '「タスクを完了する」を押すと、初級のクイズに進みます。答えて提出すると、タスクが完了し、エコーの本に加わります。'
   }
 
   // 「学びのページ」の欄：複数のページがあるときは、ページごとの段階と、学びの書で読むリンクを並べる
@@ -876,13 +878,13 @@
         <div class="vs-page-copy">
           <h2 id="vs-page-title">${icon.sparkle}<span>「学びのページ」</span></h2>
           <p>${pageCopy(page, done)}</p>
-          ${pageSteps(page.stage || 0, page.pages.some((item) => item.quiz))}
+          ${pageSteps(page.stage || 0, page.pages.some((item) => item.quiz), done)}
           ${pageListHtml(page)}
         </div>
         <div class="vs-page-actions">
           ${page.owned ? `<span class="vs-page-owned">${icon.check}${page.pages.length > 1 ? `${page.pages.length}枚とも` : ''}${PAGE_STAGES[Math.min(3, page.stage || 1) - 1][0]}まで獲得済み</span>` : ''}
           ${quizButtonHtml(task, offers, ' primary')}
-          ${!offers.length && done && plainMissing.length ? `<button type="button" class="primary" id="vs-acquire">${page.some ? `残りの「学びのページ」を受け取る（${plainMissing.length}枚）` : '「学びのページ」を受け取る'}</button>` : ''}
+          ${done && plainMissing.length ? `<button type="button" class="primary" id="vs-acquire">${page.some ? `残りの「学びのページ」を受け取る（${plainMissing.length}枚）` : '「学びのページ」を受け取る'}</button>` : ''}
           ${page.some ? `<a class="secondary" href="../echo-archive/index.html?collection=1&amp;page=${encodeURIComponent(page.target || page.id)}">${icon.book}学びの書で読む</a>` : ''}
         </div>
         <p class="video-learning-error" id="vs-acquire-error" role="alert"></p>
@@ -954,8 +956,9 @@
   }
 
   // ─── タスクの完了と「学びのページ」の獲得 ───
-  // 「タスクを完了する」を押すと、完了を記録し、まだ受け取っていなければ「学びのページ」も獲得する。
-  // そのあと、動画の画面の上（少し透ける幕）で、完了の印 → 動画に完了印がつく → 学びのページの獲得、と演出する。
+  // 「タスクを完了する」を押すと、クイズのあるページがあれば、まず初級のクイズを開く（提出したときに完了を記録し、ページを獲得する）。
+  // クイズのないページだけなら、すぐに完了を記録してページを獲得する。
+  // どちらも、動画の画面の上（少し透ける幕）で、完了の印 → 動画に完了印がつく → 学びのページの獲得、と演出する。
   // 次の一歩は物語の進み具合で変わる：シーン3のあとに最初に獲得したページはシーン4で届け、
   // シーン4のあとは、獲得したページをエコーに与える（learning-loop で本にページを綴じる映像を再生し、すみかへ戻る）。
   const ARCHIVE_KEY = 'meguru-echo-archive-v1'
@@ -1017,13 +1020,24 @@
       return
     }
     const missing = api ? pageStates(task).missing : []
-    // クイズのあるページは、完了の印のあとにクイズへ進み、答えて提出したときに受け取る。
+    // クイズのあるページは、まずクイズを開く。答えて提出したときにタスクを完了し、
+    // 完了の印 → 「学びのページ」の獲得、の順に見せる（クイズを閉じたときは、タスクは未完了のまま）。
     // クイズのないページ（動画の概要から作ったページなど）だけ、これまでどおり完了と同時に受け取る
     const quizCount = missing.filter((page) => page.quiz).length
     const pending = missing.filter((page) => !page.quiz)
     const loads = pending.filter((page) => page.entry)
     const errorText = document.getElementById('vs-acquire-error')
     if (errorText) errorText.textContent = ''
+    if (quizCount && !site.isCompleted(id)) {
+      completing.add(id)
+      // 動画を止め、全画面を解いてから、クイズを開く
+      void stopVideoThen(() => player?.pause?.(), () => {
+        completing.delete(id)
+        if (!currentTask || String(currentTask.id) !== id || celebration || quizSession) return
+        openQuizSession(task, 1, { afterVideo: true, completing: true })
+      })
+      return
+    }
     if (!loads.length) {
       finishTask(task, pending, new Map(), quizCount)
       return
@@ -1242,8 +1256,8 @@
     const state = {
       story: true, frame, stamp: stamp || null, title: title || '', nextLabel: nextLabel || '次へ進む', note: note || '', onNext,
       task: null, acquired: true, step: 'story', animations: [], done: false,
-      // quiz … クイズを提出したあと（完了の印を省き、ページの獲得から見せる）
-      quiz: Boolean(quiz), skipCheck: Boolean(quiz),
+      // quiz … クイズを提出したあと（完了の印 → ページの獲得、の順に見せる）
+      quiz: Boolean(quiz),
     }
     celebration = state
     void playCelebration(state)
@@ -1320,7 +1334,7 @@
     })
     root.querySelector('.vs-celebrate-page')?.setAttribute('data-tier', String(tier))
     root.querySelector('.vs-celebrate-kicker').textContent = state.quiz ? 'クイズの提出お疲れ様でした' : state.story ? '動画学習お疲れ様でした' : 'タスク完了・動画学習お疲れ様でした'
-    root.querySelector('.vs-celebrate-done').innerHTML = `${icon.check}${state.story ? '学習完了' : 'タスク完了'}`
+    root.querySelector('.vs-celebrate-done').innerHTML = `${icon.check}${state.doneLabel || (state.story ? '学習完了' : 'タスク完了')}`
     const note = root.querySelector('[data-celebrate-note]')
     const next = root.querySelector('[data-celebrate-next]')
     const stay = root.querySelector('[data-celebrate-stay]')
@@ -1419,13 +1433,6 @@
 
     // ① 完了の印：円が描かれ、チェックが入り、光の輪と粒が広がる
     const origin = celebrationOrigin(state)
-    // クイズを提出したあとは、完了の印（動画を見終えたときに済んでいる）を省き、ページの獲得から見せる
-    if (state.skipCheck) {
-      root.classList.add('is-check', 'is-stamped')
-      if (stamp) stamp.hidden = !(state.story || (state.task && site.isCompleted(state.task.id)))
-      await playReward(root, state, origin, run, still, alive)
-      return
-    }
     const size = Math.round(Math.max(92, Math.min(148, (origin.rect?.height || 320) * 0.46)))
     root.style.setProperty('--check-x', `${origin.x.toFixed(1)}px`)
     root.style.setProperty('--check-y', `${origin.y.toFixed(1)}px`)
@@ -1496,7 +1503,7 @@
     }
 
     if (!state.acquired) {
-      // すでに受け取っていたページなら、完了の印だけで閉じる。クイズのあるページがあれば、続けてクイズへ
+      // すでに受け取っていたページなら、完了の印だけで閉じる（完了済みのタスクにクイズのページが残っていれば、続けてクイズへ）
       await wait(still ? 250 : 520)
       if (!alive()) return
       closeAfterCheck(state)
@@ -1584,7 +1591,7 @@
   }
 
   // ─── 学びのページ獲得前クイズ ───
-  // 動画を見終えたら（タスクを完了したら）、その動画の「学びのページ」ごとにクイズ（選択式3問・記述式1問）に答える。
+  // 「タスクを完了する」を押したら（動画を最後まで見たときも）、その動画の「学びのページ」ごとにクイズ（選択式3問・記述式1問）に答える。
   // 4問すべてに答えて提出すると、正解の数にかかわらず、その級のページを獲得する。複数のページがある動画は1ページずつ。
   // 中級・上級のクイズは、物語のシーン5のあと、動画の一覧と動画の画面の「中級（上級）のクイズに答える」から始める。
   // 答えは学びの書とは別の記録（MeguruLearningPages.QUIZ_KEY）に、ページと級ごとに残す
@@ -1662,7 +1669,8 @@
     })
   }
 
-  // 動画の画面で、その級のクイズを始める。options … afterVideo（動画を見終えた直後）／bookId（このページから始める。学びの書で選んだページ）
+  // 動画の画面で、その級のクイズを始める。options … afterVideo（動画を見終えた直後）／bookId（このページから始める。学びの書で選んだページ）／
+  // completing（「タスクを完了する」から開いた初級のクイズ。提出したときにタスクを完了する）
   function openQuizSession(task, stage, options = {}) {
     const api = window.MeguruLearningPages
     if (!task || !api?.quizAvailable || ![1, 2, 3].includes(stage)) return false
@@ -1673,8 +1681,9 @@
       showToast(api.STAGES_LOCKED_MESSAGE)
       return false
     }
-    if (stage === 1 && !site.isCompleted(task.id)) {
-      showToast('動画を見終えてタスクを完了すると、初級のクイズに答えられます。')
+    const completesTask = stage === 1 && Boolean(options.completing) && !site.isCompleted(task.id)
+    if (stage === 1 && !site.isCompleted(task.id) && !completesTask) {
+      showToast('動画の画面で「タスクを完了する」を押すと、初級のクイズに答えられます。')
       return false
     }
     const archive = readArchive()
@@ -1698,7 +1707,7 @@
     const done = quizPages.filter((item) => item.stage >= stage).length
     quizSession = {
       task, stage, page, title: page.title || page.id, total: Math.max(quizPages.length, done + 1), number: done + 1,
-      afterVideo: Boolean(options.afterVideo), story: false,
+      afterVideo: Boolean(options.afterVideo), completing: completesTask, story: false,
       quiz: null, quizStage: null, sourceBook: null, loadError: '',
       step: 'intro', back: null, picks: [], written: '', result: null, returnFocus: document.activeElement,
     }
@@ -1805,9 +1814,8 @@
     const session = quizSession
     if (!session || session.busy) return
     if (session.step === 'result') {
-      if (session.story) return
-      closeQuiz()
-      showToast(`「学びのページ」（${STAGE_NAMES[session.stage - 1]}）を獲得しました`)
+      // 提出したあとは、閉じても「学びのページを受け取る」と同じく、完了の印 → ページの獲得を見せる
+      if (!session.story) receiveQuizPage()
       return
     }
     const answered = session.picks.some(Boolean) || window.MeguruLearningPages.quizWritten(session.written)
@@ -1826,6 +1834,7 @@
       const back = session.returnFocus
       if (document.activeElement === document.body && back && back !== document.body && back.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true })
     }
+    else if (session?.completing) showToast('タスクはまだ完了していません。「タスクを完了する」を押すと、もう一度クイズに答えられます。')
     else if (session) showToast(`${STAGE_NAMES[session.stage - 1]}のクイズは、あとで動画の一覧や動画の画面から答えられます。`)
   }
 
@@ -1853,13 +1862,14 @@
       dot.className = step === 'result' || index < position ? 'is-done' : index === position ? 'is-current' : ''
     })
     root.querySelector('.vs-quiz-dots').hidden = step === 'intro'
-    root.querySelector('[data-quiz-close]').hidden = session.story && step === 'result'
+    // 提出したあとの結果の画面では、閉じるボタンを出さない（「学びのページを受け取る」で進む）
+    root.querySelector('[data-quiz-close]').hidden = step === 'result'
     root.dataset.step = String(step)
     if (step === 'intro') body.innerHTML = quizIntroHtml(session)
     else if (step === 'leave') body.innerHTML = `
       <div class="vs-quiz-leave">
         <p class="vs-quiz-lead" data-quiz-focus tabindex="-1">クイズをやめますか？</p>
-        <p>ここまでの答えは保存されません。${session.story ? 'もう一度「学習を完了する」を押すと、はじめから答えられます。' : 'あとで動画の一覧や動画の画面から、はじめから答えられます。'}</p>
+        <p>ここまでの答えは保存されません。${session.story ? 'もう一度「学習を完了する」を押すと、はじめから答えられます。' : session.completing ? 'タスクも未完了のままです。もう一度「タスクを完了する」を押すと、はじめから答えられます。' : 'あとで動画の一覧や動画の画面から、はじめから答えられます。'}</p>
       </div>
       <div class="vs-quiz-actions"><button type="button" class="secondary" data-quiz-leave>やめる</button><button type="button" class="primary" data-quiz-resume>答えを続ける</button></div>`
     else if (typeof step === 'number' && step < 3) body.innerHTML = quizChoiceHtml(session, step)
@@ -1884,7 +1894,7 @@
           <li><b>記述式</b><span>1問　自分の言葉で書きます</span></li>
         </ul>
         <p class="vs-quiz-rule">${icon.sparkle}<span>${esc(QUIZ_RULE)}</span></p>
-        ${session.total > 1 ? `<p class="vs-quiz-note">この動画の学びのページは${session.total}枚です。1ページずつ答えます。</p>` : ''}
+        ${session.completing || session.story || session.total > 1 ? `<p class="vs-quiz-note">${session.story ? '提出すると、学習が完了します。' : session.completing ? '提出すると、タスクが完了します。' : ''}${session.total > 1 ? `この動画の学びのページは${session.total}枚です。1ページずつ答えます。` : ''}</p>` : ''}
         ${session.loadError ? `<p class="video-learning-error" role="alert">${esc(session.loadError)}</p>` : ''}
       </div>
       <div class="vs-quiz-actions">
@@ -2043,6 +2053,8 @@
     let firstStoryPage = false
     let content = null
     let step = 'none'
+    let completedNow = false
+    let extraPages = 0
     try {
       const record = api.recordQuizResult(localStorage.getItem(api.QUIZ_KEY), { bookId, stage, quizRev: session.page.quiz?.quiz || '', picks: session.picks, correct: score.correct, written, submittedAt: iso })
       localStorage.setItem(api.QUIZ_KEY, JSON.stringify(record))
@@ -2081,6 +2093,26 @@
         }
       }
       const progress = site.taskProgress(session.task.id)
+      completedNow = !progress.completedAt
+      if (completedNow) {
+        // これまでどおり、タスクの完了と同時に、クイズのないページ（読み込みの要らないもの）も受け取る
+        let current = api.migrateArchive(JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}'))
+        const plain = pageStates(session.task, current).missing.filter((page) => !page.quiz && !page.entry)
+        for (const page of plain) {
+          if (page.book && !(current.catalogBooks || []).some((item) => item.id === page.id)) {
+            current = { ...current, catalogBooks: [{ ...page.book, discoveredAt: iso }, ...(current.catalogBooks || [])] }
+          }
+          const acquired = api.acquireInitialPage(current, now, page.id, {})
+          if (acquired.error || !acquired.book) throw new Error(acquired.error || '学びのページを保存できません')
+          current = acquired.state
+        }
+        if (plain.length) {
+          localStorage.setItem(ARCHIVE_KEY, JSON.stringify(current))
+          const books = api.migrateArchive(JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}')).books || []
+          if (plain.some((page) => !books.some((item) => item.id === page.id && api.acquiredStage(item) >= 1))) throw new Error('学びのページの保存確認に失敗')
+          extraPages = plain.length
+        }
+      }
       site.updateTaskProgress(session.task.id, { learningPageAt: iso, ...(progress.completedAt ? {} : { completedAt: iso }) })
     } catch (caught) {
       try {
@@ -2093,30 +2125,35 @@
       return { error: message }
     }
     ownedBooksCache = null
-    return { score, step, firstStoryPage, content }
+    return { score, step, firstStoryPage, content, completedNow, extraPages }
   }
 
-  // 結果のあと「学びのページを受け取る」：クイズを閉じ、獲得の演出（③のページの獲得）を見せる。
+  // 結果のあと「学びのページを受け取る」：クイズを閉じ、完了の印 → 「学びのページ」の獲得、の順に演出する。
+  // 完了の印は、この提出でタスクを完了したときは「タスク完了」、それ以外（2枚目・中級・上級）は「クイズ完了」。
   // この動画に、同じ級で答えていないページが残っていれば、演出のあとに「次のクイズへ（k/n）」を出す
   function receiveQuizPage() {
     const session = quizSession
     if (!session || session.step !== 'result') return
-    closeQuiz()
     if (session.story) {
+      closeQuiz()
       session.onDone?.()
       return
     }
     const outcome = session.outcome || {}
     const remaining = quizQueue(session.task, session.stage).length
     const state = {
-      task: session.task, quiz: true, skipCheck: true, stage: session.stage,
-      acquired: true, acquiredCount: 1, step: outcome.step || storyNextStep(), bookId: session.page.id,
+      task: session.task, quiz: true, stage: session.stage, doneLabel: outcome.completedNow ? 'タスク完了' : 'クイズ完了',
+      acquired: true, acquiredCount: 1 + (outcome.extraPages || 0), step: outcome.step || storyNextStep(), bookId: session.page.id,
       firstStoryPage: Boolean(outcome.firstStoryPage), content: outcome.content || null, pageTitle: session.title,
       remaining, total: Math.max(session.total, session.number + remaining), nextNumber: session.number + 1,
       animations: [], done: false,
     }
+    // 演出を先に決めてからクイズを閉じる（「次のタスクへ」は、演出を閉じたあとに出す）
     celebration = state
-    void playCelebration(state)
+    closeQuiz()
+    if (currentTask && site.sameId(currentTask.id, session.task.id)) renderTaskDynamic(currentTask)
+    // 動画を止め、全画面を解いてから演出を始める
+    void stopVideoThen(() => player?.pause?.(), () => { if (celebration === state) void playCelebration(state) })
   }
 
   // ─── 動画プレイヤー（再生位置の保存・続きから再生・98％で視聴完了・最後まで見たらタスク完了） ───
@@ -2185,7 +2222,7 @@
     if (toggleButton && !site.isCompleted(active.taskId)) toggleButton.classList.add('is-ready')
   }
 
-  // 動画を最後まで見たら、自動でタスクを完了にして「学びのページ」を獲得する（獲得の演出も流す）。
+  // 動画を最後まで見たら、自動で「タスクを完了する」を押したときと同じにする（クイズのあるページなら、クイズを開く）。
   // 1回の再生につき一度だけ。すでに完了済みのタスクや、演出の途中では何もしない。
   function autoCompleteAfterWatching(active) {
     markWatched(active)

@@ -216,7 +216,7 @@ function TaskEditor({ data, task, initialCategory, books, drivePages, onCancel, 
             {publishedBooks.map((book) => <option key={book.id} value={book.id}>{book.title}（{book.id}）</option>)}
             {form.learningBookId && !publishedBooks.some((book) => book.id === form.learningBookId) && <option value={form.learningBookId}>{form.learningBookId}（このブラウザでは未登録）</option>}
           </select>
-          <small className="vsm-hint">会員が「学習を完了する」を押したときに、エコーの本に加わるページです。{driveCount ? (form.learningBookId ? `選んだページのほかに、この動画のGoogleドライブのページ${driveCount}枚も渡します。` : 'この動画のGoogleドライブのページをすべて渡します。') : ''}</small>
+          <small className="vsm-hint">会員が動画の画面で「タスクを完了する」を押したときに、エコーの本に加わるページです（クイズのあるページは、続けて初級のクイズに答えて提出したときに加わります）。{driveCount ? (form.learningBookId ? `選んだページのほかに、この動画のGoogleドライブのページ${driveCount}枚も渡します。` : 'この動画のGoogleドライブのページをすべて渡します。') : ''}</small>
         </label>
         <label className="vsm-field"><span className="vsm-label">表示順（数値が小さいほど上に表示）</span><input type="number" inputMode="numeric" value={form.sortOrder} onChange={(event) => set('sortOrder', event.target.value)} /></label>
       </div>
