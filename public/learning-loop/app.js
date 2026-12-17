@@ -38,11 +38,8 @@
   const bindingPlay = document.getElementById('loop-binding-play')
   const bindingContinue = document.getElementById('loop-binding-continue')
   let bindingMutedBySystem = false
-  const reviewStage = document.getElementById('loop-review-stage')
-  const reviewPrompt = document.getElementById('loop-review-prompt')
-  const reviewAnswer = document.getElementById('loop-review-answer')
-  const reviewError = document.getElementById('loop-review-error')
-  const reviewSubmit = document.getElementById('loop-review-submit')
+  // 獲得済みの動画で出す、動画会員サイトのクイズ（中級・上級の獲得）へのリンク
+  const quizLink = document.getElementById('loop-quiz-link')
 
   let vimeoPlayer = null
   let vimeoSdkLoading = null
@@ -53,7 +50,6 @@
   let bindingEffect = null
   let videoCompletionFallback = false
   let previewVitality = 25
-  let previewOwnedStage = 0
 
   function initialProgress() {
     return { version: 1, sequence: 3, stage: 'video', videoEnded: false, currentPageId: null, activeContentId: ACTIVE_CONTENT_ID }
@@ -74,7 +70,8 @@
       ...saved,
       activeContentId: ACTIVE_CONTENT_ID,
       sequence: Number.isInteger(saved.sequence) && saved.sequence >= 3 ? saved.sequence : 3,
-      stage: ['video', 'review', 'reward', 'binding', 'result'].includes(saved.stage) ? saved.stage : 'video',
+      // 'review'（以前の再復習の途中）は、再視聴の画面へ戻す。中級・上級は動画会員サイトのクイズで獲得する
+      stage: ['video', 'reward', 'binding', 'result'].includes(saved.stage) ? saved.stage : 'video',
     }
   }
 
@@ -103,6 +100,11 @@
 
   function mainState() { return readJson(MAIN_STORAGE_KEY) }
   function archiveState() { return window.MeguruLearningPages.migrateArchive(readJson(ARCHIVE_STORAGE_KEY)) }
+  // この動画のページを、どの段階まで獲得しているか（下見では、いつも未獲得として扱う）
+  function ownedStageOf() {
+    if (PREVIEW_MODE) return 0
+    return Number(archiveState().books?.find((item) => item.id === ACTIVE_BOOK_ID)?.acquiredStage) || 0
+  }
   // このページをエコーにすでに与えているか（学びの書からの一括付与など、ほかの経路で与えた分も含める）
   function pageAlreadyGiven(given, eventId, stage) {
     const scene4BookId = readJson(SCENE4_STORAGE_KEY).learningContent?.id || INITIAL_BOOK_ID
@@ -244,7 +246,9 @@
 
   function enableAcquisition() {
     acquireButton.disabled = false
-    playbackStatus.textContent = '動画の再生完了を確認しました。学習を完了すると、ページと生命力を自動保存します。'
+    playbackStatus.textContent = ownedStageOf() > 0
+      ? '動画の再生完了を確認しました。'
+      : '動画の再生完了を確認しました。学習を完了すると、ページと生命力を自動保存します。'
   }
 
   function handleVideoEnded() {
@@ -329,6 +333,23 @@
     return !PREVIEW_MODE && ownedStage > 0 && ownedStage < 3 && typeof api?.stagesUnlocked === 'function' && !api.stagesUnlocked()
   }
 
+  // 中級・上級は、動画会員サイトでその級の「学びのページ獲得前クイズ」に答えて獲得する（この画面の再学習では獲得しない）。
+  // 次の級のクイズに答えられるときは、その級（2 か 3）を返す。答えられないとき（未獲得・上級まで獲得済み・未解放）は 0
+  function availableQuizStage(ownedStage) {
+    if (PREVIEW_MODE || ownedStage < 1 || ownedStage >= 3 || stagesLocked(ownedStage)) return 0
+    const api = window.MeguruLearningPages
+    const stage = ownedStage + 1
+    // クイズのないページ（動画の説明から作ったページ・管理者が作ったページ）は、初級だけ
+    const owned = (archiveState().books || []).find((book) => book.id === ACTIVE_BOOK_ID)
+    if (typeof api?.hasQuiz === 'function' && !api.hasQuiz(owned)) return 0
+    if (typeof api?.quizAvailable === 'function' && !api.quizAvailable(archiveState(), ACTIVE_BOOK_ID, stage).ok) return 0
+    return stage
+  }
+
+  function quizUrl(stage) {
+    return `${window.__SITE_ROOT__ || '/'}video-learning/index.html#quiz=${encodeURIComponent(ACTIVE_BOOK_ID)}&stage=${stage}`
+  }
+
   function acquirePage() {
     if (progress.stage !== 'video') return
     const content = learningContent()
@@ -336,17 +357,13 @@
       videoError.textContent = '教材の本文を確認できませんでした。管理者にお問い合わせください。'
       return
     }
-    const ownedStage = PREVIEW_MODE ? previewOwnedStage : Number(archiveState().books?.find((item) => item.id === ACTIVE_BOOK_ID)?.acquiredStage) || 0
-    if (ownedStage >= 3 || stagesLocked(ownedStage)) {
-      // すべて獲得済みの動画（と、中級・上級が解放される前の動画）は再視聴だけに留め、ページと生命力を重複付与しない。
+    if (ownedStageOf() > 0) {
+      // 獲得済みの動画は再視聴だけに留め、ページと生命力を重複付与しない。
+      // 中級・上級は、動画会員サイトでその級のクイズに答えて獲得する（画面の案内とリンクは render で出す）
       window.location.assign(((window.__SITE_ROOT__||'/')+'video-learning/index.html?mode=loop'))
       return
     }
     acquireButton.disabled = true
-    if (ownedStage > 0) {
-      startReviewLearning()
-      return
-    }
     const now = new Date().toISOString()
     const eventId = pageId()
     const before = currentVitality()
@@ -398,147 +415,30 @@
     render()
   }
 
-  function renderReview() {
-    const archive = archiveState()
-    const book = [...(archive.books || []), ...(archive.catalogBooks || [])].find((item) => item.id === ACTIVE_BOOK_ID) || window.MeguruLearningPages.DEFAULT_BOOK
-    const ownedStage = PREVIEW_MODE ? previewOwnedStage : Number(book?.acquiredStage) || 0
-    const target = Math.min(3, ownedStage + 1)
-    const question = book?.questions?.find((item) => item.number === target + 2)
-    reviewStage.textContent = `${target === 2 ? '中級' : '上級'}の学びのページを獲得できます`
-    reviewPrompt.textContent = question?.prompt || ''
-    reviewAnswer.value = progress.reviewDraft || ''
-    const locked = stagesLocked(ownedStage)
-    reviewError.textContent = locked ? window.MeguruLearningPages.STAGES_LOCKED_MESSAGE : question ? '' : 'この段階の復習問題が未設定です。管理者にお問い合わせください。'
-    reviewSubmit.disabled = !question || locked
-    showScreen('loop-review')
-  }
-
-  function startReviewLearning() {
-    const now = new Date().toISOString()
-    if (PREVIEW_MODE) {
-      progress = { ...progress, stage: 'review', reviewSessionId: 'preview-review', reviewDraft: '', videoEnded: true }
-      renderReview()
-      return
-    }
-    const archiveRaw = localStorage.getItem(ARCHIVE_STORAGE_KEY)
-    try {
-      const api = window.MeguruLearningPages
-      const started = api.beginReview(archiveState(), ACTIVE_BOOK_ID, new Date(now))
-      if (!started.session) throw new Error(started.error || '再学習を開始できません')
-      const marked = api.markRelearned(started.state, started.session.id, new Date(now))
-      if (!marked.session) throw new Error(marked.error || '再学習を保存できません')
-      localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(marked.state))
-      if (!archiveState().reviewSessions?.find((item) => item.id === marked.session.id)?.relearnedAt) throw new Error('再学習の保存確認に失敗')
-      if (!persistProgress({ stage: 'review', reviewSessionId: marked.session.id, reviewDraft: '', videoEnded: true })) throw new Error('復習画面を保存できません')
-    } catch {
-      restoreKey(ARCHIVE_STORAGE_KEY, archiveRaw)
-      progress = readProgress()
-      acquireButton.disabled = false
-      videoError.textContent = '再学習を開始できませんでした。現在の進行を維持しています。もう一度お試しください。'
-      return
-    }
-    destroyVimeoPlayer()
-    activeVideoKey = ''
-    renderReview()
-  }
-
-  function submitReviewAnswer() {
-    if (progress.stage !== 'review') return
-    const answer = reviewAnswer.value.trim()
-    progress.reviewDraft = answer
-    if (!answer) {
-      reviewError.textContent = '回答を入力してください。入力した内容はそのまま残ります。'
-      return
-    }
-    const archive = archiveState()
-    const book = (archive.books || []).find((item) => item.id === ACTIVE_BOOK_ID) || window.MeguruLearningPages.DEFAULT_BOOK
-    const target = PREVIEW_MODE ? previewOwnedStage + 1 : Number(book?.acquiredStage) + 1
-    const question = book?.questions?.find((item) => item.number === target + 2)
-    if (!question) {
-      reviewError.textContent = 'この段階の質問が見つかりません。入力内容を保持しています。'
-      return
-    }
-    const now = new Date().toISOString()
-    if (PREVIEW_MODE) {
-      const before = previewVitality
-      previewVitality = Math.min(100, before + 25)
-      previewOwnedStage = target
-      progress = { ...progress, stage: 'reward', currentPageId: ACTIVE_BOOK_ID, learningEventId: `${pageId()}-STAGE-${target}`, acquiredAt: now, resultBefore: before, resultAfter: previewVitality, givenAt: now, earnedStage: target }
-      destroyVimeoPlayer()
-      activeVideoKey = ''
-      render()
-      return
-    }
-
-    const archiveRaw = localStorage.getItem(ARCHIVE_STORAGE_KEY)
-    const mainRaw = localStorage.getItem(MAIN_STORAGE_KEY)
-    const loopRaw = localStorage.getItem(LOOP_STORAGE_KEY)
-    try {
-      const api = window.MeguruLearningPages
-      const result = api.submitAnswer(archive, {
-        bookId: ACTIVE_BOOK_ID,
-        questionId: question.id,
-        purpose: 'review',
-        reviewSessionId: progress.reviewSessionId,
-        answer,
-        now,
-      })
-      if (!result.record) throw new Error(result.error || '回答を保存できません')
-      localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(result.state))
-      const savedBook = archiveState().books?.find((item) => item.id === ACTIVE_BOOK_ID)
-      if (!savedBook || savedBook.acquiredStage < target || !savedBook.pageAcquisitions?.some((item) => item.stage === target)) throw new Error('次の段階の保存確認に失敗')
-
-      const before = currentVitality()
-      const eventId = `${pageId()}-STAGE-${target}`
-      const main = mainState()
-      const given = Array.isArray(main.dragonGivenBookIds) ? [...main.dragonGivenBookIds] : []
-      const alreadyGiven = pageAlreadyGiven(given, eventId, target)
-      const after = alreadyGiven ? before : Math.min(100, before + 25)
-      writeVitality(main, after, now)
-      main.dragonGivenBookIds = given.includes(eventId) ? given : [...given, eventId]
-      localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(main))
-
-      const next = { ...progress, stage: 'reward', currentPageId: ACTIVE_BOOK_ID, learningEventId: eventId, acquiredAt: now, resultBefore: before, resultAfter: after, givenAt: now, earnedStage: target, updatedAt: now }
-      localStorage.setItem(LOOP_STORAGE_KEY, JSON.stringify(next))
-      if (savedVitality(mainState()) !== after || !mainState().dragonGivenBookIds?.includes(eventId) || readJson(LOOP_STORAGE_KEY).stage !== 'reward') throw new Error('生命力の保存確認に失敗')
-      progress = next
-    } catch {
-      restoreKey(ARCHIVE_STORAGE_KEY, archiveRaw)
-      restoreKey(MAIN_STORAGE_KEY, mainRaw)
-      restoreKey(LOOP_STORAGE_KEY, loopRaw)
-      progress = readProgress()
-      progress.reviewDraft = answer
-      reviewAnswer.value = answer
-      reviewError.textContent = '回答やページを保存できませんでした。入力内容はそのまま残っています。もう一度お試しください。'
-      return
-    }
-    reviewError.textContent = ''
-    destroyVimeoPlayer()
-    activeVideoKey = ''
-    render()
-  }
-
   // 動画会員サイトのタスクで獲得したページを、エコーに与える（?from=video-site&give=1）。
   // 動画の視聴とページの獲得、「与える」ボタンは動画会員サイトで済んでいるので、ここでは生命力を記録して、
   // すぐに本へページを綴じる映像（binding）を再生する。生命力は、同じページで二重に増えないようにする。
+  // &stage=2|3 … クイズで獲得した中級・上級のページを与える（省略すると初級）。記録IDは「本のID-LOOP-連番-STAGE-段階」
   function prepareGiftFromVideoSite() {
     // 前に与えたページの記録（結果・与える前・映像の途中）が残っていても、その分の生命力は記録済みなので、
-    // 新しいページのために次の学習へ進めてから与える。復習の途中だけは、回答を消さないようにそのまま残す。
+    // 新しいページのために次の学習へ進めてから与える。
     if (['reward', 'binding', 'result'].includes(progress.stage)) {
       progress = { ...initialProgress(), sequence: progress.sequence + 1 }
     }
     if (progress.stage !== 'video') return
+    const requested = Number(pageParams.get('stage'))
+    const stage = requested === 2 || requested === 3 ? requested : 1
     const book = archiveState().books?.find((item) => item.id === ACTIVE_BOOK_ID)
-    if (!book || !(Number(book.acquiredStage) >= 1)) return
+    if (!book || !(Number(book.acquiredStage) >= stage)) return
     const now = new Date().toISOString()
-    const eventId = pageId()
+    const eventId = stage === 1 ? pageId() : `${pageId()}-STAGE-${stage}`
     const before = currentVitality()
     const mainRaw = localStorage.getItem(MAIN_STORAGE_KEY)
     const loopRaw = localStorage.getItem(LOOP_STORAGE_KEY)
     try {
       const main = mainState()
       const given = Array.isArray(main.dragonGivenBookIds) ? [...main.dragonGivenBookIds] : []
-      const alreadyGiven = pageAlreadyGiven(given, eventId, 1)
+      const alreadyGiven = pageAlreadyGiven(given, eventId, stage)
       const after = alreadyGiven ? before : Math.min(100, before + 25)
       writeVitality(main, after, now)
       main.dragonGivenBookIds = given.includes(eventId) ? given : [...given, eventId]
@@ -626,33 +526,38 @@
 
   function render() {
     const content = learningContent()
-    const ownedStage = PREVIEW_MODE ? previewOwnedStage : Number(archiveState().books?.find((item) => item.id === ACTIVE_BOOK_ID)?.acquiredStage) || 0
-    const locked = stagesLocked(ownedStage)
-    sequenceText.textContent = ownedStage >= 3 || locked
+    const api = window.MeguruLearningPages
+    const ownedStage = ownedStageOf()
+    const quizzable = typeof api?.hasQuiz !== 'function' || api.hasQuiz((archiveState().books || []).find((book) => book.id === ACTIVE_BOOK_ID))
+    const locked = quizzable && stagesLocked(ownedStage)
+    const quizStage = availableQuizStage(ownedStage)
+    const ownedLabel = ownedStage === 2 ? '中級' : '初級'
+    sequenceText.textContent = ownedStage > 0
       ? `動画 ${progress.sequence}・この動画は再視聴できます`
       : `動画 ${progress.sequence}・学習完了後に学びのページを獲得できます`
-    acquireButton.textContent = ownedStage >= 3 || locked ? '学びの庭にもどる' : ownedStage > 0 ? '再学習を完了する' : '学習を完了する'
+    acquireButton.textContent = ownedStage > 0 ? '学びの庭にもどる' : '学習を完了する'
     document.querySelector('.unified-video-note').textContent = ownedStage >= 3
       ? '学びのページはすべて獲得済みです。再視聴しても、ページと生命力が重複して増えることはありません。'
       : locked
-        ? `${ownedStage === 2 ? '中級' : '初級'}まで学びのページを獲得済みです。${ownedStage === 2 ? window.MeguruLearningPages.STAGES_LOCKED_MESSAGE.replace('中級・上級', '上級') : window.MeguruLearningPages.STAGES_LOCKED_MESSAGE}それまでは、再視聴だけできます。`
+        ? `${ownedLabel}まで学びのページを獲得済みです。${ownedStage === 2 ? api.STAGES_LOCKED_MESSAGE.replace('中級・上級', '上級') : api.STAGES_LOCKED_MESSAGE}それまでは、再視聴だけできます。`
+      : ownedStage > 0 && !quizzable
+        ? '初級の学びのページを獲得済みです。このページは初級だけのページで、中級・上級のクイズはありません。再視聴しても、ページと生命力が重複して増えることはありません。'
       : ownedStage > 0
-        ? '動画を最後まで再生しなくても、再学習を完了できます。次の復習に回答すると、次の段階の学びのページを獲得できます。'
+        ? `${ownedLabel}まで学びのページを獲得済みです。${api.REVIEW_RETIRED_MESSAGE || '中級・上級の学びのページは、動画会員サイトでその級のクイズに答えると獲得できます。'}再視聴しても、ページと生命力が重複して増えることはありません。`
         : '動画を最後まで再生しなくても、学習を完了できます。完了すると、初級ページ・質問候補・生命力を自動で保存します。'
+    if (quizLink) {
+      quizLink.hidden = !quizStage
+      if (quizStage) {
+        quizLink.href = quizUrl(quizStage)
+        quizLink.textContent = `動画会員サイトで${quizStage === 2 ? '中級' : '上級'}のクイズに答える`
+      }
+    }
     contentTitle.textContent = content.title
     rewardTitle.textContent = content.title
     rewardSummary.textContent = content.summary
     videoError.textContent = ''
     rewardError.textContent = ''
 
-    if (progress.stage === 'review' && locked) {
-      // 中級・上級が解放される前に始めていた再復習（更新の前に開いていた画面など）は、再視聴だけの画面へ戻す
-      if (!persistProgress({ stage: 'video' })) progress = { ...progress, stage: 'video' }
-    }
-    if (progress.stage === 'review') {
-      renderReview()
-      return
-    }
     if (progress.stage === 'reward') {
       // 贈与前の生命力を表示し、獲得画面で先に回復したように見せない。
       const before = Number.isFinite(progress.resultBefore) ? progress.resultBefore : currentVitality()
@@ -730,11 +635,6 @@
     bindingVideo.muted = false
     bindingVideo.play().catch(() => {})
   })
-  reviewSubmit.addEventListener('click', submitReviewAnswer)
-  reviewAnswer.addEventListener('input', () => {
-    progress.reviewDraft = reviewAnswer.value
-    reviewError.textContent = ''
-  })
 
   window.MeguruStory.bindClickSound(document)
   if (!PREVIEW_MODE) {
@@ -750,8 +650,9 @@
         completeGift({ replace: true })
         return
       }
-      // 再読み込みで準備を繰り返さないよう、URL から give を外す
+      // 再読み込みで準備を繰り返さないよう、URL から give（と、与える段階）を外す
       pageParams.delete('give')
+      pageParams.delete('stage')
       try { window.history.replaceState(null, '', `${window.location.pathname}?${pageParams.toString()}`) } catch { /* 表示は続ける */ }
     }
   }

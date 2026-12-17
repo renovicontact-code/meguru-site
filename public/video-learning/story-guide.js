@@ -6,7 +6,7 @@
 //
 // 中級・上級が解放されたあと（物語のシーン5で学びのページの一覧の案内を終えたあと）は、同じテロップで
 // 中級・上級の獲得のしかたを案内する（tier）。初級（または中級）まで獲得した動画を開いてもらい、
-// 学びのページの獲得条件と「学びの書で読む・再復習する」を順に示す。最後まで読むと、次からは出さない。
+// 学びのページの獲得条件と「中級（上級）のクイズに答える」を順に示す。最後まで読むと、次からは出さない。
 (() => {
   'use strict'
 
@@ -87,7 +87,10 @@
   const tierRow = (info) => menuRoot.querySelector(`.vs-task-row[data-task-id="${CSS.escape(info.taskId)}"]`)
   const guideRow = (info) => isTier(info) ? tierRow(info) : storyRow()
   const taskOpen = () => Boolean(taskSection && !taskSection.hidden)
-  const pageLink = () => taskSection?.querySelector('#vs-task-dynamic .vs-page-actions a[href*="echo-archive"]') || null
+  // 中級・上級の案内で押してもらうボタン（動画の画面の「学びのページ」の欄の、案内している級のクイズに答えるボタン）。
+  // 初級のボタンが並んでいても、案内している級（獲得済みの段階 + 1）のボタンを指す
+  const tierButton = (root, info) => root?.querySelector(`.vs-quiz-button[data-quiz-stage="${Math.min(3, (Number(info?.stage) || 1) + 1)}"]`) || null
+  const pageLink = (current = info) => tierButton(taskSection?.querySelector('#vs-task-dynamic .vs-page-actions'), current)
   const frontIsTarget = (info) => stage.dataset.activeGenre === info.asset
   const homeBusy = () => home.classList.contains('is-intro-pending') || home.classList.contains('is-intro-playing') || home.classList.contains('is-asset-activating')
 
@@ -95,7 +98,7 @@
     if (ceremony && !ceremony.hidden) return null
     // 完了の演出や、実践プランニングのフォームを開いているあいだは、案内を出さない
     // （完了の演出は、はじめて完了したときに作られるので、毎回さがす）
-    if (visible(document.getElementById('vs-celebrate')) || document.body.classList.contains('is-embed-open')) return null
+    if (visible(document.getElementById('vs-celebrate')) || visible(document.getElementById('vs-quiz')) || document.body.classList.contains('is-embed-open')) return null
     if (document.body.classList.contains('is-video-player-open')) return lesson.hidden || isTier(info) ? null : 'lesson'
     if (!menuSection.hidden) {
       if (menuSection.dataset.asset !== info.asset) return 'other-asset'
@@ -104,7 +107,7 @@
     if (taskOpen()) {
       if (!isTier(info)) return null
       // 中級・上級の案内は、案内する動画の画面でだけ出す（ほかの動画を学んでいるときは、じゃまをしない）
-      return taskSection.dataset.taskId === info.taskId && pageLink() ? 'task' : null
+      return taskSection.dataset.taskId === info.taskId && pageLink(info) ? 'task' : null
     }
     if (document.body.classList.contains('is-video-site-open')) return null
     return 'home'
@@ -132,7 +135,7 @@
     const owned = info.stage >= 2 ? '中級' : '初級'
     if (id === 'home') {
       return {
-        intro: [`${name}様、学びのページの中級・上級が解放されました。`, '中級・上級の学びのページを獲得する方法を、ご案内します。', `${owned}まで獲得した動画が「${asset}」の中にあります。`],
+        intro: [`${name}様、学びのページの中級・上級が解放されました。`, '中級・上級の学びのページは、クイズに答えて獲得します。', `${owned}まで獲得した動画が「${asset}」の中にあります。`],
         final: frontIsTarget(info) ? `「${asset}の動画へ進む」を押してください。` : `光っている「${asset}」を押して、手前に回してください。`,
       }
     }
@@ -145,8 +148,8 @@
     if (id === 'menu') {
       const row = tierRow(info)
       return {
-        intro: ['動画ごとの「ページ」の印は、学びのページの段階です。', '左から初級・中級・上級。獲得した段階に色がつきます。'],
-        targets: [null, () => tierRow(info)?.querySelector('.vs-page-level')],
+        intro: ['動画ごとの「ページ」の印は、学びのページの段階です。', '左から初級・中級・上級。獲得した段階に色がつきます。', `動画の下の「${info.stage >= 2 ? '上級' : '中級'}のクイズに答える」からも、クイズを始められます。`],
+        targets: [null, () => tierRow(info)?.querySelector('.vs-page-level'), () => tierButton(tierRow(info)?.closest('.vs-task-item'), info)],
         final: row && collapsedHeadFor(row) ? '光っている見出しを押して、一覧を開いてください。' : `${owned}まで獲得した、光っている動画を押してください。`,
       }
     }
@@ -156,16 +159,16 @@
     const intro = ['「学びのページ」の欄で、この動画の学びのページの獲得条件を確かめられます。']
     const targets = [steps]
     if (info.stage < 2) {
-      intro.push('中級は、学びの書でこの動画を再復習して、復習の問い（Q4）に答えると獲得できます。', '上級は、中級のあと、さらに再復習して、復習の問い（Q5）に答えると獲得できます。')
+      intro.push('中級は、中級のクイズ（選択式3問・記述式1問）に答えると獲得できます。', '上級は、中級のあと、上級のクイズに答えると獲得できます。')
       targets.push(tier(2), tier(3))
     } else {
-      intro.push('中級は獲得済みです。上級は、学びの書でこの動画をさらに再復習して、復習の問い（Q5）に答えると獲得できます。')
+      intro.push('中級は獲得済みです。上級は、上級のクイズ（選択式3問・記述式1問）に答えると獲得できます。')
       targets.push(tier(3))
     }
-    intro.push('答えの正しさは、獲得の条件ではありません。思ったことを、そのまま書いてください。')
+    intro.push('正解の数は、獲得の条件ではありません。4問すべてに答えて提出すると、獲得できます。')
     targets.push(null)
-    const label = pageLink()?.textContent.trim() || '学びの書で読む・再復習する'
-    return { intro, targets, final: `「${label}」を押すと、学びの書で再復習を始められます。` }
+    const label = pageLink(info)?.querySelector('span')?.textContent.trim() || `${info.stage >= 2 ? '上級' : '中級'}のクイズに答える`
+    return { intro, targets, final: `「${label}」を押すと、クイズが始まります。` }
   }
 
   function script(id, info) {
@@ -528,7 +531,7 @@
     if (step === 'lesson' && playReady()) finish()
   }, true)
   window.addEventListener('meguru:lesson-video-play', () => { if (!isTier(info)) finish() })
-  // 中級・上級の案内：「学びの書で読む・再復習する」を押したら、案内を終える
+  // 中級・上級の案内：「中級（上級）のクイズに答える」を押したら、案内を終える
   document.addEventListener('click', (event) => {
     if (!isTier(info) || step !== 'task') return
     const link = pageLink()

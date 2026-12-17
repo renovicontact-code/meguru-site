@@ -165,8 +165,13 @@
     try { value = decodeURIComponent(window.location.hash.slice(1)) } catch { value = '' }
     const asset = value.match(/^asset=([a-z]+)$/)
     if (asset && ASSET_IDS.includes(asset[1])) return { view: 'menu', asset: asset[1] }
-    const task = value.match(/^task=([A-Za-z0-9_-]{1,64})$/)
-    if (task) return { view: 'task', id: task[1] }
+    // #task=12&quiz=2 … 動画の画面を開いて、その級のクイズを始める（動画の一覧のクイズのボタン）
+    // #task=12&quiz=2&page=ECHO-V…-03 … そのページのクイズから始める（学びの書で選んだページ）
+    const task = value.match(/^task=([A-Za-z0-9_-]{1,64})(?:&quiz=([123])(?:&page=(ECHO-V\d{6,}-\d{2}))?)?$/)
+    if (task) return { view: 'task', id: task[1], quiz: task[2] ? Number(task[2]) : 0, page: task[3] || '' }
+    // #quiz=ECHO-V…-01&stage=2 … 学びの書から、そのページのクイズへ（ページの動画を探して開く）
+    const quiz = value.match(/^quiz=(ECHO-V\d{6,}-\d{2})&stage=([123])$/)
+    if (quiz) return { view: 'quiz', bookId: quiz[1], stage: Number(quiz[2]) }
     return { view: 'home' }
   }
 
@@ -185,6 +190,19 @@
   function route() {
     if (celebration) closeCelebration()
     const next = parseHash()
+    // 開いているクイズは、ほかの画面へ移るときに閉じる。同じ動画の画面のまま（クイズを開いたあとの描き直しや、
+    // ボタンを続けて押したとき）は閉じない
+    const keepQuiz = Boolean(quizSession && !quizSession.story && next.view === 'task' && quizSession.task && site.sameId(quizSession.task.id, next.id))
+    if (quizSession && !quizSession.story && !keepQuiz) closeQuiz()
+    if (next.view === 'quiz') {
+      const target = taskForBook(next.bookId)
+      if (target && isPlayable(target)) window.location.replace(`#task=${encodeURIComponent(target.id)}&quiz=${next.stage}&page=${encodeURIComponent(next.bookId)}`)
+      else {
+        showToast(target ? LOCKED_MESSAGE : 'このページの動画が見つかりませんでした。')
+        window.location.replace('#garden-home')
+      }
+      return
+    }
     if (next.view !== 'task') destroyPlayer()
     if (next.view === 'home') {
       currentTask = null
@@ -219,10 +237,26 @@
       openStoryLesson({ replace: true })
       return
     }
+    // 同じ動画の画面のまま、クイズだけを開く（動画を読み込み直さない）
+    const sameTask = currentTask && site.sameId(currentTask.id, task.id) && !taskSection.hidden && taskRoot.querySelector('#vs-task-dynamic')
     currentTask = task
     currentAsset = taskAsset
     setView('task')
-    renderTask(task)
+    if (!sameTask || !(next.quiz || keepQuiz)) renderTask(task)
+    if (next.quiz && !keepQuiz) {
+      // 開いたあとは # からクイズの印を外す（読み込み直しや「戻る」で、もう一度開かないように）
+      window.history.replaceState(null, '', `#task=${encodeURIComponent(task.id)}`)
+      openQuizSession(task, next.quiz, { bookId: next.page })
+    } else if (keepQuiz) window.history.replaceState(null, '', `#task=${encodeURIComponent(task.id)}`)
+  }
+
+  // 学びのページ（書ID）の動画のタスク。管理画面でそのページを選んだタスクを先に、なければ同じ Vimeo 動画のタスク
+  function taskForBook(bookId) {
+    const linked = data.tasks.find((task) => String(task.learningBookId || '').trim() === bookId)
+    if (linked) return linked
+    const entry = typeof site.catalogEntry === 'function' ? site.catalogEntry(bookId) : null
+    if (!entry) return null
+    return data.tasks.find((task) => site.vimeo(task.vimeoEmbedCode)?.id === String(entry.video)) || null
   }
 
   function openAsset(asset) {
@@ -271,7 +305,10 @@
       // page.book は、動画の概要から作るページ（自動ページ）の中身。受け取ったページの写しは owned に分けて持つ（上書きしない）
       const ownedBook = owned.find((item) => item.id === page.id)
       const known = ownedBook || [...(archive.catalogBooks || [])].find((item) => item.id === page.id)
-      return { ...page, owned: ownedBook, stage: ownedBook ? api.acquiredStage(ownedBook) : 0, title: known?.title || page.entry?.title || page.book?.title || '' }
+      // クイズの版は一覧（learning-books/index.js）にある。物語の最初のページ（builtIn）は page.entry がないので、一覧から探す
+      const quizEntry = page.entry || (typeof site.catalogEntry === 'function' ? site.catalogEntry(page.id) : null)
+      const quiz = typeof site.hasQuiz === 'function' && site.hasQuiz(quizEntry) ? quizEntry : null
+      return { ...page, owned: ownedBook, stage: ownedBook ? api.acquiredStage(ownedBook) : 0, title: known?.title || page.entry?.title || page.book?.title || '', quiz }
     })
     // 段階は、受け取ったページのうちいちばん低い段階（まだ受け取っていないページは「残りを受け取る」で示すので、ここには数えない）
     const received = pages.filter((page) => page.stage >= 1)
@@ -288,6 +325,33 @@
     if (!api) return 0
     if (!ownedBooksCache) ownedBooksCache = readArchive()
     return pageStates(task, ownedBooksCache).stage
+  }
+
+  // その級のクイズに、いま答えられるページ（動画のページの順）。初級は動画を完了してから
+  function quizQueue(task, stage, archive = readArchive()) {
+    const api = window.MeguruLearningPages
+    if (!api?.quizAvailable || !isPlayable(task)) return []
+    return pageStates(task, archive).pages.filter((page) => page.quiz && page.stage === stage - 1 && api.quizAvailable(archive, page.id, stage).ok)
+  }
+
+  // 一覧と動画の画面に出すクイズのボタン：いま答えられる級ごとに1つ（初級は、動画を完了したのに受け取っていないページがあるとき）。
+  // 例：物語のあと、1枚目は初級を獲得済み・2〜4枚目は未獲得 → 「初級のクイズに答える 3ページ」と「中級のクイズに答える」
+  function quizOffers(task, archive = readArchive()) {
+    if (!window.MeguruLearningPages?.quizAvailable || !isPlayable(task) || opensStory(task)) return []
+    const offers = []
+    for (const stage of [1, 2, 3]) {
+      if (stage === 1 && !site.isCompleted(task.id)) continue
+      const queue = quizQueue(task, stage, archive)
+      if (queue.length) offers.push({ stage, count: queue.length })
+    }
+    return offers
+  }
+
+  function quizButtonHtml(task, offers, extraClass = '') {
+    return offers.map((offer) => {
+      const name = STAGE_NAMES[offer.stage - 1]
+      return `<button type="button" class="vs-quiz-button tier-${offer.stage}${extraClass}" data-quiz-task="${esc(task.id)}" data-quiz-stage="${offer.stage}">${icon.sparkle}<span>${name}のクイズに答える</span>${offer.count > 1 ? `<small>${offer.count}ページ</small>` : ''}</button>`
+    }).join('')
   }
 
   // 学びのページを、初級・中級・上級のどこまで獲得しているかを、3つの印で見せる
@@ -307,7 +371,9 @@
     const story = opensStory(task)
     const playableNow = storyLocked() && !locked
     const upNext = !playableNow && !done && !locked && nextUpId !== null && site.sameId(task.id, nextUpId)
-    return `<a class="vs-task-row${done ? ' is-complete' : ''}${locked ? ' is-locked' : ''}${playableNow ? ' is-now' : ''}${upNext ? ' is-next' : ''}" href="#task=${encodeURIComponent(task.id)}" data-task-id="${esc(task.id)}"${locked ? ' data-locked="true" aria-disabled="true"' : ''}${story ? ' data-story-open' : ''} style="--vs-icon:${esc(color)}">
+    if (!ownedBooksCache) ownedBooksCache = readArchive()
+    const offers = locked ? [] : quizOffers(task, ownedBooksCache)
+    return `<div class="vs-task-item${offers.length ? ' has-quiz' : ''}"><a class="vs-task-row${done ? ' is-complete' : ''}${locked ? ' is-locked' : ''}${playableNow ? ' is-now' : ''}${upNext ? ' is-next' : ''}" href="#task=${encodeURIComponent(task.id)}" data-task-id="${esc(task.id)}"${locked ? ' data-locked="true" aria-disabled="true"' : ''}${story ? ' data-story-open' : ''} style="--vs-icon:${esc(color)}">
       <span class="vs-task-status" aria-hidden="true">${locked ? icon.lock : done ? icon.check : icon.play}</span>
       <span class="vs-task-main">
         <span class="vs-task-titleline"><span class="vs-task-number">${String(number).padStart(2, '0')}</span><span class="vs-task-title">${esc(task.title)}</span></span>
@@ -315,7 +381,7 @@
       </span>
       <span class="vs-task-arrow" aria-hidden="true">${locked ? '' : icon.right}</span>
       <span class="sr-only">${done ? '（完了）' : ''}${locked ? '（まだ見れません）' : ''}</span>
-    </a>`
+    </a>${offers.length ? `<div class="vs-task-quiz">${quizButtonHtml(task, offers)}</div>` : ''}</div>`
   }
 
   // 物語の続きの動画（シーン4へ進む動画）は一覧にないため、物語の途中だけ一覧の上に「今回の動画」を出して、ここから開く。
@@ -602,7 +668,7 @@
   }
 
   function revealRows(panel) {
-    [...panel.querySelectorAll('.vs-task-row')].forEach((row, index) => {
+    [...panel.querySelectorAll('.vs-task-item')].forEach((row, index) => {
       row.animate([{ opacity: 0, transform: 'translateX(-6px)' }, { opacity: 1, transform: 'translateX(0)' }], { duration: 300, delay: Math.min(index, 8) * 35, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' })
     })
   }
@@ -628,24 +694,38 @@
     return index >= 0 ? ordered[index + 1] || null : null
   }
 
-  // 学びのページの獲得条件。中級・上級は、学びの書で元の動画を再復習して、復習の問いに答えると獲得する。
+  // 学びのページの獲得条件。どの級も「学びのページ獲得前クイズ」（選択式3問と記述式1問）に答えて提出すると獲得する。
+  // 正解の数は問わない。中級・上級は、物語のシーン5のあとに解放される
   const PAGE_STAGES = [
-    ['初級', 'このタスクを完了すると獲得'],
-    ['中級', '初級の獲得後、学びの書でこの動画を再復習し、復習の問い（Q4）に答えると獲得'],
-    ['上級', '中級の獲得後、学びの書でこの動画をさらに再復習し、復習の問い（Q5）に答えると獲得'],
+    ['初級', '動画を見たあと、初級のクイズ（4問）に答えると獲得'],
+    ['中級', '初級の獲得後、中級のクイズ（4問）に答えると獲得'],
+    ['上級', '中級の獲得後、上級のクイズ（4問）に答えると獲得'],
   ]
+  const QUIZ_RULE = '4問すべてに答えると、正解の数にかかわらず、その級の「学びのページ」が手に入ります。'
   // 中級・上級は、物語のシーン5で「学びの書」の案内を最後まで終えると解放される（それまでは獲得できない）
   function stagesOpen() {
     const api = window.MeguruLearningPages
     return typeof api?.stagesUnlocked === 'function' ? api.stagesUnlocked() : true
   }
-  function pageSteps(stage) {
+  // クイズのないページ（動画の概要から自動で作ったページなど）は、初級だけ。「タスクを完了する」で受け取る
+  const PLAIN_PAGE_STAGES = [
+    ['初級', '動画を見て「タスクを完了する」を押すと獲得'],
+    ['中級', 'この動画のページには、中級のクイズがありません'],
+    ['上級', 'この動画のページには、上級のクイズがありません'],
+  ]
+  function pageSteps(stage, quizzable = true) {
+    if (!quizzable) {
+      return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件">${PLAIN_PAGE_STAGES.map(([label, text], index) => {
+        const status = stage > index ? 'is-done' : index > 0 ? 'is-none' : 'is-next'
+        return `<li class="${status} tier-${index + 1}"><b>${label}</b><span>${text}</span><small>${stage > index ? '獲得済み' : index > 0 ? 'クイズなし' : '次はここ'}</small></li>`
+      }).join('')}</ol><p class="vs-page-rule">この動画の学びのページは、初級だけです。</p>`
+    }
     const open = stagesOpen()
     return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件">${PAGE_STAGES.map(([label, text], index) => {
       const sealed = !open && index > 0 && stage <= index
       const status = stage > index ? 'is-done' : sealed ? 'is-sealed' : stage === index ? 'is-next' : ''
       return `<li class="${status} tier-${index + 1}"><b>${label}</b><span>${text}</span><small>${stage > index ? '獲得済み' : sealed ? `${icon.lock}未解放` : stage === index ? '次はここ' : ''}</small></li>`
-    }).join('')}</ol>${open || stage >= 3 ? '' : `<p class="vs-page-sealed">${icon.lock}<span>${esc(stage === 2 ? window.MeguruLearningPages.STAGES_LOCKED_MESSAGE.replace('中級・上級', '上級') : window.MeguruLearningPages.STAGES_LOCKED_MESSAGE)}</span></p>`}`
+    }).join('')}</ol><p class="vs-page-rule">${esc(QUIZ_RULE)}</p>${open || stage >= 3 ? '' : `<p class="vs-page-sealed">${icon.lock}<span>${esc(stage === 2 ? window.MeguruLearningPages.STAGES_LOCKED_MESSAGE.replace('中級・上級', '上級') : window.MeguruLearningPages.STAGES_LOCKED_MESSAGE)}</span></p>`}`
   }
 
   // owned … このタスクのページをすべて受け取った / some … 1枚以上受け取った / stage … 受け取ったページのいちばん低い段階
@@ -666,11 +746,19 @@
 
   function pageCopy(page, done) {
     const count = page.pages.length
+    const quiz = page.missing.some((item) => item.quiz)
     if (page.owned) return count > 1 ? `この動画の学びのページ${count}枚が、エコーの本に加わっています。` : 'エコーの本に加わっています。'
-    if (done && page.some) return `まだ受け取っていないページが${page.missing.length}枚あります。受け取ると、エコーの本に加わります。`
-    if (done) return count > 1 ? `この動画の学びのページ${count}枚を、まだ受け取っていません。受け取ると、エコーの本に加わります。` : 'まだ受け取っていません。受け取ると、エコーの本に加わります。'
-    if (page.some) return `「タスクを完了する」を押すと、まだ受け取っていない${page.missing.length}枚がエコーの本に加わります。`
-    return count > 1 ? `「タスクを完了する」を押すと、この動画の学びのページ${count}枚がエコーの本に加わります。` : '「タスクを完了する」を押すと、エコーの本に加わります。'
+    if (!quiz) {
+      if (done && page.some) return `まだ受け取っていないページが${page.missing.length}枚あります。受け取ると、エコーの本に加わります。`
+      if (done) return count > 1 ? `この動画の学びのページ${count}枚を、まだ受け取っていません。受け取ると、エコーの本に加わります。` : 'まだ受け取っていません。受け取ると、エコーの本に加わります。'
+      if (page.some) return `「タスクを完了する」を押すと、まだ受け取っていない${page.missing.length}枚がエコーの本に加わります。`
+      return count > 1 ? `「タスクを完了する」を押すと、この動画の学びのページ${count}枚がエコーの本に加わります。` : '「タスクを完了する」を押すと、エコーの本に加わります。'
+    }
+    // クイズのあるページは、1ページずつクイズに答えて受け取る
+    if (done && page.some) return `まだ受け取っていないページが${page.missing.length}枚あります。クイズに答えると、1ページずつエコーの本に加わります。`
+    if (done) return count > 1 ? `この動画の学びのページは${count}枚です。初級のクイズに答えると、1ページずつエコーの本に加わります。` : '初級のクイズに答えると、エコーの本に加わります。'
+    if (page.some) return `動画を見終えてタスクを完了すると、まだ受け取っていない${page.missing.length}枚のクイズに進みます。`
+    return count > 1 ? `動画を見終えてタスクを完了すると、初級のクイズに進みます（この動画の学びのページは${count}枚。1ページずつ答えます）。` : '動画を見終えてタスクを完了すると、初級のクイズに進みます。答えると、エコーの本に加わります。'
   }
 
   // 「学びのページ」の欄：複数のページがあるときは、ページごとの段階と、学びの書で読むリンクを並べる
@@ -752,6 +840,9 @@
     const badges = task.showVideoBadge || task.showPlanningBadge || task.showCompletionBadge
     const next = nextTaskOf(task)
     const page = bookState(task)
+    const offers = quizOffers(task)
+    // クイズのないページ（動画の概要から自動で作ったページなど）は、これまでどおり「受け取る」で受け取る
+    const plainMissing = page.missing.filter((item) => !item.quiz)
     const toolbarState = document.getElementById('vs-toolbar-state')
     if (toolbarState) toolbarState.innerHTML = done ? `<span class="vs-done-chip is-large">${icon.check}完了</span>` : ''
     // 動画の上の完了印。完了の演出中は、演出の印が動画に着いたときに出す
@@ -785,13 +876,14 @@
         <div class="vs-page-copy">
           <h2 id="vs-page-title">${icon.sparkle}<span>「学びのページ」</span></h2>
           <p>${pageCopy(page, done)}</p>
-          ${pageSteps(page.stage || 0)}
+          ${pageSteps(page.stage || 0, page.pages.some((item) => item.quiz))}
           ${pageListHtml(page)}
         </div>
         <div class="vs-page-actions">
           ${page.owned ? `<span class="vs-page-owned">${icon.check}${page.pages.length > 1 ? `${page.pages.length}枚とも` : ''}${PAGE_STAGES[Math.min(3, page.stage || 1) - 1][0]}まで獲得済み</span>` : ''}
-          ${!page.owned && done ? `<button type="button" class="primary" id="vs-acquire">${page.some ? `残りの「学びのページ」を受け取る（${page.missing.length}枚）` : '「学びのページ」を受け取る'}</button>` : ''}
-          ${page.some ? `<a class="secondary" href="../echo-archive/index.html?collection=1&amp;page=${encodeURIComponent(page.target || page.id)}">${icon.book}${(page.stage || 1) < 3 && stagesOpen() ? '学びの書で読む・再復習する' : '学びの書で読む'}</a>` : ''}
+          ${quizButtonHtml(task, offers, ' primary')}
+          ${!offers.length && done && plainMissing.length ? `<button type="button" class="primary" id="vs-acquire">${page.some ? `残りの「学びのページ」を受け取る（${plainMissing.length}枚）` : '「学びのページ」を受け取る'}</button>` : ''}
+          ${page.some ? `<a class="secondary" href="../echo-archive/index.html?collection=1&amp;page=${encodeURIComponent(page.target || page.id)}">${icon.book}学びの書で読む</a>` : ''}
         </div>
         <p class="video-learning-error" id="vs-acquire-error" role="alert"></p>
       </section>
@@ -924,12 +1016,16 @@
       showToast(message)
       return
     }
-    const pending = api ? pageStates(task).missing : []
+    const missing = api ? pageStates(task).missing : []
+    // クイズのあるページは、完了の印のあとにクイズへ進み、答えて提出したときに受け取る。
+    // クイズのないページ（動画の概要から作ったページなど）だけ、これまでどおり完了と同時に受け取る
+    const quizCount = missing.filter((page) => page.quiz).length
+    const pending = missing.filter((page) => !page.quiz)
     const loads = pending.filter((page) => page.entry)
     const errorText = document.getElementById('vs-acquire-error')
     if (errorText) errorText.textContent = ''
     if (!loads.length) {
-      finishTask(task, pending, new Map())
+      finishTask(task, pending, new Map(), quizCount)
       return
     }
     completing.add(id)
@@ -940,7 +1036,7 @@
         // 読み込んでいるあいだに別の画面へ移ったときは、何もしない（戻ってからもう一度完了できる）
         if (!currentTask || String(currentTask.id) !== id) return
         setPageBusy(false)
-        finishTask(task, pending, new Map(loaded))
+        finishTask(task, pending, new Map(loaded), quizCount)
       }, () => {
         completing.delete(id)
         if (!currentTask || String(currentTask.id) !== id) return
@@ -969,7 +1065,7 @@
     }
   }
 
-  function finishTask(task, pending, loaded) {
+  function finishTask(task, pending, loaded, quizCount = 0) {
     const api = window.MeguruLearningPages
     const acquire = Boolean(api) && pending.length > 0
     const step = storyNextStep()
@@ -1039,7 +1135,7 @@
     }
     ownedBooksCache = null
     void savePosition(true)
-    const state = { task, acquired: acquire, acquiredCount, step, bookId, firstStoryPage, content, animations: [], done: false }
+    const state = { task, acquired: acquire, acquiredCount, step, bookId, firstStoryPage, content, quizCount: acquire ? 0 : quizCount, animations: [], done: false }
     celebration = state
     renderTaskDynamic(task)
     // 動画を止めてから、完了の印と「学びのページ」の演出を始める
@@ -1066,11 +1162,13 @@
   // 映像のあとは、学びの循環の画面で生命力と記録を保存し（映像は省く）、すみかへ戻る。
   // 映像はエコーの生命力で選ぶ（51以上はきれいな本の映像。../meguru/book-close-video.js）。
   // 画面はまず真っ黒にして、映像の黒い始まりからそのまま明るくする（読み込み中の絵や効果音は出さない）。
-  function playGiftBinding(bookId) {
+  function playGiftBinding(bookId, stage = 1) {
     if (document.querySelector('.vs-gift-binding')) return
     const root = siteRoot()
     const book = encodeURIComponent(bookId || '')
-    const afterUrl = `${root}learning-loop/index.html?from=video-site&give=1&played=1&book=${book}&content=${book}`
+    // stage … 与えるページの級（中級・上級をクイズで獲得したときは 2・3）
+    const tier = Math.max(1, Math.min(3, Number(stage) || 1))
+    const afterUrl = `${root}learning-loop/index.html?from=video-site&give=1&played=1&book=${book}&content=${book}${tier > 1 ? `&stage=${tier}` : ''}`
     let soundOn = true
     try { soundOn = JSON.parse(localStorage.getItem('meguru-echo-prototype-v1') || '{}').soundOn !== false } catch { /* 音ありで再生する */ }
     const overlay = document.createElement('div')
@@ -1139,11 +1237,13 @@
     window.setTimeout(() => { if (!left && !(video.currentTime > 0)) leave() }, 15000)
   }
 
-  function celebrateStory({ frame, stamp, title, nextLabel, note, onNext } = {}) {
+  function celebrateStory({ frame, stamp, title, nextLabel, note, onNext, quiz = false } = {}) {
     if (celebration || !frame) return false
     const state = {
       story: true, frame, stamp: stamp || null, title: title || '', nextLabel: nextLabel || '次へ進む', note: note || '', onNext,
       task: null, acquired: true, step: 'story', animations: [], done: false,
+      // quiz … クイズを提出したあと（完了の印を省き、ページの獲得から見せる）
+      quiz: Boolean(quiz), skipCheck: Boolean(quiz),
     }
     celebration = state
     void playCelebration(state)
@@ -1191,7 +1291,10 @@
     root.addEventListener('wheel', (event) => event.preventDefault(), { passive: false })
     root.addEventListener('touchmove', (event) => event.preventDefault(), { passive: false })
     root.querySelector('[data-celebrate-skip]').addEventListener('click', () => { if (celebration) finishCelebration(celebration) })
-    root.querySelector('[data-celebrate-stay]').addEventListener('click', () => closeCelebration())
+    root.querySelector('[data-celebrate-stay]').addEventListener('click', () => {
+      if (celebration?.stay) celebration.stay()
+      else closeCelebration()
+    })
     root.querySelector('[data-celebrate-next]').addEventListener('click', () => celebration?.next?.())
     root.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || !celebration) return
@@ -1204,18 +1307,51 @@
   }
 
   function setCelebrationActions(root, state) {
-    const bookTitle = state.story ? state.title : state.content?.title || state.task.title
+    const bookTitle = state.story ? state.title : state.content?.title || state.pageTitle || state.task.title
     const book = root.querySelector('[data-celebrate-book]')
     book.textContent = !state.story && state.acquiredCount > 1 ? `${bookTitle}　ほか${state.acquiredCount - 1}枚` : bookTitle
     // 題名を出さない画面（最初に貰う「学びのページ」）では、行ごと出さない（余白も残さない）
     book.hidden = !book.textContent
-    root.querySelector('.vs-celebrate-kicker').textContent = state.story ? '動画学習お疲れ様でした' : 'タスク完了・動画学習お疲れ様でした'
+    // 獲得した級（初級・中級・上級）の印
+    const tier = Math.max(1, Math.min(3, Number(state.stage) || 1))
+    root.querySelectorAll('.vs-tier-seal, .vs-tier-chip').forEach((element) => {
+      element.className = `${element.classList.contains('vs-tier-seal') ? 'vs-tier-seal' : 'vs-tier-chip'} tier-${tier}`
+      element.textContent = STAGE_NAMES[tier - 1]
+    })
+    root.querySelector('.vs-celebrate-page')?.setAttribute('data-tier', String(tier))
+    root.querySelector('.vs-celebrate-kicker').textContent = state.quiz ? 'クイズの提出お疲れ様でした' : state.story ? '動画学習お疲れ様でした' : 'タスク完了・動画学習お疲れ様でした'
     root.querySelector('.vs-celebrate-done').innerHTML = `${icon.check}${state.story ? '学習完了' : 'タスク完了'}`
     const note = root.querySelector('[data-celebrate-note]')
     const next = root.querySelector('[data-celebrate-next]')
+    const stay = root.querySelector('[data-celebrate-stay]')
     // 物語の動画では、獲得のあとは物語の続きへ進む（動画の画面へは戻らない）
-    root.querySelector('[data-celebrate-stay]').style.display = state.story ? 'none' : ''
-    if (state.story) {
+    stay.style.display = state.story ? 'none' : ''
+    stay.textContent = 'この動画の画面へ戻る'
+    state.stay = null
+    if (state.quiz && state.remaining > 0) {
+      // 次のページのクイズへ（1ページずつ）。物語の続き（シーン4）へ進む印がついたときは、シーン4を先に案内する
+      const label = `次のクイズへ（${state.nextNumber}/${state.total}）`
+      const toNextQuiz = () => { closeCelebration(); openQuizSession(state.task, state.stage) }
+      if (state.firstStoryPage) {
+        next.textContent = '次へ進む'
+        note.textContent = 'シーン4で、このページを届けましょう。残りのクイズは、あとで動画の一覧から答えられます。'
+        state.next = () => window.location.assign(`${siteRoot()}meguru/scene4/index.html`)
+        stay.textContent = `先に${label}`
+        state.stay = toNextQuiz
+      } else if (state.step === 'echo') {
+        // 続けて答えるか、先にこのページをエコーに与えるかを選べる（与えたあとも、残りは動画の一覧から答えられる）
+        next.textContent = label
+        note.textContent = '残りのクイズは、あとで動画の一覧から答えることもできます。'
+        state.next = toNextQuiz
+        stay.innerHTML = '先にエコーに<span class="learning-page-term">「学びのページ」</span>を与える'
+        state.stay = () => playGiftBinding(state.bookId, tier)
+      } else {
+        next.textContent = label
+        note.textContent = '残りのクイズは、あとで動画の一覧から答えることもできます。'
+        state.next = toNextQuiz
+        stay.textContent = 'あとで答える'
+      }
+    } else if (state.story) {
       next.textContent = state.nextLabel
       note.textContent = state.note
       state.next = () => state.onNext?.()
@@ -1227,7 +1363,7 @@
     } else if (state.step === 'echo') {
       next.innerHTML = 'エコーに<span class="learning-page-term">「学びのページ」</span>を与える'
       note.textContent = ''
-      state.next = () => playGiftBinding(state.bookId)
+      state.next = () => playGiftBinding(state.bookId, tier)
     } else {
       next.textContent = '学びの書で読む'
       note.textContent = 'いつでも読み返せます。'
@@ -1283,6 +1419,13 @@
 
     // ① 完了の印：円が描かれ、チェックが入り、光の輪と粒が広がる
     const origin = celebrationOrigin(state)
+    // クイズを提出したあとは、完了の印（動画を見終えたときに済んでいる）を省き、ページの獲得から見せる
+    if (state.skipCheck) {
+      root.classList.add('is-check', 'is-stamped')
+      if (stamp) stamp.hidden = !(state.story || (state.task && site.isCompleted(state.task.id)))
+      await playReward(root, state, origin, run, still, alive)
+      return
+    }
     const size = Math.round(Math.max(92, Math.min(148, (origin.rect?.height || 320) * 0.46)))
     root.style.setProperty('--check-x', `${origin.x.toFixed(1)}px`)
     root.style.setProperty('--check-y', `${origin.y.toFixed(1)}px`)
@@ -1353,17 +1496,27 @@
     }
 
     if (!state.acquired) {
-      // すでに受け取っていたページなら、完了の印だけで閉じる
+      // すでに受け取っていたページなら、完了の印だけで閉じる。クイズのあるページがあれば、続けてクイズへ
       await wait(still ? 250 : 520)
       if (!alive()) return
-      closeCelebration()
-      showToast('タスクを完了しました')
+      closeAfterCheck(state)
       return
     }
 
     // ③ 動画から「学びのページ」が浮かび上がり、画面の中央で獲得を知らせる
     await wait(still ? 120 : 300)
     if (!alive()) return
+    await playReward(root, state, origin, run, still, alive)
+  }
+
+  // 完了の印だけで閉じる（ページは受け取っていない）。この動画にクイズのあるページがあれば、クイズの案内を開く
+  function closeAfterCheck(state) {
+    closeCelebration()
+    if (state.quizCount && state.task) openQuizSession(state.task, 1, { afterVideo: true })
+    else showToast('タスクを完了しました')
+  }
+
+  async function playReward(root, state, origin, run, still, alive) {
     root.classList.add('is-reward')
     try { window.MeguruStory?.playGlowReveal?.() } catch { /* 音なしで続ける */ }
     const page = root.querySelector('.vs-celebrate-page')
@@ -1402,8 +1555,7 @@
       stamp.style.visibility = ''
     }
     if (!state.acquired) {
-      closeCelebration()
-      showToast('タスクを完了しました')
+      closeAfterCheck(state)
       return
     }
     root.classList.add('is-open', 'is-check', 'is-stamped', 'is-reward')
@@ -1429,6 +1581,542 @@
       }, reduced() ? 0 : 280)
     }
     if (!state?.story) document.getElementById('vs-complete-toggle')?.focus({ preventScroll: true })
+  }
+
+  // ─── 学びのページ獲得前クイズ ───
+  // 動画を見終えたら（タスクを完了したら）、その動画の「学びのページ」ごとにクイズ（選択式3問・記述式1問）に答える。
+  // 4問すべてに答えて提出すると、正解の数にかかわらず、その級のページを獲得する。複数のページがある動画は1ページずつ。
+  // 中級・上級のクイズは、物語のシーン5のあと、動画の一覧と動画の画面の「中級（上級）のクイズに答える」から始める。
+  // 答えは学びの書とは別の記録（MeguruLearningPages.QUIZ_KEY）に、ページと級ごとに残す
+  let quizSession = null
+
+  function quizRoot() {
+    let root = document.getElementById('vs-quiz')
+    if (root) return root
+    root = document.createElement('div')
+    root.id = 'vs-quiz'
+    root.className = 'vs-quiz'
+    root.setAttribute('role', 'dialog')
+    root.setAttribute('aria-modal', 'true')
+    root.setAttribute('aria-labelledby', 'vs-quiz-title')
+    root.hidden = true
+    root.innerHTML = `
+      <div class="vs-quiz-veil" aria-hidden="true"></div>
+      <section class="vs-quiz-card">
+        <header class="vs-quiz-head">
+          <p class="vs-quiz-kicker"><span class="vs-tier-chip tier-1" data-quiz-tier>初級</span><span>学びのページ獲得前クイズ</span><span class="vs-quiz-count" data-quiz-count></span></p>
+          <h2 id="vs-quiz-title" tabindex="-1" data-quiz-title></h2>
+          <button type="button" class="vs-quiz-close" data-quiz-close aria-label="クイズを閉じる">${icon.close}</button>
+        </header>
+        <ol class="vs-quiz-dots" aria-hidden="true">${[1, 2, 3, 4].map((number) => `<li>${number}</li>`).join('')}</ol>
+        <div class="vs-quiz-body" data-quiz-body></div>
+      </section>`
+    root.querySelector('[data-quiz-close]').addEventListener('click', () => requestQuizClose())
+    root.addEventListener('keydown', (event) => {
+      if (!quizSession) return
+      // Tab はクイズの中だけを回る（クイズの外のリンクへ移って、答えの途中でクイズが閉じないように）
+      if (event.key === 'Tab') {
+        const items = quizFocusables(root)
+        if (!items.length) return
+        const first = items[0]
+        const last = items[items.length - 1]
+        const active = document.activeElement
+        const inside = root.contains(active)
+        if (event.shiftKey && (!inside || active === first || active === root.querySelector('[data-quiz-title]'))) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && (!inside || active === last)) {
+          event.preventDefault()
+          first.focus()
+        }
+        return
+      }
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      if (quizSession.step === 'leave') showQuizStep(quizSession.back ?? 0)
+      else requestQuizClose()
+    })
+    // クイズを開いているあいだに、クイズの外（ページの先頭へ移るリンクなど）へフォーカスが移ったら、クイズへ戻す
+    document.addEventListener('focusin', (event) => {
+      if (!quizSession || root.hidden || !(event.target instanceof Element) || root.contains(event.target)) return
+      if (event.target.closest('#vs-celebrate, #vs-toast, dialog[open]')) return
+      root.querySelector('[data-quiz-title]')?.focus({ preventScroll: true })
+    })
+    root.addEventListener('click', onQuizClick)
+    root.addEventListener('change', onQuizChange)
+    root.addEventListener('input', onQuizInput)
+    document.body.appendChild(root)
+    return root
+  }
+
+  // クイズの中で、Tab で移れる場所（見えていて、押せるもの）。ラジオボタンは、選んだもの（なければ最初のもの）だけ
+  function quizFocusables(root) {
+    const items = [...root.querySelectorAll('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])')]
+      .filter((element) => !element.disabled && !element.closest('[hidden]') && element.getClientRects().length > 0)
+    return items.filter((element) => {
+      if (element.type !== 'radio' || !element.name) return true
+      const group = items.filter((item) => item.type === 'radio' && item.name === element.name)
+      const checked = group.find((item) => item.checked)
+      return element === (checked || group[0])
+    })
+  }
+
+  // 動画の画面で、その級のクイズを始める。options … afterVideo（動画を見終えた直後）／bookId（このページから始める。学びの書で選んだページ）
+  function openQuizSession(task, stage, options = {}) {
+    const api = window.MeguruLearningPages
+    if (!task || !api?.quizAvailable || ![1, 2, 3].includes(stage)) return false
+    if (quizSession) return false
+    if (celebration) closeCelebration()
+    const name = STAGE_NAMES[stage - 1]
+    if (stage > 1 && !stagesOpen()) {
+      showToast(api.STAGES_LOCKED_MESSAGE)
+      return false
+    }
+    if (stage === 1 && !site.isCompleted(task.id)) {
+      showToast('動画を見終えてタスクを完了すると、初級のクイズに答えられます。')
+      return false
+    }
+    const archive = readArchive()
+    const queue = quizQueue(task, stage, archive)
+    if (!queue.length) {
+      const states = pageStates(task, archive).pages.filter((page) => page.quiz)
+      showToast(states.length && states.every((page) => page.stage >= stage) ? `この動画の${name}の学びのページは、すべて獲得済みです。` : `いま答えられる${name}のクイズはありません。`)
+      return false
+    }
+    let page = queue[0]
+    if (options.bookId) {
+      page = queue.find((item) => item.id === options.bookId)
+      if (!page) {
+        const chosen = pageStates(task, archive).pages.find((item) => item.id === options.bookId)
+        showToast(chosen && chosen.stage >= stage ? `このページの${name}は、獲得済みです。` : `このページの${name}のクイズには、いま答えられません。`)
+        return false
+      }
+    }
+    // 「k/nページ目」：n はこの動画の（クイズのある）ページの数、k はこの級を獲得済みのページの数 + 1
+    const quizPages = pageStates(task, archive).pages.filter((item) => item.quiz)
+    const done = quizPages.filter((item) => item.stage >= stage).length
+    quizSession = {
+      task, stage, page, title: page.title || page.id, total: Math.max(quizPages.length, done + 1), number: done + 1,
+      afterVideo: Boolean(options.afterVideo), story: false,
+      quiz: null, quizStage: null, sourceBook: null, loadError: '',
+      step: 'intro', back: null, picks: [], written: '', result: null, returnFocus: document.activeElement,
+    }
+    try { player?.pause?.() } catch { /* 止められなくてもクイズは開く */ }
+    void savePosition(true)
+    showQuiz()
+    void loadQuizFor(quizSession)
+    return true
+  }
+
+  // 物語の最初の動画（app.js）を見終えたときのクイズ。ページの獲得（物語の記録）は onSubmit（app.js）が行う。
+  // onSubmit() … 物語とページを保存する（失敗したら例外）／onDone() … 結果のあと「学びのページ」を受け取る
+  function openStoryQuiz({ bookId, title = '', onSubmit, onDone, onClose } = {}) {
+    const api = window.MeguruLearningPages
+    const entry = typeof site.catalogEntry === 'function' ? site.catalogEntry(bookId) : null
+    if (!api?.validQuiz || !site.hasQuiz?.(entry) || quizSession || celebration) return false
+    quizSession = {
+      task: null, stage: 1, page: { id: bookId, quiz: entry, entry: null }, title, total: 1, number: 1,
+      afterVideo: true, story: true, onSubmit, onDone, onClose,
+      quiz: null, quizStage: null, sourceBook: null, loadError: '',
+      step: 'intro', back: null, picks: [], written: '', result: null, returnFocus: document.activeElement,
+    }
+    showQuiz()
+    void loadQuizFor(quizSession)
+    return true
+  }
+
+  // クイズの中身（と、初級ではページの中身）を読み込む
+  async function loadQuizFor(session) {
+    session.loadError = ''
+    session.loading = true
+    if (session.step === 'intro') renderQuiz()
+    try {
+      const [quiz, sourceBook] = await Promise.all([
+        site.loadQuiz(session.page.quiz),
+        session.stage === 1 && session.page.entry ? site.loadCatalogPage(session.page.entry) : Promise.resolve(null),
+      ])
+      if (quizSession !== session) return
+      const quizStage = window.MeguruLearningPages.quizStageOf(quiz, session.stage)
+      if (!quizStage) throw new Error('クイズの形式が正しくありません')
+      session.quiz = quiz
+      session.quizStage = quizStage
+      session.sourceBook = sourceBook
+    } catch {
+      if (quizSession !== session) return
+      session.loadError = 'クイズを読み込めませんでした。通信の状態を確かめて、もう一度お試しください。'
+    }
+    session.loading = false
+    if (session.step === 'intro') renderQuiz()
+  }
+
+  function showQuiz() {
+    const root = quizRoot()
+    const session = quizSession
+    const tier = session.stage
+    root.className = `vs-quiz tier-${tier}${session.story ? ' is-story' : ''}`
+    root.style.setProperty('--vs-rgb', (session.story ? '' : getComputedStyle(taskSection).getPropertyValue('--vs-rgb').trim()) || '242, 210, 138')
+    const chip = root.querySelector('[data-quiz-tier]')
+    chip.className = `vs-tier-chip tier-${tier}`
+    chip.textContent = STAGE_NAMES[tier - 1]
+    root.querySelector('[data-quiz-count]').textContent = session.total > 1 ? `${session.number}/${session.total}ページ目` : ''
+    root.querySelector('[data-quiz-title]').textContent = session.title || '動画の内容をふり返りましょう'
+    root.hidden = false
+    document.body.classList.add('is-quiz-open')
+    document.getElementById('video-main').inert = true
+    const header = document.querySelector('.video-site-header')
+    if (header) header.inert = true
+    window.requestAnimationFrame(() => root.classList.add('is-open'))
+    renderQuiz()
+    root.querySelector('[data-quiz-title]').focus({ preventScroll: true })
+  }
+
+  function closeQuiz() {
+    const session = quizSession
+    quizSession = null
+    const root = document.getElementById('vs-quiz')
+    document.body.classList.remove('is-quiz-open')
+    if (!celebration) {
+      document.getElementById('video-main').inert = false
+      const header = document.querySelector('.video-site-header')
+      if (header) header.inert = false
+    }
+    if (root && !root.hidden) {
+      root.classList.remove('is-open')
+      root.classList.add('is-closing')
+      window.setTimeout(() => {
+        if (quizSession) return
+        root.hidden = true
+        root.className = 'vs-quiz'
+        root.querySelector('[data-quiz-body]').replaceChildren()
+      }, reduced() ? 0 : 240)
+    }
+    if (session && !session.story && currentTask && !celebration) renderTaskDynamic(currentTask)
+    const back = session?.returnFocus
+    // 物語の最初の動画のクイズは、app.js が onClose で「学習を完了する」を押せるように戻してから、leaveQuiz で戻す
+    if (session?.story) return session
+    if (!celebration && back && back.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true })
+    else if (!celebration && !session?.story) document.querySelector('#vs-task-dynamic .vs-quiz-button, #vs-complete-toggle')?.focus({ preventScroll: true })
+    return session
+  }
+
+  // 閉じるボタン・Esc：答えている途中なら、やめてよいかを確かめる。提出したあとは、そのまま閉じる
+  function requestQuizClose() {
+    const session = quizSession
+    if (!session || session.busy) return
+    if (session.step === 'result') {
+      if (session.story) return
+      closeQuiz()
+      showToast(`「学びのページ」（${STAGE_NAMES[session.stage - 1]}）を獲得しました`)
+      return
+    }
+    const answered = session.picks.some(Boolean) || window.MeguruLearningPages.quizWritten(session.written)
+    if (typeof session.step === 'number' && answered) {
+      session.back = session.step
+      showQuizStep('leave')
+      return
+    }
+    leaveQuiz()
+  }
+
+  function leaveQuiz() {
+    const session = closeQuiz()
+    if (session?.story) {
+      session.onClose?.()
+      const back = session.returnFocus
+      if (document.activeElement === document.body && back && back !== document.body && back.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true })
+    }
+    else if (session) showToast(`${STAGE_NAMES[session.stage - 1]}のクイズは、あとで動画の一覧や動画の画面から答えられます。`)
+  }
+
+  function showQuizStep(step) {
+    if (!quizSession) return
+    quizSession.step = step
+    renderQuiz(true)
+    const root = quizRoot()
+    root.querySelector('.vs-quiz-card')?.scrollTo?.({ top: 0, behavior: 'instant' })
+    const focus = root.querySelector('[data-quiz-focus]') || root.querySelector('[data-quiz-title]')
+    focus?.focus({ preventScroll: true })
+  }
+
+  const QUIZ_LETTERS = ['A', 'B', 'C']
+
+  function renderQuiz(animate = false) {
+    const session = quizSession
+    if (!session) return
+    const root = quizRoot()
+    const body = root.querySelector('[data-quiz-body]')
+    body.classList.remove('is-enter')
+    const step = session.step
+    const position = typeof step === 'number' ? step : step === 'result' ? 4 : step === 'leave' ? session.back : -1
+    root.querySelectorAll('.vs-quiz-dots li').forEach((dot, index) => {
+      dot.className = step === 'result' || index < position ? 'is-done' : index === position ? 'is-current' : ''
+    })
+    root.querySelector('.vs-quiz-dots').hidden = step === 'intro'
+    root.querySelector('[data-quiz-close]').hidden = session.story && step === 'result'
+    root.dataset.step = String(step)
+    if (step === 'intro') body.innerHTML = quizIntroHtml(session)
+    else if (step === 'leave') body.innerHTML = `
+      <div class="vs-quiz-leave">
+        <p class="vs-quiz-lead" data-quiz-focus tabindex="-1">クイズをやめますか？</p>
+        <p>ここまでの答えは保存されません。${session.story ? 'もう一度「学習を完了する」を押すと、はじめから答えられます。' : 'あとで動画の一覧や動画の画面から、はじめから答えられます。'}</p>
+      </div>
+      <div class="vs-quiz-actions"><button type="button" class="secondary" data-quiz-leave>やめる</button><button type="button" class="primary" data-quiz-resume>答えを続ける</button></div>`
+    else if (typeof step === 'number' && step < 3) body.innerHTML = quizChoiceHtml(session, step)
+    else if (step === 3) body.innerHTML = quizWrittenHtml(session)
+    else if (step === 'result') body.innerHTML = quizResultHtml(session)
+    // 問題を進めたときだけ、新しい中身をふわっと出す（読み込みの完了で描き直すときは動かさない）
+    if (animate && !reduced()) {
+      void body.offsetWidth
+      body.classList.add('is-enter')
+    }
+  }
+
+  function quizIntroHtml(session) {
+    const name = STAGE_NAMES[session.stage - 1]
+    const ready = Boolean(session.quizStage)
+    const lead = session.afterVideo ? '動画の視聴、お疲れ様でした。' : ''
+    return `
+      <div class="vs-quiz-intro">
+        <p class="vs-quiz-lead">${lead}動画の内容をふり返る、${name}のクイズです。</p>
+        <ul class="vs-quiz-rules">
+          <li><b>選択式</b><span>3問　A・B・C から1つ選びます</span></li>
+          <li><b>記述式</b><span>1問　自分の言葉で書きます</span></li>
+        </ul>
+        <p class="vs-quiz-rule">${icon.sparkle}<span>${esc(QUIZ_RULE)}</span></p>
+        ${session.total > 1 ? `<p class="vs-quiz-note">この動画の学びのページは${session.total}枚です。1ページずつ答えます。</p>` : ''}
+        ${session.loadError ? `<p class="video-learning-error" role="alert">${esc(session.loadError)}</p>` : ''}
+      </div>
+      <div class="vs-quiz-actions">
+        <button type="button" class="secondary" data-quiz-later>${session.story ? '動画に戻る' : 'あとで答える'}</button>
+        ${session.loadError
+          ? '<button type="button" class="primary" data-quiz-retry>もう一度読み込む</button>'
+          : `<button type="button" class="primary" data-quiz-start${ready ? '' : ' disabled aria-busy="true"'}>${ready ? 'クイズをはじめる' : 'クイズを読み込んでいます…'}</button>`}
+      </div>`
+  }
+
+  function quizChoiceHtml(session, index) {
+    const choice = session.quizStage.choices[index]
+    const picked = session.picks[index] || ''
+    return `
+      <fieldset class="vs-quiz-question">
+        <legend><span class="vs-quiz-label">選択式　問${index + 1}<small>／全4問</small></span><span class="vs-quiz-prompt" data-quiz-focus tabindex="-1">${esc(choice.prompt)}</span></legend>
+        <div class="vs-quiz-options">
+          ${choice.options.map((option, optionIndex) => {
+            const letter = QUIZ_LETTERS[optionIndex]
+            return `<label class="vs-quiz-option${picked === letter ? ' is-picked' : ''}"><input type="radio" name="vs-quiz-pick" value="${letter}"${picked === letter ? ' checked' : ''}><b aria-hidden="true">${letter}</b><span><span class="sr-only">${letter}　</span>${esc(option)}</span></label>`
+          }).join('')}
+        </div>
+      </fieldset>
+      <div class="vs-quiz-actions">
+        ${index > 0 ? `<button type="button" class="secondary" data-quiz-prev>${icon.left}前の問題</button>` : '<span></span>'}
+        <button type="button" class="primary" data-quiz-next${picked ? '' : ' disabled'}>次の問題へ${icon.right}</button>
+      </div>`
+  }
+
+  function quizWrittenHtml(session) {
+    const api = window.MeguruLearningPages
+    const written = session.quizStage.written
+    const length = [...session.written].length
+    const ready = api.quizComplete(session.picks, session.written)
+    return `
+      <div class="vs-quiz-question is-written">
+        <span class="vs-quiz-label">記述式　問4<small>／全4問</small></span>
+        <label class="vs-quiz-prompt" for="vs-quiz-written" data-quiz-focus tabindex="-1">${esc(written.prompt)}</label>
+        <textarea id="vs-quiz-written" class="vs-quiz-textarea" rows="5" maxlength="${api.QUIZ_WRITTEN_MAX}" placeholder="思ったことを、自分の言葉で書いてみましょう。" aria-describedby="vs-quiz-written-count">${esc(session.written)}</textarea>
+        <p class="vs-quiz-counter" id="vs-quiz-written-count"><span data-quiz-length>${length}</span> / ${api.QUIZ_WRITTEN_MAX}文字</p>
+        <p class="vs-quiz-note">提出すると、答えは変えられません。正解と解説、回答例は提出のあとに表示します。</p>
+      </div>
+      <div class="vs-quiz-actions">
+        <button type="button" class="secondary" data-quiz-prev>${icon.left}前の問題</button>
+        <button type="button" class="primary" data-quiz-submit${ready ? '' : ' disabled'}>${icon.check}提出する</button>
+      </div>
+      <p class="video-learning-error" role="alert" data-quiz-error></p>`
+  }
+
+  function quizResultHtml(session) {
+    const result = session.result
+    const choices = session.quizStage.choices
+    const written = session.quizStage.written
+    const name = STAGE_NAMES[session.stage - 1]
+    return `
+      <div class="vs-quiz-score" data-quiz-focus tabindex="-1">
+        <p class="vs-quiz-score-main"><span>選択式</span><b>${result.correct}</b><span>／${result.total}問 正解</span></p>
+        <p class="vs-quiz-score-note">4問すべてに答えたので、${name}の「学びのページ」を獲得しました。正解と解説を確かめましょう。</p>
+      </div>
+      <ol class="vs-quiz-review">
+        ${choices.map((choice, index) => {
+          const pick = session.picks[index]
+          const right = result.marks[index]
+          const optionText = (letter) => esc(choice.options[QUIZ_LETTERS.indexOf(letter)] || '')
+          return `<li class="${right ? 'is-right' : 'is-wrong'}">
+            <p class="vs-quiz-review-head"><span class="vs-quiz-mark" aria-hidden="true">${right ? '○' : '×'}</span><span class="vs-quiz-label">問${index + 1}<span class="sr-only">　${right ? '正解' : '不正解'}</span></span></p>
+            <p class="vs-quiz-review-prompt">${esc(choice.prompt)}</p>
+            <p class="vs-quiz-answer"><small>あなたの答え</small><b>${pick}</b><span>${optionText(pick)}</span></p>
+            ${right ? '' : `<p class="vs-quiz-answer is-correct"><small>正解</small><b>${choice.answer}</b><span>${optionText(choice.answer)}</span></p>`}
+            ${choice.explanation ? `<p class="vs-quiz-explain"><small>解説</small><span>${esc(choice.explanation)}</span></p>` : ''}
+          </li>`
+        }).join('')}
+        <li class="is-written">
+          <p class="vs-quiz-review-head"><span class="vs-quiz-mark" aria-hidden="true">✎</span><span class="vs-quiz-label">問4　記述式</span></p>
+          <p class="vs-quiz-review-prompt">${esc(written.prompt)}</p>
+          <div class="vs-quiz-written-answer"><small>あなたの答え</small><p>${esc(window.MeguruLearningPages.quizWritten(session.written))}</p></div>
+          ${written.examples.length ? `<div class="vs-quiz-examples"><small>回答例</small><ul>${written.examples.map((example) => `<li>${esc(example)}</li>`).join('')}</ul></div>` : ''}
+        </li>
+      </ol>
+      <div class="vs-quiz-actions is-single">
+        <button type="button" class="primary" data-quiz-receive>${icon.sparkle}<span class="learning-page-term">「学びのページ」</span>を受け取る</button>
+      </div>`
+  }
+
+  function onQuizClick(event) {
+    const session = quizSession
+    if (!session || session.busy) return
+    const target = event.target.closest('button')
+    if (!target || target.disabled) return
+    if (target.matches('[data-quiz-later]')) leaveQuiz()
+    else if (target.matches('[data-quiz-retry]')) void loadQuizFor(session)
+    else if (target.matches('[data-quiz-start]') && session.quizStage) showQuizStep(0)
+    else if (target.matches('[data-quiz-prev]') && typeof session.step === 'number' && session.step > 0) showQuizStep(session.step - 1)
+    else if (target.matches('[data-quiz-next]') && typeof session.step === 'number' && session.picks[session.step]) showQuizStep(session.step + 1)
+    else if (target.matches('[data-quiz-resume]')) showQuizStep(session.back ?? 0)
+    else if (target.matches('[data-quiz-leave]')) leaveQuiz()
+    else if (target.matches('[data-quiz-submit]')) submitQuiz()
+    else if (target.matches('[data-quiz-receive]')) receiveQuizPage()
+  }
+
+  function onQuizChange(event) {
+    const session = quizSession
+    const input = event.target
+    if (!session || typeof session.step !== 'number' || session.step > 2 || input.name !== 'vs-quiz-pick') return
+    if (!QUIZ_LETTERS.includes(input.value)) return
+    session.picks[session.step] = input.value
+    quizRoot().querySelectorAll('.vs-quiz-option').forEach((label) => label.classList.toggle('is-picked', label.querySelector('input')?.checked === true))
+    const next = quizRoot().querySelector('[data-quiz-next]')
+    if (next) next.disabled = false
+  }
+
+  function onQuizInput(event) {
+    const session = quizSession
+    if (!session || session.step !== 3 || event.target.id !== 'vs-quiz-written') return
+    session.written = event.target.value
+    const root = quizRoot()
+    const length = root.querySelector('[data-quiz-length]')
+    if (length) length.textContent = String([...session.written].length)
+    const submit = root.querySelector('[data-quiz-submit]')
+    if (submit) submit.disabled = !window.MeguruLearningPages.quizComplete(session.picks, session.written)
+  }
+
+  // 提出：答えを記録し、その級のページを獲得する（保存できなければ、すべて元に戻して、もう一度提出できるようにする）
+  function submitQuiz() {
+    const session = quizSession
+    const api = window.MeguruLearningPages
+    if (!session || session.busy || !session.quizStage || !api.quizComplete(session.picks, session.written)) return
+    session.busy = true
+    const button = quizRoot().querySelector('[data-quiz-submit]')
+    if (button) button.disabled = true
+    const outcome = commitQuiz(session)
+    session.busy = false
+    if (outcome.error) {
+      const target = quizRoot().querySelector('[data-quiz-error]')
+      if (target) target.textContent = outcome.error
+      if (button) button.disabled = false
+      showToast(outcome.error)
+      return
+    }
+    session.result = outcome.score
+    session.outcome = outcome
+    showQuizStep('result')
+    try { window.MeguruStory?.playOrbitDecide?.({ genre: (session.story ? '' : taskSection.dataset.asset) || 'financial' }) } catch { /* 音なしで続ける */ }
+  }
+
+  function commitQuiz(session) {
+    const api = window.MeguruLearningPages
+    const score = api.scoreQuiz(session.quizStage, session.picks)
+    const written = api.quizWritten(session.written)
+    const now = new Date()
+    const iso = now.toISOString()
+    const bookId = session.page.id
+    const stage = session.stage
+    const keys = [ARCHIVE_KEY, api.QUIZ_KEY, site.PROGRESS_KEY, SCENE4_KEY]
+    const snapshot = keys.map((key) => [key, localStorage.getItem(key)])
+    let firstStoryPage = false
+    let content = null
+    let step = 'none'
+    try {
+      const record = api.recordQuizResult(localStorage.getItem(api.QUIZ_KEY), { bookId, stage, quizRev: session.page.quiz?.quiz || '', picks: session.picks, correct: score.correct, written, submittedAt: iso })
+      localStorage.setItem(api.QUIZ_KEY, JSON.stringify(record))
+      if (!api.quizResult(localStorage.getItem(api.QUIZ_KEY), bookId, stage)) throw new Error('クイズの答えの保存確認に失敗')
+      if (session.story) {
+        // 物語の最初の動画：物語の記録とページの獲得は app.js が行う（失敗したら例外）
+        session.onSubmit?.()
+        return { score }
+      }
+      const archive = api.migrateArchive(JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}'))
+      const granted = api.grantQuizStage(archive, { bookId, stage, now, sourceBook: session.sourceBook })
+      if (granted.error) throw new Error(granted.error)
+      if (granted.changed) localStorage.setItem(ARCHIVE_KEY, JSON.stringify(granted.state))
+      const saved = (api.migrateArchive(JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}')).books || []).find((item) => item.id === bookId)
+      if (!saved || api.acquiredStage(saved) < stage) throw new Error('学びのページの保存確認に失敗')
+      step = storyNextStep()
+      if (stage === 1) {
+        content = pageContentFor(bookId, session.task)
+        // シーン3のあと、最初に獲得したページを、シーン4で届けるページにする
+        const scene4 = readStore(SCENE4_KEY)
+        if (step === 'scene4' && scene4.learningCompleted !== true) {
+          localStorage.setItem(SCENE4_KEY, JSON.stringify({
+            ...scene4,
+            version: 1,
+            contentId: bookId,
+            learningCompleted: true,
+            learningCompletedAt: iso,
+            pageReceived: true,
+            pageId: `learning-page-${bookId}`,
+            pageReceivedAt: iso,
+            fromVideoSiteTask: String(session.task.id),
+            ...(content ? { learningContent: content } : {}),
+          }))
+          if (readStore(SCENE4_KEY).learningCompleted !== true) throw new Error('物語の保存確認に失敗')
+          firstStoryPage = true
+        }
+      }
+      const progress = site.taskProgress(session.task.id)
+      site.updateTaskProgress(session.task.id, { learningPageAt: iso, ...(progress.completedAt ? {} : { completedAt: iso }) })
+    } catch (caught) {
+      try {
+        for (const [key, raw] of snapshot) {
+          if (raw === null) localStorage.removeItem(key)
+          else localStorage.setItem(key, raw)
+        }
+      } catch { /* 元の表示のまま、もう一度提出できるようにする */ }
+      const message = caught instanceof Error && caught.message.includes('公開') ? caught.message : '答えと「学びのページ」を保存できませんでした。答えはそのままです。もう一度「提出する」を押してください。'
+      return { error: message }
+    }
+    ownedBooksCache = null
+    return { score, step, firstStoryPage, content }
+  }
+
+  // 結果のあと「学びのページを受け取る」：クイズを閉じ、獲得の演出（③のページの獲得）を見せる。
+  // この動画に、同じ級で答えていないページが残っていれば、演出のあとに「次のクイズへ（k/n）」を出す
+  function receiveQuizPage() {
+    const session = quizSession
+    if (!session || session.step !== 'result') return
+    closeQuiz()
+    if (session.story) {
+      session.onDone?.()
+      return
+    }
+    const outcome = session.outcome || {}
+    const remaining = quizQueue(session.task, session.stage).length
+    const state = {
+      task: session.task, quiz: true, skipCheck: true, stage: session.stage,
+      acquired: true, acquiredCount: 1, step: outcome.step || storyNextStep(), bookId: session.page.id,
+      firstStoryPage: Boolean(outcome.firstStoryPage), content: outcome.content || null, pageTitle: session.title,
+      remaining, total: Math.max(session.total, session.number + remaining), nextNumber: session.number + 1,
+      animations: [], done: false,
+    }
+    celebration = state
+    void playCelebration(state)
   }
 
   // ─── 動画プレイヤー（再生位置の保存・続きから再生・98％で視聴完了・最後まで見たらタスク完了） ───
@@ -1659,6 +2347,25 @@
     else route()
   }
   window.addEventListener('hashchange', navigateRoute)
+  // 一覧・動画の画面の「〇級のクイズに答える」：動画の画面を開いて、その級のクイズを始める
+  document.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-quiz-task]') : null
+    if (!button || !(menuRoot.contains(button) || taskRoot.contains(button))) return
+    event.preventDefault()
+    // クイズを開いているあいだ（続けて押したとき）は何もしない
+    if (quizSession) return
+    const stage = Number(button.dataset.quizStage)
+    if (![1, 2, 3].includes(stage)) return
+    // 開いている動画の画面のボタンは、その場でクイズを開く（# を変えない。履歴に同じ画面が重ならないように）
+    if (taskRoot.contains(button) && currentTask && site.sameId(currentTask.id, button.dataset.quizTask) && !taskSection.hidden) {
+      openQuizSession(currentTask, stage)
+      return
+    }
+    if (menuRoot.contains(button)) saveRestore()
+    const target = `#task=${encodeURIComponent(button.dataset.quizTask)}&quiz=${stage}`
+    if (window.location.hash === target) route()
+    else window.location.hash = target
+  })
   menuRoot.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target.closest('.vs-task-row[data-locked], [data-category-locked], [data-story-open]') : null
     if (!target) return
@@ -1705,18 +2412,12 @@
     if (tierCache && tierCache.raw === raw && tierCache.hash === hash && tierCache.data === data) return tierCache.value
     let archive = {}
     try { archive = api.migrateArchive(JSON.parse(raw || '{}')) } catch { archive = {} }
-    const books = archive.books || []
-    // 動画のページのうち、初級か中級まで獲得していて、次の段階の復習問題（Q4・Q5）があるもののいちばん低い段階
-    // （復習問題のないページ（動画の概要から自動で作ったページなど）は案内しない）
+    // 動画のページのうち、いま中級か上級のクイズに答えられるもの（初級か中級まで獲得済み）のいちばん低い段階
+    // （クイズのないページ（動画の概要から自動で作ったページなど）は案内しない）
     const stageOf = (task) => {
       if (!task || !isPlayable(task)) return 0
-      const stages = site.learningBooksFor(data, task, archive).map((page) => {
-        const owned = books.find((book) => book.id === page.id)
-        const stage = owned ? api.acquiredStage(owned) : 0
-        if (stage < 1 || stage > 2) return 0
-        return (owned.questions || []).some((question) => Number(question.number) === stage + 3) ? stage : 0
-      }).filter(Boolean)
-      return stages.length ? Math.min(...stages) : 0
+      const offer = quizOffers(task, archive).find((item) => item.stage > 1)
+      return offer ? offer.stage - 1 : 0
     }
     const route = parseHash()
     const ordered = ASSET_IDS.flatMap((asset) => site.categoriesForAsset(data, asset).flatMap((category) => site.orderedTasks(data, category.id)))
@@ -1749,7 +2450,7 @@
     if (!stale.length) return
     const results = await Promise.allSettled(stale.slice(0, 40).map((book) => site.loadCatalogPage(site.catalogEntry(book.id))))
     const fresh = results.filter((result) => result.status === 'fulfilled').map((result) => result.value)
-    if (!fresh.length || celebration || completing.size) return
+    if (!fresh.length || celebration || completing.size || quizSession?.busy) return
     try {
       // 読み込んでいるあいだの変更を消さないよう、書く直前に読み直す
       const { state, changed } = api.refreshCatalogPages(JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}'), fresh)
@@ -1759,7 +2460,7 @@
     } catch { /* 古い中身のまま表示を続ける */ }
   }
 
-  window.MeguruVideoSiteUI = Object.freeze({ openAsset, route, storyGuide, tierGuide, celebrate: celebrateStory, stopVideoThen })
+  window.MeguruVideoSiteUI = Object.freeze({ openAsset, route, storyGuide, tierGuide, celebrate: celebrateStory, stopVideoThen, openStoryQuiz, quizOpen: () => Boolean(quizSession) })
   syncStoryProgress()
   navigateRoute()
   void refreshOwnedPages()

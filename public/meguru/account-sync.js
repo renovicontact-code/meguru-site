@@ -26,7 +26,7 @@
     'meguru-salon-profile-v1', 'meguru-salon-profile-registered-v1',
     'meguru-active-scene-v1',
     'meguru-self-analysis-v1', 'meguru-echo-inheritance-v1', 'meguru-echo-inheritance-applied-v1',
-    'meguru-learning-loop-v1',
+    'meguru-learning-loop-v1', 'meguru-learning-quiz-v1',
     'meguru-video-playback-v1', 'meguru-video-site-progress-v1', 'meguru-video-seen-v1', 'meguru-video-story-guide-seen-v1',
     'meguru-salon-chat-seen-v1', 'meguru-quadrant2-v1',
   ])

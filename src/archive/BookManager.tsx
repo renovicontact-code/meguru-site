@@ -10,7 +10,7 @@ import EchoGiftSection from './EchoGiftSection'
 import type { EchoGiftResult, EchoGiftState } from './EchoGiftSection'
 import { formatDate, GENRES } from './data'
 import {
-  EVALUATION_LABELS, QUESTION_REVIEW_USE, QUESTION_STAGE, VOLUME_LABELS,
+  EVALUATION_LABELS, QUESTION_STAGE, QUESTION_USE, VOLUME_LABELS,
   acquiredStage, hasThreeVolumes, questionIsReady,
   volumeFor, volumeInputCount, volumeIsReady, volumeTitle,
 } from './learning'
@@ -85,6 +85,8 @@ function createDraft(book: ManagedBook | undefined, initialGenre: GenreId): Edit
     // Googleドライブから取り込んだページの印（直して保存しても残す。古いページの移し替えと区別するため）
     catalog: source?.catalog,
     catalogRev: source?.catalogRev,
+    // 物語の最初のページの中身の版（直して保存しても残す。残さないと、次に開いたときに元の中身へ戻されてしまう）
+    builtInRev: source?.builtInRev,
     volumes: stages.map((stage) => {
       const volume = source ? volumeFor(source, stage) : blankVolume(stage)
       const useInitialDefaults = source?.id === learningPages().INITIAL_LEARNING_BOOK_ID && volume.clozePhrases === undefined
@@ -298,7 +300,7 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
           {stages.map((stage) => tab === `volume-${stage}` && (() => {
             const volume = draft.volumes.find((item) => item.stage === stage) ?? blankVolume(stage)
             return <section className="manager-volume-editor" key={stage} aria-label={`${VOLUME_LABELS[stage]}の内容`}>
-              <div className="manager-volume-heading"><div><span>{VOLUME_LABELS[stage]}ページ</span><h3>{draft.title || '学びの名称未入力'} {VOLUME_LABELS[stage]}</h3></div><small>{stage === 1 ? '初回学習完了で自動獲得' : stage === 2 ? '再学習＋Q4への回答で獲得' : '再学習＋Q5への回答で獲得'}</small></div>
+              <div className="manager-volume-heading"><div><span>{VOLUME_LABELS[stage]}ページ</span><h3>{draft.title || '学びの名称未入力'} {VOLUME_LABELS[stage]}</h3></div><small>{stage === 1 ? '動画を見て、初級のクイズ（4問）に答えると獲得' : `動画会員サイトで${VOLUME_LABELS[stage]}のクイズ（4問）に答えると獲得`}</small></div>
               <label className="manager-field"><span>要点 <b>公開時に必須</b></span><textarea value={volume.keyPoint} onChange={(event) => updateVolume(stage, 'keyPoint', event.target.value)} rows={3} maxLength={600} /><FieldError id={`volume-${stage}-keypoint-error`} message={errors[`volume-${stage}-keyPoint`]} /></label>
               <label className="manager-field"><span>解説本文 <b>公開時に必須</b></span><textarea ref={(element) => { bodyRefs.current[stage] = element }} className="manager-body-input" value={volume.body} onChange={(event) => { updateVolume(stage, 'body', event.target.value); setBodySelection((current) => current?.stage === stage ? null : current) }} onSelect={() => captureBodySelection(stage)} rows={13} maxLength={16000} /><small className="manager-character-count">{volume.body.length} / 16000</small><FieldError id={`volume-${stage}-body-error`} message={errors[`volume-${stage}-body`]} /></label>
               <fieldset className="manager-cloze-editor">
@@ -320,9 +322,9 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
           })())}
 
           {tab === 'questions' && <section className="manager-question-editor">
-            <div className="manager-question-intro"><h3>一つの学びにQ1〜Q5を共通管理</h3><p>Q4・Q5は段階アップ用の復習と日々の問いかけで、同じ質問ID・文面を参照します。</p></div>
+            <div className="manager-question-intro"><h3>一つの学びにQ1〜Q5を共通管理</h3><p>Q4は中級、Q5は上級を獲得したあと、日々の問いかけに加わります。中級・上級は、動画会員サイトのクイズで獲得します。</p></div>
             <div className="manager-question-tabs" role="group" aria-label="編集する質問">{questionNumbers.map((number) => <button type="button" key={number} className={activeQuestion === number ? 'active' : ''} aria-pressed={activeQuestion === number} onClick={() => setActiveQuestion(number)}><b>Q{number}</b><small>{VOLUME_LABELS[QUESTION_STAGE[number]]}</small></button>)}</div>
-            <div className="manager-question-meta"><span><b>解放される段階</b>{VOLUME_LABELS[QUESTION_STAGE[activeQuestion]]}</span><span><b>用途</b>{QUESTION_REVIEW_USE[activeQuestion]}</span></div>
+            <div className="manager-question-meta"><span><b>解放される段階</b>{VOLUME_LABELS[QUESTION_STAGE[activeQuestion]]}</span><span><b>用途</b>{QUESTION_USE[activeQuestion]}</span></div>
             <label className="manager-field"><span>質問ID <b>必須</b></span><input value={currentQuestion.id} onChange={(event) => updateQuestion(activeQuestion, 'id', event.target.value)} maxLength={120} /><FieldError id={`question-${activeQuestion}-id-error`} message={errors[`question-${activeQuestion}-id`]} /></label>
             <label className="manager-field"><span>問いの本文 <b>必須</b></span><textarea value={currentQuestion.prompt} onChange={(event) => updateQuestion(activeQuestion, 'prompt', event.target.value)} rows={5} maxLength={2000} /><FieldError id={`question-${activeQuestion}-prompt-error`} message={errors[`question-${activeQuestion}-prompt`]} /></label>
             <label className="manager-field"><span>評価する対象 <b>必須</b></span><select value={currentQuestion.evaluationKind} onChange={(event) => updateQuestion(activeQuestion, 'evaluationKind', event.target.value)}>{Object.entries(EVALUATION_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
@@ -431,8 +433,8 @@ export default function BookManager({ catalogBooks, ownedBooks, genre, onGenreCh
       <p className="manager-storage-note">{shared
         ? section === 'gifts'
           ? '獲得したページとエコーに与えた記録は、アカウントに保存されます。ほかの端末でログインしても続きから使えます。'
-          : '「公開して保存」した学びのページは、全員の画面に反映されます（下書きは管理者だけに見えます）。獲得・再学習・回答は、会員ごとにアカウントへ保存されます。保存に失敗した場合は、編集中の入力内容を保持します。'
-        : '教材・獲得・再学習・回答はこのブラウザ内にのみ保存されます。他の端末とは同期されません。保存に失敗した場合は、編集中の入力内容を保持します。'}</p>
+          : '「公開して保存」した学びのページは、全員の画面に反映されます（下書きは管理者だけに見えます）。獲得・クイズと問いへの回答は、会員ごとにアカウントへ保存されます。保存に失敗した場合は、編集中の入力内容を保持します。'
+        : '教材・獲得・クイズと問いへの回答はこのブラウザ内にのみ保存されます。他の端末とは同期されません。保存に失敗した場合は、編集中の入力内容を保持します。'}</p>
     </main>
   )
 }

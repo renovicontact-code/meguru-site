@@ -570,13 +570,74 @@
     }
   }
 
+  // 物語の最初の動画では、学習を完了したら（最後まで見たら）、まず初級のクイズ（学びのページ獲得前クイズ）に答える。
+  // 4問すべてに答えて提出すると、物語の記録と最初の「学びのページ」を保存し、結果のあと獲得の演出へ進む
+  let storyQuizActive = false
+  // 'quiz' … クイズに答える／'none' … クイズはない（そのまま保存する）／
+  // 'unavailable' … 最初のページのクイズに答える番なのに、学びのページの一覧を読み込めていない（クイズなしで保存しない）
+  function storyQuizState() {
+    if (currentEntry.flow !== 'first') return 'none'
+    const api = window.MeguruLearningPages
+    const site = window.MeguruVideoSite
+    if (!api || typeof window.MeguruVideoSiteUI?.openStoryQuiz !== 'function' || typeof site?.hasQuiz !== 'function') return 'none'
+    let archive = {}
+    try { archive = api.migrateArchive(JSON.parse(localStorage.getItem(ARCHIVE_STORAGE_KEY) || '{}')) } catch { archive = {} }
+    const owned = (archive.books || []).find((book) => book.id === currentEntry.bookId)
+    if (owned && api.acquiredStage(owned) >= 1) return 'none'
+    if (typeof site.catalogLoaded === 'function' && !site.catalogLoaded()) return 'unavailable'
+    return site.hasQuiz(site.catalogEntry?.(currentEntry.bookId)) ? 'quiz' : 'none'
+  }
+
+  async function openLearningQuiz() {
+    storyQuizActive = true
+    complete.disabled = true
+    error.textContent = ''
+    if (vimeoPlayer) {
+      try { await Promise.race([Promise.resolve(vimeoPlayer.pause()).catch(() => {}), new Promise((resolve) => window.setTimeout(resolve, 900))]) } catch { /* 止められなくてもクイズへ進む */ }
+    }
+    const opened = window.MeguruVideoSiteUI.openStoryQuiz({
+      bookId: currentEntry.bookId,
+      onSubmit: () => { if (!saveLearning({ quiz: true })) throw new Error('学習の保存に失敗') },
+      onDone: () => {
+        storyQuizActive = false
+        afterLearningSaved({ quiz: true })
+      },
+      onClose: () => {
+        storyQuizActive = false
+        complete.disabled = false
+        // クイズを閉じたら「学習を完了する」に戻る（キーボードや読み上げで、いまの場所を見失わないように）
+        complete.focus({ preventScroll: true })
+      },
+    })
+    if (!opened) {
+      storyQuizActive = false
+      complete.disabled = false
+      error.textContent = 'クイズを開けませんでした。もう一度「学習を完了する」を押してください。'
+    }
+  }
+
   function finishLearning() {
+    if (storyQuizActive) return
     const url = configuredUrl()
     if (!url || !embedUrl(url)) {
       render()
       error.textContent = '動画がまだ設定されていません。管理者にお問い合わせください。'
       return
     }
+    const quizState = storyQuizState()
+    if (quizState === 'unavailable') {
+      error.textContent = '「学びのページ」の一覧を読み込めませんでした。ページを読み込み直してから、もう一度お試しください。'
+      return
+    }
+    if (quizState === 'quiz') {
+      void openLearningQuiz()
+      return
+    }
+    if (saveLearning()) afterLearningSaved()
+  }
+
+  // 物語の記録と最初の「学びのページ」を保存する（保存を確かめられなければ、すべて元に戻して false）
+  function saveLearning({ quiz = false } = {}) {
     complete.disabled = true
     error.textContent = ''
     const storyRaw = localStorage.getItem(storyStorageKey())
@@ -604,7 +665,7 @@
 
       const api = window.MeguruLearningPages
       const archive = api.migrateArchive(JSON.parse(archiveRaw || '{}'))
-      const acquired = api.acquireInitialPage(archive, new Date(now), currentEntry.bookId)
+      const acquired = api.acquireInitialPage(archive, new Date(now), currentEntry.bookId, quiz ? { source: 'quiz' } : {})
       if (acquired.error || !acquired.book) throw new Error(acquired.error || '初級ページを保存できません')
       localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(acquired.state))
       const savedArchive = api.migrateArchive(JSON.parse(localStorage.getItem(ARCHIVE_STORAGE_KEY) || '{}'))
@@ -619,17 +680,21 @@
       } catch { /* 元の表示を維持して再試行できるようにする。 */ }
       complete.disabled = false
       error.textContent = caught instanceof Error && caught.message.includes('公開') ? caught.message : '学習完了と初級ページを保存できませんでした。入力や再生位置を変えず、もう一度お試しください。'
-      return
+      return false
     }
+    return true
+  }
+
+  function afterLearningSaved({ quiz = false } = {}) {
     try { localStorage.removeItem(PLAYBACK_KEY) } catch { /* 学習とページの完了保存はすでに確認済み。 */ }
     complete.textContent = '初級ページを保存しました'
     window.MeguruVideoCatalog.markCurrentComplete()
     chestComplete.textContent = currentEntry.flow === 'next' ? '次へ進む' : '次に進む'
-    void celebrateLearning(chestComplete.textContent)
+    void celebrateLearning(chestComplete.textContent, { quiz })
   }
 
   // 動画を止めてから、動画の上に完了の印がつき「学びのページ」が浮かび上がる演出を出す（動画会員サイトのタスクと同じ演出）
-  async function celebrateLearning(nextLabel) {
+  async function celebrateLearning(nextLabel, { quiz = false } = {}) {
     const wasPlaying = playing
     if (vimeoPlayer) {
       try { await Promise.race([Promise.resolve(vimeoPlayer.pause()).catch(() => {}), new Promise((resolve) => window.setTimeout(resolve, 900))]) } catch { /* 止められなくても演出へ進む */ }
@@ -646,6 +711,8 @@
       // 見出しとボタン（次に進む／次へ進む）で伝わるので、説明の行は出さない
       note: '',
       onNext: () => window.location.assign(nextUrl),
+      // クイズを提出したあとは、完了の印（学習完了）を省き、ページの獲得から見せる
+      quiz,
     })
     if (!shown) void startCeremony().catch(() => showChestReward())
   }
@@ -660,6 +727,8 @@
 
   function openPlayer() {
     renderOverview()
+    const note = document.getElementById('video-learning-note')
+    if (note) note.textContent = currentEntry.flow === 'first' && !currentEntry.completed ? '動画を最後まで見なくても、学習を完了できます。完了すると、動画の内容をふり返るクイズ（4問）に進みます。' : '動画を最後まで見なくても、学習を完了できます。'
     if (lessonStamp) lessonStamp.hidden = !currentEntry.completed
     document.body.classList.add('is-video-player-open')
     lesson.hidden = false

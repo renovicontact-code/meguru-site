@@ -16,9 +16,9 @@ import { cloneInitialLearningBook, INITIAL_LEARNING_BOOK_ID } from './learningCo
 import { DailyQuestions, QuestionScreen } from './LearningScreens'
 import { formatDate, GENRES } from './data'
 import {
-  VOLUME_LABELS, acquiredStage, questionFor, reviewQuestionFor, volumeFor, volumeTitle,
+  VOLUME_LABELS, acquiredStage, questionFor, volumeFor, volumeTitle,
 } from './learning'
-import { learningPages, sealedStagesLabel, stagesLockedMessage, stagesUnlocked, type LearningClozeSegment } from '../lib/learning-pages'
+import { learningPages, quizPageUrl, quizStorageKey, sealedStagesLabel, stagesLockedMessage, stagesUnlocked, type LearningClozeSegment } from '../lib/learning-pages'
 import { persistArchiveState, readArchiveState, usePersistentState } from './hooks/usePersistentState'
 import { accountsEnabled, errorMessage, isAdmin, publishContent } from '../lib/account'
 import { isArchiveSoundKind, playSound, setSoundVolume } from './lib/sound'
@@ -30,7 +30,7 @@ import { WornPagesContext, companionVitalityForPages, pageWearFor, pendingGiftPa
 import './echo-archive.css'
 import './worn-pages.css'
 import type {
-  AnswerRecord, Book, GenreId, QuestionPurpose, ReviewSession, Screen, VolumeStage,
+  AnswerRecord, Book, GenreId, QuestionPurpose, Screen, VolumeStage,
 } from './types'
 
 const SCENE3_STORAGE_KEY = 'meguru-scene3-progress-v1'
@@ -101,7 +101,7 @@ function Header({ screen, soundOn, onSound, onLibrary, onManage, onSettings, onE
         </button>
       </div>
       <nav className="main-nav" aria-label="メインメニュー">
-        <button className={['home', 'collection', 'library', 'detail', 'question', 'reading', 'review-learning', 'daily'].includes(screen) ? 'active' : ''} onClick={onLibrary}>学びのページ</button>
+        <button className={['home', 'collection', 'library', 'detail', 'question', 'reading', 'daily'].includes(screen) ? 'active' : ''} onClick={onLibrary}>学びのページ</button>
         <button className={screen === 'manage' ? 'active' : ''} onClick={onManage}>{manageLabel}</button>
       </nav>
       <div className="header-tools">
@@ -273,11 +273,12 @@ function ClozeTextSegment({ segment }: { segment: LearningClozeSegment }) {
   )
 }
 
-function Reading({ book, onClose, onNote, onReview, storyMode = false, onStoryComplete, initialStage, closeLabel, stagesOpen = true }: {
+function Reading({ book, onClose, onNote, onQuiz, storyMode = false, onStoryComplete, initialStage, closeLabel, stagesOpen = true }: {
   book: Book
   onClose: () => void
   onNote: (note: string) => void
-  onReview: () => void
+  /** 動画会員サイトで、次の級のクイズをひらく */
+  onQuiz: (stage: VolumeStage) => void
   /** 中級・上級が解放されているか（シーン5で学びのページの一覧の案内を終えたか） */
   stagesOpen?: boolean
   storyMode?: boolean
@@ -286,6 +287,7 @@ function Reading({ book, onClose, onNote, onReview, storyMode = false, onStoryCo
   closeLabel?: string
 }) {
   const availableStage = storyMode && initialStage ? initialStage : acquiredStage(book) || 1
+  const quizzable = hasQuiz(book)
   const [stage, setStage] = useState<VolumeStage>(initialStage ?? availableStage)
   const [videoEnded, setVideoEnded] = useState(false)
   const handleVideoEnded = useCallback(() => {
@@ -305,8 +307,10 @@ function Reading({ book, onClose, onNote, onReview, storyMode = false, onStoryCo
       <div className="reading-layout">
         <article className="paper-reader">
           <div className="paper-topline"><GenreTag genre={book.genre} /><span>{VOLUME_LABELS[stage]}の学びのページ</span></div>
-          <div className="reading-volume-tabs" role="group" aria-label="読む段階を選択">{([1, 2, 3] as VolumeStage[]).map((item) => <button key={item} disabled={item > availableStage} className={stage === item ? 'active' : ''} aria-pressed={stage === item} onClick={() => setStage(item)} title={item > availableStage ? STAGE_HINTS[item] : `${VOLUME_LABELS[item]}を読む`}><span>{VOLUME_LABELS[item]}</span><small>{item > availableStage ? '未獲得' : '獲得済み'}</small></button>)}</div>
-          {!storyMode && availableStage < 3 && (stagesOpen
+          <div className="reading-volume-tabs" role="group" aria-label="読む段階を選択">{([1, 2, 3] as VolumeStage[]).map((item) => <button key={item} disabled={item > availableStage} className={stage === item ? 'active' : ''} aria-pressed={stage === item} onClick={() => setStage(item)} title={item > availableStage ? stageHint(item, true, quizzable) : `${VOLUME_LABELS[item]}を読む`}><span>{VOLUME_LABELS[item]}</span><small>{item > availableStage ? '未獲得' : '獲得済み'}</small></button>)}</div>
+          {!storyMode && availableStage < 3 && (!quizzable
+            ? <p className="reading-next-condition"><b>初級だけのページ</b>{NO_QUIZ_NOTE}</p>
+            : stagesOpen
             ? <p className="reading-next-condition"><b>{VOLUME_LABELS[(availableStage + 1) as VolumeStage]}の獲得条件</b>{STAGE_CONDITIONS[(availableStage + 1) as VolumeStage]}と獲得できます。</p>
             : <p className="reading-next-condition is-sealed"><b><Lock size={13} aria-hidden="true" />{sealedStagesLabel(availableStage)}は未解放</b>{stagesLockedMessage(availableStage)}</p>)}
           <div className="reading-stage-flip" key={`head-${stage}`}>
@@ -323,7 +327,7 @@ function Reading({ book, onClose, onNote, onReview, storyMode = false, onStoryCo
           {volume.supplement && <section className="reading-extra"><h2>補足</h2><p>{volume.supplement}</p></section>}
           </div>
           <div className="note-field"><label htmlFor="reading-note"><PenLine size={17} />自分の気づきを一言残す <span>任意</span></label><textarea id="reading-note" value={book.note ?? ''} onChange={(event) => onNote(event.target.value)} placeholder="読んで感じたことや、あとで思い出したいことを書けます" rows={3} maxLength={500} /><small>気づきの記入は、ページ獲得の条件ではありません。</small></div>
-          <div className="reader-actions">{!storyMode && (stagesOpen || availableStage >= 3) && <button className="primary-button ink" onClick={onReview}><RotateCcw size={17} />元動画を復習する</button>}<button className="text-button light-ink" onClick={onClose}>{backLabel}</button></div>
+          <div className="reader-actions">{!storyMode && stagesOpen && quizzable && availableStage < 3 && <button className="primary-button ink" onClick={() => onQuiz((availableStage + 1) as VolumeStage)}><PenLine size={17} />動画会員サイトで{VOLUME_LABELS[(availableStage + 1) as VolumeStage]}のクイズに答える</button>}<button className="text-button light-ink" onClick={onClose}>{backLabel}</button></div>
         </article>
       </div>
     </main>
@@ -335,20 +339,35 @@ type CollectionEntry = { book: Book; owned: number }
 
 const STAGE_MARKS: Record<VolumeStage, string> = { 1: '初', 2: '中', 3: '上' }
 
-// 中級・上級は、元の動画をもう一度見て復習し、復習の問いに答えると獲得する（答えの正しさや自己評価は条件にしない）。
+// 初級・中級・上級は、動画会員サイトでその級の「学びのページ獲得前クイズ」（選択式3問と記述式1問）に答えると獲得する
+// （正解の数・自己評価・メモは条件にしない）。Q4・Q5は、中級・上級を獲得したあとに日々の問いかけに加わるエコーの問い。
 const STAGE_HINTS: Record<VolumeStage, string> = {
-  1: '動画の学習を完了すると獲得',
-  2: '動画の再復習と、Q4への回答で獲得',
-  3: '中級のあと、動画の再復習とQ5への回答で獲得',
+  1: '動画を見て、初級のクイズに答えると獲得',
+  2: '動画会員サイトで、中級のクイズに答えると獲得',
+  3: '中級のあと、上級のクイズに答えると獲得',
 }
 // 中級・上級が解放される前（シーン5で「学びの書」の案内を最後まで終える前）の短い説明
 const SEALED_HINT = 'シーン5の学びの書の案内を終えると解放'
-const stageHint = (stage: VolumeStage, open: boolean) => (open || stage === 1 ? STAGE_HINTS[stage] : SEALED_HINT)
-const STAGE_CONDITIONS: Record<VolumeStage, string> = {
-  1: '動画を見て、学習（タスク）を完了する',
-  2: '初級の獲得後、元の動画をもう一度見て復習し、復習の問い（Q4）に答える',
-  3: '中級の獲得後、元の動画をもう一度見て復習し、復習の問い（Q5）に答える',
+// クイズのないページ（動画の説明から作ったページ・管理者が作ったページ）は、初級だけ。中級・上級は獲得できない
+const NO_QUIZ_HINTS: Record<VolumeStage, string> = {
+  1: '動画を見て、タスクを完了すると獲得',
+  2: 'このページには、中級のクイズがありません',
+  3: 'このページには、上級のクイズがありません',
 }
+const stageHint = (stage: VolumeStage, open: boolean, quizzable = true) => (!quizzable ? NO_QUIZ_HINTS[stage] : open || stage === 1 ? STAGE_HINTS[stage] : SEALED_HINT)
+const hasQuiz = (book: Pick<Book, 'id' | 'catalog'>) => learningPages().hasQuiz(book)
+const STAGE_CONDITIONS: Record<VolumeStage, string> = {
+  1: '動画を見て、初級のクイズ（4問）に答える',
+  2: '初級の獲得後、動画会員サイトで中級のクイズ（4問）に答える',
+  3: '中級の獲得後、動画会員サイトで上級のクイズ（4問）に答える',
+}
+const NO_QUIZ_CONDITIONS: Record<VolumeStage, string> = {
+  1: '動画を見て、動画会員サイトで「タスクを完了する」を押す',
+  2: 'このページには、中級のクイズがありません',
+  3: 'このページには、上級のクイズがありません',
+}
+const QUIZ_RULE = '正解の数にかかわらず、4問すべてに答えると獲得できます。'
+const NO_QUIZ_NOTE = 'このページは初級だけのページです。中級・上級のクイズがないため、中級・上級は獲得できません。初級のページは、いつでも読み返せます。'
 
 // 学びのページ コレクション：学びの書に挟んである紙（学びのページ）の一覧と、選んだ一枚に書き込まれた段階（初級・中級・上級）。
 // まだ獲得していない段階を押したとき：カードを小さく震わせ、鍵を揺らす（音は「ことっ」）
@@ -382,7 +401,7 @@ function CountUp({ value, reduced, pad = 2, delay = 0 }: { value: number; reduce
   return <><span aria-hidden="true">{String(reduced ? value : shown).padStart(pad, '0')}</span><span className="sr-only">{value}</span></>
 }
 
-function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSelect, onOpenStage, onOpenDetail, onStartLearning, onDaily, stagesOpen = true }: {
+function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSelect, onOpenStage, onOpenDetail, onStartLearning, onQuiz, onDaily, stagesOpen = true }: {
   books: Book[]
   catalogBooks: Book[]
   selectedId?: string
@@ -392,6 +411,8 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
   onOpenStage: (id: string, stage: VolumeStage) => void
   onOpenDetail: (id: string) => void
   onStartLearning: () => void
+  /** 動画会員サイトで、そのページのその級のクイズをひらく */
+  onQuiz: (id: string, stage: VolumeStage) => void
   onDaily: () => void
   stagesOpen?: boolean
 }) {
@@ -453,6 +474,7 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
 
   const book = current.book
   const videoTitle = book.videoTitle || book.title
+  const quizzable = hasQuiz(book)
   const sharedVideoTitles = new Set(entries.map((entry) => entry.book.videoTitle || '').filter((title, index, all) => title && all.indexOf(title) !== index))
   return (
     <main className={`collection-screen screen ${hold ? 'is-holding' : ''} ${explicit ? 'has-selection' : ''}`} id="main-content">
@@ -460,7 +482,7 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
         <div className="collection-heading-copy">
           <span className="collection-eyebrow"><i aria-hidden="true">◆</i>学びの書・LEARNING PAGES</span>
           <h1 tabIndex={-1} data-screen-heading>学びのページ</h1>
-          <p>動画で学ぶたびに、学びのページが一枚ずつこの本に挟まれていきます。最初の学習で初級を、元の動画を再復習して問いに答えるたびに中級・上級を獲得し、ページに書き足されます。一覧から選ぶと、本からページを取り出して読めます。</p>
+          <p>動画で学ぶたびに、学びのページが一枚ずつこの本に挟まれていきます。動画会員サイトで初級・中級・上級のクイズに答えるたびに、その段階を獲得し、ページに書き足されます。一覧から選ぶと、本からページを取り出して読めます。</p>
           {!stagesOpen && <p className="collection-sealed-intro"><Lock size={14} aria-hidden="true" />{stagesLockedMessage()}</p>}
         </div>
         <div className="collection-summary" aria-label="コレクションの概要">
@@ -545,12 +567,12 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
                     className={`collection-card ${unlocked ? 'is-owned' : 'is-locked'}`}
                     aria-disabled={unlocked ? undefined : true}
                     onClick={(event) => { if (unlocked) onOpenStage(book.id, stage); else shakeLocked(event) }}
-                    aria-label={unlocked ? `${VOLUME_LABELS[stage]}「${volumeTitle(book, stage)}」を読む` : `${VOLUME_LABELS[stage]}は未獲得です。${stageHint(stage, stagesOpen)}`}
+                    aria-label={unlocked ? `${VOLUME_LABELS[stage]}「${volumeTitle(book, stage)}」を読む` : `${VOLUME_LABELS[stage]}は未獲得です。${stageHint(stage, stagesOpen, quizzable)}`}
                   >
                     <span className="collection-card-top"><span className="collection-card-badge">{VOLUME_LABELS[stage]}</span><small>STAGE 0{stage}</small></span>
                     <span className="collection-card-mark" aria-hidden="true">{unlocked ? STAGE_MARKS[stage] : <Lock size={20} />}</span>
                     <strong>{unlocked ? volumeTitle(book, stage) : 'まだ獲得していません'}</strong>
-                    <small className="collection-card-status">{unlocked ? <>この段階を読む<ArrowRight size={14} aria-hidden="true" /></> : stageHint(stage, stagesOpen)}</small>
+                    <small className="collection-card-status">{unlocked ? <>この段階を読む<ArrowRight size={14} aria-hidden="true" /></> : stageHint(stage, stagesOpen, quizzable)}</small>
                   </button>
                 </li>
               )
@@ -560,24 +582,26 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
             <h3 id="collection-conditions-title">学びのページの獲得条件</h3>
             <ol>
               {([1, 2, 3] as VolumeStage[]).map((stage) => {
-                const status = current.owned >= stage ? 'is-done' : !stagesOpen && stage > 1 ? 'is-sealed' : current.owned + 1 === stage ? 'is-next' : 'is-later'
+                const none = !quizzable && stage > 1
+                const status = current.owned >= stage ? 'is-done' : none ? 'is-later' : !stagesOpen && stage > 1 ? 'is-sealed' : current.owned + 1 === stage ? 'is-next' : 'is-later'
                 return (
                   <li key={stage} className={status}>
                     <span className="collection-condition-badge">{VOLUME_LABELS[stage]}</span>
-                    <p>{STAGE_CONDITIONS[stage]}</p>
-                    <small>{status === 'is-done' ? <><Check size={13} aria-hidden="true" />獲得済み</> : status === 'is-sealed' ? <><Lock size={12} aria-hidden="true" />未解放</> : status === 'is-next' ? '次はここ' : 'まだ先'}</small>
+                    <p>{(quizzable ? STAGE_CONDITIONS : NO_QUIZ_CONDITIONS)[stage]}</p>
+                    <small>{status === 'is-done' ? <><Check size={13} aria-hidden="true" />獲得済み</> : none ? 'クイズなし' : status === 'is-sealed' ? <><Lock size={12} aria-hidden="true" />未解放</> : status === 'is-next' ? '次はここ' : 'まだ先'}</small>
                   </li>
                 )
               })}
             </ol>
-            <p className="collection-conditions-note">答えの正しさ・自己評価・メモは条件に含まれません。日々の問いかけに答えるだけでは、中級・上級は獲得できません。</p>
-            {!stagesOpen && current.owned < 3 && <p className="collection-conditions-note is-sealed"><Lock size={13} aria-hidden="true" />{stagesLockedMessage(current.owned)}</p>}
+            <p className="collection-conditions-note">{quizzable ? `${QUIZ_RULE}日々の問いかけに答えるだけでは、中級・上級は獲得できません。` : NO_QUIZ_NOTE}</p>
+            {quizzable && !stagesOpen && current.owned < 3 && <p className="collection-conditions-note is-sealed"><Lock size={13} aria-hidden="true" />{stagesLockedMessage(current.owned)}</p>}
           </section>
           <div className="collection-book-actions">
-            {current.owned > 0 && current.owned < 3 && !stagesOpen
+            {current.owned > 0 && current.owned < 3 && stagesOpen && quizzable && <button type="button" className="primary-button" onClick={() => onQuiz(book.id, (current.owned + 1) as VolumeStage)}><PenLine size={17} />{VOLUME_LABELS[(current.owned + 1) as VolumeStage]}のクイズに答える<ArrowRight size={16} /></button>}
+            {current.owned > 0 && current.owned < 3
               ? <button type="button" className="secondary-button" onClick={() => onOpenDetail(book.id)}><NotebookPen size={16} />このページの記録をひらく<ArrowRight size={16} /></button>
               : current.owned > 0
-              ? <button type="button" className="secondary-button" onClick={() => onOpenDetail(book.id)}><RotateCcw size={16} />{current.owned < 3 ? `動画を再復習して、${VOLUME_LABELS[(current.owned + 1) as VolumeStage]}を獲得する` : '回答と気づきの記録をひらく'}<ArrowRight size={16} /></button>
+              ? <button type="button" className="secondary-button" onClick={() => onOpenDetail(book.id)}><NotebookPen size={16} />回答と気づきの記録をひらく<ArrowRight size={16} /></button>
               : <button type="button" className="primary-button" onClick={onStartLearning}><BookOpen size={17} />動画で学んで、このページを手に入れる</button>}
           </div>
         </section>
@@ -586,22 +610,25 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
   )
 }
 
-function Detail({ book, answers, onBack, onRead, onAppend, onReview, onDaily, onOpenAnswer, stagesOpen = true }: {
+function Detail({ book, answers, onBack, onRead, onAppend, onQuiz, onDaily, onOpenAnswer, stagesOpen = true }: {
   book: Book
   answers: AnswerRecord[]
   onBack: () => void
   onRead: () => void
   onAppend: (text: string) => void
-  onReview: (originQuestionId?: string) => void
+  /** 動画会員サイトで、次の級のクイズをひらく */
+  onQuiz: (stage: VolumeStage) => void
   onDaily: () => void
   onOpenAnswer: (answerId: string) => void
   stagesOpen?: boolean
 }) {
   const [reflection, setReflection] = useState('')
   const ownedStage = acquiredStage(book) || 1
-  const review = reviewQuestionFor(book)
+  // 次に獲得する段階（上級まで獲得済みなら undefined）。動画会員サイトで、この級のクイズに答えると獲得する
+  const nextStage = ownedStage < 3 ? (ownedStage + 1) as VolumeStage : undefined
   // 中級・上級がまだ解放されていない（シーン5の学びの書の案内の前）
-  const sealed = !stagesOpen && ownedStage < 3
+  const quizzable = hasQuiz(book)
+  const sealed = quizzable && !stagesOpen && ownedStage < 3
   const bookAnswers = answers.filter((answer) => answer.bookId === book.id).sort((a, b) => b.answeredAt.localeCompare(a.answeredAt))
   const submit = () => { if (!reflection.trim()) return; onAppend(reflection.trim()); setReflection('') }
   return (
@@ -614,27 +641,10 @@ function Detail({ book, answers, onBack, onRead, onAppend, onReview, onDaily, on
           <GenreTag genre={book.genre} /><h1 tabIndex={-1} data-screen-heading>{book.title}</h1><p className="detail-summary">{book.summary}</p>
           <ol className="book-stage-progress" aria-label="初級中級上級の獲得状況">{([1, 2, 3] as VolumeStage[]).map((stage) => <li key={stage} className={stage <= ownedStage ? 'is-acquired is-taught' : ''}><span>{stage <= ownedStage ? <Check size={14} /> : stage}</span><b>{VOLUME_LABELS[stage]}</b><small>{stage > ownedStage ? '未獲得' : '獲得済み'}</small></li>)}</ol>
           <div className="detail-actions"><button className="primary-button ink" onClick={onRead}><BookOpen size={18} />このページを読む</button><button className="secondary-button" onClick={onDaily}><MessageCircleQuestion size={16} />日々の問いかけ</button></div>
-          {sealed ? <section className="review-section is-sealed"><div><span>LOCKED</span><h2><Lock size={18} aria-hidden="true" />{sealedStagesLabel(ownedStage)}はまだ解放されていません</h2></div><p>{stagesLockedMessage(ownedStage)}</p><p className="review-note">解放されるまでは、元の動画を再復習しても{sealedStagesLabel(ownedStage)}は獲得できません。{ownedStage === 2 ? '初級・中級' : '初級'}のページは、いつでも読み返せます。シーンを選んで見返したときは、解放されません。</p><div className="review-source"><b>元の動画・{book.videoTitle || '未設定'}</b></div></section> : <section className="review-section"><div><span>NEXT PAGE</span><h2>{review ? `${VOLUME_LABELS[(ownedStage + 1) as VolumeStage]}の学びのページの獲得条件` : '上級まで獲得しています'}</h2></div>{review ? <ol className="review-steps"><li>下の「動画を再復習する」から、元の動画をもう一度見て復習します。</li><li>復習を完了したら、復習の問い（Q{review.number}）に答えます。</li><li>答えを保存すると、{VOLUME_LABELS[(ownedStage + 1) as VolumeStage]}の学びのページを獲得します。</li></ol> : <p>元の動画での復習と振り返りは、いつでも続けられます。上級まで獲得したページが、重ねて発行されることはありません。</p>}<p className="review-note">答えの正しさ・自己評価・実践・メモは条件に含まれません。日々の問いかけに答えるだけでは獲得できません。</p><div className="review-source"><b>元の動画・{book.videoTitle || '未設定'}</b></div><button className="primary-button ink" onClick={() => onReview()}><RotateCcw size={17} />{review ? '動画を再復習する' : '元の動画をもう一度見る'}<ArrowRight size={17} /></button><small>復習は、日々の問いかけ（一日二回）とは別に、いつでも行えます。</small></section>}<section className="answer-history"><h2><MessageCircleQuestion size={18} />質問の回答 <span>{bookAnswers.length}</span></h2>{bookAnswers.length ? <div>{bookAnswers.map((answer) => { const question = answer.questionSnapshot ?? questionFor(book, answer.questionId); return <article key={answer.id}><div><b>Q{answer.questionNumber}・{answer.purpose === 'review' ? '次の段階への復習' : '日々の問いかけ'}</b><time>{formatDate(answer.answeredAt)}</time></div>{question && <h3>{question.prompt}</h3>}<p>{answer.answer}</p><footer>{answer.selfRating && <span>旧自己評価・{answer.selfRating}/5</span>}{answer.ratingCode && <span>4段階・{answer.ratingCode}</span>}{answer.memo && <small>{answer.memo}</small>}</footer><button className="text-button light-ink" onClick={() => onOpenAnswer(answer.id)}>回答・評価・メモを確認<ArrowRight size={14} /></button></article>})}</div> : <p>まだ回答はありません。{sealed ? '日々の問いかけから答えられます。' : '日々の問いかけや、次の段階への復習から答えられます。'}</p>}<button className="text-button light-ink" onClick={onDaily}>日々の問いかけをひらく<ArrowRight size={15} /></button></section>
+          {!quizzable ? <section className="review-section"><div><span>NEXT PAGE</span><h2>初級だけのページです</h2></div><p className="review-note">{NO_QUIZ_NOTE}</p><div className="review-source"><b>元の動画・{book.videoTitle || '未設定'}</b></div></section> : sealed ? <section className="review-section is-sealed"><div><span>LOCKED</span><h2><Lock size={18} aria-hidden="true" />{sealedStagesLabel(ownedStage)}はまだ解放されていません</h2></div><p>{stagesLockedMessage(ownedStage)}</p><p className="review-note">解放されるまでは、{sealedStagesLabel(ownedStage)}のクイズには答えられません。{ownedStage === 2 ? '初級・中級' : '初級'}のページは、いつでも読み返せます。シーンを選んで見返したときは、解放されません。</p><div className="review-source"><b>元の動画・{book.videoTitle || '未設定'}</b></div></section> : <section className="review-section"><div><span>NEXT PAGE</span><h2>{nextStage ? `${VOLUME_LABELS[nextStage]}の学びのページの獲得条件` : '上級まで獲得しています'}</h2></div>{nextStage ? <ol className="review-steps"><li>下の「{VOLUME_LABELS[nextStage]}のクイズに答える」から、動画会員サイトをひらきます。</li><li>{VOLUME_LABELS[nextStage]}の「学びのページ獲得前クイズ」（選択式3問と記述式1問）に答えて、提出します。</li><li>4問すべてに答えると、{VOLUME_LABELS[nextStage]}の学びのページを獲得します。</li></ol> : <p>上級まで獲得したページが、重ねて発行されることはありません。動画は、動画会員サイトでいつでも見返せます。</p>}<p className="review-note">{QUIZ_RULE}自己評価・メモ・日々の問いかけへの回答は、条件に含まれません。</p><div className="review-source"><b>元の動画・{book.videoTitle || '未設定'}</b></div>{nextStage && <><button className="primary-button ink" onClick={() => onQuiz(nextStage)}><PenLine size={17} />{VOLUME_LABELS[nextStage]}のクイズに答える<ArrowRight size={17} /></button><small>クイズは、日々の問いかけ（一日二回）とは別に、いつでも答えられます。</small></>}</section>}<section className="answer-history"><h2><MessageCircleQuestion size={18} />質問の回答 <span>{bookAnswers.length}</span></h2>{bookAnswers.length ? <div>{bookAnswers.map((answer) => { const question = answer.questionSnapshot ?? questionFor(book, answer.questionId); return <article key={answer.id}><div><b>Q{answer.questionNumber}・{answer.purpose === 'review' ? '以前の復習' : '日々の問いかけ'}</b><time>{formatDate(answer.answeredAt)}</time></div>{question && <h3>{question.prompt}</h3>}<p>{answer.answer}</p><footer>{answer.selfRating && <span>旧自己評価・{answer.selfRating}/5</span>}{answer.ratingCode && <span>4段階・{answer.ratingCode}</span>}{answer.memo && <small>{answer.memo}</small>}</footer><button className="text-button light-ink" onClick={() => onOpenAnswer(answer.id)}>回答・評価・メモを確認<ArrowRight size={14} /></button></article>})}</div> : <p>まだ回答はありません。日々の問いかけから答えられます。</p>}<button className="text-button light-ink" onClick={onDaily}>日々の問いかけをひらく<ArrowRight size={15} /></button></section>
           <section className="reflection-section"><h2><Feather size={18} />その後の気づき <span>{book.reflections.length}</span></h2>{book.reflections.length ? <div className="reflection-list">{book.reflections.slice().reverse().map((item) => <div key={item.id}><time>{formatDate(item.createdAt)}</time><p>{item.text}</p></div>)}</div> : <p className="no-reflection">思い出したことや試したことがあれば、あとから残せます。</p>}<label htmlFor="new-reflection">気づきを追記する <span>任意</span></label><textarea id="new-reflection" rows={3} value={reflection} onChange={(event) => setReflection(event.target.value)} maxLength={1000} /><div className="reflection-actions"><button className="secondary-button" disabled={!reflection.trim()} onClick={submit}><Plus size={16} />この学びに追記</button></div></section>
         </article>
       </div>
-    </main>
-  )
-}
-
-function ReviewLearning({ book, session, question, onComplete, onBack }: { book: Book; session: ReviewSession; question?: ReturnType<typeof reviewQuestionFor>; onComplete: () => void; onBack: () => void }) {
-  const [ended, setEnded] = useState(Boolean(session.relearnedAt))
-  const handleEnded = useCallback(() => setEnded(true), [])
-  return (
-    <main className="reading-screen screen review-learning-screen" id="main-content">
-      <div className="reading-toolbar"><button className="back-button" onClick={onBack}><ArrowLeft size={18} />学びの詳細にもどる</button><span className="status-label">{VOLUME_LABELS[session.fromStage]}からの復習</span></div>
-      <article className="paper-reader review-learning-reader">
-        <span className="chapter-label"><span /> RELEARN THE ORIGINAL VIDEO</span>
-        <h1 tabIndex={-1} data-screen-heading>元の動画を再復習する</h1>
-        <p className="book-lead">{book.videoTitle || book.title}</p>
-        {book.videoUrl ? <LearningVideo url={book.videoUrl} title={book.videoTitle || book.title} onEnded={handleEnded} onAction={onComplete} actionLabel={question ? `復習を完了してQ${question.number}へ進む` : '復習を記録する'} actionDisabled={false} note={ended ? '動画の再生完了を確認しました。' : '動画を最後まで再生しなくても、復習を完了できます。'} /> : <p>元動画URLが未設定です。教材を読み返したあと、再学習の確認へ進めます。</p>}
-        <div className="review-next-question"><span>{question ? `次の段階・${VOLUME_LABELS[session.targetStage ?? 3]}` : '上級獲得後の再学習'}</span><h2>{question ? `復習を完了してQ${question.number}に答えると、${VOLUME_LABELS[session.targetStage ?? 3]}の学びのページを獲得` : '再学習を記録して、学びの詳細にもどる'}</h2>{question && <p>{question.prompt}</p>}</div>
-      </article>
     </main>
   )
 }
@@ -708,14 +718,12 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const [shellElement, setShellElement] = useState<HTMLDivElement | null>(null)
   const [activeQuestion, setActiveQuestion] = useState<ActiveQuestion | null>(null)
   const [activeAnswerId, setActiveAnswerId] = useState<string>()
-  const [activeReviewSessionId, setActiveReviewSessionId] = useState<string>()
   const [storyAcquisition, setStoryAcquisition] = useState<Book | null>(null)
   const storySavingRef = useRef(false)
   const activeBook = storyLearning ? { ...storyBook, note: storyNote } : state.books.find((book) => book.id === activeBookId)
   const activeQuestionBook = activeQuestion ? state.books.find((book) => book.id === activeQuestion.bookId) : undefined
   const activeAnswer = activeAnswerId ? state.answers.find((answer) => answer.id === activeAnswerId) : undefined
   const activeLearningQuestion = activeQuestionBook && activeQuestion ? questionFor(activeQuestionBook, activeQuestion.questionId) ?? activeAnswer?.questionSnapshot : undefined
-  const activeReviewSession = activeReviewSessionId ? state.reviewSessions.find((session) => session.id === activeReviewSessionId) : undefined
   // 端末の「視差効果を減らす」ではなく、アーカイブ内の静止設定だけで動きを止める。
   const reduced = state.reducedMotion
 
@@ -754,6 +762,8 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const resetLearningRecord = () => {
     const shared = accountsEnabled() ? state.catalogBooks.filter((book) => !String(book.id).startsWith('VIDEO-TASK-')) : null
     reset()
+    // 動画会員サイトで答えた学びのページ獲得前クイズの回答も、獲得の記録と一緒に消す（学びの書とは別の鍵に残している）
+    try { localStorage.removeItem(quizStorageKey()) } catch { /* 学びの書の記録は初期化を続ける */ }
     if (shared) {
       setState((fresh) => {
         const ids = new Set(shared.map((book) => book.id))
@@ -775,6 +785,8 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   }
   // 動画で学ぶ（＋メニューの行き先の一つ）だけは、アーカイブから直接ひらける。
   const startLearning = () => window.location.assign(siteUrl('video-learning/index.html'))
+  // 中級・上級は、動画会員サイトでその級のクイズに答えて獲得する。そのページのその級のクイズを、動画会員サイトで直接ひらく
+  const openQuiz = (bookId: string, stage: VolumeStage) => window.location.assign(quizPageUrl(bookId, stage))
   const exitToTop = () => window.location.assign(siteUrl(''))
   const sound = (kind: Parameters<typeof playSound>[0]) => { if (state.soundOn) playSound(kind, state.soundVolume) }
   const toggleSound = () => { const next = !state.soundOn; setState((prev) => ({ ...prev, soundOn: next })); if (next) playSound('tap', state.soundVolume) }
@@ -830,38 +842,6 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     sound('success')
   }
 
-  const startReview = (bookId: string, originQuestionId?: string) => {
-    const latest = readArchiveState()
-    const result = learningPages().beginReview(latest, bookId, new Date(), originQuestionId)
-    if (!result.session) { setToast(result.error ?? '復習を開始できませんでした'); return }
-    if (result.changed && !persistArchiveState(result.state)) { setToast('復習の開始を保存できませんでした。もう一度お試しください'); return }
-    setState(result.state)
-    setActiveBookId(bookId)
-    setActiveReviewSessionId(result.session.id)
-    setActiveAnswerId(undefined)
-    navigate('review-learning')
-  }
-
-  const completeRelearning = () => {
-    if (!activeReviewSession) return
-    const latest = readArchiveState()
-    const result = learningPages().markRelearned(latest, activeReviewSession.id)
-    if (!result.session) { setToast(result.error ?? '再学習を保存できませんでした'); return }
-    if (result.changed && !persistArchiveState(result.state)) { setToast('再学習を保存できませんでした。もう一度お試しください'); return }
-    setState(result.state)
-    const session = result.session
-    const book = result.state.books.find((item) => item.id === session.bookId)
-    const question = book && session.targetStage ? book.questions?.find((item) => item.number === session.fromStage + 3) : undefined
-    if (book && question && session.targetStage) {
-      setActiveQuestion({ bookId: book.id, questionId: question.id, purpose: 'review', reviewSessionId: session.id, returnTo: 'detail' })
-      setActiveAnswerId(result.state.answers.find((answer) => answer.reviewSessionId === session.id)?.id)
-      navigate('question')
-    } else {
-      setToast('再学習を記録しました。上級ページは重複して発行されません')
-      navigate('detail')
-    }
-  }
-
   const openDailyAssignment = (assignmentId: string) => {
     const assignment = state.dailyAssignments.find((item) => item.id === assignmentId)
     if (!assignment) return
@@ -888,7 +868,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     if (result.changed && !persistArchiveState(result.state)) { setToast('回答を保存できませんでした。入力内容を保持したまま、もう一度お試しください'); return '' }
     setState(result.state)
     setActiveAnswerId(result.record.id)
-    setToast(result.earnedStage ? `回答を保存し、${VOLUME_LABELS[result.earnedStage]}ページがエコーの本に加わりました` : result.changed ? '回答を保存しました' : 'この回答はすでに保存されています')
+    setToast(result.changed ? '回答を保存しました' : 'この回答はすでに保存されています')
     if (result.changed) sound('success')
     return result.record.id
   }
@@ -1015,17 +995,12 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   // 中級・上級は、シーン5で学びのページの一覧の案内を終えると解放される（描くたびに保存内容から確かめる）
   const stagesOpen = stagesUnlocked()
   const renderScreen = () => {
-    if (screen === 'reading' && activeBook) return <Reading key={`${activeBook.id}-${storyLearning ? 1 : readingStage}`} book={activeBook} onClose={storyLearning ? onExit : () => navigate(readingReturnScreen)} onNote={storyLearning ? updateStoryNote : (note) => updateBook(activeBook.id, { note })} onReview={() => startReview(activeBook.id)} stagesOpen={stagesOpen} storyMode={storyLearning} onStoryComplete={completeStoryLearning} initialStage={storyLearning ? 1 : readingStage} closeLabel={storyLearning ? undefined : readingReturnScreen === 'collection' ? 'ページの一覧にもどる' : '学びの詳細にもどる'} />
+    if (screen === 'reading' && activeBook) return <Reading key={`${activeBook.id}-${storyLearning ? 1 : readingStage}`} book={activeBook} onClose={storyLearning ? onExit : () => navigate(readingReturnScreen)} onNote={storyLearning ? updateStoryNote : (note) => updateBook(activeBook.id, { note })} onQuiz={(stage) => openQuiz(activeBook.id, stage)} stagesOpen={stagesOpen} storyMode={storyLearning} onStoryComplete={completeStoryLearning} initialStage={storyLearning ? 1 : readingStage} closeLabel={storyLearning ? undefined : readingReturnScreen === 'collection' ? 'ページの一覧にもどる' : '学びの詳細にもどる'} />
     if (screen === 'manage') return <BookManager catalogBooks={state.catalogBooks} ownedBooks={state.books} genre={libraryGenre} onGenreChange={setLibraryGenre} onSave={saveManagedBook} reduced={reduced} echoGifts={echoGifts} onGiveEchoPages={onGiveEchoPages} onGoHome={onExit} canManage={canManage} initialSection={manageSection} />
-    if (screen === 'detail' && activeBook) return <Detail book={activeBook} answers={state.answers} onBack={openLibrary} onRead={() => { setReadingStage(1); setReadingReturnScreen('detail'); navigate('reading') }} onAppend={appendReflection} onReview={(originQuestionId) => startReview(activeBook.id, originQuestionId)} onDaily={() => navigate('daily')} onOpenAnswer={openAnswerRecord} stagesOpen={stagesOpen} />
+    if (screen === 'detail' && activeBook) return <Detail book={activeBook} answers={state.answers} onBack={openLibrary} onRead={() => { setReadingStage(1); setReadingReturnScreen('detail'); navigate('reading') }} onAppend={appendReflection} onQuiz={(stage) => openQuiz(activeBook.id, stage)} onDaily={() => navigate('daily')} onOpenAnswer={openAnswerRecord} stagesOpen={stagesOpen} />
     if (screen === 'daily') return <DailyQuestions state={state} onAnswer={openDailyAssignment} onBack={openLibrary} onLibrary={openLibrary} />
-    if (screen === 'review-learning' && activeBook && activeReviewSession) {
-      const reviewBook = activeReviewSession.fromStage === acquiredStage(activeBook) ? activeBook : { ...activeBook, acquiredStage: activeReviewSession.fromStage }
-      const question = activeReviewSession.targetStage ? reviewQuestionFor(reviewBook) : undefined
-      return <ReviewLearning book={activeBook} session={activeReviewSession} question={question} onComplete={completeRelearning} onBack={() => navigate('detail')} />
-    }
-    if (screen === 'question' && activeQuestion && activeQuestionBook && activeLearningQuestion) return <QuestionScreen key={`${activeQuestion.questionId}-${activeQuestion.purpose}-${activeQuestion.assignmentId ?? activeQuestion.reviewSessionId ?? activeAnswerId ?? 'new'}`} book={activeQuestionBook} question={activeLearningQuestion} purpose={activeQuestion.purpose} assignmentId={activeQuestion.assignmentId} savedAnswer={activeAnswer} onSubmit={submitActiveAnswer} onUpdate={updateActiveAnswer} onBack={() => navigate(activeQuestion.returnTo ?? (activeQuestion.purpose === 'review' ? 'detail' : 'daily'))} onReview={() => startReview(activeQuestion.bookId, activeQuestion.questionId)} canReview={stagesOpen || acquiredStage(activeQuestionBook) >= 3} backLabel={activeQuestion.returnTo === 'detail' ? '学びの詳細にもどる' : undefined} />
-    return <PageCollection books={state.books} catalogBooks={state.catalogBooks} selectedId={collectionBookId} hold={showBookIntro && bookIntro === 'closed'} reduced={reduced} onSelect={setCollectionBookId} onOpenStage={openStage} onOpenDetail={(id) => { setCollectionBookId(id); openBook(id) }} onStartLearning={startLearning} onDaily={() => navigate('daily')} stagesOpen={stagesOpen} />
+    if (screen === 'question' && activeQuestion && activeQuestionBook && activeLearningQuestion) return <QuestionScreen key={`${activeQuestion.questionId}-${activeQuestion.purpose}-${activeQuestion.assignmentId ?? activeQuestion.reviewSessionId ?? activeAnswerId ?? 'new'}`} book={activeQuestionBook} question={activeLearningQuestion} purpose={activeQuestion.purpose} assignmentId={activeQuestion.assignmentId} savedAnswer={activeAnswer} onSubmit={submitActiveAnswer} onUpdate={updateActiveAnswer} onBack={() => navigate(activeQuestion.returnTo ?? (activeQuestion.purpose === 'review' ? 'detail' : 'daily'))} backLabel={activeQuestion.returnTo === 'detail' ? '学びの詳細にもどる' : undefined} />
+    return <PageCollection books={state.books} catalogBooks={state.catalogBooks} selectedId={collectionBookId} hold={showBookIntro && bookIntro === 'closed'} reduced={reduced} onSelect={setCollectionBookId} onOpenStage={openStage} onOpenDetail={(id) => { setCollectionBookId(id); openBook(id) }} onStartLearning={startLearning} onQuiz={openQuiz} onDaily={() => navigate('daily')} stagesOpen={stagesOpen} />
   }
 
   const showBookIntro = screen === 'collection' && !storyLearning && bookIntro !== 'done'
@@ -1073,9 +1048,9 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
             <Toggle checked={state.reducedMotion} onChange={() => setState((prev) => ({ ...prev, reducedMotion: !prev.reducedMotion }))} label="動きを減らす" description="浮遊や画面の動きを短いフェードにします" />
             <Toggle checked={state.largeText} onChange={() => setState((prev) => ({ ...prev, largeText: !prev.largeText }))} label="本文を大きくする" description="学びのページと質問の本文を一段大きくします" />
             <div className="prototype-note"><b>保存について</b><p>{accountsEnabled()
-              ? '獲得ページ・再学習・回答・自己評価・メモ・出題は、ログイン中のアカウントに保存されます。ほかの端末でログインしても続きから使えます。'
-              : '獲得ページ・再学習・回答・自己評価・メモ・出題は、このブラウザ内にのみ保存されます。他の端末とは同期されず、ブラウザデータを消すと失われます。'}</p></div>
-            <div className="reset-area">{confirmReset ? <><p>獲得・再学習・回答・追記・出題を初期状態にもどしますか？</p><div><button className="danger-button" onClick={() => { resetLearningRecord(); setActiveBookId(INITIAL_LEARNING_BOOK_ID); setActiveQuestion(null); setActiveAnswerId(undefined); setCollectionBookId(undefined); navigate('collection'); setSettingsOpen(false); setToast('学びの記録を初期化しました') }}>初期化する</button><button className="text-button light-ink" onClick={() => setConfirmReset(false)}>やめる</button></div></> : <button className="reset-button" onClick={() => setConfirmReset(true)}><RotateCcw size={16} />学びの記録をはじめからにする</button>}</div>
+              ? '獲得ページ・クイズと問いへの回答・自己評価・メモ・出題は、ログイン中のアカウントに保存されます。ほかの端末でログインしても続きから使えます。'
+              : '獲得ページ・クイズと問いへの回答・自己評価・メモ・出題は、このブラウザ内にのみ保存されます。他の端末とは同期されず、ブラウザデータを消すと失われます。'}</p></div>
+            <div className="reset-area">{confirmReset ? <><p>獲得・クイズと問いへの回答・追記・出題を初期状態にもどしますか？</p><div><button className="danger-button" onClick={() => { resetLearningRecord(); setActiveBookId(INITIAL_LEARNING_BOOK_ID); setActiveQuestion(null); setActiveAnswerId(undefined); setCollectionBookId(undefined); navigate('collection'); setSettingsOpen(false); setToast('学びの記録を初期化しました') }}>初期化する</button><button className="text-button light-ink" onClick={() => setConfirmReset(false)}>やめる</button></div></> : <button className="reset-button" onClick={() => setConfirmReset(true)}><RotateCcw size={16} />学びの記録をはじめからにする</button>}</div>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>

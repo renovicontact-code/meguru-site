@@ -148,7 +148,7 @@
   function staggerRows(panel, baseDelay = 0) {
     if (!canAnimate() || !panel) return
     let index = 0
-    panel.querySelectorAll('.vs-task-row').forEach((row) => {
+    panel.querySelectorAll('.vs-task-item').forEach((row) => {
       if (!inViewport(row)) return
       play(row, [
         { opacity: 0, transform: 'translateX(-10px)' },
@@ -266,12 +266,12 @@
   }
 
   // 押したときの光の輪はボタンだけにする（動画の行・見出しは、光らせると目に負担になるため付けない）
-  const RIPPLE_TARGETS = '.primary, .secondary, .vs-back, .vs-to-top'
+  const RIPPLE_TARGETS = '.primary, .secondary, .vs-back, .vs-to-top, .vs-quiz-button'
   function ripple(event) {
     if (!canAnimate() || event.button > 0) return
     const target = event.target instanceof Element ? event.target.closest(RIPPLE_TARGETS) : null
     if (!target || target.matches(':disabled, [aria-disabled="true"]')) return
-    if (!target.closest('.vs-section, .vs-celebrate, .video-site-header, .vs-to-top, .asset-roulette-panel')) return
+    if (!target.closest('.vs-section, .vs-celebrate, .vs-quiz, .video-site-header, .vs-to-top, .asset-roulette-panel')) return
     const rect = target.getBoundingClientRect()
     const size = Math.max(rect.width, rect.height) * 2.2
     const dot = document.createElement('span')

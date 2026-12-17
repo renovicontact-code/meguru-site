@@ -1,18 +1,19 @@
 import { useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2,
-  Clock3, Lock, MessageCircleQuestion, PenLine, RotateCcw,
+  Clock3, MessageCircleQuestion, PenLine,
 } from 'lucide-react'
 import { formatDate } from './data'
-import { EVALUATION_LABELS, VOLUME_LABELS, acquiredStage, questionFor, questionsThrough } from './learning'
-import { learningPages, stagesLockedMessage } from '../lib/learning-pages'
+import { EVALUATION_LABELS, acquiredStage, questionFor, questionsThrough } from './learning'
+import { learningPages } from '../lib/learning-pages'
 import { useEchoText } from '../lib/echo-name'
-import { PageSheet } from './components/Artwork'
 import type { AnswerRecord, AppState, Book, LearningQuestion, QuestionPurpose } from './types'
 
 const RATING_CODES = ['Again', 'Hard', 'Good', 'Easy'] as const
 
-export function QuestionScreen({ book, question: liveQuestion, purpose, assignmentId, savedAnswer, onSubmit, onUpdate, onBack, onReview, backLabel, canReview = true }: {
+// 質問に答える画面（日々の問いかけ）。purpose 'review' は、以前の再復習で答えた記録を読み返すときだけ使う
+// （中級・上級は動画会員サイトのクイズで獲得するので、ここから段階は増えない）
+export function QuestionScreen({ book, question: liveQuestion, purpose, assignmentId, savedAnswer, onSubmit, onUpdate, onBack, backLabel }: {
   book: Book
   question: LearningQuestion
   purpose: QuestionPurpose
@@ -21,9 +22,6 @@ export function QuestionScreen({ book, question: liveQuestion, purpose, assignme
   onSubmit: (answer: string) => string
   onUpdate: (patch: Partial<Pick<AnswerRecord, 'ratingCode' | 'memo'>>) => boolean
   onBack: () => void
-  onReview: () => void
-  /** 復習を始められるか（中級・上級が解放される前は、まだ復習できないページがある） */
-  canReview?: boolean
   backLabel?: string
 }) {
   const echoText = useEchoText()
@@ -34,7 +32,6 @@ export function QuestionScreen({ book, question: liveQuestion, purpose, assignme
   const [memoError, setMemoError] = useState('')
   const submittedRef = useRef(false)
   const submitted = Boolean(savedAnswer)
-  const earnedStage = savedAnswer?.earnedStage
   const labels = learningPages().ratingLabels(question)
 
   const submit = (event: React.FormEvent) => {
@@ -61,7 +58,7 @@ export function QuestionScreen({ book, question: liveQuestion, purpose, assignme
       <button className="back-button" onClick={onBack}><ArrowLeft size={18} />{backLabel ?? (purpose === 'review' ? '学びの詳細にもどる' : '日々の問いかけにもどる')}</button>
       <div className="question-layout">
         <article className="question-sheet">
-          <div className="question-topline"><span>{purpose === 'review' ? '次の段階への復習' : '日々の問いかけ'}</span><span>{book.title}</span></div>
+          <div className="question-topline"><span>{purpose === 'review' ? '以前の復習' : '日々の問いかけ'}</span><span>{book.title}</span></div>
           <div className="question-number">Q{question.number}</div>
           <span className="question-kind">{question.kindLabel ?? EVALUATION_LABELS[question.evaluationKind]}</span>
           <h1 tabIndex={-1} data-screen-heading>{question.prompt}</h1>
@@ -73,21 +70,19 @@ export function QuestionScreen({ book, question: liveQuestion, purpose, assignme
             {error && <p className="form-error" id="answer-error" role="alert">{error}</p>}
             <button type="submit" className="primary-button ink"><PenLine size={18} />回答を保存する</button>
           </form> : <div className="answer-result">
-            {earnedStage && <section className={`stage-earned tier-${earnedStage}`} role="status"><span className="stage-earned-page" aria-hidden="true"><PageSheet genre={book.genre} title={book.title} stage={earnedStage} /></span><div><span>{VOLUME_LABELS[earnedStage]}の学びのページを獲得しました</span><h2>{book.title} {VOLUME_LABELS[earnedStage]}</h2><p>Q{earnedStage + 2}も日々の問いかけの候補に加わりました。自己評価やメモは獲得条件ではありません。</p></div></section>}
-            <section className="saved-answer"><span><Check size={15} />保存した回答</span><p>{savedAnswer?.answer}</p><small>{formatDate(savedAnswer?.answeredAt)}に保存{assignmentId ? '・この出題枠の回答として記録' : purpose === 'review' ? '・再学習と復習回答を記録' : ''}</small></section>
+            <section className="saved-answer"><span><Check size={15} />保存した回答</span><p>{savedAnswer?.answer}</p><small>{formatDate(savedAnswer?.answeredAt)}に保存{assignmentId ? '・この出題枠の回答として記録' : purpose === 'review' ? '・以前の復習の回答として記録' : ''}</small></section>
             <section className="answer-confirmation"><h2>確認ポイント・振り返りの観点</h2><p>{question.confirmation}</p>{question.answerExample && <div><h3>回答例</h3><p>{question.answerExample}</p></div>}<div><h3>振り返りの観点</h3><p>{question.selfEvaluation}</p></div></section>
             {question.echoResponse && <blockquote className="question-echo-response">{echoText(question.echoResponse)}</blockquote>}
             <fieldset className="self-rating"><legend>自己評価 <span>4段階・任意</span></legend><p>回答を確認する前に、どのくらい答えられたかを振り返ってください。生活や価値観の良し悪しを採点するものではありません。</p><div role="group" aria-label="自己評価を4段階で選択">{RATING_CODES.map((code) => <button type="button" key={code} aria-pressed={savedAnswer?.ratingCode === code} className={savedAnswer?.ratingCode === code ? 'active' : ''} onClick={() => { if (!onUpdate({ ratingCode: code })) setError('自己評価を保存できませんでした。もう一度お試しください。') }}>{labels[code]}</button>)}</div><small>選んだ評価は保存されます。抽選の重みや段階獲得の条件には使いません。</small></fieldset>
             {savedAnswer?.selfRating === 5 && <p className="legacy-rating-note">旧方式の自己評価「5/5」を履歴として保持しています。</p>}
-            <label className="answer-memo" htmlFor="answer-memo"><span><PenLine size={16} />質問ごとのメモ <small>任意</small></span><textarea id="answer-memo" value={memo} onChange={(event) => setMemo(event.target.value)} onBlur={saveMemo} rows={4} maxLength={2000} placeholder="評価理由、間違えたところ、今回気づいたことなどを残せます。" /><small>入力欄から移動すると保存します。{canReview ? 'メモがなくても次の段階を獲得できます。' : 'メモは任意です。'}</small>{memoError && <span className="form-error" role="alert">{memoError}</span>}</label>
+            <label className="answer-memo" htmlFor="answer-memo"><span><PenLine size={16} />質問ごとのメモ <small>任意</small></span><textarea id="answer-memo" value={memo} onChange={(event) => setMemo(event.target.value)} onBlur={saveMemo} rows={4} maxLength={2000} placeholder="評価理由、間違えたところ、今回気づいたことなどを残せます。" /><small>入力欄から移動すると保存します。メモは任意です。</small>{memoError && <span className="form-error" role="alert">{memoError}</span>}</label>
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="question-result-actions">
-              {canReview ? <button className="primary-button ink" onClick={onReview}><RotateCcw size={17} />復習する</button> : <p className="question-result-sealed"><Lock size={14} aria-hidden="true" />{stagesLockedMessage(acquiredStage(book))}</p>}
               <button className="secondary-button" onClick={onBack}>{backLabel ?? 'もどる'}<ArrowRight size={17} /></button>
             </div>
           </div>}
         </article>
-        <aside className="question-aside"><MessageCircleQuestion size={28} /><span>ONE QUESTION AT A TIME</span><p>正しさを競うためではなく、自分がどう理解したかを確かめる時間です。{canReview ? '復習は、答えられたときにも使えます。' : ''}</p></aside>
+        <aside className="question-aside"><MessageCircleQuestion size={28} /><span>ONE QUESTION AT A TIME</span><p>正しさを競うためではなく、自分がどう理解したかを確かめる時間です。</p></aside>
       </div>
     </main>
   )

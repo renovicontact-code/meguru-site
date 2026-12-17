@@ -1,5 +1,5 @@
 import { learningPages } from '../lib/learning-pages'
-import type { Book, EvaluationKind, LearningQuestion, LearningVolume, QuestionNumber, VolumeStage } from './types'
+import type { Book, EvaluationKind, LearningVolume, QuestionNumber, VolumeStage } from './types'
 
 export const VOLUME_LABELS: Record<VolumeStage, string> = { 1: '初級', 2: '中級', 3: '上級' }
 export const EVALUATION_LABELS: Record<EvaluationKind, string> = {
@@ -8,13 +8,15 @@ export const EVALUATION_LABELS: Record<EvaluationKind, string> = {
   reflection: '個人の振り返り',
 }
 
+// 質問（エコーの問い）が日々の問いかけに加わる段階。Q1〜Q3は初級、Q4は中級、Q5は上級を獲得したあとに加わる。
+// 段階そのものは、動画会員サイトでその級のクイズに答えて獲得する（Q4・Q5に答えて獲得するのではない）
 export const QUESTION_STAGE: Record<QuestionNumber, VolumeStage> = { 1: 1, 2: 1, 3: 1, 4: 2, 5: 3 }
-export const QUESTION_REVIEW_USE: Record<QuestionNumber, string> = {
+export const QUESTION_USE: Record<QuestionNumber, string> = {
   1: '日々の問いかけ',
   2: '日々の問いかけ',
   3: '日々の問いかけ',
-  4: '初級から中級への復習・日々の問いかけ',
-  5: '中級から上級への復習・日々の問いかけ',
+  4: '日々の問いかけ（中級の獲得後に加わる）',
+  5: '日々の問いかけ（上級の獲得後に加わる）',
 }
 
 export function acquiredStage(book: Book): VolumeStage | 0 {
@@ -49,13 +51,6 @@ export function questionsThrough(book: Book, stage: VolumeStage | 0 = acquiredSt
 
 export function questionFor(book: Book, questionId: string) {
   return book.questions?.find((question) => question.id === questionId)
-}
-
-export function reviewQuestionFor(book: Book): LearningQuestion | undefined {
-  const stage = acquiredStage(book)
-  if (!stage || stage >= 3) return undefined
-  const number = (stage + 3) as QuestionNumber
-  return book.questions?.find((question) => question.number === number)
 }
 
 export function hasThreeVolumes(book: Book) {

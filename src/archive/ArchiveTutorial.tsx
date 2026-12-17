@@ -59,8 +59,8 @@ export default function ArchiveTutorial({ reduced, preview = false, selectedId, 
       id: 'stages',
       target: query('.collection-cards'),
       lines: () => announceUnlock
-        ? ['復習するたびに、初級・中級・上級と書き足されていくよ。', '中級と上級には、いまは鍵がかかっているんだ。この案内を終えると、獲得できるようになるよ。']
-        : ['復習するたびに、初級・中級・上級と書き足されていくよ。'],
+        ? ['クイズに答えるたびに、初級・中級・上級と書き足されていくよ。', '中級と上級には、いまは鍵がかかっているんだ。この案内を終えると、獲得できるようになるよ。']
+        : ['クイズに答えるたびに、初級・中級・上級と書き足されていくよ。'],
     },
     {
       id: 'daily',

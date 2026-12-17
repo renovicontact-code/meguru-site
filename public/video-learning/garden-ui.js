@@ -143,15 +143,20 @@
   // 中級・上級は、物語のシーン5で学びのページの一覧の案内を終えると解放される
   function stageHelp() {
     const api = window.MeguruLearningPages
-    if (typeof api?.stagesUnlocked === 'function' && !api.stagesUnlocked()) return `${api.STAGES_LOCKED_MESSAGE}解放後は、学びの書で動画を再復習して問いに答えると、順に獲得できます。`
-    return '学びの書で動画を再復習して、復習の問いに答えると、中級・上級の学びのページを順に獲得できます。'
+    if (typeof api?.stagesUnlocked === 'function' && !api.stagesUnlocked()) return `${api.STAGES_LOCKED_MESSAGE}解放後は、動画の一覧や動画の画面の「中級（上級）のクイズに答える」から、順に獲得できます。`
+    return '動画の一覧や動画の画面の「中級のクイズに答える」「上級のクイズに答える」からクイズに答えると、中級・上級の学びのページを順に獲得できます。'
   }
   function openDialog(kind, trigger) {
     dialogTrigger = trigger
     if (kind === 'help') {
+      // 物語の途中のクイズは、最初の動画（シーン2）だけ。シーン4の前の動画は、学習を完了するとそのまま物語の続きへ進む
+      const current = (catalog.entries || []).find((entry) => entry.key === catalog.currentKey)
+      const storyLine = current?.flow === 'first' && !current.completed
+        ? '「学習を完了する」を押すと、動画の内容をふり返るクイズ（4問）に進みます。4問すべてに答えて提出すると、初級の学びのページを獲得します。'
+        : '「学習を完了する」を押すと、学習を完了して物語の続きへ進みます。'
       const instructions = catalog.allUnlocked
-        ? '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画一覧を開きます。一覧の動画を選ぶと、動画・概要・実践プランニングを確認できます。</li><li>' + stageHelp() + '</li><li>獲得後は、その画面からエコーに学びのページを与えられます。</li>'
-        : '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画一覧を開きます。</li><li>一覧の動画はすべて確かめられますが、今は「今回の動画」だけ再生できます。ほかの動画は、物語を進めると見られるようになります。</li><li>動画の再生位置は自動で保存され、あとで続きから再生できます。</li><li>「学習を完了する」を押すと、初級の学びのページを獲得します。</li>'
+        ? '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画一覧を開きます。一覧の動画を選ぶと、動画・概要・実践プランニングを確認できます。</li><li>動画を見終えてタスクを完了すると、初級のクイズ（選択式3問・記述式1問）に進みます。4問すべてに答えて提出すると、正解の数にかかわらず、初級の学びのページを獲得します。</li><li>' + stageHelp() + '</li><li>獲得後は、その画面からエコーに学びのページを与えられます。</li>'
+        : '<li>上の輪で資産を回し、手前に来た資産をタップすると、その資産の動画一覧を開きます。</li><li>一覧の動画はすべて確かめられますが、今は「今回の動画」だけ再生できます。ほかの動画は、物語を進めると見られるようになります。</li><li>動画の再生位置は自動で保存され、あとで続きから再生できます。</li><li>' + storyLine + '</li>'
       dialogContent.innerHTML = `<div class="dialog-pad">${dialogHeader('学びの庭の使い方')}<ol>${instructions}<li>獲得したページは、すみかの「＋」から開く「学びの書」で読み返せます。</li></ol><p class="dialog-note">動画を最後まで再生しなくても、学習を完了できます。</p></div>`
     }
     if (!dialog.open) dialog.showModal()

@@ -6,7 +6,10 @@
   - docx フォルダ … <ドキュメントのファイルID>.docx を並べたもの
   - ドライブの一覧.json … [{id, title, mimeType, parentId}] （フォルダ内のファイル一覧）
   - 作業フォルダ … books.json（取り込んだ全ページ）・report.json（不備の一覧）・sheet.json を書く
-  - 最後の引数を付けると、サイトのファイル（index.js と pages/<書ID>.json）を書き直す
+  - 最後の引数を付けると、サイトのファイル（index.js と pages/<書ID>.json・quizzes/<書ID>.json）を書き直す
+
+ドキュメントの「学びのページ獲得前クイズ」（初級・中級・上級ごとに選択式3問と記述式1問、正解・解説・回答例）は、
+ページとは別の quizzes/<書ID>.json に書く（会員の学びの書に写すページの中身を大きくしないため）
 """
 import json
 import re
@@ -23,9 +26,10 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 # 物語の最初の学びのページ。中身は public/meguru/learning-pages.js の DEFAULT_BOOK（伏せ字つき）を使うので、ファイルは作らない
 INITIAL_BOOK_ID = 'ECHO-V1201818908-01'
-IMPORTED_AT = '2026-12-12'
+IMPORTED_AT = '2026-12-17'
 
 STAGES = {'初級': 1, '中級': 2, '上級': 3}
+STAGES_BY_NUMBER = {number: name for name, number in STAGES.items()}
 VOLUME_LABELS = {'表示タイトル': 'displayTitle', '要点': 'keyPoint', '解説': 'body', 'エコーの基本反応': 'echoResponse'}
 QUESTION_LABELS = {
     '質問ID': 'id', '解放される難易度': 'stageLabel', '問いの種類': 'kind', 'エコーの質問本文': 'prompt',
@@ -45,6 +49,14 @@ KIND_LABELS = {'recall': '知識の想起', 'judgment': '学びを使った判�
 EXPECTED_STAGE = {1: '初級', 2: '初級', 3: '初級', 4: '中級', 5: '上級'}
 
 ALL_LABELS = set(VOLUME_LABELS) | set(QUESTION_LABELS)
+
+# 学びのページ獲得前クイズ
+QUIZ_HEADING = '学びのページ獲得前クイズ'
+QUIZ_ANSWERS_HEADING = '正解と解説、記述式の回答例（回答後に表示）'
+QUIZ_INTRO_START = '動画を見たら'
+QUIZ_LINK_TEXT = '対象動画を開く'
+QUIZ_LETTERS = ('A', 'B', 'C')
+QUIZ_CHOICES = 3
 
 
 def clean(text):
@@ -88,11 +100,24 @@ def parse_doc(path):
     target = None           # dict that receives the field
     unknown = []
     meta = {}
+    quiz = {'stages': {}, 'intro': [], 'issues': []}
+    qstate = {'part': None, 'stage': None, 'choice': None, 'field': None}
     for raw in lines:
         if raw == '\x00TABLE':
             continue
         line = re.sub(r'^#+\s*', '', raw)
         if not line:
+            continue
+        if line == QUIZ_HEADING:
+            if section == ('quiz',):
+                issues.append(f'「{QUIZ_HEADING}」が2回あります')
+            section = ('quiz',)
+            field = target = None
+            current_q = None
+            qstate.update(part='intro', stage=None, choice=None, field=None)
+            continue
+        if section == ('quiz',):
+            quiz_line(line, quiz, qstate)
             continue
         heading = re.match(r'^■\s*(初級|中級|上級|共通の質問一覧)\s*$', line)
         if heading:
@@ -165,7 +190,182 @@ def parse_doc(path):
     if unknown:
         # A body sentence can contain "：" legitimately; only report it once, as a check request
         issues.append('本文中に「○○：」で始まる行があります（項目名の誤りでないか確認）：' + ' / '.join(f'「{u}」' for u in unknown[:3]))
-    return volumes, questions, issues, meta
+    return volumes, questions, issues, meta, quiz
+
+
+def quiz_digit(text):
+    return int(unicodedata.normalize('NFKC', text))
+
+
+def quiz_letter(text):
+    return unicodedata.normalize('NFKC', text).upper()
+
+
+def quiz_line(line, quiz, state):
+    """「学びのページ獲得前クイズ」の1行を読む。state … part（intro / questions / answers）・stage・choice・field"""
+    stage_name = STAGES_BY_NUMBER.get(state['stage'], '')
+    if line == QUIZ_LINK_TEXT:
+        return
+    if line.startswith(QUIZ_INTRO_START) and state['part'] == 'intro':
+        quiz['intro'].append(line)
+        return
+    if line in STAGES and state['part'] in ('intro', 'questions'):
+        stage = STAGES[line]
+        if stage in quiz['stages']:
+            quiz['issues'].append(f'クイズの「{line}」が2回あります')
+        quiz['stages'][stage] = {'stage': stage, 'choices': {}, 'written': {'prompt': [], 'examples': {}}}
+        state.update(part='questions', stage=stage, choice=None, field=None)
+        return
+    if line == QUIZ_ANSWERS_HEADING:
+        state.update(part='answers', stage=None, choice=None, field=None)
+        return
+    answers_head = re.match(r'^(初級|中級|上級)の正解と解説・回答例$', line)
+    if answers_head and state['part'] == 'answers':
+        stage = STAGES[answers_head.group(1)]
+        if stage not in quiz['stages']:
+            quiz['issues'].append(f'クイズの「{answers_head.group(1)}」の問題がないのに、正解と解説があります')
+            quiz['stages'][stage] = {'stage': stage, 'choices': {}, 'written': {'prompt': [], 'examples': {}}}
+        state.update(stage=stage, choice=None, field=None)
+        return
+    current = quiz['stages'].get(state['stage'])
+    if current is None:
+        quiz['issues'].append(f'クイズの級（初級・中級・上級）が分からない行があります：「{line[:40]}」')
+        return
+    if state['part'] == 'questions':
+        match = re.match(r'^選択式\s*([0-9０-９])\s+(.+)$', line)
+        if match:
+            number = quiz_digit(match.group(1))
+            if number in current['choices']:
+                quiz['issues'].append(f'クイズ{stage_name}の選択式{number}が2回あります')
+            current['choices'][number] = {'prompt': [match.group(2).strip()], 'options': {}}
+            state.update(choice=number, field=('prompt',))
+            return
+        match = re.match(r'^([A-Za-zＡ-Ｚａ-ｚ])\s+(.+)$', line)
+        if match and state['choice'] is not None:
+            letter = quiz_letter(match.group(1))
+            options = current['choices'][state['choice']]['options']
+            if letter in options:
+                quiz['issues'].append(f'クイズ{stage_name}の選択式{state["choice"]}に選択肢{letter}が2つあります')
+            options[letter] = [match.group(2).strip()]
+            state.update(field=('option', letter))
+            return
+        match = re.match(r'^記述式\s+(.+)$', line)
+        if match:
+            if current['written']['prompt']:
+                quiz['issues'].append(f'クイズ{stage_name}の記述式が2つあります')
+            current['written']['prompt'] = [match.group(1).strip()]
+            state.update(choice=None, field=('written',))
+            return
+    elif state['part'] == 'answers':
+        match = re.match(r'^選択式\s*([0-9０-９])\s+([A-Za-zＡ-Ｚａ-ｚ])\s+(.+)$', line)
+        if match:
+            number = quiz_digit(match.group(1))
+            choice = current['choices'].setdefault(number, {'prompt': [], 'options': {}})
+            if 'answer' in choice:
+                quiz['issues'].append(f'クイズ{stage_name}の選択式{number}の正解が2回あります')
+            choice['answer'] = quiz_letter(match.group(2))
+            choice['answerText'] = match.group(3).strip()
+            state.update(choice=number, field=('answerText',))
+            return
+        match = re.match(r'^解説\s+(.+)$', line)
+        if match and state['choice'] is not None:
+            choice = current['choices'][state['choice']]
+            if choice.get('explanation'):
+                quiz['issues'].append(f'クイズ{stage_name}の選択式{state["choice"]}の解説が2回あります')
+            choice['explanation'] = [match.group(1).strip()]
+            state.update(field=('explanation',))
+            return
+        match = re.match(r'^記述式\s*回答例\s*([0-9０-９])\s+(.+)$', line)
+        if match:
+            number = quiz_digit(match.group(1))
+            if number in current['written']['examples']:
+                quiz['issues'].append(f'クイズ{stage_name}の記述式の回答例{number}が2回あります')
+            current['written']['examples'][number] = [match.group(2).strip()]
+            state.update(choice=None, field=('example', number))
+            return
+    # 上のどれでもない行は、直前の項目の続き（段落が分かれた文）として読む
+    field = state['field']
+    holder = None
+    if field == ('prompt',) and state['choice'] is not None:
+        holder = current['choices'][state['choice']]['prompt']
+    elif field and field[0] == 'option' and state['choice'] is not None:
+        holder = current['choices'][state['choice']]['options'][field[1]]
+    elif field == ('written',):
+        holder = current['written']['prompt']
+    elif field == ('explanation',) and state['choice'] is not None:
+        holder = current['choices'][state['choice']]['explanation']
+    elif field and field[0] == 'example':
+        holder = current['written']['examples'][field[1]]
+    if holder is None:
+        quiz['issues'].append(f'クイズ{stage_name}に、どの項目にも属さない文があります：「{line[:40]}」')
+        return
+    holder.append(line)
+    quiz['issues'].append(f'クイズ{stage_name}に、項目の続きとして読んだ段落があります（確認）：「{line[:40]}」')
+
+
+def build_quiz(quiz, entry):
+    """読み取ったクイズを、サイトに置く形にする。足りないところは entry['issues'] に書く"""
+    entry['issues'].extend(quiz['issues'])
+    stages = []
+    for stage, name in ((1, '初級'), (2, '中級'), (3, '上級')):
+        source = quiz['stages'].get(stage)
+        if not source:
+            entry['issues'].append(f'クイズの「{name}」がありません')
+            continue
+        complete = True
+        choices = []
+        for number in range(1, QUIZ_CHOICES + 1):
+            choice = source['choices'].get(number)
+            if not choice or not joined(choice.get('prompt', []), ''):
+                entry['issues'].append(f'クイズ{name}の選択式{number}がありません')
+                complete = False
+                continue
+            letters = sorted(choice['options'])
+            if tuple(letters) != QUIZ_LETTERS:
+                entry['issues'].append(f'クイズ{name}の選択式{number}の選択肢が {"・".join(letters) or "なし"} です（A・B・Cの3つのはず）')
+                complete = False
+                continue
+            options = [joined(choice['options'][letter], '\n') for letter in QUIZ_LETTERS]
+            if not all(options):
+                entry['issues'].append(f'クイズ{name}の選択式{number}に空の選択肢があります')
+                complete = False
+            answer = choice.get('answer')
+            if answer not in QUIZ_LETTERS:
+                entry['issues'].append(f'クイズ{name}の選択式{number}の正解がありません')
+                complete = False
+                continue
+            answer_text = joined(choice.get('answerText', []) if isinstance(choice.get('answerText'), list) else [choice.get('answerText', '')], '')
+            if re.sub(r'\s+', '', answer_text) != re.sub(r'\s+', '', options[QUIZ_LETTERS.index(answer)]):
+                entry['issues'].append(f'クイズ{name}の選択式{number}：正解「{answer}　{answer_text[:30]}」が選択肢{answer}の文「{options[QUIZ_LETTERS.index(answer)][:30]}」と違います')
+            explanation = joined(choice.get('explanation', []), '\n')
+            if not explanation:
+                entry['issues'].append(f'クイズ{name}の選択式{number}の解説がありません')
+            choices.append({'prompt': joined(choice['prompt'], '\n'), 'options': options, 'answer': answer, 'explanation': explanation})
+        written_prompt = joined(source['written']['prompt'], '\n')
+        if not written_prompt:
+            entry['issues'].append(f'クイズ{name}の記述式がありません')
+            complete = False
+        examples = [joined(source['written']['examples'][n], '\n') for n in sorted(source['written']['examples'])]
+        if not examples:
+            entry['issues'].append(f'クイズ{name}の記述式の回答例がありません')
+        elif len(examples) != 3:
+            entry['notes'].append(f'クイズ{name}の記述式の回答例が{len(examples)}つ')
+        if complete:
+            stages.append({'stage': stage, 'choices': choices, 'written': {'prompt': written_prompt, 'examples': examples}})
+    return stages
+
+
+def quiz_video_link(path):
+    """「対象動画を開く」のリンク先（なければ空）"""
+    document = docx.Document(str(path))
+    namespace = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id'
+    for hyperlink in document.element.body.iter('{http://schemas.openxmlformats.org/wordprocessingml/2006/main}hyperlink'):
+        text = ''.join(node.text or '' for node in hyperlink.iter() if node.tag.endswith('}t'))
+        if clean(text) != QUIZ_LINK_TEXT:
+            continue
+        rel = document.part.rels.get(hyperlink.get(namespace))
+        return rel.target_ref if rel is not None else ''
+    return ''
 
 
 def describe(section, question):
@@ -181,6 +381,7 @@ def joined(values, sep='\n\n'):
 
 
 QUOTE_STRIPPED = []
+QUIZ_INTROS = set()
 
 
 def unquote(text, where):
@@ -250,11 +451,20 @@ def write_site(books):
     pages.mkdir(parents=True, exist_ok=True)
     for old in pages.glob('*.json'):
         old.unlink()
+    quizzes = SITE / 'quizzes'
+    quizzes.mkdir(parents=True, exist_ok=True)
+    for old in quizzes.glob('*.json'):
+        old.unlink()
     entries = []
     for book in sorted(books, key=lambda b: b['id']):
         body = site_book(book, '')
         rev = hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:10]
         entry = {'id': book['id'], 'title': book['title'], 'genre': book['genre'], 'video': book['videoId'], 'rev': rev}
+        if len(book['quiz']) == 3:
+            quiz = {'format': 'meguru-learning-quiz', 'version': 1, 'id': book['id'], 'stages': book['quiz']}
+            quiz_text = json.dumps(quiz, ensure_ascii=False, separators=(',', ':'))
+            entry['quiz'] = hashlib.sha256(quiz_text.encode()).hexdigest()[:10]
+            (quizzes / f"{book['id']}.json").write_text(quiz_text + '\n', encoding='utf-8')
         if book['id'] == INITIAL_BOOK_ID:
             entry['builtIn'] = True
         else:
@@ -264,9 +474,10 @@ def write_site(books):
     lines = ',\n'.join('    ' + json.dumps(entry, ensure_ascii=False, separators=(',', ':')) for entry in entries)
     (SITE / 'index.js').write_text(
         '// 学びのページの一覧（Googleドライブ「学びのページ｜修正版」から取り込み。tools/learning-pages/import_drive_docs.py で作る。手で書き換えない）\n'
-        '// video … そのページを獲得できる動画（Vimeo の動画ID）。動画会員サイトは、動画を完了したときに、その動画のページをすべて渡す\n'
+        '// video … そのページを獲得できる動画（Vimeo の動画ID）。動画会員サイトは、動画を完了したあと、ページごとにクイズに答えると渡す\n'
         '// rev … ページの中身の版。中身が変わると変わり、獲得済みのページも新しい中身に置き換わる\n'
         '// 中身（初級・中級・上級と5つの質問）は pages/<id>.json にあり、獲得するときに読み込む。builtIn は learning-pages.js に入っている物語の最初のページ\n'
+        '// quiz … 学びのページ獲得前クイズ（quizzes/<id>.json）の版。初級・中級・上級のクイズがそろっているページだけにある\n'
         f"window.MEGURU_LEARNING_CATALOG = {{\n  format: 'meguru-learning-catalog',\n  version: 1,\n  importedAt: '{IMPORTED_AT}',\n  books: [\n{lines},\n  ],\n}}\n",
         encoding='utf-8')
     # 一覧は7日間キャッシュされるので、中身が変わったら、読み込む側の ?v= も変える（変えないと、古い一覧が残る）
@@ -303,9 +514,16 @@ def main():
         if not path.exists():
             entry['issues'].append('ドキュメントを取得できませんでした')
             continue
-        volumes, questions, issues, meta = parse_doc(path)
+        volumes, questions, issues, meta, quiz = parse_doc(path)
         entry['issues'].extend(issues)
         entry['notes'] = []
+        quiz_stages = build_quiz(quiz, entry)
+        QUIZ_INTROS.update(quiz['intro'])
+        link = quiz_video_link(path)
+        if not link:
+            entry['issues'].append('クイズの「対象動画を開く」のリンクがありません')
+        elif f'/{video_id}' not in link:
+            entry['issues'].append(f'クイズの「対象動画を開く」のリンクが動画{video_id}を指していません：{link}')
         theme_id = meta.get('テーマID') or meta.get('書ID')
         if theme_id and theme_id != book_id:
             entry['issues'].append(f'冒頭のテーマID「{theme_id}」がドキュメント名の書ID（{book_id}）と違います')
@@ -431,6 +649,7 @@ def main():
             'adminMemo': f'Googleドライブの修正版ドキュメントから取り込み（{entry["folder"]}）',
             'learningType': sheet.get('学びの型', ''),
             'category': sheet.get('sheet', ''),
+            'quiz': quiz_stages,
         }
         books.append(book)
     for book_id, first_sheet, second_sheet in sheet_duplicates:
@@ -450,6 +669,8 @@ def main():
         write_site([b for b in books if b['id'] not in incomplete])
     with_issues = [r for r in report if r['issues']]
     print('quote-stripped books', len(set(QUOTE_STRIPPED)))
+    print('quiz intros', len(QUIZ_INTROS), [text[:60] for text in QUIZ_INTROS][:3])
+    print('books with full quiz', sum(1 for b in books if len(b['quiz']) == 3))
     print(f'books {len(books)}  docs-with-issues {len(with_issues)}  sheet-rows {len(sheet_rows)}')
     for r in with_issues[:40]:
         print(r['id'], '|', ' / '.join(r['issues'])[:300])

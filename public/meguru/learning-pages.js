@@ -10,7 +10,11 @@
 
   // 中級・上級の学びのページは、物語のシーン5で「学びのページの一覧」の案内を終えてから獲得できる
   // （それまでは初級だけ。シーン5の案内の最後で解放され、動画会員サイトの AI アシスタントが獲得のしかたを案内する）
-  const STAGES_LOCKED_MESSAGE = '中級・上級の学びのページは、物語のシーン5で「学びの書」の案内を最後まで終えると解放されます。'
+  // 獲得のしかた：動画会員サイトで、その級の「学びのページ獲得前クイズ」（選択式3問と記述式1問）に答えて提出する。
+  // 正解の数にかかわらず、4問すべてに答えると、その級のページが手に入る（待ち時間はない）
+  const STAGES_LOCKED_MESSAGE = '中級・上級のクイズは、物語のシーン5で「学びの書」の案内を最後まで終えると解放されます。'
+  // 物語の最初の学びのページ（DEFAULT_BOOK）の中身の版。変えると、獲得済みの写しも新しい中身に置き換わる
+  const BUILT_IN_REV = '2026-12-17'
   function readSceneProgress(number) {
     try {
       const value = JSON.parse(window.localStorage.getItem(`meguru-scene${number}-progress-v1`) || 'null')
@@ -67,8 +71,8 @@
     {
       stage: 2,
       displayTitle: title,
-      keyPoint: '四つの資産は役割が異なり、組み合わせることで暮らしの目的を支えます。',
-      body: `暮らしを支えるものには、お金に関わる金融資産、健康・時間・スキルという人的資産、人とのつながりという関係資産、学びや挑戦などの経験資産があります。この区別は、一つの数字で豊かさを比べるためのものではありません。
+      keyPoint: '身につけた力や人とのつながりを生かすと、お金を用意しただけではできなかったことができる場合があります。',
+      body: `例えば、料理の材料を買うお金はあっても、作り方が分からないとき。料理の得意な友人と一緒に作れば、こつを覚えたうえに、二人の思い出もできます。
 
 それぞれは、別々に働くだけでなく、互いに関わります。身に付けたスキルを使って作業の手間を減らせれば、別のことに使える時間が生まれるかもしれません。分からないことを相談できる関係は、一人では進めにくい学びを支えることもあります。ただし、スキルやつながりがあれば必ず時間や収入が増える、と決まるわけではありません。
 
@@ -81,8 +85,8 @@
     {
       stage: 3,
       displayTitle: title,
-      keyPoint: '望む場面を具体的にし、四つの資産のうち何を用意し、何を大切に使うかを考えます。',
-      body: `望む暮らしを考えるときは、金融資産だけでなく、人的資産、関係資産、経験資産にも目を向けます。お金、健康・時間・スキル、人とのつながり、経験には異なる役割があり、どれか一つの量で全体を判断しないことが大切です。
+      keyPoint: 'どんな時間を過ごしたいのかを先に決めると、足りないものをどう補うか考えやすくなります。',
+      body: `予定が思いどおりにならないときは、一番楽しみにしていたことに立ち返ってみましょう。
 
 例えば、休日に日帰りで出かけたいとします。金融資産の面では交通費などの予算、人的資産の面では使える時間や無理のない過ごし方、誰かと行くなら関係資産の面では相手の希望や予定を考えます。経験資産の面では、その日に何を楽しみたいのかを考えます。これは全員に旅行を勧める話ではなく、一つの希望を複数の面から捉える例です。
 
@@ -111,7 +115,7 @@
       '何が役立ち、何がまだ必要なのかを見分ける考え方',
     ],
     3: [
-      'どれか一つの量で全体を判断しないことが大切',
+      '一番楽しみにしていたことに立ち返って',
       'さらにお金を貯めるだけでは予定は決まりません',
       '近い場所で過ごす、別の日にする',
       '目的に戻って考えます',
@@ -204,21 +208,21 @@
       'お金が足りている場面で、まだ整っていないかもしれない条件を挙げられたか。',
       'ぼくなら、楽しみにしている相手にも都合のいい日を聞きたいな。'),
     question(3, 'reflection',
-      '休日に好きなことを一つ楽しむなら、お金、時間、人とのつながり、経験のうち、君は何を大切にしたい？\n架空の休日を思い浮かべてもいいよ。',
+      '休日に好きなことを楽しめるとしたら、お金や時間、人とのつながり、経験のうち、君が特に大切にしたいのはどれかな？',
       'どの役割を選んでもよい。希望する過ごし方とのつながりを考えられればよく、実際の予算や交友関係は尋ねない。',
       'たとえば、ゆっくり散歩する休日なら、出費を増やすことより、急がず過ごせる時間を大切にしたいな。',
       '自分で選んだ例に合わせて、大切にしたいものを一つ考えられたか。今は決めないという答えも認める。',
       '何を大切にするかで、同じ休日にもいろんな形がありそうだね。'),
     question(4, 'judgment',
-      '仕事の進め方を工夫して作業時間が短くなったら、スキルと時間は、暮らしの中でどう関わったといえるかな？',
+      '夕食の支度が前より早く済むようになったよ。身につけた料理の腕は、時間の使い方にどう役立ちそう？',
       '身に付けた技術が、別のことに使える時間を生む場合があると捉える。収入の増加までは仮定しない。',
-      'スキルを使って手間を減らしたことで、空いた時間を休息や別の活動に使えるようになった。',
+      '同じ夕食を短い時間で作れると、食後に家族ともう一品作ってみたり、一緒に散歩をしたりする余裕ができそうだよ。',
       '場面で実際に起きた変化を、自動的にお金が増えるという話に広げずに説明できたか。',
       '空いた時間を何に使えるか考えると、工夫が暮らしにどう役立ったか分かるね。'),
     question(5, 'judgment',
-      '友人との日帰り旅行で、予算は足りるけれど遠出する時間が取れないとするね。一緒に過ごすのが目的なら、どんな予定に変えられそう？',
+      '友人と日帰り旅行を計画していたけれど、会えるのは午後の2時間だけになったよ。一番の楽しみは久しぶりにゆっくり話すこと。どんな予定に変えてみる？',
       '目的を保ちつつ、時間という条件に合う手段を選ぶ。相手の希望や予定は本人と確かめる。',
-      '行き先を近場にしてゆっくり話すか、二人とも時間の取れる別の日にしないか相談する。',
+      '二人の家から近い喫茶店を提案する。移動を短くすれば、お互いの近況を聞く時間をたっぷり取れるから。',
       '足りない条件を見極め、何を楽しみたいかに沿った代案を考えられたか。',
       '行き先を変えても、一緒にいたいという願いは大切にできそうだね。'),
   ]
@@ -240,6 +244,17 @@
     videoUrl: DEFAULT_VIDEO_URL,
     publicationStatus: 'published',
     adminMemo: '全動画共通の仮教材。動画ごとの個別教材は後で設定する。',
+    builtInRev: BUILT_IN_REV,
+  }
+
+  // 物語の最初のページの写し（獲得したページ・学びの書に入れた共通の写し）が古い中身なら、新しい中身に置き換える。
+  // 会員ごとの記録（獲得した日・段階・メモ・振り返り）はそのまま。Googleドライブから取り込んだ別ページ（catalog: 'drive'）は触らない
+  const BUILT_IN_CONTENT = ['title', 'summary', 'paragraphs', 'echoResponse', 'volumes', 'questions']
+  function refreshBuiltIn(book) {
+    if (!book || book.id !== INITIAL_LEARNING_BOOK_ID || book.catalog === 'drive' || book.builtInRev === BUILT_IN_REV) return book
+    const next = { ...book, builtInRev: BUILT_IN_REV }
+    for (const key of BUILT_IN_CONTENT) next[key] = clone(DEFAULT_BOOK[key])
+    return next
   }
 
   function acquiredStage(book) {
@@ -296,7 +311,7 @@
       ? `${INITIAL_LEARNING_BOOK_ID}-Q${id.slice(`${LEGACY_LEARNING_BOOK_ID}-Q`.length)}`
       : id
     const migrateBook = (book, owned) => {
-      if (!isLegacy(book)) return owned ? normalizeOwnedBook(book) : book
+      if (!isLegacy(book)) return owned ? normalizeOwnedBook(refreshBuiltIn(book)) : refreshBuiltIn(book)
       const base = clone(DEFAULT_BOOK)
       const migrated = {
         ...base,
@@ -328,6 +343,8 @@
     }
     return {
       ...archive,
+      // 学びの書（echo-archive）は version が 1 でない記録を読み捨てる。動画会員サイトで初めて書いた記録にも付けておく
+      version: archive.version === undefined ? 1 : archive.version,
       books: (archive.books || []).map((book) => migrateBook(book, true)),
       catalogBooks: (archive.catalogBooks || []).map((book) => migrateBook(book, false)),
       answers: (archive.answers || []).map(migrateQuestionSnapshot),
@@ -398,7 +415,7 @@
     if (!sourceBook) return { state: archive, book: null, acquired: false, changed: false, error: '学びの項目が見つかりません' }
     if (sourceBook.publicationStatus === 'draft') return { state: archive, book: null, acquired: false, changed: false, error: 'この学びはまだ公開されていません' }
     const timestamp = now.toISOString()
-    const pageAcquisition = { id: `${bookId}-stage-1`, stage: 1, acquiredAt: timestamp, reflectedAt: timestamp, source: 'initial-learning' }
+    const pageAcquisition = { id: `${bookId}-stage-1`, stage: 1, acquiredAt: timestamp, reflectedAt: timestamp, source: options?.source === 'quiz' ? 'quiz' : 'initial-learning' }
     const book = normalizeOwnedBook({
       ...clone(sourceBook),
       id: bookId,
@@ -445,25 +462,11 @@
     return { state: changed ? { ...archive, books } : archive, changed }
   }
 
-  function beginReview(input, bookId, now = new Date(), originQuestionId) {
-    const archive = migrateArchive(input)
-    const book = (archive.books || []).find((item) => item.id === bookId)
-    if (!book) return { state: archive, session: null, error: '学びのページが見つかりません' }
-    const fromStage = acquiredStage(book)
-    if (!fromStage) return { state: archive, session: null, error: '初回の学習を完了してから復習できます' }
-    if (fromStage < 3 && !stagesUnlocked()) return { state: archive, session: null, error: STAGES_LOCKED_MESSAGE, locked: true }
-    const targetStage = fromStage < 3 ? fromStage + 1 : null
-    const id = `review-${bookId}-from-${fromStage}`
-    const sessions = Array.isArray(archive.reviewSessions) ? [...archive.reviewSessions] : []
-    const existing = sessions.find((item) => item.id === id && !item.completedAt)
-    if (existing) return { state: archive, session: existing, changed: false }
-    const session = {
-      id, bookId, fromStage, targetStage,
-      originQuestionId: originQuestionId || undefined,
-      startedAt: now.toISOString(), relearnedAt: undefined, completedAt: undefined,
-    }
-    sessions.push(session)
-    return { state: { ...archive, reviewSessions: sessions }, session, changed: true }
+  // 中級・上級は、動画会員サイトのクイズで獲得する（学びの書の再復習では獲得しない）。
+  // 再復習の記録（reviewSessions・purpose 'review' の回答）は、これまでの記録として読めるように残す
+  const REVIEW_RETIRED_MESSAGE = '中級・上級の学びのページは、動画会員サイトでその級のクイズに答えると獲得できます。'
+  function beginReview(input) {
+    return { state: migrateArchive(input), session: null, error: REVIEW_RETIRED_MESSAGE, retired: true }
   }
 
   function markRelearned(input, sessionId, now = new Date()) {
@@ -488,7 +491,6 @@
     const now = request.now || new Date().toISOString()
     const purpose = request.purpose
     let id
-    let session
     if (purpose === 'daily') {
       const assignment = (archive.dailyAssignments || []).find((item) => item.id === request.assignmentId)
       if (!assignment || assignment.bookId !== book.id || assignment.questionId !== liveQuestion.id) {
@@ -496,24 +498,16 @@
       }
       id = `answer-daily-${assignment.id}`
     } else if (purpose === 'review') {
-      session = (archive.reviewSessions || []).find((item) => item.id === request.reviewSessionId)
-      if (session) {
-        id = `answer-review-${session.id}`
-        const completed = (archive.answers || []).find((item) => item.id === id)
-        if (completed) return { state: archive, record: completed, changed: false, earnedStage: completed.earnedStage }
-      }
-      if (!stagesUnlocked()) return { state: archive, record: null, error: STAGES_LOCKED_MESSAGE, locked: true }
-      const stage = acquiredStage(book)
-      if (!session || session.bookId !== book.id || !session.relearnedAt || session.fromStage !== stage || session.targetStage !== stage + 1) {
-        return { state: archive, record: null, error: '現在の段階に対応する再学習を完了してください' }
-      }
-      if (liveQuestion.number !== stage + 3) return { state: archive, record: null, error: '現在の段階の復習問題ではありません' }
-      id = `answer-review-${session.id}`
+      // 再復習で段階を獲得するしくみは終えた（クイズに置き換えた）。以前に答えた記録だけを返す
+      const reviewSession = (archive.reviewSessions || []).find((item) => item.id === request.reviewSessionId)
+      const completed = reviewSession && (archive.answers || []).find((item) => item.id === `answer-review-${reviewSession.id}`)
+      if (completed) return { state: archive, record: completed, changed: false, earnedStage: completed.earnedStage }
+      return { state: archive, record: null, error: REVIEW_RETIRED_MESSAGE, retired: true }
     } else {
       return { state: archive, record: null, error: '回答の用途を確認できませんでした' }
     }
     const existing = (archive.answers || []).find((item) => item.id === id)
-    if (existing) return { state: archive, record: existing, changed: false, earnedStage: existing.earnedStage }
+    if (existing) return { state: archive, record: existing, changed: false }
     const record = {
       id,
       bookId: book.id,
@@ -521,31 +515,142 @@
       questionNumber: liveQuestion.number,
       purpose,
       assignmentId: request.assignmentId,
-      reviewSessionId: request.reviewSessionId,
       answer: answerText,
       answeredAt: now,
       questionSnapshot: clone(liveQuestion),
       ratingSchema: '4-point',
-      earnedStage: purpose === 'review' ? session.targetStage : undefined,
-    }
-    let books = archive.books
-    let reviewSessions = archive.reviewSessions
-    if (purpose === 'review') {
-      const targetStage = session.targetStage
-      books = archive.books.map((item) => {
-        if (item.id !== book.id) return item
-        const acquisitions = Array.isArray(item.pageAcquisitions) ? [...item.pageAcquisitions] : []
-        if (!acquisitions.some((page) => page.stage === targetStage)) {
-          acquisitions.push({ id: `${item.id}-stage-${targetStage}`, stage: targetStage, acquiredAt: now, reflectedAt: now, source: 'review', reviewSessionId: session.id })
-        }
-        return { ...item, acquiredStage: targetStage, taughtStage: Math.max(Number(item.taughtStage) || 0, targetStage), pageAcquisitions: acquisitions, updatedAt: now }
-      })
-      reviewSessions = archive.reviewSessions.map((item) => item.id === session.id ? { ...item, completedAt: now, answerId: id } : item)
     }
     return {
-      state: { ...archive, books, reviewSessions, answers: [...(archive.answers || []), record] },
-      record, changed: true, earnedStage: record.earnedStage,
+      state: { ...archive, answers: [...(archive.answers || []), record] },
+      record, changed: true,
     }
+  }
+
+  // ─── 学びのページ獲得前クイズ ───
+  // クイズの中身は learning-books/quizzes/<書ID>.json（{ stages: [{ stage, choices: [{ prompt, options: [A,B,C], answer, explanation }]×3, written: { prompt, examples } }] }）。
+  // 会員の回答は、学びの書とは別の記録（QUIZ_KEY）に、ページと級ごとに1つ残す（学びの書を大きくしないため）
+  const QUIZ_KEY = 'meguru-learning-quiz-v1'
+  const QUIZ_WRITTEN_MAX = 400
+  const QUIZ_LETTERS = ['A', 'B', 'C']
+  const QUIZ_STAGE_NAMES = ['初級', '中級', '上級']
+
+  function validQuizStage(item) {
+    return Boolean(item) && [1, 2, 3].includes(item.stage)
+      && Array.isArray(item.choices) && item.choices.length === 3
+      && item.choices.every((choice) => choice && typeof choice.prompt === 'string' && choice.prompt.trim()
+        && Array.isArray(choice.options) && choice.options.length === 3 && choice.options.every((option) => typeof option === 'string' && option.trim())
+        && QUIZ_LETTERS.includes(choice.answer) && typeof choice.explanation === 'string')
+      && item.written && typeof item.written.prompt === 'string' && item.written.prompt.trim()
+      && Array.isArray(item.written.examples) && item.written.examples.every((example) => typeof example === 'string')
+  }
+
+  // 読み込んだクイズのファイルが正しい形か（id は書ID）
+  function validQuiz(quiz, id) {
+    return Boolean(quiz) && typeof quiz === 'object' && quiz.format === 'meguru-learning-quiz' && quiz.id === id
+      && Array.isArray(quiz.stages) && quiz.stages.length === 3 && [1, 2, 3].every((stage) => validQuizStage(quiz.stages.find((item) => item.stage === stage)))
+  }
+
+  function quizStageOf(quiz, stage) {
+    return (quiz?.stages || []).find((item) => item.stage === stage) || null
+  }
+
+  // クイズのあるページか。Googleドライブから取り込んだページ（catalog: 'drive'）と物語の最初のページにはある。
+  // 動画の説明から作ったページ（VIDEO-TASK-…）や、管理者が新しく作ったページ（LEARNING-…）にはない（初級だけのページ）
+  function hasQuiz(book) {
+    if (!book || typeof book.id !== 'string' || !/^ECHO-V\d{6,}-\d{2}$/.test(book.id)) return false
+    return book.id === INITIAL_LEARNING_BOOK_ID || book.catalog === 'drive'
+  }
+
+  // 次に答えるクイズの級（受け取っていなければ初級。上級まで獲得済みなら 0）
+  function nextQuizStage(book) {
+    if (!book) return 1
+    const stage = acquiredStage(book)
+    return stage >= 3 ? 0 : stage + 1
+  }
+
+  // そのページの、その級のクイズに答えられるか。reason … 'owned'（獲得済み）／'order'（前の級がまだ）／'locked'（中級・上級が未解放）
+  function quizAvailable(input, bookId, stage) {
+    const archive = migrateArchive(input)
+    const owned = (archive.books || []).find((book) => book.id === bookId)
+    const current = owned ? acquiredStage(owned) : 0
+    if (![1, 2, 3].includes(stage)) return { ok: false, reason: 'order' }
+    if (current >= stage) return { ok: false, reason: 'owned' }
+    if (current !== stage - 1) return { ok: false, reason: 'order' }
+    if (stage > 1 && !stagesUnlocked()) return { ok: false, reason: 'locked', message: STAGES_LOCKED_MESSAGE }
+    return { ok: true }
+  }
+
+  // 選択式の採点。picks … ['A','C','B'] のような、選んだ記号の配列
+  function scoreQuiz(quizStage, picks) {
+    const marks = (quizStage?.choices || []).map((choice, index) => Array.isArray(picks) && picks[index] === choice.answer)
+    return { correct: marks.filter(Boolean).length, total: marks.length, marks }
+  }
+
+  function quizWritten(text) {
+    return String(text || '').replace(/\r\n?/g, '\n').trim().slice(0, QUIZ_WRITTEN_MAX)
+  }
+
+  // 4問すべてに答えたか（選択式3問を選び、記述式に1文字以上書いた）
+  function quizComplete(picks, written) {
+    return Array.isArray(picks) && picks.length === 3 && picks.every((pick) => QUIZ_LETTERS.includes(pick)) && quizWritten(written).length > 0
+  }
+
+  function readQuizStore(value) {
+    let store = value
+    if (typeof value === 'string' || value === null || value === undefined) {
+      try { store = JSON.parse(value || 'null') } catch { store = null }
+    }
+    const results = store && typeof store === 'object' && store.results && typeof store.results === 'object' && !Array.isArray(store.results) ? store.results : {}
+    return { version: 1, results: { ...results } }
+  }
+
+  function quizResultKey(bookId, stage) {
+    return `${bookId}:${stage}`
+  }
+
+  // 回答を記録する（同じページ・同じ級は、新しい回答で置き換える）
+  function recordQuizResult(value, result) {
+    const store = readQuizStore(value)
+    const record = {
+      bookId: String(result.bookId),
+      stage: Number(result.stage),
+      quizRev: typeof result.quizRev === 'string' ? result.quizRev : '',
+      picks: (result.picks || []).slice(0, 3),
+      correct: Number(result.correct) || 0,
+      written: quizWritten(result.written),
+      submittedAt: result.submittedAt || new Date().toISOString(),
+    }
+    return { ...store, results: { ...store.results, [quizResultKey(record.bookId, record.stage)]: record } }
+  }
+
+  function quizResult(value, bookId, stage) {
+    return readQuizStore(value).results[quizResultKey(bookId, stage)] || null
+  }
+
+  // クイズを提出したときに、その級のページを獲得する。初級はページそのものを受け取り（sourceBook … 読み込んだページ）、
+  // 中級・上級は獲得済みのページに段階を書き足す。戻り値 … { state, book, acquired, error }
+  function grantQuizStage(input, request) {
+    const archive = migrateArchive(input)
+    const bookId = request.bookId
+    const stage = Number(request.stage)
+    const now = request.now instanceof Date ? request.now : new Date(request.now || Date.now())
+    const available = quizAvailable(archive, bookId, stage)
+    if (!available.ok) {
+      const owned = (archive.books || []).find((book) => book.id === bookId)
+      if (available.reason === 'owned') return { state: archive, book: owned, acquired: false, changed: false }
+      return { state: archive, book: null, acquired: false, changed: false, error: available.message || 'この級のクイズには、まだ答えられません', reason: available.reason }
+    }
+    if (stage === 1) return acquireInitialPage(archive, now, bookId, { sourceBook: request.sourceBook, source: 'quiz' })
+    const timestamp = now.toISOString()
+    let granted = null
+    const books = archive.books.map((item) => {
+      if (item.id !== bookId) return item
+      const acquisitions = Array.isArray(item.pageAcquisitions) ? item.pageAcquisitions.filter((page) => page.stage !== stage) : []
+      acquisitions.push({ id: `${item.id}-stage-${stage}`, stage, acquiredAt: timestamp, reflectedAt: timestamp, source: 'quiz' })
+      granted = { ...item, acquiredStage: stage, taughtStage: Math.max(Number(item.taughtStage) || 0, stage), pageAcquisitions: acquisitions.sort((a, b) => a.stage - b.stage), updatedAt: timestamp }
+      return granted
+    })
+    return { state: { ...archive, books }, book: granted, acquired: true, changed: true }
   }
 
   function ratingLabels(item) {
@@ -587,7 +692,25 @@
     refreshCatalogPages,
     beginReview,
     markRelearned,
+    REVIEW_RETIRED_MESSAGE,
     STAGES_LOCKED_MESSAGE,
+    BUILT_IN_REV,
+    QUIZ_KEY,
+    QUIZ_WRITTEN_MAX,
+    QUIZ_LETTERS,
+    QUIZ_STAGE_NAMES,
+    validQuiz,
+    quizStageOf,
+    nextQuizStage,
+    hasQuiz,
+    quizAvailable,
+    scoreQuiz,
+    quizWritten,
+    quizComplete,
+    readQuizStore,
+    recordQuizResult,
+    quizResult,
+    grantQuizStage,
     stagesUnlocked,
     submitAnswer,
     ratingLabels,

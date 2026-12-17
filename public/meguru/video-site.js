@@ -670,6 +670,35 @@
     return request
   }
 
+  // 学びのページ獲得前クイズ（learning-books/quizzes/<id>.json）を読み込む（同じクイズは一度だけ）。
+  // 一覧の quiz（クイズの版）がないページには、クイズがない。読み込めない・形が正しくなければ例外
+  const loadedQuizzes = new Map()
+  function hasQuiz(entry) {
+    return Boolean(entry) && typeof entry.quiz === 'string' && /^[0-9a-f]{6,}$/.test(entry.quiz)
+  }
+  function loadQuiz(entry) {
+    if (!hasQuiz(entry)) return Promise.reject(new Error('このページにはクイズがありません'))
+    const key = `${entry.id}@${entry.quiz}`
+    if (loadedQuizzes.has(key)) return loadedQuizzes.get(key)
+    const url = new URL(`../learning-books/quizzes/${encodeURIComponent(entry.id)}.json?v=${encodeURIComponent(entry.quiz)}`, SCRIPT_URL)
+    const controller = typeof AbortController === 'function' ? new AbortController() : null
+    const timer = controller ? setTimeout(() => controller.abort(), 20000) : 0
+    const request = fetch(url.href, { credentials: 'same-origin', headers: { Accept: 'application/json' }, ...(controller ? { signal: controller.signal } : {}) })
+      .then((response) => {
+        if (!response.ok) throw new Error(`クイズを読み込めませんでした（${response.status}）`)
+        return response.json()
+      })
+      .then((quiz) => {
+        const api = window.MeguruLearningPages
+        if (!api?.validQuiz?.(quiz, entry.id)) throw new Error('クイズの形式が正しくありません')
+        return quiz
+      })
+      .finally(() => clearTimeout(timer))
+    loadedQuizzes.set(key, request)
+    request.catch(() => { if (loadedQuizzes.get(key) === request) loadedQuizzes.delete(key) })
+    return request
+  }
+
   // ─── 読み込み（CSV / JSON）と書き出し ───
 
   function parseCsv(input) {
@@ -827,6 +856,8 @@
     catalogLoaded,
     catalogEntry,
     loadCatalogPage,
+    hasQuiz,
+    loadQuiz,
     parseCsv,
     importFiles,
     exportJson,

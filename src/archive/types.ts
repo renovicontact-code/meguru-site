@@ -49,7 +49,8 @@ export interface PageAcquisition {
   stage: VolumeStage
   acquiredAt: string
   reflectedAt: string
-  source: 'legacy' | 'initial-learning' | 'review'
+  /** 'quiz' … 動画会員サイトの学びのページ獲得前クイズで獲得。'review' … 以前の再復習で獲得した記録（いまは増えない） */
+  source: 'legacy' | 'initial-learning' | 'review' | 'quiz'
   reviewSessionId?: string
 }
 
@@ -84,6 +85,8 @@ export interface Book {
   catalog?: 'drive'
   /** 取り込んだ中身の版。一覧の版が変わると、獲得済みの写しも新しい中身になる */
   catalogRev?: string
+  /** 物語の最初の学びのページ（共通スクリプトの DEFAULT_BOOK）の中身の版。古い写しは新しい中身に置き換わる */
+  builtInRev?: string
 }
 
 export interface AnswerRecord {
@@ -103,6 +106,7 @@ export interface AnswerRecord {
   answeredAt: string
   updatedAt?: string
   questionSnapshot?: LearningQuestion
+  /** 以前の再復習で獲得した段階（新しい回答には設定しない） */
   earnedStage?: VolumeStage
   legacyBookId?: string
   legacyQuestionId?: string
@@ -157,4 +161,3 @@ export type Screen =
   | 'detail'
   | 'daily'
   | 'question'
-  | 'review-learning'
