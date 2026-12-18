@@ -11,7 +11,8 @@ export const TREE_GROWTH_TASKS_PER_DAY = 10
 export const TREE_GROWTH_MAX_POINTS = TREE_GROWTH_DAYS * TREE_GROWTH_TASKS_PER_DAY
 export const TREE_STAGE_COUNT = 100
 export const TREE_PHASE_COUNT = 10
-const TREE_IMAGE_COUNT = 94
+// 木の絵は段階ごとに1枚（tree-001〜tree-100、1086×1448 の2倍版）
+const TREE_IMAGE_COUNT = 100
 
 export type Quadrant2Pause = { from: string; to?: string }
 
@@ -296,7 +297,7 @@ export const WATERING_ACKNOWLEDGEMENTS = [
 
 export function treeImageUrl(stageIndex: number) {
   const number = Math.min(TREE_IMAGE_COUNT, Math.max(1, stageIndex + 1))
-  return siteUrl(`quadrant2/tree/tree-${String(number).padStart(2, '0')}.webp`)
+  return siteUrl(`quadrant2/tree/tree-${String(number).padStart(3, '0')}.webp`)
 }
 
 export function treePhaseImageUrl(phase: number) {
