@@ -26,7 +26,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 # 物語の最初の学びのページ。中身は public/meguru/learning-pages.js の DEFAULT_BOOK（伏せ字つき）を使うので、ファイルは作らない
 INITIAL_BOOK_ID = 'ECHO-V1201818908-01'
-IMPORTED_AT = '2026-12-17'
+IMPORTED_AT = '2026-12-18'
 
 STAGES = {'初級': 1, '中級': 2, '上級': 3}
 STAGES_BY_NUMBER = {number: name for name, number in STAGES.items()}
