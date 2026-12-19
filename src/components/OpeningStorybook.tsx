@@ -971,17 +971,15 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
       fade(els.leak, leak)
       writeRiffle(els, t, slide)
     }
-    // 表紙の上を光が横切る：降りてくるあいだと、光が集まるとき。ひらきはじめると、表紙が傾くのにあわせてつやがすべる
-    const gatherFrom = INTRO.lightGather[0] + 0.1
+    // 表紙の上を光が横切る：降りてくるあいだだけ。ひらきはじめると、表紙が傾くのにあわせてつやがすべる
+    // （光が集まるときの白い光は、「一体どんな資産形成が…」で止まると表紙が白くかすんで見えるので入れない）
     if (!reduced && angle > 0.5) {
       const up = clamp01(angle / 90)
       writeShine(els, 0.7 * Math.sin(Math.PI * up), up)
     } else {
       // 降りてくるあいだ：降りる時間の 14% から光が入り、本が止まるところで向こうのはしへ。止まった少しあと（最初のテロップの前）に消える
       const fallShine = reduced ? 0 : span(fallAt(0.14), fallAt(0.33), tb) * (1 - span(fallAt(0.83), fallAt(1.05), tb))
-      const gatherShine = span(gatherFrom, gatherFrom + 0.4, t) * (1 - span(5.25, 5.75, t))
-      const sweep = fallShine > 0 && t < gatherFrom ? span(fallAt(0.14), INTRO.bookIn[1], tb) : span(gatherFrom, 5.7, t)
-      writeShine(els, Math.max(fallShine, gatherShine), easeInOut(sweep))
+      writeShine(els, fallShine, easeInOut(span(fallAt(0.14), INTRO.bookIn[1], tb)))
     }
   } else {
     put(els.open, 'opacity', '1')
