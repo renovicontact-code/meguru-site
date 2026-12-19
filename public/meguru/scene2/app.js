@@ -175,6 +175,10 @@
   let completed = false
   let typeController = null
   let typing = false
+  // いま鳴っている AIアシスタントの声と、いまのセリフの番号（前のセリフの声の知らせを無視するため）
+  let voice = null
+  let lineToken = 0
+  window.MeguruAiVoice?.preload('scene2')
   let monitorAnimating = false
   let monitorVideoStarted = false
   let monitorVideoFinished = false
@@ -435,17 +439,40 @@
     startCurrentLine()
   }
 
+  // AIアシスタントのセリフには声をつける（ai-voice.js）。オープニングと同じく、声が終わるまで「次へ」を出さない
   function startTypewriter(text) {
     typeController?.cancel()
+    voice?.stop()
+    voice = null
+    const token = ++lineToken
     typing = true
     updateControls()
-    const displayText = isAiAssistantLine() ? window.MeguruStory.decodeText : window.MeguruStory.typeText
+    const aiAssistant = isAiAssistantLine()
+    let textShown = false
+    let voiceDone = true
+    const settle = () => {
+      if (token !== lineToken || !textShown || !voiceDone) return
+      typing = false
+      updateControls()
+      if (isWallEmblemReady()) layoutImageControls()
+    }
+    if (aiAssistant) {
+      voice = window.MeguruAiVoice?.play('scene2', text, { name: playerDisplayName() }, {
+        onEnd: () => {
+          if (token !== lineToken) return
+          voice = null
+          voiceDone = true
+          settle()
+        },
+      }) || null
+      voiceDone = !voice
+    }
+    const displayText = aiAssistant ? window.MeguruStory.decodeText : window.MeguruStory.typeText
     typeController = displayText(narrationText, text, {
       onComplete: () => {
-        typing = false
         typeController = null
-        updateControls()
-        if (isWallEmblemReady()) layoutImageControls()
+        textShown = true
+        settle()
       },
     })
   }
@@ -549,6 +576,9 @@
     syncDigitalMonitor()
     if (current.quoteAfterDescription && lineIndex === 1) {
       typeController?.cancel()
+      voice?.stop()
+      voice = null
+      lineToken += 1
       typing = true
       narrationText.textContent = ''
       updateControls()

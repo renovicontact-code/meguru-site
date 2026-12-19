@@ -60,6 +60,11 @@
   // 中級・上級の案内：読み終えた記録（ページを開いたときの値。読み終えたページ表示のあいだは案内を続ける）
   let tierDone = Boolean(readSeen()['tier-done'])
   let tierExplained = false
+  // AIアシスタントの声（../meguru/ai-voice/ai-voice.js）。オープニングと同じく、声が終わるまで「次へ」を出さない
+  // （最後の行（押す場所を示す行）は「次へ」がないので、声を待たずに印を出す）
+  let voice = null
+  let voiceDone = true
+  let voiceToken = 0
 
   function readSeen() {
     try { return JSON.parse(window.localStorage.getItem(SEEN_KEY) || '{}') || {} } catch { return {} }
@@ -255,9 +260,34 @@
       tierExplained = true
       markSeen('tier-done')
     }
-    nextLabel.hidden = last
+    nextLabel.hidden = last || !voiceDone
     telop.classList.toggle('is-final', last)
     scheduleSync()
+  }
+
+  // 案内ごとの声のファイル（最初の動画への案内と、中級・上級の案内）
+  const voiceGroup = (current) => isTier(current) ? 'tier' : 'first'
+
+  function stopVoice() {
+    voiceToken += 1
+    voice?.stop()
+    voice = null
+    voiceDone = true
+  }
+
+  function startVoice(text) {
+    stopVoice()
+    if (!info) return
+    const token = voiceToken
+    voice = window.MeguruAiVoice?.play(voiceGroup(info), text, { name: playerName(), title: info.title || '' }, {
+      onEnd: () => {
+        if (token !== voiceToken) return
+        voice = null
+        voiceDone = true
+        if (lineReady) nextLabel.hidden = lineIndex === lines.length - 1
+      },
+    }) || null
+    voiceDone = !voice
   }
 
   function showLine() {
@@ -272,6 +302,7 @@
     nextLabel.hidden = true
     telop.setAttribute('aria-label', last ? `AIアシスタント。${text}` : `AIアシスタント。${text} 次へ`)
     hideMarks()
+    startVoice(text)
     const decode = window.MeguruStory?.decodeText
     if (typeof decode !== 'function') {
       textElement.textContent = text
@@ -295,6 +326,8 @@
       return
     }
     if (lineIndex < lines.length - 1) {
+      // 声が終わるまでは、次の行へ進まない
+      if (!voiceDone) return
       lineIndex += 1
       showLine()
       return
@@ -341,6 +374,7 @@
 
   function hideTelop() {
     cancelDecode()
+    stopVoice()
     hideMarks()
     window.cancelAnimationFrame(frame)
     frame = 0
@@ -506,6 +540,7 @@
     syncQueued = false
     if (!started) return
     info = finished ? null : (ui.storyGuide() || (tierDone || typeof ui.tierGuide !== 'function' ? null : ui.tierGuide()))
+    if (info) window.MeguruAiVoice?.preload(voiceGroup(info))
     const id = info ? currentStep(info) : null
     if (id !== step) enterStep(id)
     else if (id) refreshFinal()
@@ -560,6 +595,12 @@
       attributeFilter: ['class', 'hidden', 'disabled', 'data-active-genre', 'data-asset', 'aria-expanded'],
     })
   }
+
+  // 声のファイルは、読み込み画面のあいだに読みこみはじめる（話しはじめに間に合うように）
+  try {
+    const early = ui.storyGuide() || (tierDone || typeof ui.tierGuide !== 'function' ? null : ui.tierGuide())
+    if (early) window.MeguruAiVoice?.preload(voiceGroup(early))
+  } catch { /* 話しはじめるときに読みこむ */ }
 
   // 読み込み画面が消えてから話し始める（学びの庭では、四つの資産が広がる演出を少し見せてから）
   function start() {

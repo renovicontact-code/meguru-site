@@ -609,6 +609,142 @@
     return handle
   }
 
+  // ---- セリフの声（AIアシスタント。ai-voice/ai-voice.js から呼ぶ）：声のファイルから 1 行ぶんを切りだして、頭から鳴らす ----
+  // 大きさはオープニングの声（opening-audio.ts の OPENING_LINE_GAIN）と同じ。効果音と同じく、音のオン・オフに従う
+  // （声のファイルは -18 LUFS なので、出力は約 -20 LUFS。物語の曲より大きく、曲にうもれない）。
+  // 声は途中から鳴らさない（言葉の頭が欠けるため）。ファイルの読みこみ・変換や、音が許されるのを VOICE_WAIT_MS まで待ち、
+  // 間に合わなければ、その行は声なしにする（あとで触れたときに、遅れて鳴りださないようにする）。
+  // options.onEnd：鳴りおえたとき・鳴らせなかったときに 1 回だけ呼ぶ（「次へ」を声が終わるまで待つため）。stop() で止めたときは呼ばない。
+  // 戻り値：止めるための手がかり（stop(フェード秒)）。音を出せない（音を消す設定・ページが隠れている）ときは null（onEnd も呼ばない）
+  const VOICE_GAIN = 0.8
+  const VOICE_WAIT_MS = 1500
+  // 鳴りおえの知らせ（onended）が来ないとき（iPhone で音が中断されたまま など）でも、声の長さ + この秒で終わったとみなす
+  const VOICE_END_GRACE_MS = 1500
+
+  function playVoice(src, head, length, options = {}) {
+    if (!src || document.hidden) return null
+    // 読み込み画面のあいだは、セリフの文字（typeText・decodeText）と同じく、画面が出てから鳴らす（声だけが先に聞こえないように）
+    if (document.documentElement.classList.contains('meguru-content-waiting')) {
+      const settings = soundSettings()
+      if (!settings.enabled || settings.volume <= 0) return null
+      let inner = null
+      let cancelled = false
+      const begin = () => {
+        if (cancelled) return
+        inner = playVoiceNow(src, head, length, options)
+        if (!inner) options.onEnd?.()
+      }
+      window.addEventListener('meguru:site-loader-hidden', begin, { once: true })
+      return {
+        stop(fade) {
+          cancelled = true
+          window.removeEventListener('meguru:site-loader-hidden', begin)
+          inner?.stop(fade)
+        },
+      }
+    }
+    return playVoiceNow(src, head, length, options)
+  }
+
+  function playVoiceNow(src, head, length, options) {
+    if (!src || document.hidden) return null
+    const created = !audioContext
+    const context = ensureAudio()
+    if (!context || context.state === 'closed') return null
+    const requestedAt = performance.now()
+    let done = false
+    let playing = null
+    let waiting = 0
+    let fallback = 0
+    let buffer = null
+
+    const cleanup = () => {
+      window.clearTimeout(waiting)
+      window.clearTimeout(fallback)
+      context.removeEventListener?.('statechange', begin)
+    }
+    // 鳴っている声を、fade 秒で消して止める（音が中断されて時計が止まっているときは、再開したところで止まる）
+    const silence = (fade) => {
+      if (!playing) return
+      const { source, gain } = playing
+      const now = context.currentTime
+      const seconds = Math.max(0.02, Number(fade) || 0)
+      try {
+        gain.gain.cancelScheduledValues(now)
+        gain.gain.setValueAtTime(gain.gain.value, now)
+        gain.gain.linearRampToValueAtTime(0, now + seconds)
+        source.stop(now + seconds + 0.02)
+      } catch { /* もう鳴り終わっている */ }
+    }
+    const end = () => {
+      if (done) return
+      done = true
+      cleanup()
+      options.onEnd?.()
+    }
+    // 間に合わなかった：このために作った音声経路が動かないままなら片づける（操作の前に経路を作らない、という約束を守る）
+    const giveUp = () => {
+      if (done || playing) return
+      if (created && audioContext === context && context.state !== 'running' && !routedContexts.has(context)) {
+        audioContext = null
+        masterGain = null
+        context.close().catch(() => {})
+      }
+      end()
+    }
+    function begin() {
+      if (done || playing || !buffer || context.state !== 'running') return
+      if (document.hidden || performance.now() - requestedAt > VOICE_WAIT_MS) {
+        giveUp()
+        return
+      }
+      const duration = Math.min(length, buffer.duration - head)
+      if (!(duration > 0.05)) {
+        giveUp()
+        return
+      }
+      window.clearTimeout(waiting)
+      context.removeEventListener?.('statechange', begin)
+      const source = context.createBufferSource()
+      const gain = context.createGain()
+      const at = context.currentTime + 0.01
+      source.buffer = buffer
+      gain.gain.setValueAtTime(VOICE_GAIN, at)
+      source.connect(gain)
+      gain.connect(context.destination)
+      source.onended = () => {
+        try { source.disconnect(); gain.disconnect() } catch { /* 停止済み */ }
+        end()
+      }
+      source.start(at, head, duration)
+      playing = { source, gain }
+      // 鳴りおえの知らせが来ないまま時間が過ぎたら（音が中断されたまま など）、終わったことにする。
+      // あとで音が再開しても次のセリフに重ならないよう、この声は止めておく
+      fallback = window.setTimeout(() => {
+        silence(0.05)
+        end()
+      }, duration * 1000 + VOICE_END_GRACE_MS)
+    }
+
+    waiting = window.setTimeout(giveUp, VOICE_WAIT_MS)
+    context.addEventListener?.('statechange', begin)
+    spriteBuffer(context, src).then((decoded) => {
+      buffer = decoded
+      if (!decoded) giveUp()
+      else begin()
+    })
+
+    return {
+      // 途中で止める（次のセリフへ進んだとき・案内を閉じたとき）。まだ鳴りはじめていなければ、鳴らさない
+      stop(fade = 0.12) {
+        if (done) return
+        done = true
+        cleanup()
+        silence(fade)
+      },
+    }
+  }
+
   // ぶつかる・落ちる音（シーン6の回想）：低い「ドン」、スマートフォンでも聞こえる中ほどの響き、土や枝のざらっとした音。strength：0.1〜1.2
   function playImpact(strength = 1) {
     const context = ensureAudio()
@@ -1042,6 +1178,8 @@
     }
   })()
   const bgmGainRoutes = new WeakMap()
+  // 曲をつないだ音声経路（閉じると、その曲がもう鳴らせなくなるので、声が間に合わなかったときにも閉じない）
+  const routedContexts = new WeakSet()
   // フェードアウト中の曲：要素 → { done: 消えきったら解決する Promise, finish: すぐに止める }
   const fadingOut = new Map()
   // 前の曲が消えきるまで、次の曲を無音のまま待たせるための Promise
@@ -1058,6 +1196,7 @@
       source.connect(gain)
       gain.connect(context.destination)
       bgmGainRoutes.set(element, gain)
+      routedContexts.add(context)
       return gain
     } catch {
       return null
@@ -1457,6 +1596,7 @@
     preloadSprite,
     prepareSprite,
     playSprite,
+    playVoice,
     playImpact,
     startSandstorm,
     stopSandstorm,
