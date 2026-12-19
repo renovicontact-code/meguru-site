@@ -683,10 +683,11 @@ body.is-quiz-open { overflow: hidden; }
 @keyframes vs-quiz-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .vs-quiz-lead { margin: 0; color: var(--qhead); font-size: 16px; line-height: 1.8; outline: none; }
 .vs-quiz-intro { display: grid; gap: 12px; }
-.vs-quiz-rules { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.vs-quiz-rules li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--qline); border-radius: 10px; background: #f7f8fa; font-size: 14px; line-height: 1.6; }
-.vs-quiz-rules b { flex: none; padding: 2px 9px; border: 1px solid rgba(var(--ink-rgb), .55); border-radius: 4px; color: var(--ink); font-size: 13px; letter-spacing: .08em; }
-.vs-quiz-rule { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 11px 13px; border-radius: 10px; background: rgba(var(--tier-rgb), .24); color: var(--qtext); font-size: 14px; line-height: 1.75; }
+.vs-quiz-format { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.vs-quiz-format li { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border: 1px solid var(--qline); border-radius: 999px; background: #f7f8fa; color: var(--qhead); font-size: 15px; font-weight: 700; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.vs-quiz-format b { flex: none; padding: 2px 10px; border: 1px solid rgba(var(--ink-rgb), .55); border-radius: 999px; color: var(--ink); font-size: 13px; letter-spacing: .08em; }
+.vs-quiz-rule { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 11px 13px; border-radius: 10px; background: rgba(var(--tier-rgb), .24); color: var(--qtext); font-size: 15px; font-weight: 600; line-height: 1.75; }
+.vs-quiz-rule .learning-page-term { color: var(--ink); font-weight: 800; }
 .vs-quiz-rule .ic { flex: none; width: 16px; height: 16px; margin-top: 4px; color: var(--ink); }
 .vs-quiz-note { margin: 0; color: var(--qmuted); font-size: 13px; line-height: 1.7; }
 .vs-quiz-question { min-width: 0; margin: 0; padding: 0; border: 0; }

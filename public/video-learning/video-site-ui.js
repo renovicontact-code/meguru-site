@@ -1611,7 +1611,7 @@
       <div class="vs-quiz-veil" aria-hidden="true"></div>
       <section class="vs-quiz-card">
         <header class="vs-quiz-head">
-          <p class="vs-quiz-kicker"><span class="vs-tier-chip tier-1" data-quiz-tier>初級</span><span>学びのページ獲得前クイズ</span><span class="vs-quiz-count" data-quiz-count></span></p>
+          <p class="vs-quiz-kicker"><span class="vs-tier-chip tier-1" data-quiz-tier>初級</span><span>クイズ</span><span class="vs-quiz-count" data-quiz-count></span></p>
           <h2 id="vs-quiz-title" tabindex="-1" data-quiz-title></h2>
           <button type="button" class="vs-quiz-close" data-quiz-close aria-label="クイズを閉じる">${icon.close}</button>
         </header>
@@ -1882,19 +1882,17 @@
     }
   }
 
+  // クイズのはじめの画面：5秒ほどで読めるように、問題の形と「答えればページが手に入る」ことだけを見せる
+  // （「お疲れ様でした」などのあいさつは文字にしない。何ページ目かは上の見出しに出ている）
   function quizIntroHtml(session) {
-    const name = STAGE_NAMES[session.stage - 1]
     const ready = Boolean(session.quizStage)
-    const lead = session.afterVideo ? '動画の視聴、お疲れ様でした。' : ''
     return `
       <div class="vs-quiz-intro">
-        <p class="vs-quiz-lead">${lead}動画の内容をふり返る、${name}のクイズです。</p>
-        <ul class="vs-quiz-rules">
-          <li><b>選択式</b><span>3問　A・B・C から1つ選びます</span></li>
-          <li><b>記述式</b><span>1問　自分の言葉で書きます</span></li>
+        <ul class="vs-quiz-format">
+          <li><b>選択式</b>3問</li>
+          <li><b>記述式</b>1問</li>
         </ul>
-        <p class="vs-quiz-rule">${icon.sparkle}<span>${esc(QUIZ_RULE)}</span></p>
-        ${session.completing || session.story || session.total > 1 ? `<p class="vs-quiz-note">${session.story ? '提出すると、学習が完了します。' : session.completing ? '提出すると、タスクが完了します。' : ''}${session.total > 1 ? `この動画の学びのページは${session.total}枚です。1ページずつ答えます。` : ''}</p>` : ''}
+        <p class="vs-quiz-rule">${icon.sparkle}<span>答えるだけで、<span class="learning-page-term">「学びのページ」</span>が手に入ります。</span></p>
         ${session.loadError ? `<p class="video-learning-error" role="alert">${esc(session.loadError)}</p>` : ''}
       </div>
       <div class="vs-quiz-actions">
