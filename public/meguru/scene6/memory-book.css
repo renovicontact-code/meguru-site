@@ -389,6 +389,11 @@
   perspective-origin: 50% 46%;
 }
 
+/* めくる紙が描けるまで：次の見開きの右半分は隠す（めくる紙の下から、次のページの絵が先に透けて見えないように） */
+.mb-flip.is-preparing .mb-flip-half.is-right {
+  visibility: hidden;
+}
+
 .mb-flip-half,
 .mb-flip-cast {
   position: absolute;

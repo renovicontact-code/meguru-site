@@ -112,6 +112,8 @@
   // ページをめくる（オープニングと同じ：0.7 秒 + 0.5 秒）
   const FLIP_SECONDS = 1.2
   const REDUCED_FLIP_SECONDS = 0.65
+  // めくる紙の絵が描けるのを待つ上限（ミリ秒）
+  const FLIP_READY_WAIT = 600
   // 本を閉じる：左半分を持ちあげて右へかぶせ（〜1.65 秒）、小さくはずみ、表紙が光ってから庭へ戻る
   const CLOSE = [0.25, 1.65]
   const CLOSE_BOUNCE = 0.32
@@ -1411,6 +1413,22 @@
       put(riffle.castLeft, 'z-index', String(topLeft < 0 ? 1 : riffleZ(topLeft, false) - 1))
     }
 
+    // 中の絵（img）のデコードが済み、一度画面に描けてから（2 フレーム待って）then を呼ぶ。長引いたら wait ミリ秒で呼ぶ
+    function whenPainted(node, wait, then) {
+      let called = false
+      let frame = 0
+      const done = () => {
+        if (called) return
+        called = true
+        window.clearTimeout(timer)
+        frame = window.requestAnimationFrame(() => { frame = window.requestAnimationFrame(then) })
+      }
+      const timer = window.setTimeout(done, wait)
+      const images = Array.from(node.querySelectorAll('img'))
+      Promise.all(images.map((image) => (image.decode ? image.decode().catch(() => {}) : null))).then(done)
+      return () => { called = true; window.clearTimeout(timer); window.cancelAnimationFrame(frame) }
+    }
+
     // ---- ページをめくる ----
     function startFlip() {
       const from = state.spread
@@ -1454,14 +1472,22 @@
       const shadeBack = el('i', 'mb-leaf-shade')
       back.append(buildSheet(toArt, start), shadeBack)
       leaf.append(front, back)
+      // めくる紙の絵が描けるまでは、次の見開きの右半分を隠し、本物の見開きを見せたまま、めくりはじめない
+      // （スマホなどで、めくる紙の絵が一瞬遅れて描かれると、その下の次のページの絵が先に透けて見えてしまうため）
+      flip.classList.add('is-preparing')
       flip.append(halfLeft, halfRight, castRight, castLeft, leaf)
       pages.append(flip)
-      state.flip = { flip, leaf, front, back, shadeFront, shadeBack, castR, castL, from, to }
+      const current = { flip, leaf, front, back, shadeFront, shadeBack, castR, castL, from, to, ready: false }
+      state.flip = current
       writeFlip(0)
-      // めくる紙が描けてから、本物の見開きを隠す（一瞬、何もない紙が見えないように）
-      window.requestAnimationFrame(() => live?.classList.add('is-under'))
-      sound(`turn${state.turnIndex % 3}`)
-      state.turnIndex += 1
+      whenPainted(flip, FLIP_READY_WAIT, () => {
+        if (state.flip !== current || state.leaving) return
+        current.ready = true
+        flip.classList.remove('is-preparing')
+        live?.classList.add('is-under')
+        sound(`turn${state.turnIndex % 3}`)
+        state.turnIndex += 1
+      })
     }
 
     function writeFlip(p) {
@@ -1490,8 +1516,9 @@
         live = flip.incoming
         live.classList.remove('is-incoming', 'is-in')
       } else {
+        // 新しい見開き（めくった紙の上に重ねる）の絵が描けてから、めくった紙をはずす（一瞬、何もない紙が見えないように）
         live = mountLive(flip.to, 0)
-        flip.flip.remove()
+        whenPainted(live, FLIP_READY_WAIT, () => flip.flip.remove())
       }
       previous?.remove()
       state.faded = false
@@ -1699,7 +1726,8 @@
           enterLineAfterFlip(state.spread)
         }
       } else if (state.phase === 'flip') {
-        state.t += dt
+        // めくる紙が描けるまでは、時計を進めない（startFlip を参照）
+        if (state.flip?.ready !== false) state.t += dt
         const seconds = reduced ? REDUCED_FLIP_SECONDS : FLIP_SECONDS
         writeFlip(state.t / seconds)
         if (state.t >= seconds) finishFlip()
