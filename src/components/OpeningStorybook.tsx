@@ -1212,11 +1212,12 @@ const PAGE_TWINKLES = [
 ] as const
 
 // learning-pages：とじ目の下から一枚ずつ立ちのぼる（中心の位置 %、傾き deg）。
-// 机のモニターにはかけず、モニターの上の壁と本棚の上のほうへ
+// 主役なので大きく（.opening-ov-page の幅）、本の上半分に扇のように広げる。まん中の 1 枚（k = 1）を手前にして、両わきと少し重ねる
+// （モニターは上のほうに少しかかるだけで、画面の大半は見えたまま）
 const LEARNING_PAGE_PLACES = [
-  { x: 25, y: 25, r: -9 },
-  { x: 50, y: 20, r: 2 },
-  { x: 67, y: 24, r: 8 },
+  { x: 28, y: 29, r: -8 },
+  { x: 50, y: 25, r: 2 },
+  { x: 72, y: 29, r: 8 },
 ].map((place) => ({
   ...place,
   fromX: GUTTER_X - place.x,
@@ -1664,6 +1665,7 @@ function Overlay({ state, reduced }: { state: OverlayState; reduced: boolean }) 
                   '--from-x': `${place.fromX.toFixed(2)}cqw`,
                   '--from-y': `${place.fromY.toFixed(2)}cqw`,
                   '--opening-delay': delay(k),
+                  zIndex: k === 1 ? 1 : undefined,
                 } as CSSProperties}
               >
                 <div className="opening-ov-drift" style={{ animationDelay: `${(k * -1.3).toFixed(1)}s` }}>

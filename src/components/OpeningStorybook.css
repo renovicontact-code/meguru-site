@@ -1206,12 +1206,13 @@
   animation: opening-glow-rise 4s ease-out infinite;
 }
 
-/* learning-pages：とじ目から立ちのぼる学びのページ */
+/* learning-pages：とじ目から立ちのぼる学びのページ。この見開きの主役なので大きく（本の幅の 21%）。
+   まん中の 1 枚は TSX で手前（z-index）に重ねる */
 .opening-ov-page {
   position: absolute;
   left: var(--x);
   top: var(--y);
-  width: 15cqw;
+  width: 21cqw;
   aspect-ratio: 600 / 800;
   transform: translate(-50%, -50%) rotate(var(--r));
   animation: opening-page-rise 1.6s cubic-bezier(0.2, 0.75, 0.25, 1) var(--opening-delay, 0s) both;
@@ -1221,6 +1222,12 @@
   position: relative;
   width: 100%;
   height: 100%;
+  transition: scale 1.1s cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+/* 「きっと誰かを救う道具になるから。」で光るときは、少し手前へ出てくる */
+.opening-overlay.is-glowing .opening-ov-page .opening-ov-drift {
+  scale: 1.07;
 }
 
 /* 紙の影は紙（img）だけにかける。光らせるとき（is-glowing）は、紙のふちに金の光をにじませ、影を薄くして、紙を少し明るくする。
@@ -2378,7 +2385,9 @@
   animation: none;
 }
 
-/* 学びのページの光：動きを減らす設定では、光の輪は広がらずに、その場でふわっと明るくなるだけにする */
-.opening-storybook.is-reduced .opening-ov-page-halo {
+/* 学びのページの光：動きを減らす設定では、光の輪は広がらずに、紙も手前へ出ずに、その場でふわっと明るくなるだけにする */
+.opening-storybook.is-reduced .opening-ov-page-halo,
+.opening-storybook.is-reduced .opening-overlay.is-glowing .opening-ov-page .opening-ov-drift {
   transform: none;
+  scale: none;
 }
