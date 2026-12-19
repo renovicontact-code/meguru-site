@@ -1991,42 +1991,6 @@
   gap: 12px;
 }
 
-/* 歓迎：名前がインクで書かれていく */
-.opening-bookplate-signature {
-  display: inline-block;
-  min-width: 62%;
-  max-width: 100%;
-  margin: 6px auto 2px;
-  padding: 4px 14px 8px;
-  border-bottom: 1.5px solid rgba(120, 94, 52, 0.45);
-  color: #23331f;
-  font-family: var(--font-serif);
-  font-size: clamp(24px, 6.4vw, 30px);
-  line-height: 1.35;
-  letter-spacing: 0.08em;
-  overflow-wrap: anywhere;
-}
-
-.opening-bookplate-ink {
-  display: inline-block;
-  clip-path: inset(0 100% 0 0);
-  text-shadow: 0 0 1px rgba(35, 51, 31, 0.45);
-  animation: opening-ink 1.5s cubic-bezier(0.45, 0.05, 0.4, 1) 0.2s forwards;
-}
-
-.opening-bookplate-nib {
-  position: absolute;
-  left: 14px;
-  top: 46%;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #f6d98a;
-  box-shadow: 0 0 10px 3px rgba(246, 217, 138, 0.8);
-  opacity: 0;
-  animation: opening-nib 1.5s cubic-bezier(0.45, 0.05, 0.4, 1) 0.2s both;
-}
-
 .opening-bookplate-sparkles {
   position: absolute;
   inset: -22px;
@@ -2313,17 +2277,6 @@
   100% { opacity: 1; transform: none; }
 }
 
-@keyframes opening-ink {
-  to { clip-path: inset(0 0 0 0); }
-}
-
-@keyframes opening-nib {
-  0% { opacity: 0; left: 14px; }
-  10% { opacity: 1; }
-  88% { opacity: 1; }
-  100% { opacity: 0; left: calc(100% - 14px); }
-}
-
 @keyframes opening-page-halo {
   0%, 100% { opacity: 0.8; transform: scale(0.96); }
   50% { opacity: 1; transform: scale(1.05); }
@@ -2366,13 +2319,4 @@
 /* 学びのページの光：動きを減らす設定では、光の輪は広がらずに、その場でふわっと明るくなるだけにする */
 .opening-storybook.is-reduced .opening-ov-page-halo {
   transform: none;
-}
-
-.opening-storybook.is-reduced .opening-bookplate-ink {
-  clip-path: none;
-  animation: none;
-}
-
-.opening-storybook.is-reduced .opening-bookplate-nib {
-  display: none;
 }

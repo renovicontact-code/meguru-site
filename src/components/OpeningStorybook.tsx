@@ -2288,12 +2288,6 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
               </>
             )}
 
-            {welcome && (
-              <p className="opening-bookplate-signature">
-                <span className="opening-bookplate-ink">{confirmedName}</span>
-                <i className="opening-bookplate-nib" aria-hidden="true" />
-              </p>
-            )}
           </form>
         </div>
       )}
