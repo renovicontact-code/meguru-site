@@ -27,6 +27,7 @@ import {
   OPENING_SPREADS,
   OPENING_STORYBOARD,
   fillOpeningTemplate,
+  openingNameForText,
   type OpeningOverlay,
   type OpeningSpreadView,
 } from '@/lib/opening-storyboard'
@@ -1259,6 +1260,27 @@ function Phrases({ text }: { text: string }) {
   return parts.map((part, index) => <span key={index} className="opening-phrase">{part}</span>)
 }
 
+// 歓迎の見出し（「ようこそ、{name}さん」）：名前だけを、左からインクで書いていくように見せ、書きおえたら「さん」が出る。
+// 名前と「さん」は一つのまとまりにして、名前の途中や「さん」の前で折り返さない
+function WelcomeTitle({ template, name }: { template: string; name: string }) {
+  const at = template.indexOf('{name}')
+  if (at < 0) return <Phrases text={fillOpeningTemplate(template, name)} />
+  const before = template.slice(0, at)
+  const after = fillOpeningTemplate(template.slice(at + '{name}'.length), name)
+  return (
+    <>
+      {before && <Phrases text={before} />}
+      <span className="opening-phrase">
+        <span className="opening-bookplate-name">
+          <span className="opening-bookplate-ink">{openingNameForText(name)}</span>
+          <i className="opening-bookplate-nib" aria-hidden="true" />
+        </span>
+        {after && <span className="opening-bookplate-after">{after}</span>}
+      </span>
+    </>
+  )
+}
+
 type SheetProps = { spread: OpeningSpreadView; live?: boolean; camera?: string; className?: string; style?: CSSProperties }
 
 function Sheet({ spread, live = false, camera, className = '', style }: SheetProps) {
@@ -1306,9 +1328,40 @@ function leafSupersample(): number {
   return Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)))
 }
 
+// めくる紙の絵が描けるまで待つ上限（ミリ秒）。これを過ぎたら、描けていなくても次の見開きの右半分を出す
+const FLIP_READY_TIMEOUT_MS = 450
+
 // ページをめくる：下には「今の見開きの左半分」と「次の見開きの右半分」、その上で右半分の紙が左へめくれる。
-// 半分ずつの絵は、見開きと同じ大きさの絵を半分の窓からのぞかせて作るので、めくる前後とぴったり重なる
-function PageFlip({ from }: { from: number }) {
+// 半分ずつの絵は、見開きと同じ大きさの絵を半分の窓からのぞかせて作るので、めくる前後とぴったり重なる。
+// めくる紙（ここで新しく置く絵）が描けるまで（ready になるまで）は、次の見開きの右半分を隠し、下の本物の見開きを見せたままにする
+// （スマホなどで、めくる紙の絵が一瞬遅れて描かれると、その下の次のページの絵が先に透けて見えてしまうため）
+function PageFlip({ from, ready, onReady }: { from: number; ready: boolean; onReady: (from: number) => void }) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    let cancelled = false
+    let frame = 0
+    // 絵のデコードが済んだら、一度画面に描かせてから（2 フレーム待って）知らせる
+    const done = () => {
+      if (cancelled) return
+      window.clearTimeout(timer)
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(() => {
+        frame = window.requestAnimationFrame(() => {
+          if (!cancelled) onReady(from)
+        })
+      })
+    }
+    const timer = window.setTimeout(done, FLIP_READY_TIMEOUT_MS)
+    const images = Array.from(root.querySelectorAll('img'))
+    Promise.all(images.map((image) => (typeof image.decode === 'function' ? image.decode().catch(() => undefined) : undefined))).then(done)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      window.cancelAnimationFrame(frame)
+    }
+  }, [from, onReady])
   const current = OPENING_SPREADS[from]
   const next = OPENING_SPREADS[from + 1]
   if (!current || !next) return null
@@ -1316,7 +1369,7 @@ function PageFlip({ from }: { from: number }) {
   const start = stillCameraTransform(cameraAt(next, 0, false))
   const ss = leafSupersample()
   return (
-    <div className="opening-flip">
+    <div className={`opening-flip${ready ? '' : ' is-preparing'}`} ref={rootRef}>
       <div className="opening-flip-half is-left"><Sheet spread={current} camera={end} /></div>
       <div className="opening-flip-half is-right"><Sheet spread={next} camera={start} /></div>
       <div className="opening-flip-cast is-right"><i data-opening-cast="right" /></div>
@@ -1729,6 +1782,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const inputRef = useRef<HTMLInputElement>(null)
   const yesRef = useRef<HTMLButtonElement>(null)
   const sessionRef = useRef<OpeningAudioSession | null>(null)
+  const [flipReady, setFlipReady] = useState(-1)
   const elsRef = useRef<FrameEls | null>(null)
   // 歓迎が始まった時刻（performance.now()）。本を閉じる動きの時計
   const welcomeStartRef = useRef(0)
@@ -2124,6 +2178,9 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const captionItems = stage === 'movie' ? [view.leaving, view.caption].filter((index) => index >= 0).sort((a, b) => a - b) : []
   const sheetIndices = view.main < 0 ? [] : view.flip >= 0 ? [view.main, view.main + 1].filter((index) => index < OPENING_SPREADS.length) : [view.main]
   const flipping = stage === 'movie' && view.flip >= 0
+  // めくる紙が描けたか（PageFlip を参照）。描けるまでは今の見開きを見せ、次の見開きは隠す。
+  // 描けたら今の見開きを隠し、次の見開きを（めくる紙と半分ずつの絵の下で）先に描いておく（めくりおえたとき、そのまま見えるように）
+  const flipShown = flipping && !reduced && flipReady === view.flip
   // 歓迎で本を閉じるときに、表紙といっしょに持ちあげる見開き（最後の見開き）
   const closingSpread = OPENING_SPREADS[OPENING_SPREADS.length - 1]
 
@@ -2178,10 +2235,10 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
                   key={index}
                   spread={OPENING_SPREADS[index]}
                   live
-                  className={flipping && !reduced ? 'is-under' : ''}
+                  className={flipping && !reduced && (flipShown ? index === view.main : index !== view.main) ? 'is-under' : ''}
                 />
               ))}
-              {flipping && !reduced && <PageFlip from={view.flip} />}
+              {flipping && !reduced && <PageFlip key={view.flip} from={view.flip} ready={flipShown} onReady={setFlipReady} />}
             </div>
             {stage === 'movie' && view.overlay && <Overlay state={view.overlay} reduced={reduced} />}
             {stage === 'movie' && view.burst !== null && <span className="opening-page-glow"><i className="is-right" /><i className="is-wide" /></span>}
@@ -2245,7 +2302,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
             <img className="opening-bookplate-icon" src={siteUrl(OPENING_SALON_ICON)} alt="" width="44" height="44" />
             <p className="opening-bookplate-label">{NAME_PAGE.bookplateLabel}</p>
             <h2 id="opening-bookplate-title" className="opening-bookplate-title" key={welcome ? 'welcome' : 'name'}>
-              {welcome ? <Phrases text={fillOpeningTemplate(NAME_PAGE.welcomeTitleTemplate, confirmedName)} /> : <Phrases text={NAME_PAGE.title} />}
+              {welcome ? <WelcomeTitle template={NAME_PAGE.welcomeTitleTemplate} name={confirmedName} /> : <Phrases text={NAME_PAGE.title} />}
             </h2>
 
             {stage === 'name' && (
