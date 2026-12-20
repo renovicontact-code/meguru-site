@@ -224,6 +224,48 @@
     }
   }
 
+  // 物語の最初の動画（まだ学習していないとき）は、動画を再生するまで「学習を完了する」を押せない（灰色にする）。
+  // 再生したら押せる。前に再生したことがある（読み込み直したときなど）なら、はじめから押せる
+  let playedUrl = ''
+  function waitingForFirstPlay() {
+    if (currentEntry.flow !== 'first' || currentEntry.completed) return false
+    const url = configuredUrl()
+    if (!url || playedUrl === url) return false
+    const saved = readPlayback()
+    return !(saved.url === url && (saved.currentTime > 0 || saved.status === 'ended'))
+  }
+
+  function lessonNoteText() {
+    if (waitingForFirstPlay()) return '動画を再生すると、「学習を完了する」を押せるようになります。'
+    return currentEntry.flow === 'first' && !currentEntry.completed ? '動画を最後まで見なくても、学習を完了できます。「学習を完了する」を押すと、動画の内容をふり返るクイズ（4問）に進みます。答えて提出すると、学習が完了します。' : '動画を最後まで見なくても、学習を完了できます。'
+  }
+
+  // 「学習を完了する」の、再生を待っているあいだの見た目（灰色）と説明を、いまの状態にそろえる
+  function updatePlayGate() {
+    const waiting = waitingForFirstPlay()
+    complete.classList.toggle('is-waiting-play', waiting)
+    if (waiting) complete.disabled = true
+    const note = document.getElementById('video-learning-note')
+    if (note) note.textContent = lessonNoteText()
+  }
+
+  // 再生した（または、動画の画面を読み込めず再生を待てない）ので、「学習を完了する」を押せるようにする
+  function releasePlayGate() {
+    if (!waitingForFirstPlay()) return
+    playedUrl = configuredUrl()
+    if (!storyQuizActive) complete.disabled = false
+    updatePlayGate()
+  }
+  // 動画の画面がこの時間までに用意できないときも、灰色のまま進めなくならないようにする
+  const PLAY_GATE_FALLBACK_MS = 20000
+
+  // Vimeo の destroy() は、動画の枠（iframe）をページから取りのぞく。もとの場所に戻しておく
+  // （戻さないと、同じ動画の画面をもう一度開いたとき、動画が出ず、再生もできない）
+  const frameParent = frame.parentNode
+  function keepFrameInPage() {
+    if (!frame.isConnected && frameParent) frameParent.appendChild(frame)
+  }
+
   function readPlayback() {
     try {
       const saved = JSON.parse(localStorage.getItem(PLAYBACK_KEY) || '{}')
@@ -276,9 +318,13 @@
     playToggle.disabled = true
     videoCover.hidden = true
     if (vimeoPlayer && typeof vimeoPlayer.destroy === 'function') {
-      try { vimeoPlayer.destroy().catch(() => {}) } catch { /* 既存の埋め込みはページ側で更新する。 */ }
+      try { Promise.resolve(vimeoPlayer.destroy()).then(keepFrameInPage, keepFrameInPage) } catch { /* 既存の埋め込みはページ側で更新する。 */ }
     }
     vimeoPlayer = null
+    // 前の動画の読み込み先を消し、枠をページに戻す（次に開いたとき、動画の画面を作り直せるように）
+    frame.removeAttribute('src')
+    delete frame.dataset.vimeoEmbed
+    keepFrameInPage()
     window.MeguruVideoBgm?.videoStopped('lesson')
   }
 
@@ -313,6 +359,7 @@
     if (vimeoPlayer && typeof vimeoPlayer.destroy === 'function') {
       try { await vimeoPlayer.destroy() } catch { /* 次の動画を初期化する。 */ }
       vimeoPlayer = null
+      keepFrameInPage()
     }
     window.MeguruVideoBgm?.videoStopped('lesson')
     activeEmbed = embed
@@ -333,6 +380,9 @@
       player.on('volumechange', () => { void updateSoundHint(player) })
       player.on('play', async () => {
         playing = true
+        // はじめて再生したら「学習を完了する」を押せるようにする
+        releasePlayGate()
+        playedUrl = configuredUrl()
         // 動画の音と重ならないよう、再生中は背景BGMをフェードアウトする
         window.MeguruVideoBgm?.videoStarted('lesson', frame)
         videoCover.hidden = true
@@ -376,7 +426,12 @@
         // 最後まで視聴した場合も、完了ボタンと同じ保存・獲得演出へ進める。
         finishLearning()
       })
-      await player.ready()
+      const gateFallback = window.setTimeout(() => { if (activeEmbed === embed) releasePlayGate() }, PLAY_GATE_FALLBACK_MS)
+      try {
+        await player.ready()
+      } finally {
+        window.clearTimeout(gateFallback)
+      }
       if (activeEmbed !== embed) return
       loading.hidden = true
       const resume = resumeFor(configuredUrl())
@@ -389,6 +444,8 @@
       playing = false
       playToggle.disabled = true
       playbackStatus.textContent = 'Vimeoの画面にある再生ボタンも使えます。'
+      // 動画の画面を読み込めず、再生したことを知らせてもらえないときは、「学習を完了する」を待たせない（押せないまま進めなくなるのを防ぐ）
+      releasePlayGate()
     }
   }
 
@@ -405,6 +462,7 @@
     // 元動画（外部サイト）へのリンクは出さない。ページの移動はすみかの「＋」からに統一する。
     original.hidden = true
     complete.disabled = !ready
+    updatePlayGate()
     error.textContent = ''
     if (!ready) {
       loading.hidden = true
@@ -417,6 +475,7 @@
     }
     original.href = url
     playbackControls.hidden = false
+    keepFrameInPage()
     if ((frame.dataset.vimeoEmbed || frame.getAttribute('src')) !== embed) {
       loading.hidden = false
       if (window.MeguruLocalVideo?.localUrl(embed)) {
@@ -732,7 +791,7 @@
     // 物語の最初の動画のクイズのはじめの声を、先に読みこんでおく（クイズを開いてから読みこむと、声が間に合わないことがある）。
     // 問4・結果の声は、クイズを開いたときに video-site-ui.js が読みこむ（動画の再生と取りあわないように）
     if (currentEntry.flow === 'first' && !currentEntry.completed) window.MeguruAiVoice?.preloadQuiz?.(['start-story'])
-    if (note) note.textContent = currentEntry.flow === 'first' && !currentEntry.completed ? '動画を最後まで見なくても、学習を完了できます。「学習を完了する」を押すと、動画の内容をふり返るクイズ（4問）に進みます。答えて提出すると、学習が完了します。' : '動画を最後まで見なくても、学習を完了できます。'
+    if (note) note.textContent = lessonNoteText()
     if (lessonStamp) lessonStamp.hidden = !currentEntry.completed
     document.body.classList.add('is-video-player-open')
     lesson.hidden = false

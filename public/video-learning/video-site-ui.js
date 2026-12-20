@@ -100,6 +100,8 @@
   // 物語の動画の画面を開く（ブラウザの「戻る」で、開く前の一覧へ戻れる）
   function openStoryLesson({ replace = false } = {}) {
     if (!catalog) return
+    // 物語の動画の画面へ移る（# が変わったことを知らせないので、ここで前の画面のお知らせを消す）
+    dismissScreenToast({ view: 'lesson' })
     destroyPlayer()
     currentTask = null
     if (window.location.hash !== '#lesson') window.history[replace ? 'replaceState' : 'pushState'](null, '', '#lesson')
@@ -132,9 +134,28 @@
   const motion = window.MeguruVideoSiteMotion || null
   const normalizeText = (value) => String(value || '').normalize('NFKC').toLowerCase().trim()
 
-  function showToast(message) {
+  // 画面にひもづくお知らせ（「この動画はまだ見れません」など）は、その画面を離れたら消す。
+  // screen：お知らせを出しておく画面（screenKey の値）。空なら、画面が変わっても時間まで出しておく
+  let toastScreen = ''
+  const screenKey = (next) => (next.view === 'menu' ? `menu:${next.asset}` : next.view === 'task' ? `task:${next.id}` : next.view)
+
+  function hideToast() {
+    toastScreen = ''
+    if (!toast || toast.hidden) return
+    window.clearTimeout(toastTimer)
+    toast.classList.remove('is-visible')
+    toast.hidden = true
+  }
+
+  // 次の画面へ移るとき：ほかの画面のお知らせなら、すぐ消す
+  function dismissScreenToast(next) {
+    if (toastScreen && toastScreen !== screenKey(next)) hideToast()
+  }
+
+  function showToast(message, { screen = '' } = {}) {
     if (!toast) return
     window.clearTimeout(toastTimer)
+    toastScreen = screen
     toast.textContent = message
     toast.hidden = false
     toast.classList.remove('is-visible')
@@ -142,7 +163,10 @@
     toast.classList.add('is-visible')
     toastTimer = window.setTimeout(() => {
       toast.classList.remove('is-visible')
-      toastTimer = window.setTimeout(() => { toast.hidden = true }, 260)
+      toastTimer = window.setTimeout(() => {
+        toast.hidden = true
+        toastScreen = ''
+      }, 260)
     }, 3600)
   }
 
@@ -190,6 +214,7 @@
   function route() {
     if (celebration) closeCelebration()
     const next = parseHash()
+    dismissScreenToast(next)
     // 開いているクイズは、ほかの画面へ移るときに閉じる。同じ動画の画面のまま（クイズを開いたあとの描き直しや、
     // ボタンを続けて押したとき）は閉じない
     const keepQuiz = Boolean(quizSession && !quizSession.story && next.view === 'task' && quizSession.task && site.sameId(quizSession.task.id, next.id))
@@ -198,7 +223,8 @@
       const target = taskForBook(next.bookId)
       if (target && isPlayable(target)) window.location.replace(`#task=${encodeURIComponent(target.id)}&quiz=${next.stage}&page=${encodeURIComponent(next.bookId)}`)
       else {
-        showToast(target ? LOCKED_MESSAGE : 'このページの動画が見つかりませんでした。')
+        // 移った先（学びの庭）で見せる
+        showToast(target ? LOCKED_MESSAGE : 'このページの動画が見つかりませんでした。', { screen: 'home' })
         window.location.replace('#garden-home')
       }
       return
@@ -229,7 +255,8 @@
     }
     const taskAsset = site.findCategory(data, task.categoryId)?.asset || currentAsset || 'financial'
     if (!isPlayable(task)) {
-      showToast(LOCKED_MESSAGE)
+      // 移った先（その資産の一覧）で見せる
+      showToast(LOCKED_MESSAGE, { screen: `menu:${taskAsset}` })
       window.location.replace(`#asset=${taskAsset}`)
       return
     }
@@ -2604,6 +2631,8 @@
   }
   function navigateRoute() {
     const next = parseHash()
+    // 画面の切り替えの動きが始まる前に、前の画面のお知らせを消す
+    dismissScreenToast(next)
     if (motion) motion.navigate(next.view, route, { asset: viewAsset(next) })
     else route()
   }
@@ -2633,12 +2662,12 @@
     event.preventDefault()
     if (target.matches('[data-category-locked]')) {
       motion?.shake(target.closest('.vs-category') || target)
-      showToast(CATEGORY_LOCKED_MESSAGE)
+      showToast(CATEGORY_LOCKED_MESSAGE, { screen: screenKey(parseHash()) })
       return
     }
     if (target.matches('[data-locked]')) {
       motion?.shake(target)
-      showToast(LOCKED_MESSAGE)
+      showToast(LOCKED_MESSAGE, { screen: screenKey(parseHash()) })
       return
     }
     saveRestore()
@@ -2650,6 +2679,8 @@
     if (!menuSection.hidden) renderMenu(true)
   })
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void savePosition(true) })
+  // ほかのページへ移るとき（すみかへ戻る など）：画面にひもづくお知らせを消しておく（戻ったときに残って見えないように）
+  window.addEventListener('pagehide', () => { if (toastScreen) hideToast() })
 
   // シーン2のあと、最初の動画を学習するまでだけ、AIアシスタントの案内（story-guide.js）に、再生する動画を伝える
   function storyGuide() {

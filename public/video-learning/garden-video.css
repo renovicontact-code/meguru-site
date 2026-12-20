@@ -98,6 +98,8 @@ body.is-video-player-open .video-breadcrumb-band { display: none; }
 .garden-actions { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 22px; }
 .garden-actions .primary { min-height: 48px; }
 .garden-actions .primary:disabled { opacity: .45; filter: none; transform: none; }
+/* 物語の最初の動画：再生するまでは「学習を完了する」を押せないことが分かるよう、灰色にする */
+.garden-actions .primary.is-waiting-play:disabled { opacity: 1; color: rgba(226, 232, 236, .55); background: #3a434b; border-color: rgba(255, 255, 255, .12); box-shadow: none; cursor: not-allowed; }
 .garden-external { display: inline-flex; align-items: center; min-height: 44px; color: var(--ice); font-size: 14px; text-decoration: underline; text-underline-offset: 4px; }
 .video-learning-error { margin: 12px 0 0; color: #ffc1b5; font-size: 14px; }
 .video-learning-error:empty { display: none; }
