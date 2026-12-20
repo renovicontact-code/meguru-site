@@ -1573,7 +1573,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     } as CSSProperties
   })() : undefined
   // セリフはふれるまで表示せず、ふれるたびに次の一言へ進む。
-  // 銀灰のドラゴンは、名前と生命力だけをタップ表示に切り替える。
+  // 孵化する前のエコー（銀灰のドラゴン）は、名前と生命力だけをタップ表示に切り替える。
   const whisper = weakDragonCompanion
     ? riseWhisper ?? (dragonTouchCount < 0
       ? null
@@ -1671,7 +1671,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                 onClick={touchWeakDragon}
                 aria-expanded={dragonInfoVisible}
                 aria-controls={dragonInfoVisible ? 'habitat-dragon-info' : undefined}
-                aria-label={`銀灰のドラゴン、生命力${shownVitality}％。触れて反応を見る`}
+                aria-label={`エコー、生命力${shownVitality}％。触れて反応を見る`}
               >
                 {!reduced && risePhase === 'rising' && <VitalitySurge part="aura" />}
                 <img
@@ -1695,7 +1695,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                 {!reduced && risePhase === 'transforming' && <VitalitySurge part="burst" />}
                 {dragonInfoVisible && (
                   <DragonVitalCard
-                    name="銀灰のドラゴン"
+                    name="エコー"
                     vitality={shownVitality}
                     band={dragonAppearance.band}
                     reduced={reduced}

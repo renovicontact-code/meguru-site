@@ -574,16 +574,17 @@
   // 4問すべてに答えて提出すると、物語の記録と最初の「学びのページ」を保存し、結果のあと獲得の演出へ進む
   let storyQuizActive = false
   // 'quiz' … クイズに答える／'none' … クイズはない（そのまま保存する）／
-  // 'unavailable' … 最初のページのクイズに答える番なのに、学びのページの一覧を読み込めていない（クイズなしで保存しない）
+  // 'unavailable' … 最初のページのクイズに答える番なのに、学びのページの一覧やクイズの画面を読み込めていない（クイズなしで保存しない）
   function storyQuizState() {
     if (currentEntry.flow !== 'first') return 'none'
     const api = window.MeguruLearningPages
     const site = window.MeguruVideoSite
-    if (!api || typeof window.MeguruVideoSiteUI?.openStoryQuiz !== 'function' || typeof site?.hasQuiz !== 'function') return 'none'
+    if (!api) return 'unavailable'
     let archive = {}
     try { archive = api.migrateArchive(JSON.parse(localStorage.getItem(ARCHIVE_STORAGE_KEY) || '{}')) } catch { archive = {} }
     const owned = (archive.books || []).find((book) => book.id === currentEntry.bookId)
     if (owned && api.acquiredStage(owned) >= 1) return 'none'
+    if (typeof window.MeguruVideoSiteUI?.openStoryQuiz !== 'function' || typeof site?.hasQuiz !== 'function') return 'unavailable'
     if (typeof site.catalogLoaded === 'function' && !site.catalogLoaded()) return 'unavailable'
     return site.hasQuiz(site.catalogEntry?.(currentEntry.bookId)) ? 'quiz' : 'none'
   }
@@ -626,7 +627,7 @@
     }
     const quizState = storyQuizState()
     if (quizState === 'unavailable') {
-      error.textContent = '「学びのページ」の一覧を読み込めませんでした。ページを読み込み直してから、もう一度お試しください。'
+      error.textContent = 'クイズを読み込めませんでした。ページを読み込み直してから、もう一度お試しください。'
       return
     }
     if (quizState === 'quiz') {
