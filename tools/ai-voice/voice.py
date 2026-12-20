@@ -137,7 +137,8 @@ def quiz(args):
         out.append(f"      file: '{entry['file']}',")
         out.append('      lines: [')
         for (head, length), text in entry['lines']:
-            out.append(f'        [{head}, {length}], // {text}')
+            # セリフの文字は、クイズでAIアシスタントのテロップに出す
+            out.append(f'        [{head}, {length}, {json.dumps(text, ensure_ascii=False)}],')
         out.append('      ],')
         out.append('    },')
     out.append('  }')

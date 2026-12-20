@@ -615,6 +615,7 @@
   // 声は途中から鳴らさない（言葉の頭が欠けるため）。ファイルの読みこみ・変換や、音が許されるのを VOICE_WAIT_MS まで待ち、
   // 間に合わなければ、その行は声なしにする（あとで触れたときに、遅れて鳴りださないようにする）。
   // options.onEnd：鳴りおえたとき・鳴らせなかったときに 1 回だけ呼ぶ（「次へ」を声が終わるまで待つため）。stop() で止めたときは呼ばない。
+  //   引数の { played } は、声が実際に鳴ったか（読みこめない・間に合わないで声なしにしたときは false）
   // 戻り値：止めるための手がかり（stop(フェード秒)）。音を出せない（音を消す設定・ページが隠れている）ときは null（onEnd も呼ばない）
   const VOICE_GAIN = 0.8
   const VOICE_WAIT_MS = 1500
@@ -632,7 +633,7 @@
       const begin = () => {
         if (cancelled) return
         inner = playVoiceNow(src, head, length, options)
-        if (!inner) options.onEnd?.()
+        if (!inner) options.onEnd?.({ played: false })
       }
       window.addEventListener('meguru:site-loader-hidden', begin, { once: true })
       return {
@@ -680,7 +681,7 @@
       if (done) return
       done = true
       cleanup()
-      options.onEnd?.()
+      options.onEnd?.({ played: Boolean(playing) })
     }
     // 間に合わなかった：このために作った音声経路が動かないままなら片づける（操作の前に経路を作らない、という約束を守る）
     const giveUp = () => {

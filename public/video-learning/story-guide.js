@@ -65,6 +65,13 @@
   let voice = null
   let voiceDone = true
   let voiceToken = 0
+  // 最後の行が「動画を準備しています」のような、待ってもらうための行か（hold）。
+  // この行は、準備ができても途中で切らず、声（音を消しているときは文字）が最後まで流れてから次の行へ替える
+  let finalHold = false
+  let lineVoiced = false
+  let lineShownAt = 0
+  let holdTimer = 0
+  const SILENT_HOLD_MS = 1500
 
   function readSeen() {
     try { return JSON.parse(window.localStorage.getItem(SEEN_KEY) || '{}') || {} } catch { return {} }
@@ -199,9 +206,11 @@
         final: row && collapsedHeadFor(row) ? '光っている見出しを押して、一覧を開いてください。' : '光っている動画を押してください。',
       }
     }
+    const ready = playReady()
     return {
       intro: [`これが、${name}様に届いた動画です。`],
-      final: playReady() ? `「${playToggle.textContent.trim() || '再生する'}」を押して、動画を再生してください。` : '動画を準備しています。少しお待ちください。',
+      final: ready ? `「${playToggle.textContent.trim() || '再生する'}」を押して、動画を再生してください。` : '動画を準備しています。少しお待ちください。',
+      hold: !ready,
     }
   }
 
@@ -252,6 +261,7 @@
 
   function lineShown() {
     lineReady = true
+    lineShownAt = performance.now()
     decoder = null
     delete telop.dataset.typing
     const last = lineIndex === lines.length - 1
@@ -262,7 +272,19 @@
     }
     nextLabel.hidden = last || !voiceDone
     telop.classList.toggle('is-final', last)
+    holdSilently()
     scheduleSync()
+  }
+
+  // 声のない待ちの行は、文字を読めるだけ置いてから、準備ができていれば次の行へ替える
+  function holdSilently() {
+    window.clearTimeout(holdTimer)
+    if (lineIndex === lines.length - 1 && finalHold && !lineVoiced) holdTimer = window.setTimeout(scheduleSync, SILENT_HOLD_MS)
+  }
+
+  // 待ちの行（hold）を、最後まで流しおえたか
+  function holdLineDone() {
+    return lineReady && voiceDone && (lineVoiced || performance.now() - lineShownAt >= SILENT_HOLD_MS)
   }
 
   // 案内ごとの声のファイル（最初の動画への案内と、中級・上級の案内）
@@ -280,14 +302,25 @@
     if (!info) return
     const token = voiceToken
     voice = window.MeguruAiVoice?.play(voiceGroup(info), text, { name: playerName(), title: info.title || '' }, {
-      onEnd: () => {
+      onEnd: (result) => {
         if (token !== voiceToken) return
         voice = null
         voiceDone = true
+        // 声を鳴らせなかった（読みこめない・間に合わない）ときは、声のない行として、ここから文字を読めるだけ置く
+        if (result && result.played === false) {
+          lineVoiced = false
+          if (lineReady) {
+            lineShownAt = performance.now()
+            holdSilently()
+          }
+        }
         if (lineReady) nextLabel.hidden = lineIndex === lines.length - 1
+        // 待ちの行の声が終わったら、準備ができていれば次の行へ（refreshFinal）
+        scheduleSync()
       },
     }) || null
     voiceDone = !voice
+    lineVoiced = Boolean(voice)
   }
 
   function showLine() {
@@ -440,7 +473,8 @@
 
   function place() {
     const last = lineIndex === lines.length - 1
-    const target = info && step && lineReady ? (last ? targetFor(step, info) : introTargetFor(lineIndex)) : null
+    // 待ちの行（「動画を準備しています」）を流しているあいだは、準備ができても、次の行に替わるまで印を出さない
+    const target = info && step && lineReady && !(last && finalHold) ? (last ? targetFor(step, info) : introTargetFor(lineIndex)) : null
     const rect = target?.element.getBoundingClientRect()
     if (!target || !rect || !rect.width || !rect.height) {
       hideMarks()
@@ -517,8 +551,9 @@
       hideTelop()
       return
     }
-    const { intro, final, targets } = script(id, info)
+    const { intro, final, targets, hold } = script(id, info)
     lines = [...intro, final]
+    finalHold = Boolean(hold)
     introTargets = targets || []
     lineIndex = readSeen()[seenId(id)] ? lines.length - 1 : 0
     showTelop()
@@ -529,10 +564,13 @@
   // 同じ段階の中で、案内の内容が変わったとき（資産を回した、再生の準備ができた など）
   function refreshFinal() {
     if (step === 'home' && home.classList.contains('is-asset-activating')) return
-    const { final } = script(step, info)
+    const { final, hold } = script(step, info)
     const last = lines.length - 1
     if (lines[last] === final) return
+    // いま流している待ちの行（「動画を準備しています」）は、最後まで流れてから替える（声の終わりと文字の表示で、もう一度ここへ来る）
+    if (finalHold && lineIndex === last && !holdLineDone()) return
     lines[last] = final
+    finalHold = Boolean(hold)
     if (lineIndex === last) showLine()
   }
 

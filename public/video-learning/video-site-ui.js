@@ -1604,11 +1604,13 @@
   // はじめ（初級・中級・上級／物語の最初の動画／続けて次のページ）、問4（記述式）、結果（選択式の正解が 全部／1〜2 問／0 問）で鳴らす。
   // 声は案内なので、ボタンは待たせない。問1〜3（選択式）には声を入れない（問題を読むじゃまをしない）。
   // 同じクイズの中では、同じ場面の声を 2 回鳴らさない（やめるかを確かめてから戻ったとき など）。声のない場面では、鳴っている声をそのままにする。
-  // 問4 の声は、問4 を離れたら止める（前の問題へ戻ったとき・提出したとき）。結果の声は、提出の音（playOrbitDecide）が鳴りおえるころに始める
+  // 問4 の声は、問4 を離れたら止める（前の問題へ戻ったとき・提出したとき）。結果の声は、提出の音（playOrbitDecide）が鳴りおえるころに始める。
+  // 声のセリフは、AIアシスタントのテロップ（動画サイトの案内 story-guide と同じ見た目）で画面の下に出す。音を消していても、テロップは出す
   const QUIZ_RESULT_VOICE_DELAY_MS = 800
   let quizVoice = null
   let quizVoiceKind = ''
   let quizVoiceTimer = 0
+  let quizVoiceToken = 0
 
   // はじめの声：その動画で開きそうなクイズの級の声だけを、動画の画面を出したときに先に読みこむ（クイズを開いてから読みこむと、声が間に合わないことがある）。
   // 問4・次のページの声は、クイズを開いたとき（showQuiz）に読みこむ（クイズを開かない人には読ませない。問4 までは問題を 3 つ答えるあいだがある）。
@@ -1622,11 +1624,14 @@
     window.MeguruAiVoice?.preloadQuiz?.(kinds)
   }
 
+  // 声とテロップを止める（クイズを閉じた・問4 を離れた・やめるかを確かめる など）
   function stopQuizVoice() {
     window.clearTimeout(quizVoiceTimer)
+    quizVoiceToken += 1
     quizVoice?.stop?.()
     quizVoice = null
     quizVoiceKind = ''
+    hideQuizTelop()
   }
 
   function playQuizVoice(session, kind, delay = 0) {
@@ -1637,14 +1642,142 @@
     voices.preloadQuiz([kind])
     const start = () => {
       if (quizSession !== session) return
-      stopQuizVoice()
-      quizVoice = voices.playQuiz(kind) || null
+      window.clearTimeout(quizVoiceTimer)
+      quizVoiceToken += 1
+      quizVoice?.stop?.()
+      const token = quizVoiceToken
+      let ended = null
+      let text = ''
+      let shownAt = 0
+      // 声が鳴りおえたら、テロップを少し置いてから消す。
+      // 声を鳴らせなかった（読みこめない・間に合わない）ときは、文字だけで読めるだけの時間を置く
+      const finish = (result) => {
+        const wait = result?.played === false
+          ? Math.max(QUIZ_TELOP_LINGER_MS, quizTelopReadMs(text) - (performance.now() - shownAt))
+          : QUIZ_TELOP_LINGER_MS
+        hideQuizTelopLater(wait)
+      }
+      const picked = voices.playQuiz(kind, {
+        onEnd: (result) => {
+          if (token !== quizVoiceToken) return
+          ended = result || {}
+          if (text) finish(ended)
+        },
+      })
+      quizVoice = picked?.voice || null
       quizVoiceKind = kind
+      if (!picked?.text) {
+        hideQuizTelop()
+        return
+      }
+      text = picked.text
+      shownAt = performance.now()
+      showQuizTelop(text)
+      // 声が鳴らないとき（音を消している など）は、読めるだけの時間を置いてから消す
+      if (!picked.voice) hideQuizTelopLater(quizTelopReadMs(text))
+      else if (ended) finish(ended)
     }
     window.clearTimeout(quizVoiceTimer)
     if (delay > 0) quizVoiceTimer = window.setTimeout(start, delay)
     else start()
   }
+
+  // ─── クイズのテロップ（AIアシスタント） ───
+  // 声が鳴りおえてから QUIZ_TELOP_LINGER_MS 置いて消す。スマホなど、クイズのカードがテロップに重なる画面では、
+  // テロップを出しているあいだ、カードをテロップの上へ寄せる（ボタンや選択肢を隠さない）
+  const QUIZ_TELOP_LINGER_MS = 1800
+  let quizTelopTimer = 0
+  let quizTelopDecoder = null
+  let quizTelopLeaving = null
+
+  const quizTelopReadMs = (text) => 1200 + Math.max(2200, Array.from(text).length * 140)
+
+  function showQuizTelop(text) {
+    const root = quizRoot()
+    const telop = root.querySelector('[data-quiz-telop]')
+    const textElement = telop.querySelector('.meguru-guide-text')
+    window.clearTimeout(quizTelopTimer)
+    quizTelopDecoder?.cancel?.()
+    quizTelopDecoder = null
+    const wasShown = !telop.hidden && !quizTelopLeaving
+    if (quizTelopLeaving) {
+      quizTelopLeaving.cancel()
+      quizTelopLeaving = null
+    }
+    telop.hidden = false
+    textElement.textContent = text
+    const decode = window.MeguruStory?.decodeText
+    if (typeof decode === 'function') {
+      let done = false
+      const controller = decode(textElement, text, { onComplete: () => { done = true } })
+      if (!done) quizTelopDecoder = controller
+    }
+    if (!wasShown && !reduced()) {
+      telop.animate([
+        { opacity: 0, transform: 'translate(-50%, 14px)' },
+        { opacity: 1, transform: 'translate(-50%, 0)' },
+      ], { duration: 420, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    }
+    fitQuizTelop()
+  }
+
+  function hideQuizTelop() {
+    window.clearTimeout(quizTelopTimer)
+    quizTelopDecoder?.cancel?.()
+    quizTelopDecoder = null
+    const root = document.getElementById('vs-quiz')
+    const telop = root?.querySelector('[data-quiz-telop]')
+    if (!telop || telop.hidden || quizTelopLeaving) return
+    // カードは、テロップが消えはじめるのと同時に元の位置へ戻す
+    root.classList.remove('has-telop')
+    if (reduced() || root.hidden) {
+      telop.hidden = true
+      return
+    }
+    const animation = telop.animate([
+      { opacity: 1, transform: 'translate(-50%, 0)' },
+      { opacity: 0, transform: 'translate(-50%, 12px)' },
+    ], { duration: 260, easing: 'ease-in', fill: 'forwards' })
+    quizTelopLeaving = animation
+    animation.finished.then(() => {
+      if (quizTelopLeaving !== animation) return
+      quizTelopLeaving = null
+      animation.cancel()
+      telop.hidden = true
+    }).catch(() => {})
+  }
+
+  function hideQuizTelopLater(delay) {
+    window.clearTimeout(quizTelopTimer)
+    quizTelopTimer = window.setTimeout(hideQuizTelop, delay)
+  }
+
+  // テロップの高さの分だけカードを上へ寄せるか（カードがテロップに重なるときだけ。広い画面では動かさない）
+  function fitQuizTelop() {
+    const root = document.getElementById('vs-quiz')
+    if (!root) return
+    const telop = root.querySelector('[data-quiz-telop]')
+    const card = root.querySelector('.vs-quiz-card')
+    if (!telop || !card || telop.hidden || quizTelopLeaving || root.hidden) {
+      root.classList.remove('has-telop')
+      return
+    }
+    const space = Math.ceil(telop.offsetHeight + (parseFloat(window.getComputedStyle(telop).bottom) || 0) + 12)
+    root.style.setProperty('--vs-quiz-telop-space', `${space}px`)
+    // 寄せないときのカードの下端で、テロップに重なるかを決める（スマホではカードが画面の下につくので、いつも重なる）。
+    // 位置は root の中の位置で測る（開くときの動きの transform は数えない）。測るあいだだけ、寄せる動きを止める
+    const had = root.classList.contains('has-telop')
+    root.style.transition = 'none'
+    root.classList.remove('has-telop')
+    const overlaps = card.offsetTop + card.offsetHeight > root.clientHeight - space
+    if (had) {
+      root.classList.add('has-telop')
+      void root.offsetWidth
+    }
+    root.style.transition = ''
+    root.classList.toggle('has-telop', overlaps)
+  }
+  window.addEventListener('resize', fitQuizTelop, { passive: true })
 
   function resultVoiceKind(result) {
     if (!result) return ''
@@ -1672,7 +1805,8 @@
         </header>
         <ol class="vs-quiz-dots" aria-hidden="true">${[1, 2, 3, 4].map((number) => `<li>${number}</li>`).join('')}</ol>
         <div class="vs-quiz-body" data-quiz-body></div>
-      </section>`
+      </section>
+      <div class="meguru-guide vs-quiz-telop" data-quiz-telop hidden><span class="meguru-guide-speaker">AIアシスタント</span><span class="meguru-guide-text" aria-live="polite" aria-atomic="true"></span></div>`
     root.querySelector('[data-quiz-close]').addEventListener('click', () => requestQuizClose())
     root.addEventListener('keydown', (event) => {
       if (!quizSession) return
@@ -1944,6 +2078,8 @@
       void body.offsetWidth
       body.classList.add('is-enter')
     }
+    // 中身の高さが変わるので、テロップを出しているときは、カードを寄せるかを測りなおす
+    fitQuizTelop()
   }
 
   // クイズのはじめの画面：5秒ほどで読めるように、問題の形と「答えればページが手に入る」ことだけを見せる
