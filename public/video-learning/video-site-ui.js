@@ -2210,19 +2210,20 @@
           const pick = session.picks[index]
           const right = result.marks[index]
           const optionText = (letter) => esc(choice.options[QUIZ_LETTERS.indexOf(letter)] || '')
+          // 問題・あなたの答え・正解・解説を、ラベルの色と枠でひと目で分ける（正解は緑、まちがいは赤、解説は生成り）
           return `<li class="${right ? 'is-right' : 'is-wrong'}">
-            <p class="vs-quiz-review-head"><span class="vs-quiz-mark" aria-hidden="true">${right ? '○' : '×'}</span><span class="vs-quiz-label">問${index + 1}<span class="sr-only">　${right ? '正解' : '不正解'}</span></span></p>
-            <p class="vs-quiz-review-prompt">${esc(choice.prompt)}</p>
-            <p class="vs-quiz-answer"><small>あなたの答え</small><b>${pick}</b><span>${optionText(pick)}</span></p>
-            ${right ? '' : `<p class="vs-quiz-answer is-correct"><small>正解</small><b>${choice.answer}</b><span>${optionText(choice.answer)}</span></p>`}
-            ${choice.explanation ? `<p class="vs-quiz-explain"><small>解説</small><span>${esc(choice.explanation)}</span></p>` : ''}
+            <p class="vs-quiz-review-head"><span class="vs-quiz-qno">問${index + 1}</span><span class="vs-quiz-verdict ${right ? 'is-right' : 'is-wrong'}">${right ? icon.circle : icon.close}${right ? '正解' : '不正解'}</span></p>
+            <div class="vs-quiz-q"><span class="vs-quiz-tag">問題</span><p class="vs-quiz-review-prompt">${esc(choice.prompt)}</p></div>
+            <div class="vs-quiz-box is-mine ${right ? 'is-right' : 'is-wrong'}"><p class="vs-quiz-box-head"><span class="vs-quiz-tag">あなたの答え</span></p><p class="vs-quiz-choice"><b>${pick}</b><span>${optionText(pick)}</span></p></div>
+            ${right ? '' : `<div class="vs-quiz-box is-correct"><p class="vs-quiz-box-head"><span class="vs-quiz-tag">${icon.circle}正解</span></p><p class="vs-quiz-choice"><b>${choice.answer}</b><span>${optionText(choice.answer)}</span></p></div>`}
+            ${choice.explanation ? `<div class="vs-quiz-box is-explain"><p class="vs-quiz-box-head"><span class="vs-quiz-tag">解説</span></p><p class="vs-quiz-box-text">${esc(choice.explanation)}</p></div>` : ''}
           </li>`
         }).join('')}
         <li class="is-written">
-          <p class="vs-quiz-review-head"><span class="vs-quiz-mark" aria-hidden="true">✎</span><span class="vs-quiz-label">問4　記述式</span></p>
-          <p class="vs-quiz-review-prompt">${esc(written.prompt)}</p>
-          <div class="vs-quiz-written-answer"><small>あなたの答え</small><p>${esc(window.MeguruLearningPages.quizWritten(session.written))}</p></div>
-          ${written.examples.length ? `<div class="vs-quiz-examples"><small>回答例</small><ul>${written.examples.map((example) => `<li>${esc(example)}</li>`).join('')}</ul></div>` : ''}
+          <p class="vs-quiz-review-head"><span class="vs-quiz-qno">問4</span><span class="vs-quiz-verdict is-written">記述式</span></p>
+          <div class="vs-quiz-q"><span class="vs-quiz-tag">問題</span><p class="vs-quiz-review-prompt">${esc(written.prompt)}</p></div>
+          <div class="vs-quiz-box is-mine is-own"><p class="vs-quiz-box-head"><span class="vs-quiz-tag">あなたの答え</span></p><p class="vs-quiz-box-text is-written-text">${esc(window.MeguruLearningPages.quizWritten(session.written))}</p></div>
+          ${written.examples.length ? `<div class="vs-quiz-box is-examples"><p class="vs-quiz-box-head"><span class="vs-quiz-tag">回答例</span><small>答えはひとつではありません</small></p><ul>${written.examples.map((example) => `<li>${esc(example)}</li>`).join('')}</ul></div>` : ''}
         </li>
       </ol>
       <div class="vs-quiz-actions is-single">
