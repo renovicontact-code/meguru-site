@@ -728,8 +728,9 @@
   function openPlayer() {
     renderOverview()
     const note = document.getElementById('video-learning-note')
-    // 物語の最初の動画のクイズの声を、先に読みこんでおく（クイズを開いてから読みこむと、声が間に合わないことがある）
-    if (currentEntry.flow === 'first' && !currentEntry.completed) window.MeguruAiVoice?.preloadQuiz?.(['start-story', 'written', 'result-all', 'result-some', 'result-none'])
+    // 物語の最初の動画のクイズのはじめの声を、先に読みこんでおく（クイズを開いてから読みこむと、声が間に合わないことがある）。
+    // 問4・結果の声は、クイズを開いたときに video-site-ui.js が読みこむ（動画の再生と取りあわないように）
+    if (currentEntry.flow === 'first' && !currentEntry.completed) window.MeguruAiVoice?.preloadQuiz?.(['start-story'])
     if (note) note.textContent = currentEntry.flow === 'first' && !currentEntry.completed ? '動画を最後まで見なくても、学習を完了できます。「学習を完了する」を押すと、動画の内容をふり返るクイズ（4問）に進みます。答えて提出すると、学習が完了します。' : '動画を最後まで見なくても、学習を完了できます。'
     if (lessonStamp) lessonStamp.hidden = !currentEntry.completed
     document.body.classList.add('is-video-player-open')

@@ -1610,15 +1610,15 @@
   let quizVoiceKind = ''
   let quizVoiceTimer = 0
 
-  // その動画で使いそうな声のファイルを、先に読みこんでおく（クイズを開いてから読みこむと、声が間に合わないことがある）。
-  // task がないとき：物語の最初の動画のクイズ
+  // はじめの声：その動画で開きそうなクイズの級の声だけを、動画の画面を出したときに先に読みこむ（クイズを開いてから読みこむと、声が間に合わないことがある）。
+  // 問4・次のページの声は、クイズを開いたとき（showQuiz）に読みこむ（クイズを開かない人には読ませない。問4 までは問題を 3 つ答えるあいだがある）。
+  // 結果の声（本数が多く、ファイルが大きい）は、「クイズをはじめる」を押したときに読みこむ（問4 の声の読みこみと取りあわないように）
+  const QUIZ_SOON_VOICES = ['written', 'next']
+  const QUIZ_RESULT_VOICES = ['result-all', 'result-some', 'result-none']
   function preloadQuizVoices(task) {
-    const kinds = ['next', 'written', 'result-all', 'result-some', 'result-none']
-    if (!task) kinds.push('start-story')
-    else {
-      if (!site.isCompleted(task.id)) kinds.push('start-1')
-      for (const offer of quizOffers(task)) kinds.push(`start-${offer.stage}`)
-    }
+    const kinds = []
+    if (!site.isCompleted(task.id)) kinds.push('start-1')
+    for (const offer of quizOffers(task)) kinds.push(`start-${offer.stage}`)
     window.MeguruAiVoice?.preloadQuiz?.(kinds)
   }
 
@@ -1834,6 +1834,7 @@
     renderQuiz()
     root.querySelector('[data-quiz-title]').focus({ preventScroll: true })
     playQuizVoice(session, session.story ? 'start-story' : session.continued ? 'next' : `start-${tier}`)
+    window.MeguruAiVoice?.preloadQuiz?.(QUIZ_SOON_VOICES)
   }
 
   function closeQuiz() {
@@ -1901,6 +1902,7 @@
     // はじめの声は、問1〜3 に進んでも最後まで鳴らす（あいさつなので）。問4・結果では、その場面の声に替える。
     // 問4 の声は問4 を離れたら止める。やめるかを確かめるときは止める
     if (step === 'leave' || (step !== 3 && quizVoiceKind === 'written')) stopQuizVoice()
+    if (step === 0) window.MeguruAiVoice?.preloadQuiz?.(QUIZ_RESULT_VOICES)
     if (step === 3) playQuizVoice(quizSession, 'written')
     else if (step === 'result') playQuizVoice(quizSession, resultVoiceKind(quizSession.result), QUIZ_RESULT_VOICE_DELAY_MS)
     renderQuiz(true)

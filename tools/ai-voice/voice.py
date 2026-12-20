@@ -19,8 +19,13 @@
   take と clip が空の行は、まだ声がない台本（その場面は、声のある行だけから選ぶ。1 本もない場面は声なし）。
   声のある行の書き出しは、すべてフォルダを渡す（ない書き出しがあると止まる）。
   2026-12-20 に受けとった「クイズ案内_ラジオ音声_18本」（女性C・元気、18 本）は take「quiz18」。
-出力: public/meguru/ai-voice/ai-voice-quiz-1.mp3（初級のはじめ）・-2（中級）・-3（上級）・ai-voice-quiz.mp3（どの級でも使う場面）と、
-      ai-voice.js の「クイズの声の表」（▼〜▲ のあいだを書きかえる）。級ごとに分けるのは、その級の声だけを読みこむため。
+  同じ日に受けとった「エコー_記述式とクイズ結果_ラジオ音声20本」（女性C・元気、20 本）は、用途のフォルダごとに take を分ける：
+  01_記述式 →「quiz20-written」、02_全問正解 →「quiz20-all」、03_解説への案内 →「quiz20-some」、04_励まし →「quiz20-none」
+  （どのフォルダにも L001〜L005 があるので、フォルダごとに渡す）。いまの声のつくり直し：
+    --quiz quiz18=<18本のフォルダ> quiz20-written=<01_記述式> quiz20-all=<02_全問正解> quiz20-some=<03_解説への案内> quiz20-none=<04_励まし>
+出力: public/meguru/ai-voice/ai-voice-quiz-1.mp3（初級のはじめ）・-2（中級）・-3（上級）・ai-voice-quiz.mp3（続けて次のページ・問4）・
+      ai-voice-quiz-result.mp3（結果）と、ai-voice.js の「クイズの声の表」（▼〜▲ のあいだを書きかえる）。
+      級ごとに分けるのは、その級の声だけを読みこむため。結果を分けるのは、問4 の声を先に読みおえるため（結果の声は本数が多く、ファイルが大きい）。
 """
 import csv
 import glob
@@ -47,7 +52,7 @@ GROUPS = ('scene2', 'first', 'tier')
 #   next：続けて次のページのクイズ、written：問4（記述式）、result-all/some/none：結果（選択式 3 問の正解が 全部／1〜2 問／0 問）
 QUIZ_FILES = {
     'start-1': 'quiz-1', 'start-story': 'quiz-1', 'start-2': 'quiz-2', 'start-3': 'quiz-3',
-    'next': 'quiz', 'written': 'quiz', 'result-all': 'quiz', 'result-some': 'quiz', 'result-none': 'quiz',
+    'next': 'quiz', 'written': 'quiz', 'result-all': 'quiz-result', 'result-some': 'quiz-result', 'result-none': 'quiz-result',
 }
 
 
