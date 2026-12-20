@@ -20,6 +20,8 @@
   }
 
   const go = (path) => window.location.replace(path)
+  // ログアウトしたあと・ログインが切れたあとは、ホーム画面のアイコンの「今日の問い」の印を消す（src/lib/daily-reminder.ts）
+  try { navigator.clearAppBadge?.().catch(() => {}) } catch { /* 印に対応していないブラウザでは何もしない */ }
   // LINE・Instagram・Facebook などアプリの中のブラウザ（ログインの状態が Safari・Chrome と別になる）
   const inAppBrowser = () => /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger|KAKAOTALK/i.test(navigator.userAgent)
 

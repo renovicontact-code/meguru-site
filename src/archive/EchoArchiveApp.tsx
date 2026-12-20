@@ -20,6 +20,7 @@ import {
 } from './learning'
 import { learningPages, quizPageUrl, quizStorageKey, sealedStagesLabel, stagesLockedMessage, stagesUnlocked, type LearningClozeSegment } from '../lib/learning-pages'
 import { persistArchiveState, readArchiveState, usePersistentState } from './hooks/usePersistentState'
+import { syncDailyReminder } from '../lib/daily-reminder'
 import { accountsEnabled, errorMessage, isAdmin, publishContent } from '../lib/account'
 import { isArchiveSoundKind, playSound, setSoundVolume } from './lib/sound'
 import { vimeoEmbedUrl } from '../lib/video-learning'
@@ -30,7 +31,7 @@ import { WornPagesContext, companionVitalityForPages, pageWearFor, pendingGiftPa
 import './echo-archive.css'
 import './worn-pages.css'
 import type {
-  AnswerRecord, Book, GenreId, QuestionPurpose, Screen, VolumeStage,
+  AnswerRecord, Book, DailyAssignment, GenreId, QuestionPurpose, Screen, VolumeStage,
 } from './types'
 
 const SCENE3_STORAGE_KEY = 'meguru-scene3-progress-v1'
@@ -668,7 +669,8 @@ type Props = {
   onSoundOnChange?: (on: boolean) => void
   onTeachBook: (book: TeachingBookData) => void
   resumeBookId?: string | null
-  initialScreen?: 'home' | 'manage' | 'collection'
+  /** 'daily' … 通知の「今日の問い」から開いたとき。いまの枠の問いにまだ答えていなければ、その問いの画面をそのまま開く */
+  initialScreen?: 'home' | 'manage' | 'collection' | 'daily'
   storyLearning?: boolean
   onStoryLearningComplete?: () => void
   storyTask?: 'first' | 'next'
@@ -683,7 +685,22 @@ type Props = {
   onTutorialFinish?: (where: 'home' | 'stay') => void
 }
 
+/** 通知の「今日の問い」から開いたとき：いまの枠の出題を決めて保存し、まだ答えていなければその出題を返す */
+function prepareDailyArrival(): DailyAssignment | null {
+  try {
+    const result = learningPages().ensureDailyAssignment(readArchiveState())
+    const assignment = result.assignment
+    if (!assignment || (result.changed && !persistArchiveState(result.state))) return null
+    return result.state.answers.some((answer) => answer.assignmentId === assignment.id) ? null : assignment
+  } catch {
+    return null
+  }
+}
+
 export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, initialScreen = 'home', storyLearning = false, onStoryLearningComplete, storyTask = 'first', echoGifts, onGiveEchoPages, tutorial = false, tutorialPreview = false, onTutorialFinish }: Props) {
+  // 通知の「今日の問い」から開いたときは、いまの枠の問いを先に決めて保存し、一覧を挟まずに問いの画面を開く（戻ると日々の問いかけの一覧）。
+  // 学びの書の記録を読み込む前に決めるので、画面の問いと保存した出題がずれない。答え済みなら、いつもの一覧を開く
+  const [arrivalAssignment] = useState(() => initialScreen === 'daily' ? prepareDailyArrival() : null)
   const { state, setState, reset } = usePersistentState()
   const nextStoryTask = storyTask === 'next'
   const storyStorageKey = nextStoryTask ? SCENE4_STORAGE_KEY : SCENE3_STORAGE_KEY
@@ -698,7 +715,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     } catch { return storyBook.note ?? '' }
   })
   // エコーのそばは廃止したため、既定の入口（home）は学びのページ コレクションとして開く。
-  const [screen, setScreen] = useState<Screen>(() => storyLearning ? 'reading' : resumeBookId ? 'detail' : initialScreen === 'home' ? 'collection' : initialScreen)
+  const [screen, setScreen] = useState<Screen>(() => storyLearning ? 'reading' : resumeBookId ? 'detail' : arrivalAssignment ? 'question' : initialScreen === 'home' ? 'collection' : initialScreen)
   // 動画会員サイトの「学びの書で読む」は ?page=ID で、そのページを取り出した状態で開く
   const [collectionBookId, setCollectionBookId] = useState<string | undefined>(() => new URLSearchParams(window.location.search).get('page') ?? undefined)
   // 学びの書が開く演出は、このページで最初にコレクションを開いたときだけ再生する。
@@ -706,7 +723,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const [readingStage, setReadingStage] = useState<VolumeStage>(1)
   const [readingReturnScreen, setReadingReturnScreen] = useState<'detail' | 'collection'>('detail')
   const [libraryGenre, setLibraryGenre] = useState<GenreId>('financial')
-  const [activeBookId, setActiveBookId] = useState<string>(() => storyLearning ? INITIAL_LEARNING_BOOK_ID : resumeBookId ?? state.books[0]?.id ?? INITIAL_LEARNING_BOOK_ID)
+  const [activeBookId, setActiveBookId] = useState<string>(() => storyLearning ? INITIAL_LEARNING_BOOK_ID : resumeBookId ?? arrivalAssignment?.bookId ?? state.books[0]?.id ?? INITIAL_LEARNING_BOOK_ID)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [tutorialOpen, setTutorialOpen] = useState(tutorial && !storyLearning)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -716,7 +733,9 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const [manageSection, setManageSection] = useState<ManagerSection | undefined>(undefined)
   const [toast, setToast] = useState('')
   const [shellElement, setShellElement] = useState<HTMLDivElement | null>(null)
-  const [activeQuestion, setActiveQuestion] = useState<ActiveQuestion | null>(null)
+  const [activeQuestion, setActiveQuestion] = useState<ActiveQuestion | null>(() => arrivalAssignment
+    ? { bookId: arrivalAssignment.bookId, questionId: arrivalAssignment.questionId, purpose: 'daily', assignmentId: arrivalAssignment.id, returnTo: 'daily' }
+    : null)
   const [activeAnswerId, setActiveAnswerId] = useState<string>()
   const [storyAcquisition, setStoryAcquisition] = useState<Book | null>(null)
   const storySavingRef = useRef(false)
@@ -739,6 +758,8 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     }
     setState(result.state)
   }, [screen, setState])
+  // 答えたら、通知の文面とホーム画面のアイコンの印をすぐに合わせる（src/lib/daily-reminder.ts）
+  useEffect(() => { syncDailyReminder({ books: state.books, answers: state.answers }) }, [state.books, state.answers])
   useEffect(() => {
     const sync = (event: StorageEvent) => { if (event.key === 'meguru-echo-archive-v1') setState(readArchiveState()) }
     window.addEventListener('storage', sync)

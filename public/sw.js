@@ -2,6 +2,8 @@
 // ・ページの読み込みやキャッシュには関わらない（fetch は扱わない）。通知を受けて表示するだけ。
 // ・朝と夜の通知は、サーバーから「朝／夜」の合図だけが届き、文面はこの端末に保存したエコーの様子
 //   （名前・生命力など。ページが IndexedDB「meguru-notify」に書く）から、ここで選ぶ。
+// ・いまの枠の「日々の問いかけ」にまだ答えていなければ（ページが同じ場所の 'daily' に書く。src/lib/daily-reminder.ts）、
+//   通知を押すと記憶の回廊の「今日の問い」がそのまま開くようにし、ホーム画面のアイコンに 1 の印を付ける。
 
 const DB_NAME = 'meguru-notify'
 // サイトがサブフォルダに置かれても動くよう、画像やページの場所はこの Service Worker の範囲から作る
@@ -12,7 +14,7 @@ const HOUR = 60 * 60 * 1000
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 
-function readState() {
+function readState(key = 'echo') {
   return new Promise((resolve) => {
     let request
     try { request = indexedDB.open(DB_NAME, 1) } catch { resolve(null); return }
@@ -21,7 +23,7 @@ function readState() {
     request.onsuccess = () => {
       const db = request.result
       try {
-        const get = db.transaction(STORE, 'readonly').objectStore(STORE).get('echo')
+        const get = db.transaction(STORE, 'readonly').objectStore(STORE).get(key)
         get.onsuccess = () => { resolve(get.result || null); db.close() }
         get.onerror = () => { resolve(null); db.close() }
       } catch {
@@ -117,6 +119,34 @@ const EGG_LINES = {
   night: ['夜の静けさの中、卵の奥で小さな光がゆれている。', '卵が、君のぬくもりを待っているようだ。おやすみなさい。'],
 }
 
+// 日々の問いかけの枠の始まり（日本時間 03:00 と 15:00）。public/meguru/learning-pages.js の currentSlot().key と同じ計算
+function currentSlotKey(now = new Date()) {
+  const jst = new Date(now.getTime() + 9 * HOUR)
+  const hour = jst.getUTCHours()
+  let day = Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate())
+  let startHour = hour >= 15 ? 15 : 3
+  if (hour < 3) { day -= 24 * HOUR; startHour = 15 }
+  return new Date(day + startHour * HOUR - 9 * HOUR).toISOString()
+}
+
+// 出題できる問いがあり、いまの枠の問いにまだ答えていないか（この端末で最後に開いたときの記録で決める）
+function dailyQuestionPending(daily) {
+  if (!daily || daily.eligible !== true) return false
+  const answered = Array.isArray(daily.answeredSlots) ? daily.answeredSlots : []
+  return !answered.includes(currentSlotKey())
+}
+
+const DAILY_QUESTION_HINT = 'タップすると、今日の問いがひらきます。'
+const DAILY_QUESTION_URL = 'echo-archive/index.html?daily=1'
+
+// ホーム画面のアイコンの印（Badging API。使えないブラウザでは何もしない）
+async function updateBadge(pending) {
+  try {
+    if (pending) await self.navigator.setAppBadge?.(1)
+    else await self.navigator.clearAppBadge?.()
+  } catch { /* 印を付けられなくても、通知は出す */ }
+}
+
 function pick(list) {
   return list[Math.floor(Math.random() * list.length)]
 }
@@ -148,6 +178,7 @@ function composeEcho(state, payload) {
 async function showFor(payload) {
   const state = await readState()
   let note
+  let badge
   if (payload.kind === 'test') {
     const name = state?.mode === 'echo' ? (state.name || 'エコー') : state?.mode === 'dragon' ? '銀灰のドラゴン' : 'めぐるマネーサロン'
     note = { title: name, body: '通知が届いたよ。朝と夜に、ここから声をかけるね。', icon: state?.avatar || at('meguru-salon-icon.png'), tag: 'test' }
@@ -155,8 +186,11 @@ async function showFor(payload) {
     note = { title: payload.title || 'チャットルーム', body: payload.body || '新しい投稿があります', icon: at('meguru-salon-icon.png'), tag: `chat-${payload.room || ''}`, url: at('?learning=library') }
   } else {
     note = composeEcho(state, payload)
+    const pending = dailyQuestionPending(await readState('daily'))
+    if (pending) note = { ...note, body: `${note.body}\n${DAILY_QUESTION_HINT}`, url: at(DAILY_QUESTION_URL) }
+    badge = updateBadge(pending)
   }
-  return self.registration.showNotification(note.title, {
+  const shown = self.registration.showNotification(note.title, {
     body: note.body,
     icon: note.icon,
     badge: at('notify-badge.png'),
@@ -165,6 +199,7 @@ async function showFor(payload) {
     lang: 'ja',
     data: { url: note.url || at('') },
   })
+  return Promise.all([shown, badge])
 }
 
 self.addEventListener('push', (event) => {

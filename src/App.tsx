@@ -20,6 +20,8 @@ import OverallManagementDialog from './components/OverallManagementDialog'
 import PlayerNameRegistration from './components/PlayerNameRegistration'
 import NotificationPrompt from './components/NotificationPrompt'
 import { refreshNotificationSubscription, saveEchoNotifyState, shouldAskForNotifications } from './lib/notify'
+import { openedForDailyQuestion, syncDailyReminder } from './lib/daily-reminder'
+import { readArchiveState } from './archive/hooks/usePersistentState'
 import { createInitialState as createInitialArchiveState } from './archive/data'
 import { cloneInitialLearningBook } from './archive/learningContent'
 import type { AppState as ArchiveAppState } from './archive/types'
@@ -800,6 +802,24 @@ export default function App() {
     })
   }, [evolutionStage, eggReceived, dragonCompanion, displayEchoName, financialEchoVitality, financialEchoLastLearningAt, financialEchoAppliedDecayHours, dragonVitality, echoAvatar.src])
 
+  // 日々の問いかけに答えたかどうかを、通知とホーム画面のアイコンの印に伝える（src/lib/daily-reminder.ts）。
+  // 記憶の回廊では EchoArchiveApp が記録の変化に合わせて伝えるので、ここではすみかなどを開いたときと、画面に戻ったとき
+  useEffect(() => {
+    if (archiveOpen) return
+    const sync = () => {
+      try { syncDailyReminder(readArchiveState()) } catch { /* 学びの書を読めないときは、次に開いたときに伝える */ }
+    }
+    const syncWhenVisible = () => { if (document.visibilityState === 'visible') sync() }
+    const syncOnChange = (event: StorageEvent) => { if (event.key === 'meguru-echo-archive-v1') sync() }
+    sync()
+    document.addEventListener('visibilitychange', syncWhenVisible)
+    window.addEventListener('storage', syncOnChange)
+    return () => {
+      document.removeEventListener('visibilitychange', syncWhenVisible)
+      window.removeEventListener('storage', syncOnChange)
+    }
+  }, [archiveOpen])
+
   useEffect(() => {
     document.title = archiveOpen ? `めぐるマネーサロン — ${displayEchoName}の学びのページ` : `めぐるマネーサロン — ${displayEchoName}と学びのページ`
     document.querySelector('meta[name="description"]')?.setAttribute('content', archiveOpen ? `学びのページを${displayEchoName}の本に蓄え、日々の問いかけで思い出す体験。` : `動画で学び、${displayEchoName}の本にページを蓄え、成長と記憶を見返す体験。`)
@@ -1354,7 +1374,7 @@ export default function App() {
             onSoundOnChange={setArchiveSoundOn}
             onTeachBook={teachArchiveBook}
             resumeBookId={archiveResumeBookId}
-            initialScreen={new URLSearchParams(location.search).get('book-manager') === '1' ? 'manage' : new URLSearchParams(location.search).get('collection') === '1' ? 'collection' : 'home'}
+            initialScreen={new URLSearchParams(location.search).get('book-manager') === '1' ? 'manage' : openedForDailyQuestion(location.search) ? 'daily' : new URLSearchParams(location.search).get('collection') === '1' ? 'collection' : 'home'}
             storyLearning={storyLearning}
             storyTask={nextStoryTask ? 'next' : 'first'}
             onStoryLearningComplete={() => window.location.assign(nextStoryTask ? siteUrl('meguru/scene4/index.html') : siteUrl('meguru/scene3/index.html'))}

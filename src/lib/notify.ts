@@ -193,8 +193,8 @@ export type EchoNotifyState = {
   avatar: string
 }
 
-// 通知の文面を端末で作るため、エコーの様子を Service Worker から読める場所（IndexedDB）に置く
-export function saveEchoNotifyState(state: EchoNotifyState) {
+// Service Worker から読める場所（IndexedDB「meguru-notify」）に値を置く。ログアウトすると、データベースごと消える（account-sync.js）
+function putNotifyValue(key: string, value: unknown) {
   if (typeof indexedDB === 'undefined') return
   try {
     const request = indexedDB.open(DB_NAME, 1)
@@ -203,7 +203,7 @@ export function saveEchoNotifyState(state: EchoNotifyState) {
       const db = request.result
       try {
         const tx = db.transaction(STORE, 'readwrite')
-        tx.objectStore(STORE).put(state, 'echo')
+        tx.objectStore(STORE).put(value, key)
         tx.oncomplete = () => db.close()
         tx.onerror = () => db.close()
       } catch {
@@ -211,4 +211,22 @@ export function saveEchoNotifyState(state: EchoNotifyState) {
       }
     }
   } catch { /* IndexedDB が使えない環境では、通知は一般的な文面になる */ }
+}
+
+// 通知の文面を端末で作るため、エコーの様子を Service Worker から読める場所（IndexedDB）に置く
+export function saveEchoNotifyState(state: EchoNotifyState) {
+  putNotifyValue('echo', state)
+}
+
+export type DailyNotifyState = {
+  /** 日々の問いかけに出せる問いがあるか（獲得した学びのページがあるか） */
+  eligible: boolean
+  /** 日々の問いかけに答えた枠の始まりの時刻（新しいほうから最大6件）。回答の本文やページの題名は置かない */
+  answeredSlots: string[]
+  updatedAt: string
+}
+
+// 朝夜の通知で「今日の問い」へ直接ひらくかどうかを、Service Worker が決めるための控え（src/lib/daily-reminder.ts）
+export function saveDailyNotifyState(state: DailyNotifyState) {
+  putNotifyValue('daily', state)
 }
