@@ -229,15 +229,21 @@
   // 机が光る場面へ移るときに、少しずつ小さくして消す。
   const INTRO_BGM_FADE_OUT_MS = 3200
 
+  // BGM が消えきったら解決する Promise を返す（万一終わらなくても、フェードの時間を少し過ぎたら解決する）
   function revealIntroDesk() {
-    if (introGlowStarted) return
+    if (introGlowStarted) return Promise.resolve()
     introGlowStarted = true
-    window.MeguruStory.stopBgm(window.MeguruMotion.reduced() ? 1200 : INTRO_BGM_FADE_OUT_MS)
+    const fadeMs = window.MeguruMotion.reduced() ? 1200 : INTRO_BGM_FADE_OUT_MS
+    const bgmFaded = Promise.race([
+      Promise.resolve(window.MeguruStory.stopBgm(fadeMs)),
+      new Promise((resolve) => window.setTimeout(resolve, fadeMs + 1500)),
+    ])
     window.MeguruStory.playGlowReveal()
     deskGlow.hidden = false
     scene.dataset.deskGlow = 'true'
     narration.setAttribute('aria-label', '次へ進み、机のあたりの光を確認する')
     layoutImageControls()
+    return bgmFaded
   }
 
   function renderIntroLine() {
@@ -306,13 +312,16 @@
         introAdvancing = true
         introEndingStep = 1
         // 別のト書きへ替えず、「人生をもっと豊かにするためだ。」を残したまま光を現す。
-        revealIntroDesk()
+        const bgmFaded = revealIntroDesk()
         narration.disabled = true
         nextLabel.hidden = true
-        window.setTimeout(() => {
+        const glowShown = new Promise((resolve) => window.setTimeout(resolve, window.MeguruMotion.reduced() ? 0 : 900))
+        // BGM が消えきってから「次へ」を出す（スマホでも、曲が鳴ったまま次へ進まないように）
+        Promise.all([bgmFaded, glowShown]).then(() => {
+          if (!introActive) return
           introAdvancing = false
           updateIntroControls()
-        }, window.MeguruMotion.reduced() ? 0 : 900)
+        })
       } else {
         finishScene1Intro()
       }

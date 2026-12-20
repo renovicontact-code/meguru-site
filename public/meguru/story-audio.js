@@ -1169,11 +1169,23 @@
   // そのため iPhone では、BGM を Web Audio のゲインに通し、フェードイン・フェードアウトをゲインで行う。
   // つなぎ替えは鳴らし始める前に済ませておく（鳴っている途中でつなぎ替えると、うまく小さくならないことがある）。
   // iPhone での BGM の大きさそのもの（最大）は、これまでと変えない。
-  const mediaVolumeLocked = (() => {
+  // iOS 15 以降は、変えた直後だけ変わったように読めて、すぐ元に戻ることがある。
+  // 読み返しだけでは見分けられないので、iPhone・iPad かどうかでも判定する。
+  const appleTouchDevice = (() => {
+    try {
+      const agent = navigator.userAgent || ''
+      return /iPad|iPhone|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)
+    } catch {
+      return false
+    }
+  })()
+  let mediaVolumeLocked = appleTouchDevice || (() => {
     try {
       const probe = document.createElement('audio')
       probe.volume = 0.5
-      return probe.volume !== 0.5
+      // 少しあとにも確かめ、元に戻っていれば、これから鳴らす曲はゲインに通す
+      window.setTimeout(() => { if (Math.abs(probe.volume - 0.5) > 0.01) mediaVolumeLocked = true }, 0)
+      return Math.abs(probe.volume - 0.5) > 0.01
     } catch {
       return false
     }
@@ -1185,6 +1197,14 @@
   const fadingOut = new Map()
   // 前の曲が消えきるまで、次の曲を無音のまま待たせるための Promise
   let bgmHold = null
+  // いまユーザー操作（タップ・クリック・キー入力）の最中か（下の resumeOnGesture で立て、その操作が終われば下ろす）
+  let gestureActive = false
+
+  // 曲を Web Audio につないでよいか。つなぐのはユーザー操作の中だけ
+  // （操作前に作った音声の経路は、iPhone では止まったままになり、曲が聞こえなくなることがあるため）
+  function canRouteBgmNow() {
+    return gestureActive || Boolean(audioContext && audioContext.state === 'running')
+  }
 
   function bgmGainFor(element, initialLevel) {
     if (bgmGainRoutes.has(element)) return bgmGainRoutes.get(element)
@@ -1222,7 +1242,7 @@
   // 画面の描画が止まっても最後まで小さくできるよう、時間で進める。
   function fadeOutElement(element, duration) {
     if (fadingOut.has(element)) return fadingOut.get(element).done
-    const gain = mediaVolumeLocked ? bgmGainFor(element, 1) : null
+    const gain = bgmGainRoutes.get(element) || (mediaVolumeLocked && canRouteBgmNow() ? bgmGainFor(element, 1) : null)
     const startLevel = gain ? gain.gain.value : element.volume
     const startedAt = performance.now()
     let timer = 0
@@ -1305,10 +1325,17 @@
 
   function fadeBgmIn(element) {
     window.cancelAnimationFrame(bgmFadeFrame)
-    const startedAt = performance.now()
+    let startedAt = performance.now()
     const fade = (now) => {
       if (element !== bgmElement || bgmStopped || !bgmWanted || element.paused) {
         bgmFadeFrame = 0
+        return
+      }
+      // ゲインに通した曲は、音声の経路が動き出すまで無音で待ってから大きくする（動き出した瞬間にいきなり大きく鳴らさない）
+      if (bgmGainRoutes.has(element) && audioContext && audioContext.state !== 'running') {
+        setBgmLevel(element, bgmTargetVolume(), 0)
+        startedAt = now
+        bgmFadeFrame = window.requestAnimationFrame(fade)
         return
       }
       const progress = Math.min(1, (now - startedAt) / BGM_FADE_IN_MS)
@@ -1333,12 +1360,19 @@
     const targetVolume = bgmTargetVolume()
     window.cancelAnimationFrame(bgmFadeFrame)
     bgmFadeFrame = 0
-    // iPhone では、鳴らし始める前にゲインへつないでおく
-    if (mediaVolumeLocked) bgmGainFor(element, 0)
+    // iPhone では、鳴らし始める前にゲインへつないでおく（新しくつなぐのはユーザー操作の中だけ。iPhone はもともと操作の中でしか鳴らせない）
+    if (mediaVolumeLocked && (bgmGainRoutes.has(element) || canRouteBgmNow())) bgmGainFor(element, 0)
+    // つないだ曲は、音声の経路が止まっていれば動かす（画面に戻ったときや、着信などで中断されたあと）
+    if (bgmGainRoutes.has(element)) ensureAudio()
     // 動画後やタブ復帰時も、いきなり設定音量へ戻さず同じ時間でフェードインする。
     setBgmLevel(element, targetVolume, 0)
     bgmStarting = true
     element.play().then(() => {
+      // 鳴らし始めるのを待つあいだに止められた曲は、無音のまま止める（stopBgm を参照）
+      if (element === bgmElement && bgmStopped && !fadingOut.has(element)) {
+        element.pause()
+        return
+      }
       if (element !== bgmElement || bgmStopped || !bgmWanted) return
       // 前の曲がまだ消えていく途中なら、消えきるまで無音のまま待つ（registerBgm で大きくする）
       if (!bgmHold) fadeBgmIn(element)
@@ -1351,18 +1385,22 @@
     })
   }
 
+  // BGM を止める。消えきったら（すぐ止めたときは、すぐに）解決する Promise を返す。
   function stopBgm(fadeDuration = 0) {
     window.cancelAnimationFrame(bgmFadeFrame)
     bgmFadeFrame = 0
     bgmStopped = true
     bgmWanted = false
-    if (!bgmElement) return
+    if (!bgmElement) return Promise.resolve()
     if (fadeDuration <= 0 || bgmElement.paused) {
       fadingOut.get(bgmElement)?.finish()
       bgmElement.pause()
-      return
+      return Promise.resolve()
     }
-    fadeOutElement(bgmElement, fadeDuration)
+    // 鳴らし始めるのを待っている曲は、まだ無音（大きさ0）なので、消えるのを待たずに止まったことにする
+    // （いま一時停止すると再生の失敗として扱われるため、鳴り始めたところで止める）
+    if (bgmStarting) return Promise.resolve()
+    return fadeOutElement(bgmElement, fadeDuration)
   }
 
   function restartBgmFromStart() {
@@ -1558,6 +1596,8 @@
   // 音を再開できるのは、タップ・クリック・キー入力の中だけ（iPhone では指を離したとき）。
   // スワイプから始めたときや、ほかのアプリの音で止まったときも、次の操作で効果音を鳴らせる状態に戻す
   const resumeOnGesture = () => {
+    gestureActive = true
+    window.setTimeout(() => { gestureActive = false }, 0)
     if (audioContext && audioContext.state !== 'running' && audioContext.state !== 'closed') audioContext.resume().catch(() => {})
   }
   for (const type of ['touchend', 'pointerup', 'click', 'keydown']) document.addEventListener(type, resumeOnGesture, { capture: true, passive: true })
