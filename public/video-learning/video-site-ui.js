@@ -319,12 +319,19 @@
   }
 
   // 一覧を描くあいだだけ、学びの書の記録を一度だけ読む（動画ごとに読み直さない）
+  // 学びのページのない動画（管理表で「0テーマ」と決めた動画）は -1（ページの印を出さない）
   let ownedBooksCache = null
   function ownedPageStage(task) {
     const api = window.MeguruLearningPages
     if (!api) return 0
     if (!ownedBooksCache) ownedBooksCache = readArchive()
-    return pageStates(task, ownedBooksCache).stage
+    const state = pageStates(task, ownedBooksCache)
+    return state.pages.length || !site.catalogLoaded() ? state.stage : -1
+  }
+
+  // この動画に「学びのページ」がないか（一覧を読み込めていないときは、ないとは言えないので false）
+  function hasNoPages(page) {
+    return Boolean(window.MeguruLearningPages) && site.catalogLoaded() && !page.pages.length
   }
 
   // その級のクイズに、いま答えられるページ（動画のページの順）。初級は動画を完了してから
@@ -357,6 +364,7 @@
   // 学びのページを、初級・中級・上級のどこまで獲得しているかを、3つの印で見せる
   const STAGE_NAMES = ['初級', '中級', '上級']
   function pageLevelHtml(stage) {
+    if (stage < 0) return ''
     const label = stage > 0 ? `学びのページ：${STAGE_NAMES[stage - 1]}まで獲得` : '学びのページ：まだ獲得していません'
     return `<span class="vs-page-level${stage > 0 ? ' is-owned' : ''}" role="img" aria-label="${label}" title="${label}">
       <span class="vs-page-level-label">ページ</span>${STAGE_NAMES.map((name, index) => `<i class="stage-${index + 1}${stage > index ? ' is-on' : ''}">${name}</i>`).join('')}
@@ -750,6 +758,8 @@
 
   function pageCopy(page, done) {
     const count = page.pages.length
+    // 一覧を読み込めていないと、この動画のページが分からない
+    if (window.MeguruLearningPages && !site.catalogLoaded()) return '「学びのページ」の一覧を読み込めませんでした。ページを読み込み直してください。'
     const quiz = page.missing.some((item) => item.quiz)
     if (page.owned) return count > 1 ? `この動画の学びのページ${count}枚が、エコーの本に加わっています。` : 'エコーの本に加わっています。'
     if (!quiz) {
@@ -846,6 +856,8 @@
     const next = nextTaskOf(task)
     const page = bookState(task)
     const offers = quizOffers(task)
+    // 学びのページの一覧を読み込めていないときは、ページの段階や枚数が分からないので、読み込めなかったことだけを出す
+    const catalogMissing = Boolean(window.MeguruLearningPages) && !site.catalogLoaded()
     // クイズのないページ（動画の概要から自動で作ったページなど）は、これまでどおり「受け取る」で受け取る
     const plainMissing = page.missing.filter((item) => !item.quiz)
     const toolbarState = document.getElementById('vs-toolbar-state')
@@ -877,21 +889,27 @@
           <button type="button" class="secondary vs-complete-toggle${!done && watched ? ' is-ready' : ''}" id="vs-complete-toggle">${done ? `${icon.circle}未完了に戻す` : `${icon.check}タスクを完了する`}</button>
         </div>
       </section>
-      <section class="panel vs-page${page.owned ? ' is-owned' : ''}${page.pages.length > 1 ? ' has-list' : ''}" aria-labelledby="vs-page-title" data-motion-item>
+      ${hasNoPages(page) ? `<section class="panel vs-page is-none" aria-labelledby="vs-page-title" data-motion-item>
+        <div class="vs-page-copy">
+          <h2 id="vs-page-title">${icon.sparkle}<span>「学びのページ」</span></h2>
+          <p>この動画には、「学びのページ」はありません。</p>
+        </div>
+        <p class="video-learning-error" id="vs-acquire-error" role="alert"></p>
+      </section>` : `<section class="panel vs-page${page.owned ? ' is-owned' : ''}${page.pages.length > 1 ? ' has-list' : ''}" aria-labelledby="vs-page-title" data-motion-item>
         <div class="vs-page-copy">
           <h2 id="vs-page-title">${icon.sparkle}<span>「学びのページ」</span></h2>
           <p>${pageCopy(page, done)}</p>
-          ${pageSteps(page.stage || 0, page.pages.some((item) => item.quiz), done)}
-          ${pageListHtml(page)}
+          ${catalogMissing ? '' : pageSteps(page.stage || 0, page.pages.some((item) => item.quiz), done)}
+          ${catalogMissing ? '' : pageListHtml(page)}
         </div>
         <div class="vs-page-actions">
-          ${page.owned ? `<span class="vs-page-owned">${icon.check}${page.pages.length > 1 ? `${page.pages.length}枚とも` : ''}${PAGE_STAGES[Math.min(3, page.stage || 1) - 1][0]}まで獲得済み</span>` : ''}
+          ${page.owned && !catalogMissing ? `<span class="vs-page-owned">${icon.check}${page.pages.length > 1 ? `${page.pages.length}枚とも` : ''}${PAGE_STAGES[Math.min(3, page.stage || 1) - 1][0]}まで獲得済み</span>` : ''}
           ${quizButtonHtml(task, offers, ' primary')}
           ${done && plainMissing.length ? `<button type="button" class="primary" id="vs-acquire">${page.some ? `残りの「学びのページ」を受け取る（${plainMissing.length}枚）` : '「学びのページ」を受け取る'}</button>` : ''}
           ${page.some ? `<a class="secondary" href="../echo-archive/index.html?collection=1&amp;page=${encodeURIComponent(page.target || page.id)}">${icon.book}学びの書で読む</a>` : ''}
         </div>
         <p class="video-learning-error" id="vs-acquire-error" role="alert"></p>
-      </section>
+      </section>`}
       ${next && done && isPlayable(next) ? `<div class="vs-next" data-motion-item><a class="secondary vs-next-button" href="#task=${encodeURIComponent(next.id)}">次のタスクへ${icon.right}</a></div>` : ''}`
     // 「次のタスクへ」：完了して新しく出たときだけ、横から滑り込ませる（完了の演出中は、演出を閉じたあと）
     const nextRow = root.querySelector('.vs-next')
@@ -1145,7 +1163,7 @@
           else localStorage.setItem(key, raw)
         }
       } catch { /* 元の表示のまま、もう一度試せるようにする */ }
-      const message = caught instanceof Error && caught.message.includes('公開') ? caught.message : 'タスクの完了と「学びのページ」を保存できませんでした。もう一度お試しください。'
+      const message = caught instanceof Error && caught.message.includes('公開') ? caught.message : acquire ? 'タスクの完了と「学びのページ」を保存できませんでした。もう一度お試しください。' : 'タスクの完了を保存できませんでした。もう一度お試しください。'
       if (errorText) errorText.textContent = message
       showToast(message)
       return
@@ -1324,6 +1342,14 @@
   }
 
   function setCelebrationActions(root, state) {
+    // ページを受け取らない完了（学びのページのない動画など）は、ダイアログの名前を「タスク完了」にする（「獲得しました」と読み上げない）
+    if (state.acquired === false) {
+      root.removeAttribute('aria-labelledby')
+      root.setAttribute('aria-label', 'タスク完了')
+    } else {
+      root.removeAttribute('aria-label')
+      root.setAttribute('aria-labelledby', 'vs-celebrate-title')
+    }
     const bookTitle = state.story ? state.title : state.content?.title || state.pageTitle || state.task.title
     const book = root.querySelector('[data-celebrate-book]')
     book.textContent = !state.story && state.acquiredCount > 1 ? `${bookTitle}　ほか${state.acquiredCount - 1}枚` : bookTitle

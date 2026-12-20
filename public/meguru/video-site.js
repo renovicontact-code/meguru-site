@@ -577,9 +577,13 @@
   // タスクで獲得する「学びのページ」（1つの動画に複数あることもある）。順番は、
   //   ① 管理画面でタスクに選んだ学びのページ（learningBookId）
   //   ② 学びのページの一覧で、その動画のページ（書IDの順）
-  //   ③ どちらもなければ、動画の概要から作るページ（VIDEO-TASK-<タスクID>）
-  // を並べる。戻り値の各要素 … { id, book, entry }
-  //   book … ③のときだけ、作ったページ（獲得するときに学びの書へ入れる）
+  // を並べる。どちらもない動画には、学びのページはない（空の配列）。
+  // 管理表「学びのページ｜修正版」で「内容確認済み（0テーマ）／教材作成なし」と決めた動画がこれにあたる。
+  // 以前は動画の概要からクイズのないページ（VIDEO-TASK-<タスクID>）を作っていたが、
+  // ページはクイズに答えてから受け取る決まりなので、作らない（すでに受け取ったページは、会員の学びの書に残る）
+  // 戻り値の各要素 … { id, book, entry }
+  //   book … いつも null（以前の自動ページの名残。呼び出し側の形を変えないため残す）
+  //   以前の自動ページをすでに受け取っている会員には、そのページだけ返す（受け取り済みなので、もう一度渡すことはない）
   //   entry … ②のページで、中身を読み込む必要があるもの（物語の最初のページは learning-pages.js にあるので null）
   function learningBooksFor(data, task, archive) {
     const api = window.MeguruLearningPages
@@ -608,33 +612,13 @@
         add({ id: entry.id, book: null, entry: entry.builtIn ? null : entry })
       }
     }
-    if (pages.length) return pages
-    const category = findCategory(data, task.categoryId)
-    const body = plainText(task.description) || `${task.title}の動画で学んだ内容です。`
-    const summary = body.split(/\n+/)[0].slice(0, 140)
-    const id = `VIDEO-TASK-${String(task.id).replace(/[^A-Za-z0-9_-]/g, '')}`
-    return [{
-      id,
-      entry: null,
-      book: {
-        id,
-        title: task.title,
-        genre: category?.asset || 'financial',
-        summary,
-        paragraphs: body.split(/\n\s*\n/),
-        source: `動画会員サイト「${category?.name || '学びの動画'}」`,
-        origin: 'chest',
-        discoveredAt: new Date().toISOString(),
-        echoResponse: '',
-        reflections: [],
-        volumes: [{ stage: 1, displayTitle: task.title, keyPoint: summary, body, example: '', supplement: '', echoResponse: '', clozePhrases: [] }],
-        questions: [],
-        videoTitle: task.title,
-        videoUrl: video?.pageUrl || '',
-        publicationStatus: 'published',
-        adminMemo: '動画会員サイトのタスクから自動で作成した学びのページ',
-      },
-    }]
+    // 以前この動画で受け取った自動ページ（VIDEO-TASK-<タスクID>）は、受け取った会員にだけ、この動画のページとして見せる（新しくは作らない）
+    if (!pages.length && api) {
+      const legacyId = `VIDEO-TASK-${String(task.id).replace(/[^A-Za-z0-9_-]/g, '')}`
+      const owned = ((archive || readArchive()).books || []).find((book) => book.id === legacyId)
+      if (owned && api.acquiredStage(owned) >= 1) add({ id: legacyId, book: null, entry: null })
+    }
+    return pages
   }
 
   // これまでの呼び出し方（1つだけ）。複数あるときは最初のページ

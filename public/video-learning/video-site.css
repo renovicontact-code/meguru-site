@@ -285,6 +285,10 @@ body.is-embed-open { overflow: hidden; }
 /* ページが何枚かある動画：一覧を横いっぱいに広げ、ボタンは一覧の下に並べる */
 .vs-page.has-list { grid-template-columns: 1fr; }
 .vs-page.has-list .vs-page-actions { justify-content: flex-start; }
+/* 学びのページのない動画（管理表で0テーマと決めた動画）：控えめな1行だけ */
+.vs-page.is-none { grid-template-columns: 1fr; border-color: rgba(242, 210, 138, .18); background: var(--vs-panel); }
+.vs-page.is-none h2 { color: rgba(242, 210, 138, .75); }
+.vs-page.is-none .vs-page-copy p { margin: 0; color: rgba(255, 255, 255, .72); }
 .vs-page-list { display: grid; gap: 4px; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid rgba(242, 210, 138, .18); list-style: none; }
 .vs-page-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 4px 2px; }
 .vs-page-list a, .vs-page-list-title { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: var(--text); font-size: 14px; line-height: 1.6; text-decoration: none; }
