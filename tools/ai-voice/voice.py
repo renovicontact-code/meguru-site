@@ -12,6 +12,15 @@
   group：場面（scene2 / first / tier）、clip：声のファイルの番号（L001〜）、
   text：画面に出るセリフ（そのまま。名前は {name}、動画の題名は {title}）、heard：声が実際に言っていること（text と違うときだけ）。
   サイトの文字が text と同じときだけ声が鳴る。台本と合わなくなった声（L019、L032〜L036：中級・上級をクイズで獲得する前の台本）は使っていない。
+
+■ クイズの声（学びのページ獲得前クイズ。画面の文字とはくらべず、場面ごとに数本からランダムに鳴らす）
+使い方: python3 tools/ai-voice/voice.py --quiz <書き出しの名前>=<声のフォルダ> [<書き出しの名前>=<声のフォルダ> …]
+  どの声をどの場面に使うかは quiz-lines.csv に書く。kind：場面、take：書き出しの名前（声のフォルダ）、clip：声のファイルの番号、text：台本。
+  take と clip が空の行は、まだ声がない台本（その場面は、声のある行だけから選ぶ。1 本もない場面は声なし）。
+  声のある行の書き出しは、すべてフォルダを渡す（ない書き出しがあると止まる）。
+  2026-12-20 に受けとった「クイズ案内_ラジオ音声_18本」（女性C・元気、18 本）は take「quiz18」。
+出力: public/meguru/ai-voice/ai-voice-quiz-1.mp3（初級のはじめ）・-2（中級）・-3（上級）・ai-voice-quiz.mp3（どの級でも使う場面）と、
+      ai-voice.js の「クイズの声の表」（▼〜▲ のあいだを書きかえる）。級ごとに分けるのは、その級の声だけを読みこむため。
 """
 import csv
 import glob
@@ -33,6 +42,13 @@ ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
 OUT = os.path.join(ROOT, 'public', 'meguru', 'ai-voice')
 SCRIPT = os.path.join(OUT, 'ai-voice.js')
 GROUPS = ('scene2', 'first', 'tier')
+# クイズの場面 → 声のファイル（ai-voice-<名前>.mp3）。
+#   start-1/2/3：クイズのはじめ（初級・中級・上級）、start-story：物語の最初の動画のクイズのはじめ、
+#   next：続けて次のページのクイズ、written：問4（記述式）、result-all/some/none：結果（選択式 3 問の正解が 全部／1〜2 問／0 問）
+QUIZ_FILES = {
+    'start-1': 'quiz-1', 'start-story': 'quiz-1', 'start-2': 'quiz-2', 'start-3': 'quiz-3',
+    'next': 'quiz', 'written': 'quiz', 'result-all': 'quiz', 'result-some': 'quiz', 'result-none': 'quiz',
+}
 
 
 def find_clip(folder, clip):
@@ -42,31 +58,110 @@ def find_clip(folder, clip):
     return hits[0]
 
 
+def sprite(name, clips):
+    """clips（(声のファイル, 説明) の並び）を、あいだを空けて 1 本の音に並べる。戻り値：(ファイル名, [頭の秒, 長さ] の並び, 音)。
+    書き出しは save でまとめて行う（途中で止まったときに、ファイルと表がずれないように）"""
+    parts, spans, at = [], [], GAP
+    for path, label in clips:
+        y, _, _ = trim(read_clip(path))
+        y = level(y)
+        parts.append(np.zeros(seconds(at) - sum(len(p) for p in parts)))
+        parts.append(y)
+        spans.append([round(at, 2), round(len(y) / SR, 2)])
+        print(f'  {name} [{at:.2f}, {len(y) / SR:.2f}] {label}')
+        at = round(at + len(y) / SR + GAP, 2)
+    parts.append(np.zeros(seconds(GAP)))
+    return f'ai-voice-{name}.mp3', spans, np.concatenate(parts)
+
+
+def save(sprites):
+    """sprites（(ファイル名, 音) の並び）を書き出す"""
+    os.makedirs(OUT, exist_ok=True)
+    for file, data in sprites:
+        write_mp3(os.path.join(OUT, file), data)
+        print(f'{file}: {len(data) / SR:.2f}s, {os.path.getsize(os.path.join(OUT, file)) / 1024:.0f} KB')
+
+
+def write_table(marker, body):
+    with open(SCRIPT, encoding='utf-8') as handle:
+        source = handle.read()
+    pattern = re.compile(r'(// ▼ ' + marker + r'[^\n]*\n  )const [A-Z]+ = .*?(\n  // ▲ ' + marker + r')', re.S)
+    if not pattern.search(source):
+        raise SystemExit(f'ai-voice.js に「{marker}」の目印が見つからない')
+    source = pattern.sub(lambda m: m.group(1) + body + m.group(2), source)
+    with open(SCRIPT, 'w', encoding='utf-8') as handle:
+        handle.write(source)
+    print(f'ai-voice.js の{marker}を書きかえた')
+
+
+def quiz(args):
+    folders = {}
+    for arg in args:
+        take, sep, folder = arg.partition('=')
+        if not sep or not take or not folder:
+            raise SystemExit(f'「<書き出しの名前>=<声のフォルダ>」で渡す（{arg}）')
+        folders[take] = os.path.realpath(folder)
+    with open(os.path.join(HERE, 'quiz-lines.csv'), encoding='utf-8', newline='') as handle:
+        rows = list(csv.DictReader(handle))
+    for row in rows:
+        if row['kind'] not in QUIZ_FILES:
+            raise SystemExit(f"quiz-lines.csv：知らない場面（{row['kind']}）")
+        if bool(row['take']) != bool(row['clip']):
+            raise SystemExit(f"quiz-lines.csv：take と clip は両方書くか、両方空にする（{row['text']}）")
+        if row['take'] and row['take'] not in folders:
+            raise SystemExit(f"書き出し「{row['take']}」のフォルダが渡されていない")
+    voiced = [row for row in rows if row['clip']]
+    table, sprites = {}, []
+    for name in dict.fromkeys(QUIZ_FILES.values()):
+        kinds = [kind for kind, file in QUIZ_FILES.items() if file == name]
+        picked = [row for kind in kinds for row in voiced if row['kind'] == kind]
+        if not picked:
+            continue
+        file, spans, data = sprite(name, [(find_clip(folders[row['take']], row['clip']), f"{row['kind']} {row['take']}/{row['clip']} {row['text']}") for row in picked])
+        sprites.append((file, data))
+        for row, span in zip(picked, spans):
+            table.setdefault(row['kind'], {'file': file, 'lines': []})['lines'].append((span, row['text']))
+    out = ['const QUIZ = {']
+    for kind in QUIZ_FILES:
+        if kind not in table:
+            continue
+        entry = table[kind]
+        out.append(f"    '{kind}': {{")
+        out.append(f"      file: '{entry['file']}',")
+        out.append('      lines: [')
+        for (head, length), text in entry['lines']:
+            out.append(f'        [{head}, {length}], // {text}')
+        out.append('      ],')
+        out.append('    },')
+    out.append('  }')
+    save(sprites)
+    write_table('クイズの声の表', '\n'.join(out))
+    missing = [row for row in rows if not row['clip']]
+    if missing:
+        print(f'声のない台本 {len(missing)} 本：' + '、'.join(sorted({row["kind"] for row in missing}, key=list(QUIZ_FILES).index)))
+
+
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == '--quiz':
+        if len(sys.argv) < 3:
+            raise SystemExit(__doc__)
+        quiz(sys.argv[2:])
+        return
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     folder = os.path.realpath(sys.argv[1])
     with open(os.path.join(HERE, 'lines.csv'), encoding='utf-8', newline='') as handle:
         rows = list(csv.DictReader(handle))
-    table = {}
+    table, sprites = {}, []
     for group in GROUPS:
-        parts, lines, at = [], {}, GAP
-        for row in (r for r in rows if r['group'] == group):
-            if row['text'] in lines:
-                raise SystemExit(f"{group}: 同じセリフが 2 回ある（{row['text']}）")
-            y, _, _ = trim(read_clip(find_clip(folder, row['clip'])))
-            y = level(y)
-            parts.append(np.zeros(seconds(at) - sum(len(p) for p in parts)))
-            parts.append(y)
-            lines[row['text']] = [round(at, 2), round(len(y) / SR, 2)]
-            print(f"  {group} {row['clip']} [{at:.2f}, {len(y) / SR:.2f}] {row['text']}")
-            at = round(at + len(y) / SR + GAP, 2)
-        parts.append(np.zeros(seconds(GAP)))
-        name = f'ai-voice-{group}.mp3'
-        os.makedirs(OUT, exist_ok=True)
-        write_mp3(os.path.join(OUT, name), np.concatenate(parts))
-        print(f'{name}: {at:.2f}s, {os.path.getsize(os.path.join(OUT, name)) / 1024:.0f} KB')
-        table[group] = {'file': name, 'lines': lines}
+        picked = [r for r in rows if r['group'] == group]
+        texts = [r['text'] for r in picked]
+        for text in texts:
+            if texts.count(text) > 1:
+                raise SystemExit(f'{group}: 同じセリフが 2 回ある（{text}）')
+        file, spans, data = sprite(group, [(find_clip(folder, row['clip']), f"{row['clip']} {row['text']}") for row in picked])
+        sprites.append((file, data))
+        table[group] = {'file': file, 'lines': {row['text']: span for row, span in zip(picked, spans)}}
 
     out = ['const GROUPS = {']
     for group, entry in table.items():
@@ -78,16 +173,8 @@ def main():
         out.append('      },')
         out.append('    },')
     out.append('  }')
-    body = '\n'.join(out)
-    with open(SCRIPT, encoding='utf-8') as handle:
-        source = handle.read()
-    pattern = re.compile(r'(// ▼ 声の表[^\n]*\n  )const GROUPS = .*?(\n  // ▲ 声の表)', re.S)
-    if not pattern.search(source):
-        raise SystemExit('ai-voice.js に「声の表」の目印が見つからない')
-    source = pattern.sub(lambda m: m.group(1) + body + m.group(2), source)
-    with open(SCRIPT, 'w', encoding='utf-8') as handle:
-        handle.write(source)
-    print('ai-voice.js の声の表を書きかえた')
+    save(sprites)
+    write_table('声の表', '\n'.join(out))
 
 
 if __name__ == '__main__':

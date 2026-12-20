@@ -373,6 +373,8 @@
     const upNext = !playableNow && !done && !locked && nextUpId !== null && site.sameId(task.id, nextUpId)
     if (!ownedBooksCache) ownedBooksCache = readArchive()
     const offers = locked ? [] : quizOffers(task, ownedBooksCache)
+    // 一覧のクイズのボタンから開くと、動画の画面とクイズが同時に開くので、その級の声を一覧を描くときに読みこんでおく
+    if (offers.length) window.MeguruAiVoice?.preloadQuiz?.(offers.map((offer) => `start-${offer.stage}`))
     return `<div class="vs-task-item${offers.length ? ' has-quiz' : ''}"><a class="vs-task-row${done ? ' is-complete' : ''}${locked ? ' is-locked' : ''}${playableNow ? ' is-now' : ''}${upNext ? ' is-next' : ''}" href="#task=${encodeURIComponent(task.id)}" data-task-id="${esc(task.id)}"${locked ? ' data-locked="true" aria-disabled="true"' : ''}${story ? ' data-story-open' : ''} style="--vs-icon:${esc(color)}">
       <span class="vs-task-status" aria-hidden="true">${locked ? icon.lock : done ? icon.check : icon.play}</span>
       <span class="vs-task-main">
@@ -781,6 +783,7 @@
   }
 
   function renderTask(task) {
+    preloadQuizVoices(task)
     const category = site.findCategory(data, task.categoryId)
     const asset = assetInfo(category?.asset || currentAsset)
     const video = site.vimeo(task.vimeoEmbedCode)
@@ -1345,7 +1348,7 @@
     if (state.quiz && state.remaining > 0) {
       // 次のページのクイズへ（1ページずつ）。物語の続き（シーン4）へ進む印がついたときは、シーン4を先に案内する
       const label = `次のクイズへ（${state.nextNumber}/${state.total}）`
-      const toNextQuiz = () => { closeCelebration(); openQuizSession(state.task, state.stage) }
+      const toNextQuiz = () => { closeCelebration(); openQuizSession(state.task, state.stage, { continued: true }) }
       if (state.firstStoryPage) {
         next.textContent = '次へ進む'
         note.textContent = 'シーン4で、このページを届けましょう。残りのクイズは、あとで動画の一覧から答えられます。'
@@ -1597,6 +1600,58 @@
   // 答えは学びの書とは別の記録（MeguruLearningPages.QUIZ_KEY）に、ページと級ごとに残す
   let quizSession = null
 
+  // ─── クイズの声（AIアシスタントの声。ai-voice.js の playQuiz が、場面ごとに録音した数本からランダムに選ぶ） ───
+  // はじめ（初級・中級・上級／物語の最初の動画／続けて次のページ）、問4（記述式）、結果（選択式の正解が 全部／1〜2 問／0 問）で鳴らす。
+  // 声は案内なので、ボタンは待たせない。問1〜3（選択式）には声を入れない（問題を読むじゃまをしない）。
+  // 同じクイズの中では、同じ場面の声を 2 回鳴らさない（やめるかを確かめてから戻ったとき など）。声のない場面では、鳴っている声をそのままにする。
+  // 問4 の声は、問4 を離れたら止める（前の問題へ戻ったとき・提出したとき）。結果の声は、提出の音（playOrbitDecide）が鳴りおえるころに始める
+  const QUIZ_RESULT_VOICE_DELAY_MS = 800
+  let quizVoice = null
+  let quizVoiceKind = ''
+  let quizVoiceTimer = 0
+
+  // その動画で使いそうな声のファイルを、先に読みこんでおく（クイズを開いてから読みこむと、声が間に合わないことがある）。
+  // task がないとき：物語の最初の動画のクイズ
+  function preloadQuizVoices(task) {
+    const kinds = ['next', 'written', 'result-all', 'result-some', 'result-none']
+    if (!task) kinds.push('start-story')
+    else {
+      if (!site.isCompleted(task.id)) kinds.push('start-1')
+      for (const offer of quizOffers(task)) kinds.push(`start-${offer.stage}`)
+    }
+    window.MeguruAiVoice?.preloadQuiz?.(kinds)
+  }
+
+  function stopQuizVoice() {
+    window.clearTimeout(quizVoiceTimer)
+    quizVoice?.stop?.()
+    quizVoice = null
+    quizVoiceKind = ''
+  }
+
+  function playQuizVoice(session, kind, delay = 0) {
+    if (!session || !kind || session.voiced.has(kind)) return
+    session.voiced.add(kind)
+    const voices = window.MeguruAiVoice
+    if (!voices?.hasQuiz?.(kind)) return
+    voices.preloadQuiz([kind])
+    const start = () => {
+      if (quizSession !== session) return
+      stopQuizVoice()
+      quizVoice = voices.playQuiz(kind) || null
+      quizVoiceKind = kind
+    }
+    window.clearTimeout(quizVoiceTimer)
+    if (delay > 0) quizVoiceTimer = window.setTimeout(start, delay)
+    else start()
+  }
+
+  function resultVoiceKind(result) {
+    if (!result) return ''
+    if (result.correct >= result.total) return 'result-all'
+    return result.correct > 0 ? 'result-some' : 'result-none'
+  }
+
   function quizRoot() {
     let root = document.getElementById('vs-quiz')
     if (root) return root
@@ -1670,7 +1725,7 @@
   }
 
   // 動画の画面で、その級のクイズを始める。options … afterVideo（動画を見終えた直後）／bookId（このページから始める。学びの書で選んだページ）／
-  // completing（「タスクを完了する」から開いた初級のクイズ。提出したときにタスクを完了する）
+  // completing（「タスクを完了する」から開いた初級のクイズ。提出したときにタスクを完了する）／continued（ページの獲得のあと「次のクイズへ」で続けて開いた）
   function openQuizSession(task, stage, options = {}) {
     const api = window.MeguruLearningPages
     if (!task || !api?.quizAvailable || ![1, 2, 3].includes(stage)) return false
@@ -1707,7 +1762,7 @@
     const done = quizPages.filter((item) => item.stage >= stage).length
     quizSession = {
       task, stage, page, title: page.title || page.id, total: Math.max(quizPages.length, done + 1), number: done + 1,
-      afterVideo: Boolean(options.afterVideo), completing: completesTask, story: false,
+      afterVideo: Boolean(options.afterVideo), completing: completesTask, story: false, continued: Boolean(options.continued), voiced: new Set(),
       quiz: null, quizStage: null, sourceBook: null, loadError: '',
       step: 'intro', back: null, picks: [], written: '', result: null, returnFocus: document.activeElement,
     }
@@ -1726,7 +1781,7 @@
     if (!api?.validQuiz || !site.hasQuiz?.(entry) || quizSession || celebration) return false
     quizSession = {
       task: null, stage: 1, page: { id: bookId, quiz: entry, entry: null }, title, total: 1, number: 1,
-      afterVideo: true, story: true, onSubmit, onDone, onClose,
+      afterVideo: true, story: true, continued: false, voiced: new Set(), onSubmit, onDone, onClose,
       quiz: null, quizStage: null, sourceBook: null, loadError: '',
       step: 'intro', back: null, picks: [], written: '', result: null, returnFocus: document.activeElement,
     }
@@ -1778,10 +1833,12 @@
     window.requestAnimationFrame(() => root.classList.add('is-open'))
     renderQuiz()
     root.querySelector('[data-quiz-title]').focus({ preventScroll: true })
+    playQuizVoice(session, session.story ? 'start-story' : session.continued ? 'next' : `start-${tier}`)
   }
 
   function closeQuiz() {
     const session = quizSession
+    stopQuizVoice()
     quizSession = null
     const root = document.getElementById('vs-quiz')
     document.body.classList.remove('is-quiz-open')
@@ -1841,6 +1898,11 @@
   function showQuizStep(step) {
     if (!quizSession) return
     quizSession.step = step
+    // はじめの声は、問1〜3 に進んでも最後まで鳴らす（あいさつなので）。問4・結果では、その場面の声に替える。
+    // 問4 の声は問4 を離れたら止める。やめるかを確かめるときは止める
+    if (step === 'leave' || (step !== 3 && quizVoiceKind === 'written')) stopQuizVoice()
+    if (step === 3) playQuizVoice(quizSession, 'written')
+    else if (step === 'result') playQuizVoice(quizSession, resultVoiceKind(quizSession.result), QUIZ_RESULT_VOICE_DELAY_MS)
     renderQuiz(true)
     const root = quizRoot()
     root.querySelector('.vs-quiz-card')?.scrollTo?.({ top: 0, behavior: 'instant' })

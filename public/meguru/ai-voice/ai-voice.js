@@ -4,6 +4,8 @@
 // 声は、画面のセリフの文字が録音した台本と同じときだけ鳴らす（文字を書きかえた行や、金融資産のほかの資産を案内する行は、声なしで出る）。
 // 名前・動画の題名が入るセリフは、声では名前を呼ばない（「ようこそ。」「あなた」）。台本では {name}・{title} と書き、いまの名前と題名を入れて画面の文字とくらべる。
 // 鳴らすのは story-audio.js の playVoice（オープニングの声と同じ大きさ。音のオン・オフに従う）。
+// クイズの声（2026-12-20 に受けとった「クイズ案内_ラジオ音声_18本」）は、画面の文字とはくらべない。動画サイトのクイズ（video-site-ui.js）が、
+// 場面（はじめ・記述式・結果 など）ごとに、録音した数本からランダムに選んで鳴らす（同じ場面で、すぐ前と同じ声は続けない）。
 (() => {
   'use strict'
 
@@ -59,6 +61,54 @@
   }
   // ▲ 声の表
 
+  // ▼ クイズの声の表（tools/ai-voice/voice.py --quiz が書く。手で書きかえない）。場面 → 声のファイルと、[ファイルの中の頭の秒, 長さ] の並び
+  const QUIZ = {
+    'start-1': {
+      file: 'ai-voice-quiz-1.mp3',
+      lines: [
+        [0.4, 5.11], // お疲れ様でした。動画の内容を、クイズでふり返りましょう。
+        [5.91, 3.13], // 学んだことを、クイズで確かめてみましょう。
+        [9.44, 3.19], // 覚えているうちに、クイズでふり返りましょう。
+        [13.03, 5.33], // 動画のポイント、覚えていますか？クイズで確かめてみましょう。
+        [18.76, 3.32], // さあ、学んだことをクイズでおさらいしましょう。
+      ],
+    },
+    'start-story': {
+      file: 'ai-voice-quiz-1.mp3',
+      lines: [
+        [22.48, 5.61], // はじめてのクイズです。答えるだけで、学びのページが手に入りますよ。
+      ],
+    },
+    'start-2': {
+      file: 'ai-voice-quiz-2.mp3',
+      lines: [
+        [0.4, 4.73], // 中級のクイズです。もう一歩、深くふり返りましょう。
+        [5.53, 4.72], // 中級に挑戦ですね。少し考える問題もありますよ。
+        [10.65, 4.92], // 中級のクイズです。学びを、もう一段深めていきましょう。
+        [15.97, 5.04], // ここからは中級です。ポイントを思い出しながら答えてみましょう。
+        [21.41, 5.09], // 中級のクイズです。落ち着いて、ひとつずつ考えてみましょう。
+      ],
+    },
+    'start-3': {
+      file: 'ai-voice-quiz-3.mp3',
+      lines: [
+        [0.4, 4.81], // 上級のクイズです。学びを、自分の言葉にしていきましょう。
+        [5.61, 4.59], // いよいよ上級ですね。ここまでの学びを生かしてみましょう。
+        [10.6, 4.7], // 上級のクイズです。じっくり考えて、答えてみてください。
+        [15.7, 5.66], // 上級に挑戦です。学んだことを、自分の暮らしに重ねてみましょう。
+        [21.76, 4.99], // 上級のクイズです。ここまで来たあなたなら、きっと大丈夫。
+      ],
+    },
+    'next': {
+      file: 'ai-voice-quiz.mp3',
+      lines: [
+        [0.4, 2.79], // 続けて、次のページのクイズです。
+        [3.59, 3.87], // いい調子です。次のページのクイズにいきましょう。
+      ],
+    },
+  }
+  // ▲ クイズの声の表
+
   const fileOf = (group) => GROUPS[group] ? new URL(GROUPS[group].file, base).href : ''
 
   // 台本のセリフに、いまの名前と題名を入れたもの
@@ -94,5 +144,46 @@
     return playVoice(line.src, line.head, line.length, options)
   }
 
-  window.MeguruAiVoice = Object.freeze({ find, preload, play })
+  // クイズの声：場面ごとに、すぐ前に鳴らした声（このタブのあいだ覚えておく）
+  const QUIZ_LAST_KEY = 'meguru-quiz-voice-last-v1'
+  function readQuizLast() {
+    try {
+      const value = JSON.parse(window.sessionStorage.getItem(QUIZ_LAST_KEY) || '{}')
+      return value && typeof value === 'object' ? value : {}
+    } catch {
+      return {}
+    }
+  }
+
+  // その場面の声があるか
+  const hasQuiz = (kind) => Boolean(QUIZ[kind]?.lines.length)
+
+  // その場面の声のファイルを先に読みこんでおく（kinds：場面の並び。声のない場面は飛ばす）
+  function preloadQuiz(kinds = []) {
+    for (const kind of kinds) {
+      const entry = QUIZ[kind]
+      if (entry) window.MeguruStory?.preloadSprite?.(new URL(entry.file, base).href)
+    }
+  }
+
+  // その場面の声を 1 本選んで鳴らす。声がない・鳴らせないときは null。戻り値と options は play と同じ
+  function playQuiz(kind, options = {}) {
+    const entry = QUIZ[kind]
+    const playVoice = window.MeguruStory?.playVoice
+    const count = entry?.lines.length || 0
+    if (!count || typeof playVoice !== 'function') return null
+    const last = readQuizLast()
+    const previous = Number.isInteger(last[kind]) ? last[kind] : -1
+    let index = Math.floor(Math.random() * count)
+    if (count > 1 && index === previous) index = (index + 1 + Math.floor(Math.random() * (count - 1))) % count
+    const [head, length] = entry.lines[index]
+    const handle = playVoice(new URL(entry.file, base).href, head, length, options)
+    if (handle) {
+      last[kind] = index
+      try { window.sessionStorage.setItem(QUIZ_LAST_KEY, JSON.stringify(last)) } catch { /* 覚えられなくても鳴らす */ }
+    }
+    return handle
+  }
+
+  window.MeguruAiVoice = Object.freeze({ find, preload, play, hasQuiz, preloadQuiz, playQuiz })
 })()
