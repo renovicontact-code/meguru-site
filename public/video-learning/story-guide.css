@@ -178,3 +178,6 @@ html.motion-reduced .meguru-guide-cue::before,
 html.motion-reduced .meguru-guide-focus,
 html.motion-reduced .meguru-guide-cue.is-nudged { animation: none; }
 html.motion-reduced .meguru-guide-text.is-decoding::after { display: none; animation: none; }
+
+/* 動画の準備中のテロップ（video-prep-telop.js）：知らせるだけなので、押せない（下のボタンや動画の操作をさまたげない） */
+.meguru-guide.vs-prep-telop { min-height: 0; cursor: default; pointer-events: none; }

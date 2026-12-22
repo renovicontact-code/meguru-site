@@ -71,7 +71,8 @@
         const duration = Number.isFinite(video.duration) ? video.duration : 0
         return { seconds: video.currentTime, duration, percent: duration ? video.currentTime / duration : 0 }
       }
-      const forward = { play: 'play', pause: 'pause', timeupdate: 'timeupdate', ended: 'ended', seeked: 'seeked', loadedmetadata: 'loaded', volumechange: 'volumechange', error: 'error' }
+      // playing・waiting は、Vimeo の playing・bufferstart と同じ名前で知らせる（映像が動きだした・読みこみ待ちになった）
+      const forward = { play: 'play', playing: 'playing', waiting: 'bufferstart', pause: 'pause', timeupdate: 'timeupdate', ended: 'ended', seeked: 'seeked', loadedmetadata: 'loaded', volumechange: 'volumechange', error: 'error' }
       for (const [domEvent, name] of Object.entries(forward)) {
         video.addEventListener(domEvent, () => this.emit(name, payload()))
       }

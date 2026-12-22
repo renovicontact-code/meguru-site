@@ -248,6 +248,8 @@
     const task = site.findTask(data, next.id)
     delete taskSection.dataset.taskId
     if (!task) {
+      // 前のタスクの動画（読みこみ中のものも）を片づける（「動画を準備しています」が残らないように）
+      destroyPlayer()
       setView('task')
       taskRoot.innerHTML = `<div class="vs-missing panel" data-motion-item><h1 id="vs-task-title">タスクが見つかりません。</h1><p>削除されたか、まだ公開されていない動画です。</p><a class="secondary" href="#garden-home">学びの庭へ戻る</a></div>`
       document.querySelector('[data-vs-task-name]').textContent = 'タスクが見つかりません'
@@ -820,6 +822,8 @@
   }
 
   function renderTask(task) {
+    // 描き直すと前の動画の枠は消えるので、ここで片づけておく（動画のないタスクへ移ったときも、前の動画の状態が残らないように）
+    destroyPlayer()
     preloadQuizVoices(task)
     const category = site.findCategory(data, task.categoryId)
     const asset = assetInfo(category?.asset || currentAsset)
@@ -2484,10 +2488,17 @@
     completeTask(currentTask)
   }
 
+  // 動画の準備中（読みこみ中・再生を押してから映像が動きだすまで）を、AIアシスタントのテロップ（video-prep-telop.js）に知らせる
+  const PLAY_WAIT_LIMIT_MS = 20000
+  function setVideoPreparing(preparing, timeout = 0) {
+    window.dispatchEvent(new CustomEvent('meguru:video-preparing', { detail: { key: 'task-video', preparing, timeout } }))
+  }
+
   function destroyPlayer() {
     const active = player
     if (!active) return
     player = null
+    setVideoPreparing(false)
     window.MeguruVideoBgm?.videoStopped('task-video')
     window.clearInterval(active.poll)
     window.removeEventListener('pagehide', active.onHide)
@@ -2515,6 +2526,9 @@
       lastSaved: Number.isFinite(saved.position) ? saved.position : null,
       lastSeconds: null,
       watched: Boolean(saved.videoWatchedAt),
+      // 再生を待っているとき、最初に知らされた再生位置（ここから進んだら、映像が動きだしたとみなす）。待っていなければ undefined
+      motionBase: undefined,
+      playing: false,
       pause: () => { try { return Promise.resolve(active.api?.pause?.()).catch(() => {}) } catch { return Promise.resolve() } },
     }
     player = active
@@ -2529,6 +2543,17 @@
     iframe.addEventListener('load', () => { if (loading) loading.hidden = true })
     container.replaceChildren(iframe)
     const isActive = () => player === active
+    // 読みこみが終わらない（再生の準備の知らせが届かない）ときも、20秒で文字を下げる
+    setVideoPreparing(true, PLAY_WAIT_LIMIT_MS)
+    const waitForMotion = () => {
+      active.motionBase = null
+      setVideoPreparing(true, PLAY_WAIT_LIMIT_MS)
+    }
+    const motionStarted = () => {
+      if (active.motionBase === undefined) return
+      active.motionBase = undefined
+      setVideoPreparing(false)
+    }
     const observe = (seconds, percent) => {
       if (!isActive() || !Number.isFinite(seconds) || seconds < 0) return
       active.lastSeconds = seconds
@@ -2559,16 +2584,27 @@
         } catch { soundHint.hidden = true }
       }
       listen('timeupdate', ({ seconds, percent, duration }) => {
+        if (active.motionBase === null) active.motionBase = seconds
+        else if (active.motionBase !== undefined && seconds > active.motionBase + 0.05) motionStarted()
         if (Number(duration) > 0) active.duration = Number(duration)
         observe(seconds, percent)
       })
       listen('play', () => {
+        // 映像が動きだすまでは「動画を準備しています」と知らせる
+        active.playing = true
+        if (active.motionBase === undefined) waitForMotion()
         // 動画の音と重ならないよう、再生中は背景BGMをフェードアウトする
         window.MeguruVideoBgm?.videoStarted('task-video', iframe)
         void updateSound()
       })
+      listen('playing', motionStarted)
+      // とちゅうで読みこみ待ちになったとき
+      listen('bufferstart', () => { if (active.playing) waitForMotion() })
+      listen('bufferend', motionStarted)
       listen('volumechange', () => { void updateSound() })
       listen('pause', ({ seconds } = {}) => {
+        active.playing = false
+        motionStarted()
         window.MeguruVideoBgm?.videoStopped('task-video')
         if (typeof seconds === 'number') {
           active.lastSeconds = seconds
@@ -2576,10 +2612,13 @@
         }
       })
       listen('ended', () => {
+        active.playing = false
+        motionStarted()
         window.MeguruVideoBgm?.videoStopped('task-video')
         autoCompleteAfterWatching(active)
       })
       listen('error', () => {
+        motionStarted()
         window.MeguruVideoBgm?.videoStopped('task-video')
         setWatch(0, 'error')
       })
@@ -2588,6 +2627,7 @@
       await api.ready()
       if (!isActive()) return
       if (loading) loading.hidden = true
+      if (active.motionBase === undefined) setVideoPreparing(false)
       try {
         const length = Number(await api.getDuration())
         if (length > 0) active.duration = length
@@ -2613,6 +2653,8 @@
     } catch {
       if (!isActive()) return
       if (loading) loading.hidden = true
+      active.motionBase = undefined
+      setVideoPreparing(false)
       setWatch(0, 'error')
     }
   }

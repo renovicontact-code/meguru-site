@@ -39,6 +39,22 @@
   let playing = false
   let resumeSeconds = null
   let lastPlaybackSave = 0
+  // 動画の準備中（読みこみ中・再生を押してから映像が動きだすまで）を、AIアシスタントのテロップ（video-prep-telop.js）に知らせる。
+  // motionBase：再生を待っているとき、最初に知らされた再生位置（ここから進んだら、映像が動きだしたとみなす）。待っていなければ undefined
+  let motionBase
+  const PLAY_WAIT_LIMIT_MS = 20000
+  function setPreparing(preparing, timeout = 0) {
+    window.dispatchEvent(new CustomEvent('meguru:video-preparing', { detail: { key: 'lesson', preparing, timeout } }))
+  }
+  function waitForMotion() {
+    motionBase = null
+    setPreparing(true, PLAY_WAIT_LIMIT_MS)
+  }
+  function motionStarted() {
+    if (motionBase === undefined) return
+    motionBase = undefined
+    setPreparing(false)
+  }
 
   function readJson(key) {
     try { return JSON.parse(localStorage.getItem(key) || '{}') } catch { return {} }
@@ -313,6 +329,8 @@
   function resetVimeoPlayer() {
     activeEmbed = ''
     playing = false
+    motionBase = undefined
+    setPreparing(false)
     resumeSeconds = null
     playbackControls.hidden = true
     playToggle.disabled = true
@@ -365,6 +383,9 @@
     activeEmbed = embed
     playing = false
     lastPlaybackSave = 0
+    motionBase = undefined
+    // 読みこみが終わらない（再生の準備の知らせが届かない）ときも、20秒で文字を下げる
+    setPreparing(true, PLAY_WAIT_LIMIT_MS)
     playToggle.disabled = true
     playbackControls.hidden = false
     videoCover.hidden = false
@@ -380,6 +401,8 @@
       player.on('volumechange', () => { void updateSoundHint(player) })
       player.on('play', async () => {
         playing = true
+        // 映像が動きだすまでは「動画を準備しています」と知らせる（動画の中の再生ボタンで再生したときも）
+        if (motionBase === undefined) waitForMotion()
         // はじめて再生したら「学習を完了する」を押せるようにする
         releasePlayGate()
         playedUrl = configuredUrl()
@@ -399,6 +422,7 @@
       })
       player.on('pause', () => {
         playing = false
+        motionStarted()
         window.MeguruVideoBgm?.videoStopped('lesson')
         playToggle.textContent = '再生を再開'
         player.getCurrentTime().then((seconds) => {
@@ -407,6 +431,8 @@
         }).catch(() => {})
       })
       player.on('timeupdate', ({ seconds, duration }) => {
+        if (motionBase === null) motionBase = seconds
+        else if (motionBase !== undefined && seconds > motionBase + 0.05) motionStarted()
         updatePlaybackProgress(seconds, duration)
         const now = Date.now()
         if (now - lastPlaybackSave >= 500) {
@@ -414,8 +440,14 @@
           savePlayback({ status: 'in-progress', currentTime: seconds, duration })
         }
       })
+      player.on('playing', motionStarted)
+      // とちゅうで読みこみ待ちになったとき
+      player.on('bufferstart', () => { if (playing) waitForMotion() })
+      player.on('bufferend', motionStarted)
+      player.on('error', motionStarted)
       player.on('ended', () => {
         playing = false
+        motionStarted()
         window.MeguruVideoBgm?.videoStopped('lesson')
         resumeSeconds = null
         videoCover.hidden = false
@@ -434,6 +466,7 @@
       }
       if (activeEmbed !== embed) return
       loading.hidden = true
+      if (motionBase === undefined) setPreparing(false)
       const resume = resumeFor(configuredUrl())
       resumeSeconds = resume?.currentTime ?? null
       playToggle.textContent = resume ? '続きから再生する' : '再生する'
@@ -442,6 +475,8 @@
     } catch {
       if (activeEmbed !== embed) return
       playing = false
+      motionBase = undefined
+      setPreparing(false)
       playToggle.disabled = true
       playbackStatus.textContent = 'Vimeoの画面にある再生ボタンも使えます。'
       // 動画の画面を読み込めず、再生したことを知らせてもらえないときは、「学習を完了する」を待たせない（押せないまま進めなくなるのを防ぐ）
@@ -843,10 +878,13 @@
     const startingPlayback = !playing
     // 再生の通知を待たずにBGMを下げ始め、動画の冒頭とBGMが重ならないようにする
     if (startingPlayback) window.MeguruVideoBgm?.videoStarted('lesson', frame)
+    // 押した時点から、映像が動きだすまで「動画を準備しています」と知らせる
+    if (startingPlayback) waitForMotion()
     try {
       if (playing) await vimeoPlayer.pause()
       else await vimeoPlayer.play()
     } catch {
+      if (startingPlayback) motionStarted()
       if (startingPlayback) window.MeguruVideoBgm?.videoStopped('lesson', { neverPlayed: true })
       error.textContent = '再生できませんでした。Vimeoの画面にある再生ボタンもお試しください。'
     } finally {
