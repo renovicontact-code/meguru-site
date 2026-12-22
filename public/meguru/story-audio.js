@@ -612,8 +612,13 @@
   // ---- セリフの声（AIアシスタント。ai-voice/ai-voice.js から呼ぶ）：声のファイルから 1 行ぶんを切りだして、頭から鳴らす ----
   // 効果音と同じく、音のオン・オフに従う。2026年12月：曲にうもれず聞こえるよう、0.8 から約2倍（+6dB）にした
   // （声のファイルは最大 -6dB 前後なので、2倍にしても音は割れない。オープニングの声の大きさは変えていない）。
-  // 声は途中から鳴らさない（言葉の頭が欠けるため）。ファイルの読みこみ・変換や、音が許されるのを VOICE_WAIT_MS まで待ち、
-  // 間に合わなければ、その行は声なしにする（あとで触れたときに、遅れて鳴りださないようにする）。
+  // 声は途中から鳴らさない（言葉の頭が欠けるため）。ファイルの読みこみ・変換を VOICE_WAIT_MS まで待ち、間に合わなければ、その行は声なしにする。
+  // 2026年12月（案2）：iPhone などで、まだ画面に触れていないため音が許されていないときは、声なしにしない。
+  // 最初に触れたとき（下の resumeOnGesture）に、いま出ているその行の声を頭から鳴らす（それまでは「声の途中」のまま。onEnd も呼ばない）。
+  // 触れる前に次の行へ進んだり、案内を閉じたりして stop() されたら、鳴らさない。
+  // 触れた操作（ボタンを押す など）が先に済んでから鳴らす（その操作で行が替わったら、古い行は鳴らさない）。
+  // 待つのは 1 回だけ。触れたあとも音が出せなければ、声なしの行として終える。
+  // options.waitForTap === false の行（準備ができるまでの「お待ちください」など）は、待たずに声なしにする（前と同じ）
   // options.onEnd：鳴りおえたとき・鳴らせなかったときに 1 回だけ呼ぶ（「次へ」を声が終わるまで待つため）。stop() で止めたときは呼ばない。
   //   引数の { played } は、声が実際に鳴ったか（読みこめない・間に合わないで声なしにしたときは false）
   // 戻り値：止めるための手がかり（stop(フェード秒)）。音を出せない（音を消す設定・ページが隠れている）ときは null（onEnd も呼ばない）
@@ -647,7 +652,46 @@
     return playVoiceNow(src, head, length, options)
   }
 
+  // 音が許されるのを待っている声（最初に触れたときに、頭から鳴らしなおす）
+  const gestureVoiceWaiters = new Set()
+
   function playVoiceNow(src, head, length, options) {
+    if (!src || document.hidden) return null
+    let stopped = false
+    let current = null
+    let waiter = null
+    const start = (waitForTap) => voiceAttempt(src, head, length, {
+      onEnd: (result) => { if (!stopped) options.onEnd?.(result) },
+      // 音がまだ許されていなかった：最初に触れたときに、頭からもう一度
+      onLocked: waitForTap ? () => {
+        current = null
+        waiter = () => {
+          gestureVoiceWaiters.delete(waiter)
+          waiter = null
+          if (stopped) return
+          current = start(false)
+          // 音を消す設定にした・画面を隠した など、鳴らせなくなったときは、声なしの行として終える
+          if (!current) options.onEnd?.({ played: false })
+        }
+        gestureVoiceWaiters.add(waiter)
+      } : null,
+    })
+    current = start(options.waitForTap !== false)
+    if (!current) return null
+    return {
+      // 途中で止める（次のセリフへ進んだとき・案内を閉じたとき）。まだ鳴りはじめていなければ、鳴らさない
+      stop(fade = 0.12) {
+        if (stopped) return
+        stopped = true
+        if (waiter) gestureVoiceWaiters.delete(waiter)
+        waiter = null
+        current?.stop(fade)
+      },
+    }
+  }
+
+  // 声を 1 回鳴らしてみる。options.onLocked：音が許されていないまま待ちきれなかったとき（onEnd の代わりに呼ぶ）
+  function voiceAttempt(src, head, length, options) {
     if (!src || document.hidden) return null
     const created = !audioContext
     const context = ensureAudio()
@@ -683,13 +727,22 @@
       cleanup()
       options.onEnd?.({ played: Boolean(playing) })
     }
-    // 間に合わなかった：このために作った音声経路が動かないままなら片づける（操作の前に経路を作らない、という約束を守る）
+    // 間に合わなかった：このために作った音声経路が動かないままなら片づける（操作の前に経路を作らない、という約束を守る）。
+    // 音が許されていないだけ（読みこめなかったのではない）のときは、声なしにせず、最初に触れるのを待つ（onLocked）
+    let failed = false
     const giveUp = () => {
       if (done || playing) return
+      const locked = !failed && !document.hidden && context.state !== 'running' && typeof options.onLocked === 'function'
       if (created && audioContext === context && context.state !== 'running' && !routedContexts.has(context)) {
         audioContext = null
         masterGain = null
         context.close().catch(() => {})
+      }
+      if (locked) {
+        done = true
+        cleanup()
+        options.onLocked()
+        return
       }
       end()
     }
@@ -731,8 +784,10 @@
     context.addEventListener?.('statechange', begin)
     spriteBuffer(context, src).then((decoded) => {
       buffer = decoded
-      if (!decoded) giveUp()
-      else begin()
+      if (!decoded) {
+        failed = true
+        giveUp()
+      } else begin()
     })
 
     return {
@@ -1595,10 +1650,24 @@
 
   // 音を再開できるのは、タップ・クリック・キー入力の中だけ（iPhone では指を離したとき）。
   // スワイプから始めたときや、ほかのアプリの音で止まったときも、次の操作で効果音を鳴らせる状態に戻す
-  const resumeOnGesture = () => {
+  // 2026年12月（案2）：画面のどこに触れても、まだ鳴っていない曲を鳴らし、音が許されるのを待っていた声を頭から鳴らす
+  // 声は、触れた操作の処理（クリックで行が替わる など）が済んでから鳴らす。音の経路は、触れている間に作って動かしておく（iPhone はここでしか動かせない）。
+  // 指を離したあとクリックが届かないこともあるので、そのときは少し待ってから鳴らす
+  let voiceWaiterTimer = 0
+  const runVoiceWaiters = () => {
+    voiceWaiterTimer = 0
+    if (gestureVoiceWaiters.size) [...gestureVoiceWaiters].forEach((run) => run())
+  }
+  const resumeOnGesture = (event) => {
     gestureActive = true
     window.setTimeout(() => { gestureActive = false }, 0)
+    if (gestureVoiceWaiters.size && !document.hidden) ensureAudio()
     if (audioContext && audioContext.state !== 'running' && audioContext.state !== 'closed') audioContext.resume().catch(() => {})
+    if (bgmElement && bgmWanted && !bgmStopped && bgmElement.paused && !document.hidden) playBgm()
+    if (gestureVoiceWaiters.size) {
+      window.clearTimeout(voiceWaiterTimer)
+      voiceWaiterTimer = window.setTimeout(runVoiceWaiters, event.type === 'click' || event.type === 'keydown' ? 0 : 350)
+    }
   }
   for (const type of ['touchend', 'pointerup', 'click', 'keydown']) document.addEventListener(type, resumeOnGesture, { capture: true, passive: true })
 
@@ -1642,6 +1711,8 @@
     startSandstorm,
     stopSandstorm,
     audioState: () => audioContext?.state ?? 'not-created',
+    // 確かめるための値：音が許されるのを待っている声の数
+    voiceState: () => ({ waitingForTap: gestureVoiceWaiters.size }),
     sandstormState: () => ({ active: Boolean(sandstorm), wanted: sandstormWanted }),
     bgmState: () => ({
       configured: Boolean(bgmElement),

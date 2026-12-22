@@ -302,6 +302,8 @@
     if (!info) return
     const token = voiceToken
     voice = window.MeguruAiVoice?.play(voiceGroup(info), text, { name: playerName(), title: info.title || '' }, {
+      // 準備ができるのを待つ行（「動画を準備しています」）は、画面に触れるのを待たない（声が出せなければ、文字だけで置いて先へ進める）
+      waitForTap: !(finalHold && lineIndex === lines.length - 1),
       onEnd: (result) => {
         if (token !== voiceToken) return
         voice = null
@@ -563,7 +565,11 @@
 
   // 同じ段階の中で、案内の内容が変わったとき（資産を回した、再生の準備ができた など）
   function refreshFinal() {
-    if (step === 'home' && home.classList.contains('is-asset-activating')) return
+    // 資産を選んで一覧へ移る途中：押してくださいと案内した行は済んだので、声を止める（鳴りおわっていない・触れるのを待っている声も）
+    if (step === 'home' && home.classList.contains('is-asset-activating')) {
+      if (voice) stopVoice()
+      return
+    }
     const { final, hold } = script(step, info)
     const last = lines.length - 1
     if (lines[last] === final) return
