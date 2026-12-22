@@ -39,6 +39,7 @@
     external: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M18 14v5H5V6h5"/></svg>',
     sparkle: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 13.8 10l6.7 2-6.7 2L12 20.5 10.2 14l-6.7-2 6.7-2z"/></svg>',
     lock: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
+    star: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
   }
 
   let data = site.read()
@@ -348,14 +349,42 @@
   }
 
   // 一覧を描くあいだだけ、学びの書の記録を一度だけ読む（動画ごとに読み直さない）
-  // 学びのページのない動画（管理表で「0テーマ」と決めた動画）は -1（ページの印を出さない）
   let ownedBooksCache = null
-  function ownedPageStage(task) {
-    const api = window.MeguruLearningPages
-    if (!api) return 0
-    if (!ownedBooksCache) ownedBooksCache = readArchive()
-    const state = pageStates(task, ownedBooksCache)
-    return state.pages.length || !site.catalogLoaded() ? state.stage : -1
+
+  // 初級・中級・上級の、いまの状態（一覧の行と、動画の画面の「学びのページ」の欄で同じものを使う）
+  //   clear  … クリア（この動画の学びのページすべてで、その級を獲得した）
+  //   open   … 未クリア（まだ獲得していないが、いま挑戦できる。初級は動画を見て「タスクを完了する」、中級・上級はクイズ）
+  //   locked … 未解放（まだ挑戦できない。前の級がまだか、中級・上級が物語で解放されていない）
+  // 戻り値 … null（学びのページのない動画。管理表で「0テーマ」と決めた動画）／
+  //   { tiers: [{ stage, state, cleared, total }], cleared: 初級から続けてクリアした級の数, row: 行の色 }
+  //   row … ''（初級が未クリア）／'clear-1'・'clear-2'（その級までクリアし、次の級は未解放）／
+  //         'open-2'・'open-3'（その級に挑戦できる＝未クリア）／'all'（上級までクリア）
+  // クイズのないページだけの動画は、初級だけ（中級・上級はない）
+  function tierStates(task, archive = readArchive()) {
+    // 学びのページの一覧を読み込めていないときは、ページの枚数もクイズの有無も分からないので、印を出さない（動画の画面と同じ）
+    if (!window.MeguruLearningPages || !site.catalogLoaded()) return null
+    const pages = pageStates(task, archive).pages
+    if (!pages.length) return null
+    const quizPages = pages.filter((page) => page.quiz)
+    const count = pages.length && !quizPages.length ? 1 : 3
+    const playable = isPlayable(task)
+    const tiers = []
+    for (let stage = 1; stage <= count; stage += 1) {
+      const scope = stage === 1 ? pages : quizPages
+      const cleared = scope.filter((page) => page.stage >= stage).length
+      const total = scope.length
+      let state = 'locked'
+      if (total && cleared >= total) state = 'clear'
+      // 初級は、動画を見られれば挑戦できる。中級・上級は、前の級を獲得したページがあり、解放されていれば挑戦できる。
+      // 一部のページでクリアした級は、ほかのページが前の級を待っていても、途中（未クリア）として見せる（未解放にはしない）
+      else if (playable && (stage === 1 || cleared > 0 || (stagesOpen() && quizPages.some((page) => page.stage === stage - 1)))) state = 'open'
+      tiers.push({ stage, state, cleared, total })
+    }
+    let cleared = 0
+    while (cleared < tiers.length && tiers[cleared].state === 'clear') cleared += 1
+    const next = tiers[cleared]
+    const row = !cleared ? '' : !next ? (tiers.length === 3 ? 'all' : `clear-${cleared}`) : next.state === 'open' ? `open-${next.stage}` : `clear-${cleared}`
+    return { tiers, cleared, row }
   }
 
   // この動画に「学びのページ」がないか（一覧を読み込めていないときは、ないとは言えないので false）
@@ -390,13 +419,26 @@
     }).join('')
   }
 
-  // 学びのページを、初級・中級・上級のどこまで獲得しているかを、3つの印で見せる
+  // 学びのページの初級・中級・上級を、左から順に「クリア／未クリア／未解放」の3つの印で見せる。
+  // 色がつくのは獲得した級だけ（AIアシスタントの案内「獲得した段階に色がつきます」のとおり）：
+  // クリアは級の色で塗り、未クリア（いま挑戦できる）は白い枠、未解放は点線と鍵の印。
+  // 何ページかあって一部だけクリアした級は「1/5」と出し、クリアした割合だけ級の色で塗る
   const STAGE_NAMES = ['初級', '中級', '上級']
-  function pageLevelHtml(stage) {
-    if (stage < 0) return ''
-    const label = stage > 0 ? `学びのページ：${STAGE_NAMES[stage - 1]}まで獲得` : '学びのページ：まだ獲得していません'
-    return `<span class="vs-page-level${stage > 0 ? ' is-owned' : ''}" role="img" aria-label="${label}" title="${label}">
-      <span class="vs-page-level-label">ページ</span>${STAGE_NAMES.map((name, index) => `<i class="stage-${index + 1}${stage > index ? ' is-on' : ''}">${name}</i>`).join('')}
+  const TIER_STATE_TEXT = { clear: 'クリア', open: '未クリア', locked: '未解放' }
+  function tierText(tier) {
+    const partial = tier.state !== 'clear' && tier.cleared > 0 && tier.total > 1
+    return { short: partial ? `${tier.cleared}/${tier.total}` : TIER_STATE_TEXT[tier.state], long: `${TIER_STATE_TEXT[tier.state]}${partial ? `（${tier.total}ページ中${tier.cleared}ページクリア）` : ''}` }
+  }
+  function tierTrackHtml(states) {
+    if (!states) return ''
+    const label = `学びのページ　${states.tiers.map((tier) => `${STAGE_NAMES[tier.stage - 1]}：${tierText(tier).long}`).join('、')}`
+    return `<span class="vs-page-level vs-tier-track" role="img" aria-label="${label}" title="${label}">
+      <span class="vs-page-level-label">ページ</span>${states.tiers.map((tier) => {
+        const glyph = tier.state === 'clear' ? icon.check : tier.state === 'locked' ? icon.lock : icon.circle
+        const partial = tier.state !== 'clear' && tier.cleared > 0 && tier.total > 1
+        const fill = partial ? ` is-partial" style="--fill:${Math.round(tier.cleared / tier.total * 100)}%` : ''
+        return `<i class="vs-tier stage-${tier.stage} is-${tier.state}${fill}">${glyph}<b>${STAGE_NAMES[tier.stage - 1]}</b><small>${tierText(tier).short}</small></i>`
+      }).join('')}
     </span>`
   }
 
@@ -410,13 +452,18 @@
     const upNext = !playableNow && !done && !locked && nextUpId !== null && site.sameId(task.id, nextUpId)
     if (!ownedBooksCache) ownedBooksCache = readArchive()
     const offers = locked ? [] : quizOffers(task, ownedBooksCache)
+    // 行の色：初級をクリアすると初級の色、次の級に挑戦できるとその級の色（未クリアの形）、上級までクリアすると特別な色
+    const tiers = locked ? null : tierStates(task, ownedBooksCache)
+    const tierRow = tiers?.row || ''
+    const statusIcon = locked ? icon.lock : tierRow === 'all' ? icon.star : tierRow.startsWith('open-') ? icon.sparkle : tierRow ? icon.check : done ? icon.check : icon.play
     // 一覧のクイズのボタンから開くと、動画の画面とクイズが同時に開くので、その級の声を一覧を描くときに読みこんでおく
     if (offers.length) window.MeguruAiVoice?.preloadQuiz?.(offers.map((offer) => `start-${offer.stage}`))
-    return `<div class="vs-task-item${offers.length ? ' has-quiz' : ''}"><a class="vs-task-row${done ? ' is-complete' : ''}${locked ? ' is-locked' : ''}${playableNow ? ' is-now' : ''}${upNext ? ' is-next' : ''}" href="#task=${encodeURIComponent(task.id)}" data-task-id="${esc(task.id)}"${locked ? ' data-locked="true" aria-disabled="true"' : ''}${story ? ' data-story-open' : ''} style="--vs-icon:${esc(color)}">
-      <span class="vs-task-status" aria-hidden="true">${locked ? icon.lock : done ? icon.check : icon.play}</span>
+    return `<div class="vs-task-item${offers.length ? ' has-quiz' : ''}"><a class="vs-task-row${done ? ' is-complete' : ''}${locked ? ' is-locked' : ''}${playableNow ? ' is-now' : ''}${upNext ? ' is-next' : ''}${tierRow ? ` has-tier tier-${tierRow}` : ''}" href="#task=${encodeURIComponent(task.id)}" data-task-id="${esc(task.id)}"${locked ? ' data-locked="true" aria-disabled="true"' : ''}${story ? ' data-story-open' : ''} style="--vs-icon:${esc(color)}">
+      <span class="vs-task-status" aria-hidden="true">${statusIcon}</span>
       <span class="vs-task-main">
         <span class="vs-task-titleline"><span class="vs-task-number">${String(number).padStart(2, '0')}</span><span class="vs-task-title">${esc(task.title)}</span></span>
-        <span class="vs-task-meta">${playableNow ? `<span class="vs-now-chip">${story ? '今回の動画' : '再生できます'}</span>` : ''}${upNext ? '<span class="vs-now-chip is-next">次はここ</span>' : ''}${locked ? `<span class="vs-lock-reason">${icon.lock}物語を進めると見られます</span>` : ''}${done ? `<span class="vs-done-chip is-solid">${icon.check}完了</span>` : locked ? '' : '<span class="vs-todo-chip">未完了</span>'}${locked ? '' : pageLevelHtml(ownedPageStage(task))}<span class="vs-estimate" data-estimate-for="${esc(task.id)}" title="目安の所要時間"${estimate ? '' : ' hidden'}>${icon.clock}${esc(estimate)}</span></span>
+        <span class="vs-task-meta">${playableNow ? `<span class="vs-now-chip">${story ? '今回の動画' : '再生できます'}</span>` : ''}${upNext ? '<span class="vs-now-chip is-next">次はここ</span>' : ''}${locked ? `<span class="vs-lock-reason">${icon.lock}物語を進めると見られます</span>` : ''}${done ? `<span class="vs-done-chip is-solid">${icon.check}完了</span>` : locked ? '' : '<span class="vs-todo-chip">未完了</span>'}<span class="vs-estimate" data-estimate-for="${esc(task.id)}" title="目安の所要時間"${estimate ? '' : ' hidden'}>${icon.clock}${esc(estimate)}</span></span>
+        ${tiers ? `<span class="vs-task-tiers">${tierTrackHtml(tiers)}</span>` : ''}
       </span>
       <span class="vs-task-arrow" aria-hidden="true">${locked ? '' : icon.right}</span>
       <span class="sr-only">${done ? '（完了）' : ''}${locked ? '（まだ見れません）' : ''}</span>
@@ -752,20 +799,29 @@
     ['中級', 'この動画のページには、中級のクイズがありません'],
     ['上級', 'この動画のページには、上級のクイズがありません'],
   ]
+  // states … tierStates() の結果。各級の右に、一覧と同じ「クリア／未クリア／未解放」を出す
   // done … タスクを完了済みか（未完了なら、初級は「タスクを完了する」から始めると案内する）
-  function pageSteps(stage, quizzable = true, done = true) {
+  function tierTagHtml(tier) {
+    const glyph = tier.state === 'clear' ? icon.check : tier.state === 'locked' ? icon.lock : icon.circle
+    const partial = tier.state !== 'clear' && tier.cleared > 0 && tier.total > 1
+    return `<small class="vs-tier-tag is-${tier.state}" title="${esc(tierText(tier).long)}">${glyph}<span>${partial ? `${tier.total}ページ中${tier.cleared}ページクリア` : esc(tierText(tier).short)}</span></small>`
+  }
+  function pageSteps(states, quizzable = true, done = true) {
+    const tierAt = (index) => states?.tiers[index] || { stage: index + 1, state: index ? 'locked' : 'open', cleared: 0, total: 0 }
+    const stateClass = (tier) => tier.state === 'clear' ? 'is-done' : tier.state === 'open' ? 'is-next' : 'is-sealed'
     if (!quizzable) {
       return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件">${PLAIN_PAGE_STAGES.map(([label, text], index) => {
-        const status = stage > index ? 'is-done' : index > 0 ? 'is-none' : 'is-next'
-        return `<li class="${status} tier-${index + 1}"><b>${label}</b><span>${text}</span><small>${stage > index ? '獲得済み' : index > 0 ? 'クイズなし' : '次はここ'}</small></li>`
+        if (index > 0) return `<li class="is-none tier-${index + 1}"><b>${label}</b><span>${text}</span><small>クイズなし</small></li>`
+        const tier = tierAt(0)
+        return `<li class="${stateClass(tier)} tier-1"><b>${label}</b><span>${text}</span>${tierTagHtml(tier)}</li>`
       }).join('')}</ol><p class="vs-page-rule">この動画の学びのページは、初級だけです。</p>`
     }
     const open = stagesOpen()
+    const stage = states?.cleared || 0
     return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件">${PAGE_STAGES.map(([label, text], index) => {
-      const sealed = !open && index > 0 && stage <= index
-      const status = stage > index ? 'is-done' : sealed ? 'is-sealed' : stage === index ? 'is-next' : ''
+      const tier = tierAt(index)
       const note = index === 0 && !done ? '「タスクを完了する」を押して、初級のクイズ（4問）に答えると獲得' : text
-      return `<li class="${status} tier-${index + 1}"><b>${label}</b><span>${note}</span><small>${stage > index ? '獲得済み' : sealed ? `${icon.lock}未解放` : stage === index ? '次はここ' : ''}</small></li>`
+      return `<li class="${stateClass(tier)} tier-${index + 1}"><b>${label}</b><span>${note}</span>${tierTagHtml(tier)}</li>`
     }).join('')}</ol><p class="vs-page-rule">${esc(QUIZ_RULE)}</p>${open || stage >= 3 ? '' : `<p class="vs-page-sealed">${icon.lock}<span>${esc(stage === 2 ? window.MeguruLearningPages.STAGES_LOCKED_MESSAGE.replace('中級・上級', '上級') : window.MeguruLearningPages.STAGES_LOCKED_MESSAGE)}</span></p>`}`
   }
 
@@ -930,7 +986,7 @@
         <div class="vs-page-copy">
           <h2 id="vs-page-title">${icon.sparkle}<span>「学びのページ」</span></h2>
           <p>${pageCopy(page, done)}</p>
-          ${catalogMissing ? '' : pageSteps(page.stage || 0, page.pages.some((item) => item.quiz), done)}
+          ${catalogMissing ? '' : pageSteps(tierStates(task), page.pages.some((item) => item.quiz), done)}
           ${catalogMissing ? '' : pageListHtml(page)}
         </div>
         <div class="vs-page-actions">

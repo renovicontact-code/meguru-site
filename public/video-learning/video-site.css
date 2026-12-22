@@ -548,13 +548,56 @@ html.motion-reduced .vs-complete-toggle.is-ready::after { opacity: .7; }
 .vs-done-chip.is-solid .ic { width: 13px; height: 13px; stroke-width: 2.6; }
 .vs-todo-chip { display: inline-flex; align-items: center; padding: 1px 9px; border: 1px dashed rgba(242, 234, 210, .35); border-radius: 999px; color: #d6ccb3; font-size: 12px; line-height: 1.6; white-space: nowrap; }
 
-/* 学びのページ：初級・中級・上級の3つの印。獲得した段階まで色がつく */
-.vs-page-level { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
-.vs-page-level-label { margin-right: 3px; color: var(--muted); font-size: 11px; }
-.vs-page-level i { display: inline-grid; place-items: center; min-width: 34px; height: 20px; padding: 0 5px; border: 1px solid rgba(242, 234, 210, .22); border-radius: 4px; color: rgba(242, 234, 210, .42); font-size: 11px; font-style: normal; line-height: 1; }
-.vs-page-level i.stage-1.is-on { border-color: #f2d28a; color: #2b1f05; background: #f2d28a; font-weight: 700; }
-.vs-page-level i.stage-2.is-on { border-color: #8fd6c4; color: #082a22; background: #8fd6c4; font-weight: 700; }
-.vs-page-level i.stage-3.is-on { border-color: #c9a6f0; color: #1f0b3a; background: #c9a6f0; font-weight: 700; }
+/* 学びのページ：初級・中級・上級の3つの印。左から順に「クリア／未クリア／未解放」を示す。
+   色がつくのは獲得した級だけ：クリア＝級の色で塗りつぶし、未クリア（いま挑戦できる）＝白い枠、未解放＝点線と鍵の印。
+   一部のページだけクリアした級は、クリアした割合だけ級の色で塗る */
+.vs-task-tiers { display: block; margin-top: 3px; }
+.vs-page-level { display: inline-flex; align-items: stretch; gap: 5px; max-width: 100%; vertical-align: top; }
+.vs-page-level-label { align-self: center; margin-right: 1px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.vs-tier { --tier-rgb: 242, 210, 138; --tier: #f2d28a; --tier-ink: #2b1f05; display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 3px 10px 3px 6px; border: 1.5px solid rgba(242, 234, 210, .78); border-radius: 999px; color: #f7f0dc; background: transparent; font-size: 12px; font-style: normal; line-height: 1.35; white-space: nowrap; }
+.vs-tier.is-partial { background: linear-gradient(90deg, rgba(var(--tier-rgb), .5) var(--fill), transparent var(--fill)); }
+.vs-tier.stage-2 { --tier-rgb: 143, 214, 196; --tier: #8fd6c4; --tier-ink: #082a22; }
+.vs-tier.stage-3 { --tier-rgb: 201, 166, 240; --tier: #c9a6f0; --tier-ink: #1f0b3a; }
+.vs-tier .ic { flex: none; width: 14px; height: 14px; stroke-width: 2.2; }
+.vs-tier b { font-weight: 700; letter-spacing: .04em; }
+.vs-tier small { font-size: 11px; font-weight: 700; }
+.vs-tier.is-clear { border-color: var(--tier); color: var(--tier-ink); background: var(--tier); }
+.vs-tier.is-clear .ic { stroke-width: 2.8; }
+.vs-tier.is-locked { border-style: dashed; border-width: 1px; border-color: rgba(242, 234, 210, .3); color: rgba(242, 234, 210, .55); background: transparent; }
+
+/* 行の色：初級をクリアすると初級の色に変わる。次の級に挑戦できるようになると、その級の色の「未クリア」の形
+   （点線の帯と、輪郭だけの印。ゆっくり光る）に変わる。上級までクリアすると、三色の帯と星の印 */
+.vs-task-row.has-tier { --tier-rgb: 242, 210, 138; --tier: #f2d28a; --tier-ink: #2b1f05; }
+.vs-task-row.tier-open-2, .vs-task-row.tier-clear-2 { --tier-rgb: 143, 214, 196; --tier: #8fd6c4; --tier-ink: #082a22; }
+.vs-task-row.tier-open-3, .vs-task-row.tier-all { --tier-rgb: 201, 166, 240; --tier: #c9a6f0; --tier-ink: #1f0b3a; }
+.vs-task-row.has-tier .vs-task-number { color: var(--tier); }
+.vs-task-row.has-tier.tier-clear-1, .vs-task-row.has-tier.tier-clear-2 { background: linear-gradient(90deg, rgba(var(--tier-rgb), .2), rgba(var(--tier-rgb), .06) 70%); box-shadow: inset 4px 0 0 var(--tier); }
+.vs-task-row.has-tier.tier-clear-1:hover, .vs-task-row.has-tier.tier-clear-2:hover { background: linear-gradient(90deg, rgba(var(--tier-rgb), .27), rgba(var(--tier-rgb), .09) 70%); }
+.vs-task-row.has-tier.tier-clear-1 .vs-task-status, .vs-task-row.has-tier.tier-clear-2 .vs-task-status { color: var(--tier-ink); background: var(--tier); box-shadow: 0 0 0 3px rgba(var(--tier-rgb), .2); }
+.vs-task-row.has-tier.tier-clear-1 .vs-task-status .ic, .vs-task-row.has-tier.tier-clear-2 .vs-task-status .ic { stroke-width: 2.6; }
+.vs-task-row.has-tier.tier-open-2, .vs-task-row.has-tier.tier-open-3 { background: repeating-linear-gradient(180deg, var(--tier) 0 7px, transparent 7px 12px) 0 0 / 4px 100% no-repeat, linear-gradient(90deg, rgba(var(--tier-rgb), .17), rgba(var(--tier-rgb), .03) 72%); box-shadow: none; }
+.vs-task-row.has-tier.tier-open-2:hover, .vs-task-row.has-tier.tier-open-3:hover { background: repeating-linear-gradient(180deg, var(--tier) 0 7px, transparent 7px 12px) 0 0 / 4px 100% no-repeat, linear-gradient(90deg, rgba(var(--tier-rgb), .22), rgba(var(--tier-rgb), .06) 72%); }
+.vs-task-row.has-tier.tier-open-2 .vs-task-status, .vs-task-row.has-tier.tier-open-3 .vs-task-status { color: var(--tier); background: rgba(var(--tier-rgb), .12); box-shadow: inset 0 0 0 1.5px var(--tier), 0 0 10px rgba(var(--tier-rgb), .3); animation: vs-tier-open 2.6s ease-in-out infinite; }
+@keyframes vs-tier-open { 50% { box-shadow: inset 0 0 0 1.5px var(--tier), 0 0 0 5px rgba(var(--tier-rgb), .14), 0 0 18px rgba(var(--tier-rgb), .5); } }
+.vs-task-row.has-tier.tier-all { background: linear-gradient(180deg, #f2d28a, #8fd6c4 50%, #c9a6f0) 0 0 / 4px 100% no-repeat, linear-gradient(90deg, rgba(201, 166, 240, .22), rgba(143, 214, 196, .1) 45%, rgba(242, 210, 138, .06) 80%); box-shadow: none; }
+.vs-task-row.has-tier.tier-all:hover { background: linear-gradient(180deg, #f2d28a, #8fd6c4 50%, #c9a6f0) 0 0 / 4px 100% no-repeat, linear-gradient(90deg, rgba(201, 166, 240, .3), rgba(143, 214, 196, .14) 45%, rgba(242, 210, 138, .08) 80%); }
+.vs-task-row.has-tier.tier-all .vs-task-status { color: #1f0b3a; background: conic-gradient(from 210deg, #f2d28a, #8fd6c4, #c9a6f0, #f2d28a); box-shadow: 0 0 0 3px rgba(201, 166, 240, .22), 0 0 14px rgba(201, 166, 240, .4); }
+.vs-task-row.has-tier.tier-all .vs-task-status .ic { fill: currentColor; stroke-width: 1.4; }
+html.motion-reduced .vs-task-row.has-tier .vs-task-status { animation: none; }
+
+/* 動画の画面の「学びのページ」の欄：級ごとの獲得条件の右に、一覧と同じ「クリア／未クリア／未解放」 */
+.vs-page-steps li { --tier-rgb: 242, 210, 138; --tier: #f2d28a; --tier-ink: #2b1f05; }
+.vs-page-steps li.tier-2 { --tier-rgb: 143, 214, 196; --tier: #8fd6c4; --tier-ink: #082a22; }
+.vs-page-steps li.tier-3 { --tier-rgb: 201, 166, 240; --tier: #c9a6f0; --tier-ink: #1f0b3a; }
+.vs-page-steps li.is-next { border: 1.5px solid var(--tier); background: rgba(var(--tier-rgb), .09); }
+.vs-page-steps li.is-done { border-color: rgba(var(--tier-rgb), .45); background: linear-gradient(90deg, rgba(var(--tier-rgb), .18), rgba(var(--tier-rgb), .04)); }
+.vs-page-steps .vs-tier-tag { display: inline-flex; align-items: center; justify-self: start; gap: 4px; padding: 2px 10px 2px 6px; border: 1.5px solid rgba(242, 234, 210, .78); border-radius: 999px; color: #f7f0dc; font-size: 12px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+/* 条件の文（.vs-page-steps span）の大きさ・薄さを、状態の札の中の文字に持ちこまない */
+.vs-page-steps li .vs-tier-tag span { font-size: inherit; line-height: inherit; opacity: 1; }
+.vs-page-steps li small.vs-tier-tag .ic { flex: none; width: 14px; height: 14px; stroke-width: 2.2; }
+.vs-page-steps .vs-tier-tag.is-clear { border-color: var(--tier); color: var(--tier-ink); background: var(--tier); }
+.vs-page-steps li small.vs-tier-tag.is-clear .ic { stroke-width: 2.8; }
+.vs-page-steps .vs-tier-tag.is-locked { border: 1px dashed rgba(220, 210, 190, .35); color: rgba(240, 232, 216, .7); }
 
 /* トピック・カテゴリー：すべて完了したら、緑の印と枠で示す */
 .vs-topic-check { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; color: #0c2b18; background: #7fd09a; }
@@ -570,7 +613,11 @@ html.motion-reduced .vs-complete-toggle.is-ready::after { opacity: .7; }
 @media (max-width: 650px) {
   .vs-menu-titleline { gap: 10px; }
   .vs-menu-asset-art { width: 52px; height: 52px; }
-  .vs-page-level i { min-width: 30px; }
+  /* スマートフォン：3つの印を同じ幅に並べ、級の名前と状態を2段にする */
+  .vs-page-level { display: flex; gap: 4px; }
+  .vs-tier { display: grid; flex: 1 1 0; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 3px; padding: 3px 4px 4px; border-radius: 9px; text-align: center; }
+  .vs-tier b { font-size: 13px; }
+  .vs-tier small { grid-column: 1 / -1; line-height: 1.25; }
 }
 
 /* エコーにページを与えたときの、本にページを挟む映像（この画面のまま、音つきで流す） */
