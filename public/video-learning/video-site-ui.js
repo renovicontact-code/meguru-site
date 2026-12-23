@@ -108,6 +108,7 @@
     if (window.location.hash !== '#lesson') window.history[replace ? 'replaceState' : 'pushState'](null, '', '#lesson')
     setView('home')
     catalog.openEntry(catalog.currentKey)
+    renderLessonCrumb()
   }
 
   // 物語の最初の動画を学習済みなら、一覧の1つ目の動画も完了にしておく（一度だけ。あとで未完了に戻すこともできる）
@@ -188,8 +189,9 @@
   function parseHash() {
     let value = ''
     try { value = decodeURIComponent(window.location.hash.slice(1)) } catch { value = '' }
-    const asset = value.match(/^asset=([a-z]+)$/)
-    if (asset && ASSET_IDS.includes(asset[1])) return { view: 'menu', asset: asset[1] }
+    // #asset=financial&category=3&topic=12 … パンくずリストのカテゴリー・トピック：一覧のその場所を開いて見せる
+    const asset = value.match(/^asset=([a-z]+)(?:&category=([^&]{1,64})(?:&topic=([^&]{1,64}))?)?$/)
+    if (asset && ASSET_IDS.includes(asset[1])) return { view: 'menu', asset: asset[1], category: asset[2] || '', topic: asset[3] || '' }
     // #task=12&quiz=2 … 動画の画面を開いて、その級のクイズを始める（動画の一覧のクイズのボタン）
     // #task=12&quiz=2&page=ECHO-V…-03 … そのページのクイズから始める（学びの書で選んだページ）
     const task = value.match(/^task=([A-Za-z0-9_-]{1,64})(?:&quiz=([123])(?:&page=(ECHO-V\d{6,}-\d{2}))?)?$/)
@@ -197,6 +199,7 @@
     // #quiz=ECHO-V…-01&stage=2 … 学びの書から、そのページのクイズへ（ページの動画を探して開く）
     const quiz = value.match(/^quiz=(ECHO-V\d{6,}-\d{2})&stage=([123])$/)
     if (quiz) return { view: 'quiz', bookId: quiz[1], stage: Number(quiz[2]) }
+    if (value === 'lesson') return { view: 'home', lesson: true }
     return { view: 'home' }
   }
 
@@ -232,6 +235,12 @@
     }
     if (next.view !== 'task') destroyPlayer()
     if (next.view === 'home') {
+      // ブラウザの「戻る」で物語の動画の画面（#lesson）へ戻ったとき：物語の途中なら、その動画の画面を開き直す
+      // （パンくずリストで一覧へ移ったあとに戻ったときなど。はじめから #lesson で開いたときは app.js が開いている）
+      if (next.lesson && storyInProgress() && document.getElementById('lesson')?.hidden) {
+        openStoryLesson({ replace: true })
+        return
+      }
       currentTask = null
       setView('home')
       return
@@ -239,11 +248,12 @@
     closeLessonIfOpen()
     data = site.read()
     if (next.view === 'menu') {
-      const restoring = currentAsset === next.asset || readRestore()?.asset === next.asset
+      const focus = next.category ? { category: next.category, topic: next.topic } : null
+      const restoring = !focus && (currentAsset === next.asset || readRestore()?.asset === next.asset)
       currentAsset = next.asset
       currentTask = null
       setView('menu')
-      renderMenu(restoring)
+      renderMenu(restoring, focus)
       return
     }
     const task = site.findTask(data, next.id)
@@ -253,7 +263,7 @@
       destroyPlayer()
       setView('task')
       taskRoot.innerHTML = `<div class="vs-missing panel" data-motion-item><h1 id="vs-task-title">タスクが見つかりません。</h1><p>削除されたか、まだ公開されていない動画です。</p><a class="secondary" href="#garden-home">学びの庭へ戻る</a></div>`
-      document.querySelector('[data-vs-task-name]').textContent = 'タスクが見つかりません'
+      setCrumb(taskSection, [{ label: 'タスクが見つかりません' }])
       return
     }
     const taskAsset = site.findCategory(data, task.categoryId)?.asset || currentAsset || 'financial'
@@ -295,6 +305,63 @@
     if (window.location.hash === target) route()
     else window.location.hash = target
     return true
+  }
+
+  // ─── パンくずリスト ───
+  // 動画会員サイトの階層（学びの庭 / 資産 / カテゴリー / トピック / 動画）を、各画面の上に出す。
+  // 先頭の「学びの庭」は index.html に置いたまま（物語の動画の画面では、app.js がこのリンクで資産を選ぶ画面へ戻す）、そのあとを描き直す
+  function setCrumb(section, items) {
+    const list = section?.querySelector('.video-breadcrumb ol')
+    if (!list) return
+    while (list.children.length > 1) list.lastElementChild.remove()
+    for (const item of items) {
+      const li = document.createElement('li')
+      const node = document.createElement(item.href ? 'a' : 'span')
+      if (item.href) node.href = item.href
+      else node.setAttribute('aria-current', 'page')
+      for (const [name, value] of Object.entries(item.attrs || {})) node.setAttribute(name, value)
+      node.textContent = item.label
+      if (!item.href) node.title = item.label
+      li.append(node)
+      list.append(li)
+    }
+  }
+
+  // 動画の上の階層：資産 / カテゴリー / トピック（トピックのない動画は、一覧と同じく「その他」）
+  function taskTrail(task) {
+    const category = task ? site.findCategory(data, task.categoryId) : null
+    const asset = assetInfo(category?.asset || currentAsset || ASSET_IDS[0])
+    const items = [{ label: asset.label, href: `#asset=${asset.id}` }]
+    if (!category) return items
+    const base = `#asset=${asset.id}&category=${encodeURIComponent(category.id)}`
+    items.push({ label: category.name, href: base })
+    const topics = site.topicsForCategory(data, category.id)
+    const topic = task.topicId !== null ? topics.find((item) => site.sameId(item.id, task.topicId)) : null
+    if (topic) items.push({ label: topic.name, href: `${base}&topic=${encodeURIComponent(topic.id)}` })
+    else if (topics.length) items.push({ label: 'その他', href: `${base}&topic=other` })
+    return items
+  }
+
+  // 物語の動画の画面：一覧で同じ動画のタスクの階層を出す。一覧にない動画（物語の続きの動画）は、開く前に見ていた資産の一覧へ戻れるようにする
+  function renderLessonCrumb() {
+    const lessonSection = document.getElementById('lesson')
+    const entry = storyEntry()
+    if (!lessonSection || !entry) return
+    const video = site.vimeo(entry.url || '')
+    const task = video ? data.tasks.find((item) => site.vimeo(item.vimeoEmbedCode)?.id === video.id) : null
+    const asset = currentAsset ? assetInfo(currentAsset) : null
+    const trail = task ? taskTrail(task) : asset ? [{ label: asset.label, href: `#asset=${asset.id}` }] : []
+    setCrumb(lessonSection, [...trail, { label: entry.title || '', attrs: { 'data-learning-title': '' } }])
+  }
+
+  // 一覧のカテゴリー・トピックの見出しを、ヘッダーの下に見えるところまで動かす。
+  // 一覧が現れる動き（少し下からずれて出る）の途中でも同じ位置になるよう、動きの影響を受けない offsetTop で測る
+  function scrollToItem(element) {
+    const header = document.querySelector('.video-site-header')
+    const offset = header && getComputedStyle(header).position === 'sticky' ? header.offsetHeight + 12 : 12
+    let top = -offset
+    for (let node = element; node; node = node.offsetParent) top += node.offsetTop
+    window.scrollTo({ top: Math.max(0, top), behavior: reduced() ? 'instant' : 'smooth' })
   }
 
   // ─── タスク一覧 ───
@@ -599,7 +666,7 @@
     return `<p class="vs-search-count">${results.length}件のタスク</p><div class="vs-topic is-plain is-results" data-motion-item><div class="vs-topic-tasks">${results.join('')}</div></div>`
   }
 
-  function renderMenu(restoring = false) {
+  function renderMenu(restoring = false, focus = null) {
     ownedBooksCache = null
     const asset = assetInfo(currentAsset)
     const categories = site.categoriesForAsset(data, asset.id)
@@ -615,7 +682,13 @@
       const upNext = openTasks.find((task) => !site.isCompleted(task.id) && isPlayable(task))
       nextUpId = upNext ? upNext.id : null
     }
-    if (restore?.asset === asset.id) {
+    if (focus) {
+      // パンくずリストのカテゴリー・トピックから来たとき：そのカテゴリー（とトピック）だけを開く
+      collapsed = new Map()
+      search = { query: '', status: 'all', topic: 'all' }
+      collapsed.set(`cat:${focus.category}`, false)
+      if (focus.topic) collapsed.set(`${focus.category}:${focus.topic}`, false)
+    } else if (restore?.asset === asset.id) {
       collapsed = new Map()
       for (const key of restore.open || []) collapsed.set(key, false)
     } else if (!restoring) {
@@ -640,6 +713,7 @@
     }
     menuSection.dataset.asset = asset.id
     document.querySelectorAll('[data-vs-asset-name]').forEach((element) => { element.textContent = asset.label })
+    setCrumb(menuSection, [{ label: asset.label }])
     const searching = Boolean(search.query.trim()) || search.status !== 'all' || search.topic !== 'all'
     menuRoot.innerHTML = `
       <header class="vs-menu-head" data-motion-item>
@@ -668,7 +742,15 @@
       </div>`
     if (topics.length) document.getElementById('vs-search-topic').value = search.topic
     bindMenu()
-    if (restore?.asset === asset.id && typeof restore.scrollY === 'number') {
+    if (focus) {
+      // # から開く場所の印を外す（読み込み直しや「戻る」で、もう一度その場所へ飛ばないように）
+      window.history.replaceState(null, '', `#asset=${asset.id}`)
+      const target = (focus.topic && menuRoot.querySelector(`[data-topic-key="${CSS.escape(`${focus.category}:${focus.topic}`)}"]`))
+        || menuRoot.querySelector(`[data-category-key="${CSS.escape(`cat:${focus.category}`)}"]`)
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      revealItems(menuRoot)
+      if (target) window.requestAnimationFrame(() => scrollToItem(target))
+    } else if (restore?.asset === asset.id && typeof restore.scrollY === 'number') {
       window.requestAnimationFrame(() => window.scrollTo({ top: restore.scrollY, behavior: 'instant' }))
     } else {
       window.scrollTo({ top: 0, behavior: 'instant' })
@@ -885,12 +967,10 @@
     const asset = assetInfo(category?.asset || currentAsset)
     const video = site.vimeo(task.vimeoEmbedCode)
     const watched = Boolean(site.taskProgress(task.id).videoWatchedAt)
-    const topic = task.topicId !== null ? site.findTopic(data, task.topicId) : null
     taskSection.dataset.asset = asset.id
     taskSection.dataset.taskId = String(task.id)
     document.querySelectorAll('[data-vs-asset-name]').forEach((element) => { element.textContent = asset.label })
-    document.querySelectorAll('[data-vs-asset-link]').forEach((element) => { element.href = `#asset=${asset.id}` })
-    document.querySelector('[data-vs-task-name]').textContent = task.title
+    setCrumb(taskSection, [...taskTrail(task), { label: task.title }])
     taskRoot.innerHTML = `
       <div class="vs-task-toolbar" data-motion-item>
         <a class="vs-back" href="#asset=${asset.id}" data-vs-back>${icon.left}<span>一覧へ戻る</span></a>
@@ -898,7 +978,6 @@
       </div>
       <div class="lesson-head vs-task-head" data-motion-item>
         <span class="vs-head-glints" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-        ${category ? `<p class="vs-task-category">${esc(category.name)}${topic ? ` ／ ${esc(topic.name)}` : ''}</p>` : ''}
         <h1 id="vs-task-title" tabindex="-1">${esc(task.title)}</h1>
       </div>
       ${video ? `<section class="lesson-media vs-video-block" aria-labelledby="vs-video-heading" data-motion-item>
@@ -2850,6 +2929,14 @@
       ownedBooksCache = null
     } catch { /* 古い中身のまま表示を続ける */ }
   }
+
+  // 物語の動画の画面を開いたとき（app.js が知らせる）と、はじめから開いているとき：パンくずリストを描く
+  window.addEventListener('meguru:lesson-opened', renderLessonCrumb)
+  if (!document.getElementById('lesson')?.hidden) renderLessonCrumb()
+  // 動画の画面からパンくずリストで移るときも、「一覧へ戻る」と同じく再生位置を残す
+  taskSection.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('.video-breadcrumb a')) void savePosition(true)
+  })
 
   window.MeguruVideoSiteUI = Object.freeze({ openAsset, route, storyGuide, tierGuide, celebrate: celebrateStory, stopVideoThen, openStoryQuiz, quizOpen: () => Boolean(quizSession) })
   syncStoryProgress()

@@ -831,6 +831,8 @@
     document.body.classList.add('is-video-player-open')
     lesson.hidden = false
     render()
+    // パンくずリスト（video-site-ui.js）を、開いた動画の階層にする
+    window.dispatchEvent(new CustomEvent('meguru:lesson-opened', { detail: { key: currentEntry.key } }))
     window.scrollTo({ top: 0, behavior: 'instant' })
     // 画面を移動したので、前の動画のために止めていたBGMを再開する。
     window.MeguruVideoBgm?.releaseVideoHold?.()
