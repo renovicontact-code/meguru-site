@@ -8,6 +8,7 @@
 //   アプリのない画面（動画の画面など）は、まとめの enabled（チャットルームが開いているか）にしたがう。
 // - パソコンでは、小窓の右上の「全画面」で画面いっぱいに広げられる（「元のサイズ」で戻す）。選んだ大きさは、この端末で覚えておく。
 //   全画面のあいだは、右下のボタンを隠し、後ろの画面は操作できないようにする（閉じるのは右上の「閉じる」か Esc）。
+// - スマホでは、小窓のルーム一覧で右へスライドしても閉じる。右へ抜ける動きは小窓の中でするので、ここでは後ろの画面を見せて、すぐ片づけるだけ。
 // - 小窓の中（iframe）では動かない。
 (() => {
   'use strict'
@@ -120,7 +121,7 @@
     try { frame.contentWindow.postMessage(message, window.location.origin) } catch { /* 小窓が閉じられていたら何もしない */ }
   }
 
-  function setOpen(next, { room = null } = {}) {
+  function setOpen(next, { room = null, slid = false } = {}) {
     if (next === open) {
       if (next && room) {
         if (frameReady) sendToFrame({ type: 'meguru-chat:show', room })
@@ -158,10 +159,12 @@
       setBehindInert(false)
       panel.setAttribute('aria-hidden', 'true')
       panel.classList.remove('is-shown')
+      panel.classList.remove('is-sliding')
       fab.setAttribute('aria-expanded', 'false')
       updateBadge()
+      if (slid) panel.classList.remove('is-visible') // もう右へ抜けているので、下へ下がる動きはしない
+      else closeTimer = window.setTimeout(() => panel.classList.remove('is-visible'), reducedMotion() ? 140 : 360)
       sendToFrame({ type: 'meguru-chat:hide' })
-      closeTimer = window.setTimeout(() => panel.classList.remove('is-visible'), reducedMotion() ? 140 : 360)
       if (panel.contains(document.activeElement) || document.activeElement === frame) fab.focus({ preventScroll: true })
     }
   }
@@ -226,7 +229,9 @@
         focusFrame()
       }
     } else if (type === 'meguru-chat:close') {
-      setOpen(false)
+      setOpen(false, { slid: event.data.slid === true })
+    } else if (type === 'meguru-chat:slide') {
+      panel.classList.toggle('is-sliding', open && event.data.on === true)
     } else if (type === 'meguru-chat:full') {
       setFull(event.data.full === true)
     }

@@ -1,16 +1,20 @@
 // どの画面からも開けるチャット（右下のボタン・public/meguru/floating-chat.js）の小窓の中身。
 // トップページと同じアプリを ?embed=chat で開き、チャットルーム（SalonLearning）だけを出す。
 // - 小窓の外（ボタンのある画面）とは postMessage でやりとりする（同じサイトの画面とだけ）。
-//   外へ：ready（開ける）・close（閉じてほしい）・full（全画面にしてほしい／元に戻してほしい。full: true/false）。
+//   外へ：ready（開ける）・close（閉じてほしい。slid: true なら、もう右へ抜け終わっている）・
+//         full（全画面にしてほしい／元に戻してほしい。full: true/false）・slide（右へスライド中か。on: true/false）。
 //   内へ：show（開いた。room があればそのルームへ）・hide（閉じた）・layout（パソコンで全画面にできるか canFull と、いま全画面か full）。
+// - スマホでは、ルーム一覧で右へスライドするとチャットごと閉じる（ルームの中で右へスライドすると、まず一覧へ戻る）。
 // - 音の設定・動きの設定・自分の名前とアイコンは、トップページと同じ保存を読む。名前とアイコンの設定は、すみかの設定で変える。
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import SalonLearning from './SalonLearning'
 import { loadSalonProfile, SALON_PROFILE_STORAGE_KEY } from '../lib/salon-profile'
 import type { SalonProfile } from '../lib/salon-profile'
 import { readSalonChatSummary, SALON_ROOMS, writeSalonChatSummary } from '../lib/salon-chat'
 import type { SalonRoomId } from '../lib/salon-chat'
 import { siteUrl } from '../lib/site-root'
+import { playSalonRoomSound } from '../lib/sound'
+import { useSwipeClose } from '../hooks/use-swipe-close'
 
 const SETTINGS_KEY = 'meguru-echo-prototype-v1'
 
@@ -32,6 +36,13 @@ function post(type: string, extra: Record<string, unknown> = {}) {
   } catch {
     // 外の画面がないときは何もしない
   }
+}
+
+// 右スライドで閉じられるのは、ルーム一覧が出ているとき。ルームから一覧へ抜けている途中（すぐ続けてスライドしたとき）も数える
+function roomListShown(root: HTMLElement | null) {
+  const shell = root?.querySelector<HTMLElement>('.discord-salon-shell')
+  if (!shell) return false
+  return shell.dataset.mobileView === 'rooms' || Boolean(shell.querySelector('.discord-chat.is-dragging-out'))
 }
 
 export default function ChatEmbed() {
@@ -72,6 +83,20 @@ export default function ChatEmbed() {
     return () => { window.removeEventListener('meguru:site-loader-hidden', ready); window.clearTimeout(fallback) }
   }, [])
 
+  const slideRef = useRef<HTMLDivElement>(null)
+  const resetSlide = useSwipeClose({
+    ref: slideRef,
+    enabled: !layout.canFull,
+    reduced: settings.reduced,
+    canStart: () => roomListShown(slideRef.current),
+    onSlide: (on) => {
+      document.documentElement.classList.toggle('is-chat-sliding', on)
+      post('slide', { on })
+    },
+    onCommit: () => playSalonRoomSound(settings.soundOn, 'back'),
+    onClose: () => post('close', { slid: true }),
+  })
+
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || event.source !== window.parent) return
@@ -81,6 +106,10 @@ export default function ChatEmbed() {
         const next = { canFull: data.canFull === true, full: data.canFull === true && data.full === true }
         setLayout((current) => current.canFull === next.canFull && current.full === next.full ? current : next)
         document.documentElement.classList.toggle('is-chat-full', next.full)
+        return
+      }
+      if (data.type === 'meguru-chat:hide') {
+        resetSlide()
         return
       }
       if (data.type === 'meguru-chat:show') {
@@ -104,7 +133,7 @@ export default function ChatEmbed() {
       window.removeEventListener('message', onMessage)
       window.removeEventListener('keydown', onKey)
     }
-  }, [])
+  }, [resetSlide])
 
   const changeProfile = useCallback((next: SalonProfile) => {
     setProfile(next)
@@ -112,18 +141,20 @@ export default function ChatEmbed() {
   }, [])
 
   return (
-    <SalonLearning
-      embedded
-      requestedRoom={requestedRoom}
-      windowControls={layout.canFull ? { full: layout.full, onToggleFull: () => post('full', { full: !layout.full }) } : null}
-      reduced={settings.reduced}
-      soundOn={settings.soundOn}
-      salonProfile={profile}
-      echoAvatar={echoAvatar}
-      onSalonProfileChange={changeProfile}
-      onOpenSettings={() => {}}
-      onClose={() => post('close')}
-      onComplete={() => {}}
-    />
+    <div className="chat-embed-slide" ref={slideRef}>
+      <SalonLearning
+        embedded
+        requestedRoom={requestedRoom}
+        windowControls={layout.canFull ? { full: layout.full, onToggleFull: () => post('full', { full: !layout.full }) } : null}
+        reduced={settings.reduced}
+        soundOn={settings.soundOn}
+        salonProfile={profile}
+        echoAvatar={echoAvatar}
+        onSalonProfileChange={changeProfile}
+        onOpenSettings={() => {}}
+        onClose={() => post('close')}
+        onComplete={() => {}}
+      />
+    </div>
   )
 }

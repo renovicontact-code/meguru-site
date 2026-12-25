@@ -22199,6 +22199,22 @@ html.motion-reduced .habitat-place-trigger-alert { animation: none; }
 .dragon-salon.is-embedded :is(.dragon-salon-header, .discord-channel-sidebar, .discord-channel-caption, .discord-channel-nav button, .discord-local-user, .discord-chat) {
   animation: none;
 }
+/* スマホの小窓：ルーム一覧で右へスライドすると、チャットごと右へ動いて閉じる（src/hooks/use-swipe-close.ts）。
+   動いているあいだは、小窓の地の色を消して、後ろに元の画面を見せる */
+.chat-embed-slide {
+  position: fixed;
+  inset: 0;
+}
+@media (max-width: 640px) {
+  .chat-embed-slide { touch-action: pan-y pinch-zoom; }
+}
+html.is-chat-sliding,
+html.is-chat-sliding body,
+html.is-chat-sliding #root { background: transparent !important; }
+html.is-chat-sliding .chat-embed-slide {
+  will-change: transform;
+  box-shadow: -14px 0 36px rgba(4, 2, 20, .5);
+}
 
 /* チャット：文字の読みやすさを優先する。
    あずまやの絵は、強くぼかして暗く沈め、色の雰囲気だけ残す（葉や木目の模様が文字の後ろに出ないように）。

@@ -781,6 +781,8 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
 
   const handleSwipeStart = (event: ReactPointerEvent<HTMLElement>) => {
     if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return
+    // 一覧へ抜けている途中の指は、もうルームのスライドに使わない
+    if (swipeOutTimer.current) return
     swipeStart.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId }
   }
 
@@ -840,6 +842,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
   }
 
   const handleSwipeCancel = () => {
+    if (!swipeStart.current) return
     swipeStart.current = null
     setIsSwipeDragging(false)
     setDragOffset(0)
@@ -859,7 +862,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     if (!element) return
     const touchStart = (event: TouchEvent) => {
       const touch = event.touches[0]
-      if (!touch) return
+      if (!touch || swipeOutTimer.current) return
       swipeStart.current = { x: touch.clientX, y: touch.clientY, pointerId: touch.identifier }
     }
     const touchMove = (event: TouchEvent) => {
