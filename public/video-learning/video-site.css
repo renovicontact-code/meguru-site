@@ -528,6 +528,8 @@ html.motion-reduced .vs-reveal-wait { opacity: 1; transform: none; }
 .vs-to-top { position: fixed; z-index: 90; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 8px 15px 8px 11px; border: 1px solid rgba(242, 210, 138, .42); border-radius: 999px; color: #f2ead2; background: rgba(7, 24, 44, .94); box-shadow: 0 10px 26px rgba(0, 0, 0, .42); font-size: 13px; letter-spacing: .04em; opacity: 0; transform: translateY(14px) scale(.9); transition: opacity .24s ease-out, transform .32s cubic-bezier(.22, 1, .36, 1), border-color .2s; overflow: hidden; isolation: isolate; }
 .vs-to-top[hidden] { display: none; }
 .vs-to-top.is-visible { opacity: 1; transform: none; }
+/* 右下にチャットのボタン（../meguru/floating-chat.js）があるときは、その上に置く */
+html.has-meguru-chat .vs-to-top { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 70px); }
 .vs-to-top:hover { border-color: rgba(242, 210, 138, .8); }
 .vs-to-top.is-visible:hover { transform: translateY(-2px); }
 .vs-to-top .ic { width: 18px; height: 18px; }

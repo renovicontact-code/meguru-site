@@ -31,6 +31,8 @@
     'meguru-salon-chat-seen-v1', 'meguru-quadrant2-v1',
   ])
   const SCENE_KEY = /^meguru-scene\d+-progress-v1$/
+  // 同期しないが、会員ごとの内容なので、別の会員の記録を消すときに一緒に消す鍵（チャットの未読のまとめ・通知を出した印）
+  const LOCAL_MEMBER_KEYS = new Set(['meguru-salon-chat-summary-v1', 'meguru-salon-chat-toasted-v1'])
   // ほかの端末で変わっても、この画面を読み込み直さなくてよい鍵（再生位置・既読の印など。画面が古くても困らない）
   const QUIET = new Set(['meguru-video-playback-v1', 'meguru-video-seen-v1', 'meguru-salon-chat-seen-v1'])
   // 急いで送らなくてよい鍵（動画の再生中に数秒ごとに変わる）。ほかの変更と一緒に送るか、ページを離れるとき・3分おきに送る
@@ -47,6 +49,17 @@
   const LOGOUT_WAIT = 8000 // ログアウトの前に、未送信の記録を送り切るまで待つ長さ
   const GENRES = ['financial', 'human', 'relationship', 'experience']
   const ECHO_BOOK = /^(financial|human|relationship|experience)-[123]$/
+
+  // 右下のチャットの小窓（同じサイトのページを ?embed=chat で中に開いたもの。floating-chat.js）。
+  // 小窓は、開いている画面（親）と同じ端末の記録を使う「従う側」：読み込み時にサーバーの記録で localStorage や控えを書きかえない
+  // （親の画面が覚えている内容と、控えの版がずれて、ほかの端末の変更を上書きしないように）。全員共通の学びのページも入れ直さない。
+  // 小窓で変えた鍵（チャットの既読など）は、ふつうのページと同じく送る。読み込み直すときは、親の画面ごと読み込み直す
+  let embedded = false
+  try { embedded = window.top !== window && /[?&]embed=chat(?:&|$)/.test(window.location.search) && window.top.location.origin === window.location.origin } catch { embedded = false }
+  const reloadPage = () => {
+    if (embedded) { try { window.top.location.reload(); return } catch { /* 親に届かなければ、小窓だけ */ } }
+    window.location.reload()
+  }
 
   const m = boot.member
   const member = Object.freeze({ id: m.id, loginId: String(m.loginId || ''), name: String(m.name || ''), role: m.role === 'admin' ? 'admin' : 'member' })
@@ -114,7 +127,7 @@
 
   // 会員の記録をこの端末から消す（別の会員がログインしたとき・ログアウトしたとき）。端末の設定などは残す
   function wipeLocal() {
-    if (ls) for (const key of keysOf(ls)) if (key === META_KEY || isSynced(key)) put(key, null)
+    if (ls) for (const key of keysOf(ls)) if (key === META_KEY || isSynced(key) || LOCAL_MEMBER_KEYS.has(key)) put(key, null)
     try { for (const key of keysOf(window.sessionStorage)) if (key && key.startsWith('meguru-')) window.sessionStorage.removeItem(key) } catch { /* 次へ */ }
     try { window.indexedDB.deleteDatabase('meguru-notify') } catch { /* 通知の控えは次の読み込みで作り直される */ }
   }
@@ -191,6 +204,8 @@
   function applyBoot() {
     const progress = isObject(boot.progress) ? boot.progress : {}
     const content = isObject(boot.content) ? boot.content : {}
+    // チャットの小窓：親の画面がこの会員の控えをもう作っていれば、そのまま使う（サーバーの記録で書きかえない）
+    if (embedded && ownMeta()) return true
     let meta = loadMeta()
     if (meta && meta.memberId !== member.id) {
       wipeLocal() // 別の会員の記録が残っている端末。前の人の記録を見せない・混ぜない
@@ -322,7 +337,7 @@
       if (Date.now() - last < 10000) return
       window.sessionStorage.setItem(MEMBER_RELOAD, String(Date.now()))
     } catch { return }
-    window.location.reload()
+    reloadPage()
   }
 
   // lazy … 急がない鍵（再生位置など）だけの変更。ほかの変更の送信がすでに決まっていれば、それと一緒に送る
@@ -585,7 +600,7 @@
       window.sessionStorage.setItem(REFRESH_AT, String(Date.now()))
       window.sessionStorage.setItem(NOTICE, 'ほかの端末での変更を読み込みました。')
     } catch { return }
-    window.location.reload()
+    reloadPage()
   }
 
   // タブを隠したとき・ページを離れるときは、待たずに送る
@@ -822,6 +837,8 @@
   function receiveBooks(books, rev) {
     if (!bound || stopped || !Array.isArray(books)) return false
     latestBooks = { books, rev }
+    // チャットの小窓では入れ直さない（学びの書は親の画面が持っている。次に親の画面を開いたときに入る）
+    if (embedded) return true
     const meta = ownMeta()
     if (!meta) return false
     const raw = rawGet(ARCHIVE_KEY)

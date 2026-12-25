@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router'
 import './App.css'
 import Sanctuary, { fluidBlend } from './components/Sanctuary'
 import { sanctuaryArtRect, sanctuaryCoverPositionY } from './lib/sanctuary-cover'
-import { SALON_CHAT_BACKDROP } from './lib/salon-chat'
+import { SALON_CHAT_BACKDROP, writeSalonChatSummary } from './lib/salon-chat'
 import Quadrant2List from './components/Quadrant2List'
 import CreateBook from './components/CreateBook'
 import Library from './components/Library'
@@ -765,6 +765,18 @@ export default function App() {
     void refreshNotificationSubscription()
   }, [])
 
+  // どの画面からも開けるチャット（右下のボタン・public/meguru/floating-chat.js）：
+  // チャットルームが開いているか（すみかの＋のチャットルームと同じ条件）と、未読のまとめを書いておく（動画の画面などでも読む）。
+  // ボタンを出すのは、物語・オープニング・ほかの画面（設定やチャットルームそのものなど）が重なっていないときだけ
+  const chatEnabled = videoLearningCompleted || dragonCompanion || eggReceived || evolutionStage > 0
+  useEffect(() => {
+    writeSalonChatSummary({ enabled: chatEnabled, echoAvatar: { src: echoAvatar.src, label: echoAvatar.label } })
+  }, [chatEnabled, echoAvatar.src, echoAvatar.label])
+  const floatingChatOn = chatEnabled && !openingVisible && !overlayOpen && !showNotifyPrompt
+  useEffect(() => {
+    document.documentElement.dataset.meguruChat = floatingChatOn ? 'on' : 'off'
+  }, [floatingChatOn])
+
   // 通知：はじめてすみかを開いたとき（ほかの画面が重なっていないとき）に、通知をオンにしてもらうお願いを出す
   const notifyPromptChecked = useRef(false)
   useEffect(() => {
@@ -877,6 +889,18 @@ export default function App() {
       setSalonProfileStorageError('保存領域を利用できないため、サロン設定はこの画面を閉じるまでの一時表示です。画像を減らすか、ブラウザの保存設定をご確認ください。')
     }
   }, [salonProfile, needsPlayerName])
+
+  // 右下のチャットの小窓（別の画面として開く）でアイコンなどを変えたら、この画面のサロンの設定も新しくする
+  // （この画面が覚えている古い設定で、あとから上書きしないように）
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== SALON_PROFILE_STORAGE_KEY || event.newValue === null) return
+      const next = loadSalonProfile()
+      setSalonProfile((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next))
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   const goHome = useCallback(() => {
     setFinancialVitalityReaction(null)

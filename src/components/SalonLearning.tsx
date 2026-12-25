@@ -291,9 +291,13 @@ type SalonLearningProps = {
   onOpenSettings: () => void
   onClose: () => void
   onComplete: (draft: SalonLearningDraft) => void
+  /** どの画面からも開ける小窓（右下のボタン）の中で開くとき：「すみかへ戻る」は「閉じる」に、学びの書をつくる入口と設定は出さない */
+  embedded?: boolean
+  /** 小窓の外（通知）から、開くルームを指定する。nonce を変えると同じルームでも開きなおす */
+  requestedRoom?: { id: SalonRoomId; nonce: number } | null
 }
 
-export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvatar, onSalonProfileChange, onOpenSettings, onClose, onComplete }: SalonLearningProps) {
+export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvatar, onSalonProfileChange, onOpenSettings, onClose, onComplete, embedded = false, requestedRoom = null }: SalonLearningProps) {
   // スワイプのネイティブリスナーからも最新の設定で鳴らせるよう、ref経由で読む。
   const soundOnRef = useRef(soundOn)
   soundOnRef.current = soundOn
@@ -428,6 +432,8 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
+      // 押した Esc はここで使った（チャットの小窓では、小窓まで閉じない）
+      event.preventDefault()
       const messageId = reactionPickerFor
       setReactionPickerFor(null)
       window.requestAnimationFrame(() => {
@@ -702,6 +708,15 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     setMobileView('chat')
   }
 
+  // 小窓の外の通知から開いたとき：そのルームを開く
+  const openRoomRef = useRef(openRoom)
+  openRoomRef.current = openRoom
+  useEffect(() => {
+    if (!requestedRoom || !ROOMS.some((room) => room.id === requestedRoom.id)) return
+    setLearningMode(false)
+    openRoomRef.current(requestedRoom.id)
+  }, [requestedRoom])
+
   const closeMobileRoom = () => {
     playSound('back')
     if (swipeOutTimer.current) {
@@ -828,7 +843,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
   }, [learningMode])
 
   return (
-    <main className={`dragon-salon ${learningMode ? 'is-learning' : 'is-room-lobby is-discord-salon'}`} aria-labelledby="dragon-salon-title">
+    <main className={`dragon-salon ${learningMode ? 'is-learning' : 'is-room-lobby is-discord-salon'}${embedded ? ' is-embedded' : ''}`} aria-labelledby="dragon-salon-title">
       <FluidSceneArtwork
         className="dragon-salon-backdrop"
         landscapeSrc={siteUrl(SALON_CHAT_BACKDROP)}
@@ -839,12 +854,18 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
         {learningMode ? (
           <button type="button" className="back-button" onClick={() => { playSound('back'); setLearningMode(false); setMobileView('rooms') }}><ArrowLeft size={18} /> ルーム一覧へ戻る</button>
         ) : (
-          <button type="button" className="back-button" onClick={() => { playSound('back'); onClose() }}><ArrowLeft size={18} /> すみかへ戻る</button>
+          embedded ? (
+            <button type="button" className="back-button dragon-salon-close" onClick={() => { playSound('back'); onClose() }} aria-label="チャットを閉じて、元の画面に戻る"><X size={18} aria-hidden="true" /> 閉じる</button>
+          ) : (
+            <button type="button" className="back-button" onClick={() => { playSound('back'); onClose() }}><ArrowLeft size={18} /> すみかへ戻る</button>
+          )
         )}
         <span id="dragon-salon-title">めぐるマネーサロン</span>
-        <button type="button" className="dragon-salon-settings" onClick={onOpenSettings} aria-label="サロンの名前とアイコンを設定" title="名前・ロール・アイコン設定">
-          <Settings2 size={18} strokeWidth={1.7} aria-hidden="true" /><span>名前・アイコン</span>
-        </button>
+        {!embedded && (
+          <button type="button" className="dragon-salon-settings" onClick={onOpenSettings} aria-label="サロンの名前とアイコンを設定" title="名前・ロール・アイコン設定">
+            <Settings2 size={18} strokeWidth={1.7} aria-hidden="true" /><span>名前・アイコン</span>
+          </button>
+        )}
       </header>
 
       {learningMode ? (
@@ -1267,7 +1288,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                   </Fragment>
                 )
               })}
-              {selectedRoom.id === 'share' && (
+              {selectedRoom.id === 'share' && !embedded && (
                 <div className="discord-learning-embed">
                   <BookOpen size={24} strokeWidth={1.4} aria-hidden="true" />
                   <div><strong>学びの書をつくる</strong><p>コンテンツの要点を読んで、自分の言葉で綴じます。</p></div>

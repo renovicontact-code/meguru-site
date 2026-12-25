@@ -1,0 +1,164 @@
+/* どの画面からも開けるチャット（floating-chat.js）：右下の丸いボタン・新着の通知・チャットの小窓。
+   色はトップページの＋のメニューの「チャットルーム」（紫）に合わせる。
+   パソコン：ボタンの上に小窓が浮かぶ（後ろの画面も操作できる）。スマホ：下から画面いっぱいにせり上がる。 */
+.meguru-chat-dock {
+  --mc-a: #bba1ff;
+  --mc-b: #6744d4;
+  --mc-ink: #f6f1ff;
+  --mc-bottom: max(18px, env(safe-area-inset-bottom));
+  --mc-right: max(18px, env(safe-area-inset-right));
+  position: fixed;
+  z-index: 92;
+  right: 0;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  font-family: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.meguru-chat-dock[hidden] { display: none; }
+
+/* ---- 丸いボタン ---- */
+.meguru-chat-fab {
+  position: fixed;
+  right: var(--mc-right);
+  bottom: var(--mc-bottom);
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .42);
+  border-radius: 50%;
+  color: var(--mc-ink);
+  background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, .34), transparent 46%), linear-gradient(150deg, var(--mc-a), var(--mc-b));
+  box-shadow: 0 12px 28px rgba(28, 12, 74, .46), 0 0 0 5px rgba(160, 120, 255, .16);
+  cursor: pointer;
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s, background .3s;
+  animation: meguru-chat-fab-in .42s cubic-bezier(.22, 1, .36, 1) both;
+}
+.meguru-chat-fab:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 16px 32px rgba(28, 12, 74, .52), 0 0 0 7px rgba(160, 120, 255, .2); }
+.meguru-chat-fab:active { transform: scale(.94); }
+.meguru-chat-fab:focus-visible { outline: 3px solid #fff4d6; outline-offset: 3px; }
+.meguru-chat-fab-icon { grid-area: 1 / 1; display: grid; place-items: center; transition: opacity .2s, transform .28s cubic-bezier(.22, 1, .36, 1); }
+.meguru-chat-fab-icon svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.meguru-chat-fab-icon.is-close { opacity: 0; transform: rotate(-90deg) scale(.6); }
+.meguru-chat-dock.is-open .meguru-chat-fab-icon.is-chat { opacity: 0; transform: rotate(90deg) scale(.6); }
+.meguru-chat-dock.is-open .meguru-chat-fab-icon.is-close { opacity: 1; transform: none; }
+.meguru-chat-dock.is-open .meguru-chat-fab { background: linear-gradient(150deg, #4a3a8c, #2a2160); }
+@keyframes meguru-chat-fab-in { from { opacity: 0; transform: translateY(18px) scale(.7); } }
+
+/* 未読の数（メンションがあるときは @ をつける） */
+.meguru-chat-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 2px solid #1a1440;
+  border-radius: 999px;
+  color: #fff;
+  background: #e5484d;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  animation: meguru-chat-badge-in .5s cubic-bezier(.34, 1.56, .64, 1) both;
+}
+.meguru-chat-badge[hidden] { display: none; }
+.meguru-chat-badge.is-mention { background: #ff7a45; }
+.meguru-chat-dock.is-open .meguru-chat-badge { display: none; }
+@keyframes meguru-chat-badge-in { from { transform: scale(0); } }
+
+/* ---- 新着の通知（ボタンの上） ---- */
+.meguru-chat-toast {
+  position: fixed;
+  right: var(--mc-right);
+  bottom: calc(var(--mc-bottom) + 72px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: min(320px, calc(100vw - 36px));
+  border: 1px solid rgba(187, 161, 255, .55);
+  border-radius: 16px 16px 6px 16px;
+  color: #f3eefe;
+  background: linear-gradient(160deg, rgba(42, 30, 92, .97), rgba(20, 16, 52, .97));
+  box-shadow: 0 16px 34px rgba(8, 4, 28, .5);
+  opacity: 0;
+  transform: translateY(10px) scale(.96);
+  transform-origin: bottom right;
+  transition: opacity .24s ease-out, transform .3s cubic-bezier(.22, 1, .36, 1);
+}
+.meguru-chat-toast[hidden] { display: none; }
+.meguru-chat-toast.is-shown { opacity: 1; transform: none; }
+.meguru-chat-toast:not(.is-shown) { pointer-events: none; }
+.meguru-chat-toast.is-mention { border-color: rgba(255, 160, 110, .75); }
+.meguru-chat-toast-open { display: grid; gap: 4px; min-width: 0; padding: 12px 4px 12px 14px; border: 0; color: inherit; background: none; font: inherit; text-align: left; cursor: pointer; }
+.meguru-chat-toast-room { color: #cbb8ff; font-size: 12px; font-weight: 700; letter-spacing: .04em; }
+.meguru-chat-toast.is-mention .meguru-chat-toast-room { color: #ffb48a; }
+.meguru-chat-toast-body { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; line-height: 1.55; }
+.meguru-chat-toast-author { margin-right: .5em; font-weight: 800; }
+.meguru-chat-toast-text { color: rgba(243, 238, 254, .88); }
+.meguru-chat-toast-close { align-self: start; display: grid; place-items: center; width: 40px; height: 40px; margin: 2px 2px 0 0; padding: 0; border: 0; border-radius: 50%; color: rgba(243, 238, 254, .7); background: none; cursor: pointer; }
+.meguru-chat-toast-close:hover { color: #fff; background: rgba(255, 255, 255, .08); }
+.meguru-chat-toast-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.meguru-chat-toast-open:focus-visible, .meguru-chat-toast-close:focus-visible { outline: 2px solid #fff4d6; outline-offset: -2px; border-radius: 12px; }
+
+/* ---- チャットの小窓 ---- */
+.meguru-chat-panel {
+  position: fixed;
+  right: var(--mc-right);
+  bottom: calc(var(--mc-bottom) + 72px);
+  display: none;
+  width: min(420px, calc(100vw - 36px));
+  height: min(700px, calc(100dvh - var(--mc-bottom) - 96px));
+  overflow: hidden;
+  border: 1px solid rgba(187, 161, 255, .45);
+  border-radius: 20px;
+  background: #0d1430;
+  box-shadow: 0 24px 60px rgba(4, 2, 20, .58), 0 0 0 1px rgba(0, 0, 0, .2);
+  opacity: 0;
+  transform: translateY(18px) scale(.92);
+  transform-origin: bottom right;
+  transition: opacity .22s ease-out, transform .34s cubic-bezier(.22, 1, .36, 1);
+}
+.meguru-chat-panel.is-visible { display: block; }
+.meguru-chat-panel.is-shown { opacity: 1; transform: none; }
+.meguru-chat-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0d1430; opacity: 0; transition: opacity .2s ease-out; }
+.meguru-chat-panel.is-ready .meguru-chat-frame { opacity: 1; }
+.meguru-chat-loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; color: rgba(236, 228, 255, .78); font-size: 14px; letter-spacing: .04em; }
+.meguru-chat-panel.is-ready .meguru-chat-loading { display: none; }
+.meguru-chat-loading[hidden], .meguru-chat-failed[hidden] { display: none; }
+.meguru-chat-failed { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; color: rgba(236, 228, 255, .86); font-size: 14px; text-align: center; }
+.meguru-chat-retry { min-height: 44px; padding: 10px 20px; border: 1px solid rgba(187, 161, 255, .6); border-radius: 999px; color: #fff; background: linear-gradient(150deg, var(--mc-a), var(--mc-b)); font: inherit; font-weight: 700; cursor: pointer; }
+.meguru-chat-retry:focus-visible { outline: 3px solid #fff4d6; outline-offset: 3px; }
+.meguru-chat-spinner { width: 30px; height: 30px; border: 3px solid rgba(187, 161, 255, .25); border-top-color: var(--mc-a); border-radius: 50%; animation: meguru-chat-spin .9s linear infinite; }
+@keyframes meguru-chat-spin { to { transform: rotate(360deg); } }
+
+/* スマホ：下から画面いっぱいにせり上がる。閉じるのは小窓の上の「閉じる」（ボタンは小窓の下に隠れる） */
+@media (max-width: 640px) {
+  .meguru-chat-panel {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    opacity: 1;
+    transform: translateY(100%);
+    transition: transform .36s cubic-bezier(.22, 1, .36, 1);
+    z-index: 1;
+  }
+  .meguru-chat-panel.is-shown { transform: none; }
+  html.meguru-chat-open, html.meguru-chat-open body { overflow: hidden !important; }
+  .meguru-chat-dock.is-open .meguru-chat-fab { opacity: 0; pointer-events: none; visibility: hidden; }
+  .meguru-chat-fab { width: 54px; height: 54px; }
+  .meguru-chat-toast { bottom: calc(var(--mc-bottom) + 66px); }
+}
+
+/* 動きを減らす設定：開く・閉じるは、ふわっと出すだけ */
+html.motion-reduced .meguru-chat-fab, html.motion-reduced .meguru-chat-badge { animation: none; }
+html.motion-reduced .meguru-chat-panel, html.motion-reduced .meguru-chat-toast { transform: none !important; transition: opacity .12s linear; }
+html.motion-reduced .meguru-chat-panel:not(.is-shown) { opacity: 0; }
+html.motion-reduced .meguru-chat-spinner { animation-duration: 2.4s; }
+@media print { .meguru-chat-dock { display: none !important; } }

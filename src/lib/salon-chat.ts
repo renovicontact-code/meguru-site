@@ -254,6 +254,7 @@ export function markSalonRoomSeen(roomId: SalonRoomId) {
     return
   }
   window.dispatchEvent(new Event(SALON_CHAT_SEEN_EVENT))
+  writeSalonChatSummary()
 }
 
 export type SalonUnreadMessage = {
@@ -298,4 +299,59 @@ export function salonChatUnreadMentions(selfName = loadSalonProfile().displayNam
   for (const room of SALON_ROOMS) rooms[room.id] = 0
   for (const message of salonChatUnreadMessages(selfName)) if (message.mentionsYou) rooms[message.roomId] += 1
   return rooms
+}
+
+// ---------- どの画面からも開けるチャット（右下のボタン）に渡す、未読のまとめ ----------
+// 右下のボタン（public/meguru/floating-chat.js）は React の外で動くので、未読の数と、通知に出す1件を
+// localStorage に書いておく。トップページ（すみか）を開いたときと、既読が変わったときに書きなおす。
+// enabled：チャットルームが開いているか（最初の動画を学び終えたか）。トップページだけが知っているので、書かないときは前の値を残す。
+// echoAvatar：自分のアイコンの既定（いまのエコーの顔）。チャットの小窓で自分の投稿に使う。
+
+export const SALON_CHAT_SUMMARY_KEY = 'meguru-salon-chat-summary-v1'
+/** まとめを書きなおしたときに window へ送るイベント（同じ画面の右下のボタンを更新するため） */
+export const SALON_CHAT_SUMMARY_EVENT = 'meguru-salon-chat-summary'
+
+export type SalonChatSummary = {
+  version: 1
+  updatedAt: string
+  enabled: boolean
+  count: number
+  mentions: number
+  /** 通知に出す1件：自分あてのメンションがあればその最新、なければ未読の最新 */
+  latest: { roomId: SalonRoomId; roomName: string; messageId: string; author: string; text: string; mentionsYou: boolean } | null
+  echoAvatar?: { src: string; label: string }
+}
+
+export function readSalonChatSummary(): SalonChatSummary | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SALON_CHAT_SUMMARY_KEY) || 'null')
+    return saved && typeof saved === 'object' && saved.version === 1 ? saved as SalonChatSummary : null
+  } catch {
+    return null
+  }
+}
+
+export function writeSalonChatSummary(extra: { enabled?: boolean; echoAvatar?: { src: string; label: string } } = {}) {
+  let unread: SalonUnreadMessage[] = []
+  try { unread = salonChatUnreadMessages() } catch { unread = [] }
+  const previous = readSalonChatSummary()
+  const pick = [...unread].reverse().find((message) => message.mentionsYou) ?? unread[unread.length - 1] ?? null
+  const next: SalonChatSummary = {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    enabled: extra.enabled ?? previous?.enabled ?? false,
+    count: unread.length,
+    mentions: unread.filter((message) => message.mentionsYou).length,
+    latest: pick ? { roomId: pick.roomId, roomName: pick.roomName, messageId: pick.messageId, author: pick.author, text: pick.text.slice(0, 140), mentionsYou: pick.mentionsYou } : null,
+    echoAvatar: extra.echoAvatar ?? previous?.echoAvatar,
+  }
+  const same = previous && previous.enabled === next.enabled && previous.count === next.count && previous.mentions === next.mentions
+    && previous.latest?.messageId === next.latest?.messageId && previous.echoAvatar?.src === next.echoAvatar?.src && previous.echoAvatar?.label === next.echoAvatar?.label
+  if (same) return
+  try {
+    localStorage.setItem(SALON_CHAT_SUMMARY_KEY, JSON.stringify(next))
+  } catch {
+    return
+  }
+  window.dispatchEvent(new Event(SALON_CHAT_SUMMARY_EVENT))
 }
