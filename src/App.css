@@ -22137,3 +22137,65 @@ html.motion-reduced .habitat-weak-dragon-whisper.is-placed.is-expired { animatio
 }
 html.motion-reduced .habitat-place-pill-alert,
 html.motion-reduced .habitat-place-trigger-alert { animation: none; }
+
+/* 右下のチャットの小窓（パソコン）：右上に「全画面／元のサイズ」と「閉じる」を並べる。閉じるがいちばん端（すぐ押せる） */
+.dragon-salon.has-window-controls .dragon-salon-header {
+  min-height: 60px;
+  padding: 10px 12px 10px 18px;
+}
+.dragon-salon.has-window-controls .dragon-salon-header > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dragon-salon-window {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.dragon-salon-window-button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 0 11px;
+  border: 1px solid var(--salon-line-strong, rgba(238, 214, 159, 0.34));
+  border-radius: 999px;
+  background: rgba(7, 24, 44, 0.72);
+  color: var(--salon-paper, #f3ead6);
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 180ms ease-out, color 180ms ease-out, background-color 180ms ease-out;
+}
+.dragon-salon-window-button svg { flex: 0 0 auto; color: var(--salon-gold, #f2d28a); }
+.dragon-salon-window-button:hover {
+  border-color: var(--salon-gold, #f2d28a);
+  background: rgba(242, 210, 138, 0.1);
+  color: var(--salon-gold, #f2d28a);
+}
+.dragon-salon-window-button:focus-visible { outline: 3px solid #fff4d6; outline-offset: 2px; }
+/* 閉じる：少しだけ目立たせる（紫のチャットボタンと同じ色） */
+.dragon-salon-window-button.is-window-close {
+  border-color: rgba(187, 161, 255, 0.62);
+  background: linear-gradient(150deg, rgba(187, 161, 255, 0.28), rgba(103, 68, 212, 0.4));
+}
+.dragon-salon-window-button.is-window-close svg { color: #e6dcff; }
+.dragon-salon-window-button.is-window-close:hover {
+  border-color: #d9ccff;
+  background: linear-gradient(150deg, rgba(187, 161, 255, 0.42), rgba(103, 68, 212, 0.58));
+  color: #fff;
+}
+.dragon-salon-window-button.is-window-close:hover svg { color: #fff; }
+/* 小窓の中では、最初に入るときの動き（ルーム一覧や会話がふわっと出る）をしない。
+   小窓は読み込み終わってから開くので見えず、全画面と元のサイズを切りかえて幅が変わったときに、会話が一度消えてしまうため */
+.dragon-salon.is-embedded :is(.dragon-salon-header, .discord-channel-sidebar, .discord-channel-caption, .discord-channel-nav button, .discord-local-user, .discord-chat) {
+  animation: none;
+}

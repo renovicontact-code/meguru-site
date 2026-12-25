@@ -1,7 +1,8 @@
 // どの画面からも開けるチャット（右下のボタン・public/meguru/floating-chat.js）の小窓の中身。
 // トップページと同じアプリを ?embed=chat で開き、チャットルーム（SalonLearning）だけを出す。
 // - 小窓の外（ボタンのある画面）とは postMessage でやりとりする（同じサイトの画面とだけ）。
-//   外へ：ready（開ける）・close（閉じてほしい）。内へ：show（開いた。room があればそのルームへ）・hide（閉じた）。
+//   外へ：ready（開ける）・close（閉じてほしい）・full（全画面にしてほしい／元に戻してほしい。full: true/false）。
+//   内へ：show（開いた。room があればそのルームへ）・hide（閉じた）・layout（パソコンで全画面にできるか canFull と、いま全画面か full）。
 // - 音の設定・動きの設定・自分の名前とアイコンは、トップページと同じ保存を読む。名前とアイコンの設定は、すみかの設定で変える。
 import { useCallback, useEffect, useState } from 'react'
 import SalonLearning from './SalonLearning'
@@ -24,10 +25,10 @@ function readSettings() {
 
 const isRoom = (value: unknown): value is SalonRoomId => typeof value === 'string' && SALON_ROOMS.some((room) => room.id === value)
 
-function post(type: string) {
+function post(type: string, extra: Record<string, unknown> = {}) {
   if (window.parent === window) return
   try {
-    window.parent.postMessage({ type: `meguru-chat:${type}` }, window.location.origin)
+    window.parent.postMessage({ ...extra, type: `meguru-chat:${type}` }, window.location.origin)
   } catch {
     // 外の画面がないときは何もしない
   }
@@ -40,6 +41,16 @@ export default function ChatEmbed() {
   const [requestedRoom, setRequestedRoom] = useState<{ id: SalonRoomId; nonce: number } | null>(() => {
     const room = new URLSearchParams(window.location.search).get('room')
     return isRoom(room) ? { id: room, nonce: 1 } : null
+  })
+  // 外の画面の広さ（パソコンなら全画面にできる）と、いま全画面か
+  // （最初の表示から合わせるため、同じサイトの外の画面の幅と、覚えている大きさを先に読む。あとで外から layout が届く）
+  const [layout, setLayout] = useState(() => {
+    try {
+      const canFull = window.parent !== window && !window.parent.matchMedia('(max-width: 640px)').matches
+      return { canFull, full: canFull && JSON.parse(localStorage.getItem('meguru-chat-full-v1') || 'false') === true }
+    } catch {
+      return { canFull: false, full: false }
+    }
   })
 
   useEffect(() => {
@@ -64,8 +75,14 @@ export default function ChatEmbed() {
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || event.source !== window.parent) return
-      const data = event.data as { type?: unknown; room?: unknown } | null
+      const data = event.data as { type?: unknown; room?: unknown; canFull?: unknown; full?: unknown } | null
       if (!data || typeof data.type !== 'string') return
+      if (data.type === 'meguru-chat:layout') {
+        const next = { canFull: data.canFull === true, full: data.canFull === true && data.full === true }
+        setLayout((current) => current.canFull === next.canFull && current.full === next.full ? current : next)
+        document.documentElement.classList.toggle('is-chat-full', next.full)
+        return
+      }
       if (data.type === 'meguru-chat:show') {
         setSettings(readSettings())
         setProfile(loadSalonProfile())
@@ -98,6 +115,7 @@ export default function ChatEmbed() {
     <SalonLearning
       embedded
       requestedRoom={requestedRoom}
+      windowControls={layout.canFull ? { full: layout.full, onToggleFull: () => post('full', { full: !layout.full }) } : null}
       reduced={settings.reduced}
       soundOn={settings.soundOn}
       salonProfile={profile}

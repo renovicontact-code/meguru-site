@@ -20,6 +20,8 @@ import {
   Radio,
   Reply,
   Send,
+  Maximize2,
+  Minimize2,
   Settings2,
   SmilePlus,
   Trash2,
@@ -295,9 +297,11 @@ type SalonLearningProps = {
   embedded?: boolean
   /** 小窓の外（通知）から、開くルームを指定する。nonce を変えると同じルームでも開きなおす */
   requestedRoom?: { id: SalonRoomId; nonce: number } | null
+  /** 小窓をパソコンで開いているとき：右上に「全画面／元のサイズ」と「閉じる」を並べる（スマホは左上の「閉じる」だけ） */
+  windowControls?: { full: boolean; onToggleFull: () => void } | null
 }
 
-export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvatar, onSalonProfileChange, onOpenSettings, onClose, onComplete, embedded = false, requestedRoom = null }: SalonLearningProps) {
+export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvatar, onSalonProfileChange, onOpenSettings, onClose, onComplete, embedded = false, requestedRoom = null, windowControls = null }: SalonLearningProps) {
   // スワイプのネイティブリスナーからも最新の設定で鳴らせるよう、ref経由で読む。
   const soundOnRef = useRef(soundOn)
   soundOnRef.current = soundOn
@@ -843,7 +847,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
   }, [learningMode])
 
   return (
-    <main className={`dragon-salon ${learningMode ? 'is-learning' : 'is-room-lobby is-discord-salon'}${embedded ? ' is-embedded' : ''}`} aria-labelledby="dragon-salon-title">
+    <main className={`dragon-salon ${learningMode ? 'is-learning' : 'is-room-lobby is-discord-salon'}${embedded ? ' is-embedded' : ''}${embedded && windowControls ? ' has-window-controls' : ''}${windowControls?.full ? ' is-window-full' : ''}`} aria-labelledby="dragon-salon-title">
       <FluidSceneArtwork
         className="dragon-salon-backdrop"
         landscapeSrc={siteUrl(SALON_CHAT_BACKDROP)}
@@ -855,12 +859,35 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
           <button type="button" className="back-button" onClick={() => { playSound('back'); setLearningMode(false); setMobileView('rooms') }}><ArrowLeft size={18} /> ルーム一覧へ戻る</button>
         ) : (
           embedded ? (
-            <button type="button" className="back-button dragon-salon-close" onClick={() => { playSound('back'); onClose() }} aria-label="チャットを閉じて、元の画面に戻る"><X size={18} aria-hidden="true" /> 閉じる</button>
+            windowControls ? null : <button type="button" className="back-button dragon-salon-close" onClick={() => { playSound('back'); onClose() }} aria-label="チャットを閉じて、元の画面に戻る"><X size={18} aria-hidden="true" /> 閉じる</button>
           ) : (
             <button type="button" className="back-button" onClick={() => { playSound('back'); onClose() }}><ArrowLeft size={18} /> すみかへ戻る</button>
           )
         )}
         <span id="dragon-salon-title">めぐるマネーサロン</span>
+        {embedded && windowControls && !learningMode && (
+          <div className="dragon-salon-window" role="group" aria-label="チャットの窓">
+            <button
+              type="button"
+              className="dragon-salon-window-button dragon-salon-full"
+              onClick={windowControls.onToggleFull}
+              aria-label={windowControls.full ? 'チャットを元のサイズに戻す' : 'チャットを全画面で表示する'}
+              title={windowControls.full ? '元のサイズに戻す' : '全画面で表示'}
+            >
+              {windowControls.full ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
+              <span>{windowControls.full ? '元のサイズ' : '全画面'}</span>
+            </button>
+            <button
+              type="button"
+              className="dragon-salon-window-button dragon-salon-close is-window-close"
+              onClick={() => { playSound('back'); onClose() }}
+              aria-label="チャットを閉じて、元の画面に戻る"
+              title="閉じる（Esc）"
+            >
+              <X size={18} aria-hidden="true" /><span>閉じる</span>
+            </button>
+          </div>
+        )}
         {!embedded && (
           <button type="button" className="dragon-salon-settings" onClick={onOpenSettings} aria-label="サロンの名前とアイコンを設定" title="名前・ロール・アイコン設定">
             <Settings2 size={18} strokeWidth={1.7} aria-hidden="true" /><span>名前・アイコン</span>

@@ -136,6 +136,31 @@
 .meguru-chat-spinner { width: 30px; height: 30px; border: 3px solid rgba(187, 161, 255, .25); border-top-color: var(--mc-a); border-radius: 50%; animation: meguru-chat-spin .9s linear infinite; }
 @keyframes meguru-chat-spin { to { transform: rotate(360deg); } }
 
+/* パソコンの全画面：画面いっぱいに広げる。右下のボタンは隠す（閉じるのは小窓の右上の「閉じる」か Esc）。
+   開いているあいだに切りかえたときだけ、右下を起点に大きさがなめらかに変わる（is-resizing） */
+@media (min-width: 641px) {
+  .meguru-chat-dock.is-full .meguru-chat-panel {
+    right: 0;
+    bottom: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    border-color: transparent;
+    border-radius: 0;
+    box-shadow: none;
+    transform-origin: center;
+  }
+  .meguru-chat-dock.is-full .meguru-chat-panel:not(.is-shown) { transform: scale(.97); }
+  .meguru-chat-panel.is-resizing {
+    transition: opacity .22s ease-out, transform .34s cubic-bezier(.22, 1, .36, 1),
+      width .4s cubic-bezier(.22, 1, .36, 1), height .4s cubic-bezier(.22, 1, .36, 1),
+      right .4s cubic-bezier(.22, 1, .36, 1), bottom .4s cubic-bezier(.22, 1, .36, 1),
+      border-radius .4s cubic-bezier(.22, 1, .36, 1), border-color .4s, box-shadow .4s;
+  }
+  .meguru-chat-dock.is-full.is-open .meguru-chat-fab { opacity: 0; visibility: hidden; pointer-events: none; }
+  html.meguru-chat-full, html.meguru-chat-full body { overflow: hidden !important; }
+}
+
 /* スマホ：下から画面いっぱいにせり上がる。閉じるのは小窓の上の「閉じる」（ボタンは小窓の下に隠れる） */
 @media (max-width: 640px) {
   .meguru-chat-panel {

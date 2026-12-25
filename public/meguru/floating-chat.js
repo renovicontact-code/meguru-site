@@ -6,6 +6,8 @@
 // - ボタンを出すとき：トップページのアプリがある画面は、アプリが <html data-meguru-chat="on"> にしたときだけ
 //   （チャットルームが開いていて、物語・オープニング・ほかの画面が重なっていないとき）。
 //   アプリのない画面（動画の画面など）は、まとめの enabled（チャットルームが開いているか）にしたがう。
+// - パソコンでは、小窓の右上の「全画面」で画面いっぱいに広げられる（「元のサイズ」で戻す）。選んだ大きさは、この端末で覚えておく。
+//   全画面のあいだは、右下のボタンを隠し、後ろの画面は操作できないようにする（閉じるのは右上の「閉じる」か Esc）。
 // - 小窓の中（iframe）では動かない。
 (() => {
   'use strict'
@@ -18,6 +20,7 @@
   const SUMMARY_EVENT = 'meguru-salon-chat-summary'
   const TOASTED_KEY = 'meguru-salon-chat-toasted-v1'
   const SETTINGS_KEY = 'meguru-echo-prototype-v1'
+  const FULL_KEY = 'meguru-chat-full-v1' // パソコンで全画面にしておくか（この端末だけの好み）
   const script = document.currentScript
   const siteRoot = new URL('../', script && script.src ? script.src : window.location.href)
   const embedUrl = (room) => {
@@ -84,7 +87,10 @@
   let summary = readSummary()
   let readyTimer = 0
   let frameRoom = null // 小窓を作ったときに開くよう頼んだルーム（開けずに「もう一度開く」を押したときに、また頼む）
-  let inertOn = [] // スマホで小窓を開いているあいだ、後ろの画面を操作できないようにした要素
+  let inertOn = [] // スマホ・全画面で小窓を開いているあいだ、後ろの画面を操作できないようにした要素
+  let fullPref = readJson(FULL_KEY, false) === true
+  let resizeTimer = 0
+  const fullNow = () => fullPref && !phone()
 
   // ---------- 小窓 ----------
   // しばらく待っても開けなかったとき（ログインが切れていた・通信が止まったなど）は、もう一度開くボタンを出す
@@ -133,7 +139,7 @@
       }
       dock.classList.add('is-open')
       document.documentElement.classList.add('meguru-chat-open')
-      setBehindInert(phone())
+      applyLayout()
       panel.setAttribute('aria-hidden', 'false')
       fab.setAttribute('aria-expanded', 'true')
       fab.setAttribute('aria-label', 'チャットを閉じる')
@@ -148,6 +154,7 @@
     } else {
       dock.classList.remove('is-open')
       document.documentElement.classList.remove('meguru-chat-open')
+      document.documentElement.classList.remove('meguru-chat-full')
       setBehindInert(false)
       panel.setAttribute('aria-hidden', 'true')
       panel.classList.remove('is-shown')
@@ -172,7 +179,30 @@
     fab.inert = true
     inertOn.push(fab)
   }
-  window.matchMedia('(max-width: 640px)').addEventListener?.('change', () => { if (open) setBehindInert(phone()) })
+  window.matchMedia('(max-width: 640px)').addEventListener?.('change', applyLayout)
+
+  // 小窓の大きさ（パソコン：右下の小窓／全画面。スマホ：いつも画面いっぱい）を画面と小窓の中に反映する
+  function applyLayout() {
+    const full = fullNow()
+    dock.classList.toggle('is-full', full)
+    document.documentElement.classList.toggle('meguru-chat-full', full && open)
+    panel.setAttribute('aria-modal', open && (full || phone()) ? 'true' : 'false')
+    if (open) setBehindInert(phone() || full)
+    sendToFrame({ type: 'meguru-chat:layout', canFull: !phone(), full })
+  }
+
+  // 全画面にする・元に戻す（開いているあいだに切りかえるときだけ、大きさを動かす）
+  function setFull(next) {
+    if (phone() || next === fullPref) { applyLayout(); return }
+    fullPref = next
+    try { window.localStorage.setItem(FULL_KEY, JSON.stringify(next)) } catch { /* 覚えられなくても、この画面では切りかえる */ }
+    window.clearTimeout(resizeTimer)
+    if (open && !reducedMotion()) {
+      panel.classList.add('is-resizing')
+      resizeTimer = window.setTimeout(() => panel.classList.remove('is-resizing'), 460)
+    }
+    applyLayout()
+  }
 
   function focusFrame() {
     window.setTimeout(() => {
@@ -189,6 +219,7 @@
       window.clearTimeout(readyTimer)
       failed.hidden = true
       panel.classList.add('is-ready')
+      applyLayout()
       if (open) {
         sendToFrame({ type: 'meguru-chat:show', room: pendingRoom })
         pendingRoom = null
@@ -196,6 +227,8 @@
       }
     } else if (type === 'meguru-chat:close') {
       setOpen(false)
+    } else if (type === 'meguru-chat:full') {
+      setFull(event.data.full === true)
     }
   })
 
@@ -322,5 +355,6 @@
     open: (room) => { if (visibleNow()) setOpen(true, { room: room || null }) },
     close: () => setOpen(false),
     isOpen: () => open,
+    isFull: () => open && fullNow(),
   })
 })()
