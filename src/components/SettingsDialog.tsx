@@ -268,6 +268,8 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, sanctuaryB
                 </div>
               </div>
 
+              {/* 曲が1曲だけのあいだは、選ぶものがないので出さない */}
+              {SANCTUARY_BGM_TRACK_COUNT > 1 && (
               <div className="settings-preference-row settings-bgm-row">
                 <div className="settings-preference-icon" aria-hidden="true"><Music size={20} /></div>
                 <div className="settings-preference-copy">
@@ -298,6 +300,7 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, sanctuaryB
                   })}
                 </div>
               </div>
+              )}
 
               <div className="settings-preference-row">
                 <div className="settings-preference-icon" aria-hidden="true"><Sparkles size={20} /></div>

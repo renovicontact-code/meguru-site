@@ -64,12 +64,39 @@ function sitePages(): Plugin {
   }
 }
 
+// 動画・音声のファイルの大きさを dist/media-sizes.json に書き出す（キーはサイト内のパス）。
+// Worker は Range リクエスト（iPhone の Safari などの部分読み込み）に、ファイル全体をメモリに読まずに
+// 必要な範囲だけを流して返すため、この大きさを使う（静的アセットの応答からは大きさが分からないことがある）。
+// 拡張子は worker/index.js の MEDIA_PATTERN とそろえる。
+const MEDIA_FILE_PATTERN = /\.(mp4|webm|mp3)$/i
+
+function mediaSizes(): Plugin {
+  return {
+    name: 'meguru-media-sizes',
+    apply: 'build',
+    closeBundle() {
+      const outDir = path.resolve(__dirname, 'dist')
+      if (!fs.existsSync(outDir)) return
+      const sizes: Record<string, number> = {}
+      const walk = (dir: string) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name)
+          if (entry.isDirectory()) walk(full)
+          else if (MEDIA_FILE_PATTERN.test(entry.name)) sizes['/' + path.relative(outDir, full).split(path.sep).join('/')] = fs.statSync(full).size
+        }
+      }
+      walk(outDir)
+      fs.writeFileSync(path.join(outDir, 'media-sizes.json'), JSON.stringify(sizes))
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   // 相対パスで出力するので、ドメイン直下でもサブディレクトリでも dist/ をそのまま置ける
   base: './',
   // JS/CSS はすべて HTML に内包する（配信先で dist/assets が欠落しても画面が真っ白にならないように）
-  plugins: [react(), viteSingleFile(), sitePages()],
+  plugins: [react(), viteSingleFile(), sitePages(), mediaSizes()],
   server: {
     // Claude Code のプレビューなどが空きポートを PORT で渡してきたら、それに従う
     port: Number(process.env.PORT) || 3000,

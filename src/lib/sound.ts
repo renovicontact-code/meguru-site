@@ -38,13 +38,14 @@ export function bgmOutputGain(volume: number, base: number) {
 }
 
 let sharedContext: AudioContext | null = null
-// トップページ（すみか）のBGMの一覧。設定画面の「トップページのBGM」に、この順で並ぶ。
+// トップページ（すみか）のBGMの一覧。2曲以上あるときだけ、設定画面の「トップページのBGM」に、この順で並ぶ。
 // 曲を増やすときは、public/audio/sanctuary/ にファイルを置き、ここに1行足すだけでよい（id は保存に使うので、あとから変えない）。
 // base：曲ごとの基準音量。旧すみかBGM（-17.0 LUFS・基準0.273）と同じ聴こえ方になるよう、曲のラウドネスから補正する
-// （01: -15.0 LUFS → 0.217、02: -14.6 LUFS → 0.207。-17 LUFS の曲なら 0.273 が目安）。
+// （-17 LUFS の曲なら 0.273。base = 0.273 × 10^((-17 − 曲のLUFS) / 20)）。
+// 2026年12月：提供のジャズ（約29分・1曲を通しでくり返す）に差し替え、それまでの2曲は削除した。
+// 元の MP3（256kbps・56MB）は静的ファイルの上限（1ファイル25MiB）を超えるので、112kbps に変換し、-1dB 下げて -16.6 LUFS → 0.261。
 export const SANCTUARY_BGM_TRACKS = [
-  { id: 'sanctuary-01', title: 'すみかの曲1', file: 'sanctuary-bgm-01.mp3', base: 0.217 },
-  { id: 'sanctuary-02', title: 'すみかの曲2', file: 'sanctuary-bgm-02.mp3', base: 0.207 },
+  { id: 'sanctuary-jazz', title: 'エコーのすみか（ジャズ）', file: 'echo-sumika-jazz.mp3', base: 0.261 },
 ] as const satisfies ReadonlyArray<{ id: string; title: string; file: string; base: number }>
 
 // 「おまかせ」は、全部の曲をかわるがわる流す（最初の一曲はランダム、以降は直前と違う曲。2曲なら交互）。

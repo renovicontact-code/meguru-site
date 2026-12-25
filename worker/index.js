@@ -388,7 +388,71 @@ async function serveVideoSiteData(request, env, url) {
   return finish(new Response(body, { headers }), request)
 }
 
-// 動画・音声（Range リクエストへの対応。下の処理はこれまでと同じ）
+// 動画・音声のファイルの大きさ（ビルド時に vite.config.ts の mediaSizes が dist/media-sizes.json に書き出す）。
+// 同じ公開のあいだはファイルが変わらないので、Worker の中で一度だけ読む。読めなければ空（下の読み込み方式に戻る）。
+let mediaSizesPromise = null
+function mediaSizeOf(request, env, pathname) {
+  if (!mediaSizesPromise) {
+    mediaSizesPromise = env.ASSETS.fetch(new Request(new URL('/media-sizes.json', request.url)))
+      .then((response) => (response.ok ? response.json() : {}))
+      .catch(() => ({}))
+  }
+  return mediaSizesPromise.then((sizes) => {
+    let key = pathname
+    try { key = decodeURIComponent(pathname) } catch { /* そのまま */ }
+    const size = sizes?.[key] ?? sizes?.[pathname]
+    return Number.isSafeInteger(size) && size > 0 ? size : null
+  })
+}
+
+// bytes=… の指定から、返す範囲を決める（範囲外なら null）
+function rangeBounds(match, size) {
+  let start
+  let end
+  if (match[1] === '') {
+    // bytes=-500 … 末尾の 500 バイト
+    const suffix = Number(match[2])
+    start = suffix ? Math.max(0, size - suffix) : size
+    end = size - 1
+  } else {
+    start = Number(match[1])
+    end = match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1)
+  }
+  return start >= size || end < start ? null : { start, end }
+}
+
+// ファイル全体の流れから、start〜end の部分だけを取り出して流す（メモリに全体をためない）
+function sliceBody(body, start, end) {
+  const reader = body.getReader()
+  let offset = 0
+  return new ReadableStream({
+    async pull(controller) {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) {
+          controller.close()
+          return
+        }
+        const chunkStart = offset
+        offset += value.byteLength
+        if (offset <= start) continue
+        const from = Math.max(0, start - chunkStart)
+        const to = Math.min(value.byteLength, end + 1 - chunkStart)
+        if (to > from) controller.enqueue(value.subarray(from, to))
+        if (offset > end) {
+          controller.close()
+          reader.cancel().catch(() => {})
+        }
+        return
+      }
+    },
+    cancel(reason) {
+      return reader.cancel(reason)
+    },
+  })
+}
+
+// 動画・音声（Range リクエストへの対応）
 async function mediaResponse(request, env) {
   const range = request.headers.get('Range')
   if (request.method !== 'GET' || !range) {
@@ -405,30 +469,37 @@ async function mediaResponse(request, env) {
     return withMediaHeaders(asset)
   }
 
-  // Worker からは静的アセットのサイズ（Content-Length）が見えないので、いったん読み込んで切り出す。
-  // 対象の動画・音声は最大でも 10 MB 程度なので、メモリ（128 MB）に十分収まる。
-  const data = await asset.arrayBuffer()
-  const size = data.byteLength
-  let start
-  let end
-  if (match[1] === '') {
-    // bytes=-500 … 末尾の 500 バイト
-    const suffix = Number(match[2])
-    start = suffix ? Math.max(0, size - suffix) : size
-    end = size - 1
-  } else {
-    start = Number(match[1])
-    end = match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1)
-  }
-  if (start >= size || end < start) {
-    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
+  const out = new Headers(asset.headers)
+  out.set('Accept-Ranges', 'bytes')
+
+  // 大きさが分かるとき（ふつうはこちら）：必要な範囲だけを流して返す。
+  // トップページのBGM（約23MB・約29分）のような長い音声でも、毎回ファイル全体をメモリに読まずに済む。
+  const listed = Number(asset.headers.get('Content-Length'))
+  const knownSize = Number.isSafeInteger(listed) && listed > 0 ? listed : await mediaSizeOf(request, env, new URL(request.url).pathname)
+  if (knownSize && asset.body && typeof FixedLengthStream === 'function') {
+    const bounds = rangeBounds(match, knownSize)
+    if (!bounds) {
+      asset.body.cancel().catch(() => {})
+      return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${knownSize}` } })
+    }
+    const length = bounds.end - bounds.start + 1
+    const { readable, writable } = new FixedLengthStream(length)
+    sliceBody(asset.body, bounds.start, bounds.end).pipeTo(writable).catch(() => {})
+    out.set('Content-Range', `bytes ${bounds.start}-${bounds.end}/${knownSize}`)
+    out.set('Content-Length', String(length))
+    return new Response(readable, { status: 206, headers: out })
   }
 
-  const out = new Headers(asset.headers)
-  out.set('Content-Range', `bytes ${start}-${end}/${size}`)
-  out.set('Accept-Ranges', 'bytes')
+  // 大きさが分からないとき：いったん全体を読み込んで切り出す（メモリ 128 MB に収まる大きさのファイルだけ）
+  const data = await asset.arrayBuffer()
+  const size = data.byteLength
+  const bounds = rangeBounds(match, size)
+  if (!bounds) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
+  }
+  out.set('Content-Range', `bytes ${bounds.start}-${bounds.end}/${size}`)
   out.delete('Content-Length')
-  return new Response(data.slice(start, end + 1), { status: 206, headers: out })
+  return new Response(data.slice(bounds.start, bounds.end + 1), { status: 206, headers: out })
 }
 
 function withMediaHeaders(response) {
