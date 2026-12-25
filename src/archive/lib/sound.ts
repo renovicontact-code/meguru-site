@@ -1,3 +1,5 @@
+import learningBookOpenUrl from '@/assets/audio/learning-book-open.mp3'
+
 let audioContext: AudioContext | null = null
 let masterGain: GainNode | null = null
 let soundVolume = 1
@@ -230,4 +232,82 @@ export function playSound(kind: ArchiveSoundKind, volume = soundVolume) {
   } catch {
     // Audio is optional; all visual states remain complete without it.
   }
+}
+
+// 学びの書がひらくときの音：オープニングの絵本で、封がとけて表紙がひらくときの音と同じもの
+// （opening-sfx.mp3 の open〔0.4 秒から 4.0 秒〕と、動きを減らすときの open-reduced〔4.8 秒から 2.3 秒〕を切りだして並べたファイル）。
+// 大きさもオープニングと同じ（効果音の 0.56）。学びのページの音の大きさ（×MASTER_BOOST と音量の設定）を通すので、そのぶん割り戻す
+const BOOK_OPEN_SPRITES = { open: [0, 4.0], 'open-reduced': [4.5, 2.3] } as const
+const BOOK_OPEN_GAIN = 0.56 / MASTER_BOOST
+let bookOpenBuffer: Promise<AudioBuffer | null> | null = null
+let bookOpenVoice: { source: AudioBufferSourceNode; gain: GainNode } | null = null
+
+// 閉じた本を見せているあいだに読みこんでおく（タップしてから読むと、絵より遅れて鳴る）
+export function preloadBookOpenSound() {
+  if (bookOpenBuffer) return
+  try {
+    if (!audioContext) audioContext = new AudioContext()
+    const context = audioContext
+    bookOpenBuffer = fetch(learningBookOpenUrl)
+      .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
+      .then((data) => context.decodeAudioData(data))
+      .catch(() => {
+        bookOpenBuffer = null
+        return null
+      })
+  } catch {
+    bookOpenBuffer = null
+  }
+}
+
+// 本がひらきはじめたとき（タップ・スライドをはなしたとき）に鳴らす。delay：封がとける瞬間まであと何秒か
+// （指で表紙を持ちあげてからはなしたときは、もう過ぎているので負。そのぶん途中から鳴らす）
+export function playBookOpenSound(reduced: boolean, delay: number, volume = soundVolume) {
+  try {
+    setSoundVolume(volume)
+    const context = getContext()
+    preloadBookOpenSound()
+    const pending = bookOpenBuffer
+    if (!pending) return
+    const asked = context.currentTime
+    void pending.then((buffer) => {
+      if (!buffer || context.state === 'closed') return
+      stopBookOpenSound(0.05)
+      const [head, length] = BOOK_OPEN_SPRITES[reduced ? 'open-reduced' : 'open']
+      // 封がとける時刻（target）を過ぎていたら、そのぶん途中から鳴らす（読みこみを待った秒も、遅れとして数える）
+      const target = asked + delay
+      const now = context.currentTime
+      const late = Math.max(0, now - target)
+      if (late > length - 0.3) return
+      const start = Math.max(now, target)
+      const source = context.createBufferSource()
+      const gain = context.createGain()
+      source.buffer = buffer
+      gain.gain.setValueAtTime(late > 0.02 ? 0 : BOOK_OPEN_GAIN, start)
+      // 途中から鳴らすときは、0.03 秒で入る（「ぷつっ」とならないように）
+      if (late > 0.02) gain.gain.linearRampToValueAtTime(BOOK_OPEN_GAIN, start + 0.03)
+      source.connect(gain)
+      gain.connect(getMaster(context))
+      source.start(start, head + late, length - late)
+      const voice = { source, gain }
+      bookOpenVoice = voice
+      source.onended = () => { if (bookOpenVoice === voice) bookOpenVoice = null }
+    })
+  } catch {
+    // 音は飾り。鳴らせなくても、本はそのままひらく
+  }
+}
+
+// 飛ばしたときなど：鳴っているひらく音を seconds 秒で消す
+export function stopBookOpenSound(seconds = 0.2) {
+  const voice = bookOpenVoice
+  if (!voice || !audioContext) return
+  bookOpenVoice = null
+  try {
+    const now = audioContext.currentTime
+    voice.gain.gain.cancelScheduledValues(now)
+    voice.gain.gain.setValueAtTime(voice.gain.gain.value, now)
+    voice.gain.gain.linearRampToValueAtTime(0, now + seconds)
+    voice.source.stop(now + seconds + 0.02)
+  } catch { /* もう止まっている */ }
 }

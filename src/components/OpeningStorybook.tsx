@@ -2435,9 +2435,14 @@ type LearningBookOpeningProps = {
   /** スキップのボタンを押したとき（学びのページのボタンの音と光の輪を出す。この演出は学びのページの画面の外に置くため、画面のボタンの音と輪が自動では出ない）。
    *  point：押した場所（キー操作で押したときは null） */
   onSkipButton?: (point: { x: number; y: number } | null) => void
+  /** 本がひらきはじめたとき（タップ・スライドをはなしたとき・Enter）。オープニングと同じ表紙がひらく音を鳴らす。
+   *  delay：封がとける瞬間（物語の OPEN_UNLOCK 秒）まであと何秒か（指で表紙を持ちあげたあとは負になる） */
+  onOpenStart?: (delay: number) => void
+  /** 飛ばしたとき（スキップのボタン・Esc）：鳴っている音を消す */
+  onSkipped?: () => void
 }
 
-export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, onSkipButton }: LearningBookOpeningProps) {
+export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, onSkipButton, onOpenStart, onSkipped }: LearningBookOpeningProps) {
   const hold = reduced ? LEARNING_REDUCED_HOLD : LEARNING_HOLD
   const until = reduced ? LEARNING_REDUCED_UNTIL : LEARNING_UNTIL
   const [view, setView] = useState<BookView>(() => deriveBookView(hold, reduced, null))
@@ -2454,8 +2459,8 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
   const pointerRef = useRef<LearningPointer | null>(null)
   // 終わり（または飛ばしたとき）に薄れはじめた時刻・薄れる秒・そのときの不透明度
   const exitRef = useRef<{ at: number; seconds: number; from: number } | null>(null)
-  const callbacks = useRef({ onReveal, onDone })
-  useEffect(() => { callbacks.current = { onReveal, onDone } })
+  const callbacks = useRef({ onReveal, onDone, onOpenStart, onSkipped })
+  useEffect(() => { callbacks.current = { onReveal, onDone, onOpenStart, onSkipped } })
 
   // 本の絵を読みこんでから見せる（表紙のない数フレームを見せない）
   useEffect(() => {
@@ -2485,13 +2490,18 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
     exitRef.current = { at: performance.now(), seconds, from: Number.isFinite(opacity) ? opacity : 1 }
     callbacks.current.onReveal()
   }, [])
-  const skip = useCallback(() => leave(LEARNING_SKIP_FADE), [leave])
+  const skip = useCallback(() => {
+    if (!exitRef.current) callbacks.current.onSkipped?.()
+    leave(LEARNING_SKIP_FADE)
+  }, [leave])
 
   // ひらく：いまの時刻（閉じた姿、または指で持ちあげたところ）から、ふつうの速さで進める
   const open = useCallback(() => {
     if (!readyRef.current || exitRef.current || clockRef.current.phase === 'play') return
     clockRef.current = { phase: 'play', from: timeRef.current, at: performance.now() }
     setOpening(true)
+    // 物語と同じく、封がとける瞬間に表紙がひらく音（このあと時計はふつうの速さで進むので、残りの秒がそのまま待つ秒）
+    callbacks.current.onOpenStart?.(OPEN_UNLOCK - timeRef.current)
   }, [])
 
   useEffect(() => {
