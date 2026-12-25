@@ -289,9 +289,9 @@ body.is-embed-open { overflow: hidden; }
 .vs-page-sealed .ic { flex: none; width: 15px; height: 15px; margin-top: 4px; }
 .vs-page .video-learning-error { grid-column: 1 / -1; margin: 0; }
 /* 1つの動画に学びのページが複数あるとき：ページごとの題名と獲得した段階 */
-/* ページが何枚かある動画：一覧を横いっぱいに広げ、ボタンは一覧の下に並べる */
-.vs-page.has-list { grid-template-columns: 1fr; }
-.vs-page.has-list .vs-page-actions { justify-content: flex-start; }
+/* 初級〜上級の行があるとき（ページが1枚の動画も）：行を横いっぱいに広げて縦に並べ、ボタンは行の下に並べる */
+.vs-page.has-list, .vs-page.is-stacked { grid-template-columns: 1fr; }
+.vs-page.has-list .vs-page-actions, .vs-page.is-stacked .vs-page-actions { justify-content: flex-start; }
 /* 学びのページのない動画（管理表で0テーマと決めた動画）：控えめな1行だけ */
 .vs-page.is-none { grid-template-columns: 1fr; border-color: rgba(242, 210, 138, .18); background: var(--vs-panel); }
 .vs-page.is-none h2 { color: rgba(242, 210, 138, .75); }
@@ -849,7 +849,7 @@ html.motion-reduced .vs-quiz *, html.motion-reduced .vs-quiz-card, html.motion-r
 .vs-tier-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 10px; border: 0; border-radius: inherit; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
 .vs-tier-row:focus-visible { outline: 2px solid var(--tier); outline-offset: 2px; }
 .vs-page-steps .vs-tier-cond { min-width: 0; font-size: 13px; line-height: 1.6; }
-.vs-tier-cond em { display: inline-block; margin-right: 7px; padding: 0 7px; border-radius: 999px; color: var(--tier); background: rgba(var(--tier-rgb), .16); font-size: 11.5px; font-style: normal; font-weight: 700; letter-spacing: .06em; line-height: 1.7; vertical-align: .08em; }
+.vs-tier-cond em { display: inline-block; margin-right: 7px; white-space: nowrap; padding: 0 7px; border-radius: 999px; color: var(--tier); background: rgba(var(--tier-rgb), .16); font-size: 11.5px; font-style: normal; font-weight: 700; letter-spacing: .06em; line-height: 1.7; vertical-align: .08em; }
 .vs-tier-cond strong { color: var(--tier); font-variant-numeric: tabular-nums; }
 .vs-page-steps .vs-tier-progress { display: inline-flex; align-items: center; gap: 9px; font-size: inherit; line-height: 1; }
 .vs-page-steps .vs-tier-meter { display: inline-flex; align-items: center; gap: 4px; font-size: inherit; line-height: 1; }

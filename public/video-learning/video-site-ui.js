@@ -1110,7 +1110,7 @@
           <p>この動画には、「学びのページ」はありません。</p>
         </div>
         <p class="video-learning-error" id="vs-acquire-error" role="alert"></p>
-      </section>` : `<section class="panel vs-page${page.owned ? ' is-owned' : ''}${page.pages.length > 1 ? ' has-list' : ''}" aria-labelledby="vs-page-title" data-motion-item>
+      </section>` : `<section class="panel vs-page${page.owned ? ' is-owned' : ''}${page.pages.length > 1 ? ' has-list' : ''}${catalogMissing ? '' : ' is-stacked'}" aria-labelledby="vs-page-title" data-motion-item>
         <div class="vs-page-copy">
           <h2 id="vs-page-title">${icon.sparkle}<span>「学びのページ」</span></h2>
           <p>${pageCopy(page, done)}</p>
