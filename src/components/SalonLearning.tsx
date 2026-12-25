@@ -864,7 +864,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
             <button type="button" className="back-button" onClick={() => { playSound('back'); onClose() }}><ArrowLeft size={18} /> すみかへ戻る</button>
           )
         )}
-        <span id="dragon-salon-title">めぐるマネーサロン</span>
+        <span id="dragon-salon-title">{learningMode ? 'めぐるマネーサロン' : 'チャットルーム'}</span>
         {embedded && windowControls && !learningMode && (
           <div className="dragon-salon-window" role="group" aria-label="チャットの窓">
             <button
@@ -1354,7 +1354,11 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                 maxLength={MESSAGE_MAX_LENGTH}
                 onMention={composerSuggest.begin}
                 disabled={sendPhase === 'sending'}
-                hint={composerHint}
+                hint={sendPhase === 'sending' ? (
+                  <span className="discord-send-feedback is-sending"><i /><i /><i />画面に追加しています</span>
+                ) : sendPhase === 'sent' ? (
+                  <span className="discord-send-feedback is-sent"><Check size={12} />この画面に追加しました</span>
+                ) : composerHint}
               />
               <form className={`discord-composer is-${sendPhase}`} onSubmit={sendMessage}>
                 <button
@@ -1382,7 +1386,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                       event.currentTarget.form?.requestSubmit()
                     }
                   }}
-                  placeholder={`# ${selectedRoom.shortName} へのメッセージ`}
+                  placeholder="メッセージを入力"
                   aria-label={`${selectedRoom.name}へメッセージを送る`}
                   role="combobox"
                   aria-autocomplete="list"
@@ -1396,13 +1400,6 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                   {sendPhase === 'sent' ? <Check size={18} /> : <Send size={18} />}
                 </button>
               </form>
-              <p className="discord-composer-note" aria-live="polite">
-                {sendPhase === 'sending' ? (
-                  <span className="discord-send-feedback is-sending"><i /><i /><i />画面に追加しています</span>
-                ) : sendPhase === 'sent' ? (
-                  <span className="discord-send-feedback is-sent"><Check size={12} />この画面に追加しました</span>
-                ) : '送信内容・リアクション・投票はこの画面内だけに追加されます。実際のDiscordや共有サーバーには送信されません。'}
-              </p>
             </div>
           </section>
         </div>

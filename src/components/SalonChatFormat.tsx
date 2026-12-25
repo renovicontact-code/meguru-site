@@ -95,15 +95,40 @@ export function SalonMessageText({ text, selfName }: { text: string; selfName: s
 
 // ---------- 入力欄 ----------
 
-/** 入力欄の高さを、中身に合わせて（上限まで）伸ばす */
+/** 入力欄の高さを、中身に合わせて（上限まで）伸ばす。
+ *  空のときは1行の高さ（CSS の高さ）に戻す（案内の文字が長くても、欄は伸ばさない）。
+ *  画面に出ていない間（右下のチャットを閉じている間など）は測れないので何もせず、幅が変わったら測り直す */
 export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string, maxHeight = 148) {
+  const measure = useCallback(() => {
+    const element = ref.current
+    if (!element || !element.clientWidth) return
+    if (!element.value) {
+      element.style.height = ''
+      element.style.overflowY = 'hidden'
+      return
+    }
+    element.style.height = 'auto'
+    const height = element.scrollHeight
+    if (!height) {
+      element.style.height = ''
+      return
+    }
+    element.style.height = `${Math.min(maxHeight, height)}px`
+    element.style.overflowY = height > maxHeight ? 'auto' : 'hidden'
+  }, [ref, maxHeight])
+  useLayoutEffect(() => { measure() }, [measure, value])
   useLayoutEffect(() => {
     const element = ref.current
-    if (!element) return
-    element.style.height = 'auto'
-    element.style.height = `${Math.min(maxHeight, element.scrollHeight)}px`
-    element.style.overflowY = element.scrollHeight > maxHeight ? 'auto' : 'hidden'
-  }, [ref, value, maxHeight])
+    if (!element || typeof ResizeObserver === 'undefined') return
+    let width = element.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth === width) return
+      width = element.clientWidth
+      measure()
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [ref, measure])
 }
 
 type Selection = { start: number; end: number }
@@ -319,7 +344,8 @@ export function SalonFormatToolbar({
   maxLength: number
   onMention?: () => void
   disabled?: boolean
-  hint?: string
+  /** 右端の小さな案内（送っている間は、送信の様子に置き換える） */
+  hint?: ReactNode
   compact?: boolean
 }) {
   const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault()
@@ -381,7 +407,7 @@ export function SalonFormatToolbar({
           <AtSign size={15} strokeWidth={2} aria-hidden="true" />
         </button>
       )}
-      {hint && <small className="salon-format-hint">{hint}</small>}
+      {hint && <small className="salon-format-hint" aria-live="polite">{hint}</small>}
     </div>
   )
 }

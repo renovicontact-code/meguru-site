@@ -199,6 +199,15 @@
   color: var(--salon-faint, #a99f88);
 }
 
+/* 何も書いていないときの案内（「メッセージを入力」）は1行で見せる（折り返して下が切れないように）。
+   欄は1行より低くならない */
+.dragon-salon .discord-composer textarea { min-height: 38px; }
+.dragon-salon .discord-composer textarea:placeholder-shown {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* 書式ボタン */
 .dragon-salon .salon-format-toolbar {
   display: flex;
@@ -396,6 +405,7 @@
 
   .dragon-salon .discord-composer textarea {
     height: 34px;
+    min-height: 34px;
     padding: 7px 0;
     font-size: 16px;
   }
