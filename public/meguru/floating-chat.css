@@ -34,7 +34,7 @@
   background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, .34), transparent 46%), linear-gradient(150deg, var(--mc-a), var(--mc-b));
   box-shadow: 0 12px 28px rgba(28, 12, 74, .46), 0 0 0 5px rgba(160, 120, 255, .16);
   cursor: pointer;
-  transition: transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s, background .3s;
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s, background .3s, opacity .18s, visibility .18s;
   animation: meguru-chat-fab-in .42s cubic-bezier(.22, 1, .36, 1) both;
 }
 .meguru-chat-fab:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 16px 32px rgba(28, 12, 74, .52), 0 0 0 7px rgba(160, 120, 255, .2); }
@@ -46,6 +46,10 @@
 .meguru-chat-dock.is-open .meguru-chat-fab-icon.is-chat { opacity: 0; transform: rotate(90deg) scale(.6); }
 .meguru-chat-dock.is-open .meguru-chat-fab-icon.is-close { opacity: 1; transform: none; }
 .meguru-chat-dock.is-open .meguru-chat-fab { background: linear-gradient(150deg, #4a3a8c, #2a2160); }
+/* トップページの＋のメニューを開いているあいだ：画面が小さいと行き先のボタンに重なり、押せなくなるので隠す */
+@media (max-width: 700px), (max-height: 500px) {
+  html.is-place-menu-open .meguru-chat-dock:not(.is-open) :is(.meguru-chat-fab, .meguru-chat-toast) { opacity: 0; visibility: hidden; pointer-events: none; }
+}
 @keyframes meguru-chat-fab-in { from { opacity: 0; transform: translateY(18px) scale(.7); } }
 
 /* 未読の数（メンションがあるときは @ をつける） */

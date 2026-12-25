@@ -1026,6 +1026,12 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     }
   }, [sceneMenuOpen])
 
+  // スマホでは、右下のチャットのボタンと新着の知らせが、メニューの「チャットルーム」に重なる。開いているあいだは隠す（floating-chat.css）
+  useEffect(() => {
+    document.documentElement.classList.toggle('is-place-menu-open', placeMenuOpen)
+    return () => document.documentElement.classList.remove('is-place-menu-open')
+  }, [placeMenuOpen])
+
   useEffect(() => {
     if (!placeMenuOpen) return
     placeMenuRef.current?.querySelector<HTMLElement>('button:not(:disabled), a[href]')?.focus({ preventScroll: true })
