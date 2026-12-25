@@ -22199,3 +22199,61 @@ html.motion-reduced .habitat-place-trigger-alert { animation: none; }
 .dragon-salon.is-embedded :is(.dragon-salon-header, .discord-channel-sidebar, .discord-channel-caption, .discord-channel-nav button, .discord-local-user, .discord-chat) {
   animation: none;
 }
+
+/* チャット：文字の読みやすさを優先する。
+   あずまやの絵は、強くぼかして暗く沈め、色の雰囲気だけ残す（葉や木目の模様が文字の後ろに出ないように）。
+   ルーム一覧と会話の欄は、ほぼ不透明な紺にする。本文は明るい色・少し大きめ・行間を広めに。
+   （トップページからズームで入ったときは、くっきりした絵から、このぼかしへ 0.9 秒でなめらかに変わる） */
+.is-discord-salon .dragon-salon-backdrop img {
+  filter: saturate(0.9) brightness(0.74) blur(20px);
+}
+
+.is-discord-salon .dragon-salon-backdrop::after {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(32, 70, 120, 0.2), transparent 62%),
+    linear-gradient(180deg, rgba(6, 20, 38, 0.36), rgba(6, 20, 38, 0.52));
+}
+
+.is-discord-salon .discord-channel-sidebar {
+  background: rgba(6, 19, 36, 0.76);
+  backdrop-filter: blur(16px);
+}
+
+.is-discord-salon .discord-chat {
+  background: rgba(7, 19, 36, 0.7);
+  backdrop-filter: blur(16px);
+}
+
+.is-discord-salon .dragon-salon-header,
+.is-discord-salon .discord-chat-header {
+  background: rgba(5, 16, 31, 0.88);
+}
+
+/* 本文：明るい生成りに。大きさと行間を少し上げる（見出し・小さな文字は、本文との差を保つ） */
+.dragon-salon.is-discord-salon .discord-message-text {
+  color: #f5efe2;
+  font-size: 15px;
+  line-height: 1.78;
+  letter-spacing: 0.015em;
+}
+.dragon-salon.is-discord-salon .discord-message-text .salon-md-heading.is-h1 { font-size: 23px; }
+.dragon-salon.is-discord-salon .discord-message-text .salon-md-heading.is-h2 { font-size: 19px; }
+.dragon-salon.is-discord-salon .discord-message-text .salon-md-heading.is-h3 { font-size: 16.5px; }
+.dragon-salon.is-discord-salon .discord-message-text .salon-md-subtext { color: #d4cbb6; font-size: 12.5px; }
+
+/* 名前の横の時刻・説明文・入力欄の下の注意書きも、暗い紺の上で読める明るさに */
+.is-discord-salon .discord-message-meta > time { color: #c2b9a3; }
+.is-discord-salon .discord-conversation-start p,
+.is-discord-salon .discord-chat-title > span { color: #ddd4c0; }
+.is-discord-salon .discord-swipe-hint,
+.is-discord-salon .discord-date-divider,
+.is-discord-salon .discord-composer-note,
+.is-discord-salon .salon-format-hint { color: #bfb6a0; }
+
+@media (max-width: 700px) {
+  .dragon-salon.is-discord-salon .discord-message-text { font-size: 14.5px; line-height: 1.75; }
+  .dragon-salon.is-discord-salon .discord-message-text .salon-md-heading.is-h1 { font-size: 20px; }
+  .dragon-salon.is-discord-salon .discord-message-text .salon-md-heading.is-h2 { font-size: 17.5px; }
+  .dragon-salon.is-discord-salon .discord-message-text .salon-md-heading.is-h3 { font-size: 15.5px; }
+  .dragon-salon.is-discord-salon .discord-message-text .salon-md-subtext { font-size: 12px; }
+}
