@@ -1,5 +1,5 @@
 import { siteUrl, sitePathname } from '@/lib/site-root'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import './App.css'
 import Sanctuary, { fluidBlend } from './components/Sanctuary'
@@ -21,6 +21,7 @@ import PlayerNameRegistration from './components/PlayerNameRegistration'
 import NotificationPrompt from './components/NotificationPrompt'
 import WorkScreen from './components/WorkScreen'
 import { useIdle } from './hooks/use-idle'
+import { useScreenAwake } from './hooks/use-screen-awake'
 import { refreshNotificationSubscription, saveEchoNotifyState, shouldAskForNotifications } from './lib/notify'
 import { createInitialState as createInitialArchiveState } from './archive/data'
 import { cloneInitialLearningBook } from './archive/learningContent'
@@ -69,6 +70,11 @@ const WORK_SCREEN_IDLE_MS = 5 * 60 * 1000
 
 // 右下のチャットの小窓（public/meguru/floating-chat.js）が開いているか
 const isFloatingChatOpen = () => document.documentElement.classList.contains('meguru-chat-open')
+const watchFloatingChat = (onChange: () => void) => {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  return () => observer.disconnect()
+}
 
 type View = 'home' | 'create' | 'library' | 'memory' | 'quadrant2'
 type SceneJourneyDestination = 'salon' | 'quadrant2' | 'video'
@@ -800,12 +806,11 @@ export default function App() {
     setWorkScreen(true)
   }, [])
   const closeWorkScreen = useCallback(() => setWorkScreen(false), [])
-  useIdle(
-    !archiveOpen && view === 'home' && !openingVisible && !overlayOpen && !vitalityRise && !workScreen,
-    workScreenPreview ? 600 : WORK_SCREEN_IDLE_MS,
-    openWorkScreen,
-    isFloatingChatOpen,
-  )
+  const floatingChatOpen = useSyncExternalStore(watchFloatingChat, isFloatingChatOpen)
+  const onlyTopPage = !archiveOpen && view === 'home' && !openingVisible && !overlayOpen && !vitalityRise && !floatingChatOpen
+  useIdle(onlyTopPage && !workScreen, workScreenPreview ? 600 : WORK_SCREEN_IDLE_MS, openWorkScreen)
+  // スマホは5分たつ前に画面が自動で消えることが多いので、作業用画面に切り替わるまで（切り替わってからも）消えないようにする
+  useScreenAwake(onlyTopPage)
 
   // 通知：はじめてすみかを開いたとき（ほかの画面が重なっていないとき）に、通知をオンにしてもらうお願いを出す
   const notifyPromptChecked = useRef(false)

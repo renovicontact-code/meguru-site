@@ -147,29 +147,6 @@ function useDotSize() {
   return size
 }
 
-// 表示しているあいだは、画面が自動で消えないようにする（対応していない端末では何もしない）
-function useScreenAwake() {
-  useEffect(() => {
-    let lock: WakeLockSentinel | null = null
-    let ended = false
-    const keep = async () => {
-      if (ended || document.visibilityState !== 'visible' || !navigator.wakeLock || (lock && !lock.released)) return
-      try {
-        const next = await navigator.wakeLock.request('screen')
-        if (ended) void next.release()
-        else lock = next
-      } catch { /* 電池の節約中などで断られたら、そのまま */ }
-    }
-    void keep()
-    document.addEventListener('visibilitychange', keep)
-    return () => {
-      ended = true
-      document.removeEventListener('visibilitychange', keep)
-      void lock?.release().catch(() => {})
-    }
-  }, [])
-}
-
 export default function WorkScreen({ reduced, onCoverChange, onClose }: {
   reduced: boolean
   // 画面をおおいきったら true、戻り始めたら false（後ろのトップページを休ませるため）
@@ -180,7 +157,6 @@ export default function WorkScreen({ reduced, onCoverChange, onClose }: {
   const dot = useDotSize()
   const [phase, setPhase] = useState<'loading' | 'shown' | 'leaving'>('loading')
   const button = useRef<HTMLButtonElement>(null)
-  useScreenAwake()
 
   // 絵がそろってから、ゆっくり切り替える
   useEffect(() => {

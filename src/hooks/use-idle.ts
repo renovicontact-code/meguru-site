@@ -2,14 +2,12 @@ import { useEffect, useRef } from 'react'
 
 const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'touchstart', 'wheel', 'keydown', 'scroll'] as const
 
-// active のあいだ、limitMs のあいだ何も操作がなければ onIdle を 1 回呼ぶ。
-// ・ほかのタブやアプリを見ているあいだも「放置」に数える（戻ってきたときに、過ぎていればすぐ呼ぶ）
-// ・isBusy が true のあいだは、操作しているものとして数え直す（別の枠の中の操作は、このページには届かないため）。
-//   閉じた瞬間も届かないので、1 秒ごとに見る
-export function useIdle(active: boolean, limitMs: number, onIdle: () => void, isBusy?: () => boolean) {
-  const callbacks = useRef({ onIdle, isBusy })
+// active になってから、または最後の操作から、limitMs のあいだ何も操作がなければ onIdle を 1 回呼ぶ。
+// ほかのタブやアプリを見ているあいだも「放置」に数える（戻ってきたときに、過ぎていればすぐ呼ぶ）
+export function useIdle(active: boolean, limitMs: number, onIdle: () => void) {
+  const callback = useRef(onIdle)
   useEffect(() => {
-    callbacks.current = { onIdle, isBusy }
+    callback.current = onIdle
   })
 
   useEffect(() => {
@@ -22,14 +20,13 @@ export function useIdle(active: boolean, limitMs: number, onIdle: () => void, is
     const check = () => {
       window.clearTimeout(timer)
       if (done) return
-      if (callbacks.current.isBusy?.()) last = Date.now()
       const rest = limitMs - (Date.now() - last)
       if (rest <= 0) {
         done = true
-        callbacks.current.onIdle()
+        callback.current()
         return
       }
-      timer = window.setTimeout(check, Math.min(rest, 1000))
+      timer = window.setTimeout(check, rest)
     }
     const onActivity = (event: Event) => {
       if (event.type === 'pointermove') {
