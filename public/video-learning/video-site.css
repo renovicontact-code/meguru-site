@@ -841,3 +841,53 @@ html.motion-reduced .vs-quiz { transition: none; }
   .vs-quiz-button.primary { width: 100%; }
 }
 html.motion-reduced .vs-quiz *, html.motion-reduced .vs-quiz-card, html.motion-reduced .vs-quiz-veil, html.motion-reduced .vs-quiz-button { animation: none !important; transition: none !important; }
+
+/* 学びのページの級の行（初級・中級・上級）：級の名前・短い条件・ページごとの印と数・状態を1行に並べる。
+   行を押す（パソコンではカーソルを合わせる）と、解放条件・獲得条件・いまの数を吹き出しで見せる */
+.vs-page-steps li.has-tip { position: relative; display: block; padding: 0; }
+.vs-page-steps li.has-tip:hover, .vs-page-steps li.has-tip.is-open { z-index: 4; }
+.vs-tier-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 10px; border: 0; border-radius: inherit; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.vs-tier-row:focus-visible { outline: 2px solid var(--tier); outline-offset: 2px; }
+.vs-page-steps .vs-tier-cond { min-width: 0; font-size: 13px; line-height: 1.6; }
+.vs-tier-cond em { display: inline-block; margin-right: 7px; padding: 0 7px; border-radius: 999px; color: var(--tier); background: rgba(var(--tier-rgb), .16); font-size: 11.5px; font-style: normal; font-weight: 700; letter-spacing: .06em; line-height: 1.7; vertical-align: .08em; }
+.vs-tier-cond strong { color: var(--tier); font-variant-numeric: tabular-nums; }
+.vs-page-steps .vs-tier-progress { display: inline-flex; align-items: center; gap: 9px; font-size: inherit; line-height: 1; }
+.vs-page-steps .vs-tier-meter { display: inline-flex; align-items: center; gap: 4px; font-size: inherit; line-height: 1; }
+.vs-tier-meter i { width: 12px; height: 12px; border: 1.5px dashed rgba(220, 210, 190, .42); border-radius: 50%; }
+.vs-tier-meter i.is-ready { border: 1.5px solid var(--tier); box-shadow: 0 0 0 3px rgba(var(--tier-rgb), .14); }
+.vs-tier-meter i.is-clear { border: 1.5px solid var(--tier); background: var(--tier); }
+.vs-tier-bar { display: block; width: 96px; height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--tier) var(--clear), rgba(var(--tier-rgb), .3) var(--clear) var(--ready), rgba(220, 210, 190, .16) var(--ready)); }
+.vs-page-steps .vs-tier-count { min-width: 2.6em; color: rgba(240, 232, 216, .72); font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+.vs-tier-count strong { color: var(--tier); font-size: 17px; }
+.vs-page-steps .vs-tier-more { display: inline-grid; place-items: center; font-size: inherit; line-height: 1; opacity: .55; transition: opacity .16s; }
+.vs-tier-more .ic { width: 17px; height: 17px; }
+.vs-tier-row:hover .vs-tier-more, li.is-open .vs-tier-more { opacity: 1; }
+.vs-page-steps li.is-sealed .vs-tier-cond em { color: rgba(240, 232, 216, .75); background: rgba(220, 210, 190, .12); }
+/* 吹き出し */
+.vs-tier-tip { position: absolute; left: 6px; top: calc(100% + 8px); width: min(520px, calc(100% - 12px)); padding: 11px 13px; border: 1px solid rgba(var(--tier-rgb), .62); border-radius: 10px; color: #f3ecdb; background: #10203a; box-shadow: 0 14px 30px rgba(0, 0, 0, .42); opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .16s ease, transform .16s ease, visibility 0s linear .16s; pointer-events: none; }
+.vs-tier-tip::before { content: ''; position: absolute; left: 22px; top: -7px; width: 12px; height: 12px; border-top: 1px solid rgba(var(--tier-rgb), .62); border-left: 1px solid rgba(var(--tier-rgb), .62); background: #10203a; transform: rotate(45deg); }
+/* カーソルを合わせたとき・キーボードで選んだとき：行の下に浮かべる（下の行の操作をさまたげないよう、押せない吹き出しにする） */
+.vs-tier-row:focus-visible + .vs-tier-tip { opacity: 1; visibility: visible; transform: none; transition: opacity .16s ease, transform .16s ease; }
+@media (hover: hover) {
+  .vs-page-steps li.has-tip:hover .vs-tier-tip { opacity: 1; visibility: visible; transform: none; transition: opacity .16s ease .08s, transform .16s ease .08s; }
+}
+/* 押したとき（スマホのタップも）：行の中に開き、下の行を押し下げる（下の行を隠さない）。もう一度押すと閉じる */
+.vs-page-steps li.is-open .vs-tier-tip { position: relative; left: auto; top: auto; width: auto; margin: 0 10px 10px; box-shadow: none; opacity: 1; visibility: visible; transform: none; transition: none; pointer-events: auto; }
+.vs-page-steps li.is-open .vs-tier-tip::before { top: -7px; }
+.vs-tier-tip p { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 9px; margin: 0; font-size: 13px; line-height: 1.7; }
+.vs-tier-tip p + p { margin-top: 6px; }
+.vs-page-steps .vs-tier-tip b { padding: 0 7px; border: 0; border-radius: 4px; color: var(--tier); background: rgba(var(--tier-rgb), .18); font-size: 12px; letter-spacing: .04em; line-height: 1.8; white-space: nowrap; }
+.vs-page-steps li.is-done .vs-tier-tip b { color: var(--tier); background: rgba(var(--tier-rgb), .18); }
+.vs-page-steps .vs-tier-tip span { font-size: 13px; line-height: 1.7; opacity: 1; }
+html.motion-reduced .vs-tier-tip, html.motion-reduced .vs-tier-tip * { transition: none !important; }
+/* スマホ：1段目に級・条件・？、2段目に印と数・状態 */
+@media (max-width: 720px) {
+  .vs-tier-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "label cond more" ". prog tag"; row-gap: 7px; }
+  .vs-tier-row > b { grid-area: label; }
+  .vs-tier-row > .vs-tier-cond { grid-area: cond; }
+  .vs-tier-row > .vs-tier-progress { grid-area: prog; }
+  .vs-page-steps .vs-tier-row > .vs-tier-tag { grid-area: tag; justify-self: end; }
+  .vs-tier-row > .vs-tier-more { grid-area: more; }
+  .vs-tier-tip { left: 0; width: 100%; }
+  .vs-page-steps li.is-open .vs-tier-tip { width: auto; margin: 0 8px 10px; }
+}

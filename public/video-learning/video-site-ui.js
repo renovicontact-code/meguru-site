@@ -423,7 +423,8 @@
   //   open   … 未クリア（まだ獲得していないが、いま挑戦できる。初級は動画を見て「タスクを完了する」、中級・上級はクイズ）
   //   locked … 未解放（まだ挑戦できない。前の級がまだか、中級・上級が物語で解放されていない）
   // 戻り値 … null（学びのページのない動画。管理表で「0テーマ」と決めた動画）／
-  //   { tiers: [{ stage, state, cleared, total }], cleared: 初級から続けてクリアした級の数, row: 行の色 }
+  //   { tiers: [{ stage, state, cleared, ready, total }], cleared: 初級から続けてクリアした級の数, row: 行の色 }
+  //   ready … その級に、いま挑戦できるページの数（前の級を獲得していて、まだその級を獲得していないページ）
   //   row … ''（初級が未クリア）／'clear-1'・'clear-2'（その級までクリアし、次の級は未解放）／
   //         'open-2'・'open-3'（その級に挑戦できる＝未クリア）／'all'（上級までクリア）
   // クイズのないページだけの動画は、初級だけ（中級・上級はない）
@@ -445,7 +446,8 @@
       // 初級は、動画を見られれば挑戦できる。中級・上級は、前の級を獲得したページがあり、解放されていれば挑戦できる。
       // 一部のページでクリアした級は、ほかのページが前の級を待っていても、途中（未クリア）として見せる（未解放にはしない）
       else if (playable && (stage === 1 || cleared > 0 || (stagesOpen() && quizPages.some((page) => page.stage === stage - 1)))) state = 'open'
-      tiers.push({ stage, state, cleared, total })
+      const ready = playable ? scope.filter((page) => page.stage === stage - 1 && (stage === 1 || stagesOpen())).length : 0
+      tiers.push({ stage, state, cleared, ready, total })
     }
     let cleared = 0
     while (cleared < tiers.length && tiers[cleared].state === 'clear') cleared += 1
@@ -885,25 +887,70 @@
   // done … タスクを完了済みか（未完了なら、初級は「タスクを完了する」から始めると案内する）
   function tierTagHtml(tier) {
     const glyph = tier.state === 'clear' ? icon.check : tier.state === 'locked' ? icon.lock : icon.circle
-    const partial = tier.state !== 'clear' && tier.cleared > 0 && tier.total > 1
-    return `<small class="vs-tier-tag is-${tier.state}" title="${esc(tierText(tier).long)}">${glyph}<span>${partial ? `${tier.total}ページ中${tier.cleared}ページクリア` : esc(tierText(tier).short)}</span></small>`
+    // 何ページ獲得したかは、となりの印と数（1/4）で見せるので、札は状態だけ
+    return `<small class="vs-tier-tag is-${tier.state}">${glyph}<span>${TIER_STATE_TEXT[tier.state]}</span></small>`
+  }
+  // 級ごとの印：ページ1枚につき1つ。獲得したページは級の色で塗り、いま挑戦できるページは級の色の枠、まだのページは点線
+  //（左から獲得→挑戦できる→まだの順に並べるので、どこまで進んだかがひと目で分かる）
+  function tierMeterHtml(tier) {
+    if (!tier.total) return ''
+    const locked = Math.max(0, tier.total - tier.cleared - tier.ready)
+    const marks = tier.total > 10
+      ? `<span class="vs-tier-bar" style="--clear:${Math.round(tier.cleared / tier.total * 100)}%;--ready:${Math.round((tier.cleared + tier.ready) / tier.total * 100)}%"></span>`
+      : `${'<i class="is-clear"></i>'.repeat(tier.cleared)}${'<i class="is-ready"></i>'.repeat(tier.ready)}${'<i></i>'.repeat(locked)}`
+    return `<span class="vs-tier-progress"><span class="vs-tier-meter" aria-hidden="true">${marks}</span><span class="vs-tier-count" aria-label="${tier.total}ページ中${tier.cleared}ページ獲得"><strong>${tier.cleared}</strong>/${tier.total}</span></span>`
+  }
+  // 各級の短い条件（行の中）と、くわしい条件（押す・カーソルを合わせると出る吹き出し）
+  function tierNotes(tier, prev, done, open) {
+    const name = STAGE_NAMES[tier.stage - 1]
+    const total = tier.total
+    const now = [`獲得 ${tier.cleared}/${total}ページ`]
+    if (tier.state !== 'clear' && tier.ready) now.push(`いま挑戦できる ${tier.ready}ページ`)
+    if (tier.stage === 1) {
+      return {
+        short: done ? `<em>獲得</em>初級のクイズに答える` : `<em>獲得</em>動画のあと、初級のクイズに答える`,
+        tip: [
+          ['獲得条件', `初級のクイズ（4問）に答えて提出すると、1ページずつ獲得できます。${done ? '' : '動画を見て「タスクを完了する」を押すと、クイズが始まります。'}`],
+          ['いま', now.join('・')],
+        ],
+      }
+    }
+    const before = STAGE_NAMES[tier.stage - 2]
+    const unlockShort = open ? `<em>解放</em>${before}クリア <strong>${prev.cleared}/${prev.total}</strong>` : `<em>解放</em>物語を進める`
+    return {
+      short: unlockShort,
+      tip: [
+        ['解放条件', open ? `そのページの${before}を獲得すると、${name}に挑戦できます（${before}を獲得したページ ${prev.cleared}/${prev.total}）。` : window.MeguruLearningPages.STAGES_LOCKED_MESSAGE],
+        ['獲得条件', `${name}のクイズ（4問）に答えて提出すると、1ページずつ獲得できます。正解の数は関係ありません。`],
+        ['いま', now.join('・')],
+      ],
+    }
+  }
+  function tierRowHtml(tier, label, notes, stateClass) {
+    const id = `vs-tier-tip-${tier.stage}`
+    return `<li class="${stateClass} tier-${tier.stage} has-tip">
+      <button type="button" class="vs-tier-row" data-tier-tip aria-expanded="false" aria-controls="${id}" aria-describedby="${id}">
+        <b>${label}</b><span class="vs-tier-cond">${notes.short}</span>${tierMeterHtml(tier)}${tierTagHtml(tier)}<span class="vs-tier-more" aria-hidden="true">${icon.help}</span>
+      </button>
+      <div class="vs-tier-tip" id="${id}" role="tooltip">${notes.tip.map(([head, text]) => `<p><b>${head}</b><span>${esc(text)}</span></p>`).join('')}</div>
+    </li>`
   }
   function pageSteps(states, quizzable = true, done = true) {
-    const tierAt = (index) => states?.tiers[index] || { stage: index + 1, state: index ? 'locked' : 'open', cleared: 0, total: 0 }
+    const tierAt = (index) => states?.tiers[index] || { stage: index + 1, state: index ? 'locked' : 'open', cleared: 0, ready: 0, total: 0 }
     const stateClass = (tier) => tier.state === 'clear' ? 'is-done' : tier.state === 'open' ? 'is-next' : 'is-sealed'
     if (!quizzable) {
       return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件">${PLAIN_PAGE_STAGES.map(([label, text], index) => {
         if (index > 0) return `<li class="is-none tier-${index + 1}"><b>${label}</b><span>${text}</span><small>クイズなし</small></li>`
         const tier = tierAt(0)
-        return `<li class="${stateClass(tier)} tier-1"><b>${label}</b><span>${text}</span>${tierTagHtml(tier)}</li>`
+        const notes = { short: '<em>獲得</em>「タスクを完了する」で受け取る', tip: [['獲得条件', text], ['いま', `獲得 ${tier.cleared}/${tier.total}ページ`]] }
+        return tierRowHtml(tier, label, notes, stateClass(tier))
       }).join('')}</ol><p class="vs-page-rule">この動画の学びのページは、初級だけです。</p>`
     }
     const open = stagesOpen()
     const stage = states?.cleared || 0
-    return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件">${PAGE_STAGES.map(([label, text], index) => {
+    return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件（押すと、くわしい条件が出ます）">${PAGE_STAGES.map(([label], index) => {
       const tier = tierAt(index)
-      const note = index === 0 && !done ? '「タスクを完了する」を押して、初級のクイズ（4問）に答えると獲得' : text
-      return `<li class="${stateClass(tier)} tier-${index + 1}"><b>${label}</b><span>${note}</span>${tierTagHtml(tier)}</li>`
+      return tierRowHtml(tier, label, tierNotes(tier, index ? tierAt(index - 1) : null, done, open), stateClass(tier))
     }).join('')}</ol><p class="vs-page-rule">${esc(QUIZ_RULE)}</p>${open || stage >= 3 ? '' : `<p class="vs-page-sealed">${icon.lock}<span>${esc(stage === 2 ? window.MeguruLearningPages.STAGES_LOCKED_MESSAGE.replace('中級・上級', '上級') : window.MeguruLearningPages.STAGES_LOCKED_MESSAGE)}</span></p>`}`
   }
 
@@ -942,11 +989,13 @@
     return count > 1 ? `「タスクを完了する」を押すと、初級のクイズに進みます（この動画の学びのページは${count}枚。1ページずつ答えます）。答えて提出すると、タスクが完了します。` : '「タスクを完了する」を押すと、初級のクイズに進みます。答えて提出すると、タスクが完了し、エコーの本に加わります。'
   }
 
-  // 「学びのページ」の欄：複数のページがあるときは、ページごとの段階と、学びの書で読むリンクを並べる
+  // 「学びのページ」の欄：複数のページがあるときは、獲得したページと、その段階・学びの書で読むリンクを並べる
+  //（まだ獲得していないページは並べない。何枚獲得したかは、上の級ごとの印で分かる）
   function pageListHtml(page) {
-    if (page.pages.length < 2) return ''
+    const owned = page.pages.filter((item) => item.stage > 0)
+    if (page.pages.length < 2 || !owned.length) return ''
     const href = (id) => `../echo-archive/index.html?collection=1&amp;page=${encodeURIComponent(id)}`
-    return `<ol class="vs-page-list" aria-label="この動画の学びのページ（${page.pages.length}枚）">${page.pages.map((item) => {
+    return `<ol class="vs-page-list" aria-label="獲得した学びのページ（${owned.length}枚）">${owned.map((item) => {
       const label = item.stage > 0 ? `${PAGE_STAGES[Math.min(3, item.stage) - 1][0]}まで獲得` : '未獲得'
       const title = esc(item.title || item.id)
       return `<li class="${item.stage > 0 ? 'is-owned' : ''}">${item.stage > 0 ? `<a href="${href(item.id)}">${icon.book}<span>${title}</span></a>` : `<span class="vs-page-list-title">${icon.lock}<span>${title}</span></span>`}<small class="tier-${Math.max(1, Math.min(3, item.stage))}">${label}</small></li>`
@@ -2936,6 +2985,29 @@
   // 動画の画面からパンくずリストで移るときも、「一覧へ戻る」と同じく再生位置を残す
   taskSection.addEventListener('click', (event) => {
     if (event.target instanceof Element && event.target.closest('.video-breadcrumb a')) void savePosition(true)
+  })
+  // 学びのページの級の行：押すと、くわしい条件の吹き出しを開く・閉じる（パソコンでは、カーソルを合わせても出る）
+  function closeTierTips(except) {
+    for (const button of document.querySelectorAll('[data-tier-tip][aria-expanded="true"]')) {
+      if (button === except) continue
+      button.setAttribute('aria-expanded', 'false')
+      button.closest('li')?.classList.remove('is-open')
+    }
+  }
+  document.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-tier-tip]') : null
+    if (!button) { if (!(event.target instanceof Element && event.target.closest('.vs-tier-tip'))) closeTierTips(); return }
+    const opening = button.getAttribute('aria-expanded') !== 'true'
+    closeTierTips(button)
+    button.setAttribute('aria-expanded', String(opening))
+    button.closest('li')?.classList.toggle('is-open', opening)
+  })
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return
+    const openButton = document.querySelector('[data-tier-tip][aria-expanded="true"]')
+    if (!openButton) return
+    closeTierTips()
+    openButton.focus({ preventScroll: true })
   })
 
   window.MeguruVideoSiteUI = Object.freeze({ openAsset, route, storyGuide, tierGuide, celebrate: celebrateStory, stopVideoThen, openStoryQuiz, quizOpen: () => Boolean(quizSession) })
