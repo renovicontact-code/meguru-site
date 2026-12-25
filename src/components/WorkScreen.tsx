@@ -4,15 +4,26 @@ import { siteUrl } from '@/lib/site-root'
 import { playWorkScreenReturnSound } from '@/lib/sound'
 import { shuffledWorkLines } from '@/lib/work-lines'
 import type { WorkLine } from '@/lib/work-lines'
+import { SKY_TONES, skyAt } from '@/lib/work-sky'
+import type { SkyTone } from '@/lib/work-sky'
 import './WorkScreen.css'
 
 // 作業用画面：トップページを開いたまま放置すると、BGM はそのままで、この画面に切り替わる。
-// 夜の庭を歩くドット絵のエコー（ドラゴン）と、いまの時刻。エコーは 1 分ごとに、励ましの言葉をかける。
+// 庭を歩くドット絵のエコー（ドラゴン）と、いまの時刻。庭の空は、早朝・朝・昼・夕方・夜と、時刻に合わせて少しずつ変わる。エコーは 1 分ごとに、励ましの言葉をかける。
 // タップすると、エコーが笑顔でこちらを振り向き、ディゾルブでトップページに戻る。
 // 絵は tools/work-screen/ の Python で描いて public/work-screen/ に置いている。
 
 const art = (name: string) => siteUrl(`work-screen/${name}.png`)
-const ART = ['echo-walk', 'echo-turn', 'heart', 'garden-ground', 'garden-mid', 'garden-far', 'garden-sky', 'garden-stars-1', 'garden-stars-2'].map(art)
+const ART = ['echo-walk', 'echo-turn', 'heart', 'garden-stars-1', 'garden-stars-2', 'garden-sun', 'garden-moon'].map(art)
+const LAYERS = ['sky', 'cloud', 'far', 'mid', 'ground'] as const
+type Layer = typeof LAYERS[number]
+const layerArt = (layer: Layer, tone: SkyTone) => layer === 'cloud' && !tone.cloud ? null : art(`garden-${layer}-${tone.name}`)
+const toneArt = (tone: SkyTone) => LAYERS.flatMap((layer) => layerArt(layer, tone) ?? [])
+const loadImage = (src: string) => {
+  const image = new Image()
+  image.src = src
+  return image.decode()
+}
 const FADE_IN_MS = 1600
 // 次の言葉に変わるまで
 const LINE_MS = 60 * 1000
@@ -134,6 +145,33 @@ function useNow() {
   return now
 }
 
+// 時刻に合わせた空。次の時間帯の絵を読みこめてから切り替える（読みこみ中に庭が消えないように）
+function useSky(now: Date) {
+  const target = skyAt(now)
+  const [ready, setReady] = useState(target)
+  const pair = `${target.from.name}-${target.to.name}`
+  const readyPair = `${ready.from.name}-${ready.to.name}`
+  useEffect(() => {
+    if (pair === readyPair) return
+    let cancelled = false
+    const next = skyAt(new Date())
+    void Promise.allSettled([next.from, next.to].flatMap(toneArt).map(loadImage)).then(() => { if (!cancelled) setReady(next) })
+    return () => { cancelled = true }
+  }, [pair, readyPair])
+  // 待っているあいだは、前の組の「次の絵」になりきったところで止めておく（次の組のはじまりと同じ見た目）
+  return pair === readyPair ? target : { ...target, from: ready.from, to: ready.to, mix: 1 }
+}
+
+// 庭の 1 枚分。いまの時間帯の絵の上に、次の時間帯の絵を少しずつ濃く重ねる
+function Tones({ layer, sky }: { layer: Layer; sky: ReturnType<typeof skyAt> }) {
+  return [sky.from, sky.to].map((tone, index) => {
+    const src = layerArt(layer, tone)
+    // 雲のない夜との境目では、雲そのものを出したり消したりする
+    const alone = layer === 'cloud' && !(sky.from.cloud && sky.to.cloud)
+    return src && <i key={tone.name} className="ws-tone" style={{ backgroundImage: `url("${src}")`, opacity: index ? sky.mix : alone ? 1 - sky.mix : 1 }} />
+  })
+}
+
 // エコーの吹き出し。1 文字ずつ出てくる
 function Bubble({ line, lead }: { line: WorkLine; lead: number }) {
   let index = 0
@@ -175,6 +213,7 @@ export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }:
   onClose: () => void
 }) {
   const now = useNow()
+  const sky = useSky(now)
   const dot = useDotSize()
   const [phase, setPhase] = useState<'loading' | 'shown' | 'greeting' | 'leaving'>('loading')
   const [lines] = useState(shuffledWorkLines)
@@ -185,11 +224,12 @@ export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }:
   useEffect(() => {
     let cancelled = false
     const show = () => { if (!cancelled) setPhase((current) => current === 'loading' ? 'shown' : current) }
-    void Promise.allSettled(ART.map((src) => {
-      const image = new Image()
-      image.src = src
-      return image.decode()
-    })).then(show)
+    const { from, to } = skyAt(new Date())
+    void Promise.allSettled([...ART, ...toneArt(from), ...toneArt(to)].map(loadImage)).then(() => {
+      show()
+      // ほかの時間帯の絵も先に読んでおく（つけたままにして、途中で通信が切れても変わり続けるように）
+      if (!cancelled) for (const src of SKY_TONES.flatMap(toneArt)) void loadImage(src).catch(() => undefined)
+    })
     const timer = window.setTimeout(show, 5000)
     button.current?.focus({ preventScroll: true })
     return () => {
@@ -240,17 +280,22 @@ export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }:
   return (
     <div
       className={`work-screen is-${phase}${reduced ? ' is-still' : ''}`}
-      style={{ '--dot': `${dot}px`, '--fade-in': `${FADE_IN_MS}ms`, '--dissolve': `${DISSOLVE_MS}ms`, '--greeting': `${GREETING_MS + DISSOLVE_MS}ms`, '--smile-at': `${SMILE_AT_MS}ms` } as CSSProperties}
+      style={{ '--dot': `${dot}px`, '--fade-in': `${FADE_IN_MS}ms`, '--dissolve': `${DISSOLVE_MS}ms`, '--greeting': `${GREETING_MS + DISSOLVE_MS}ms`, '--smile-at': `${SMILE_AT_MS}ms`, '--sky-top': sky.top, '--sky-floor': sky.floor } as CSSProperties}
       role="dialog"
       aria-modal="true"
       aria-label="作業用画面"
     >
-      <div className="ws-stars" style={{ backgroundImage: `url("${art('garden-stars-1')}")` }} />
-      <div className="ws-stars is-second" style={{ backgroundImage: `url("${art('garden-stars-2')}")` }} />
-      <div className="ws-sky" style={{ backgroundImage: `url("${art('garden-sky')}")` }} />
-      <div className="ws-strip is-far" style={{ backgroundImage: `url("${art('garden-far')}")` }} />
-      <div className="ws-strip is-mid" style={{ backgroundImage: `url("${art('garden-mid')}")` }} />
-      <div className="ws-strip is-ground" style={{ backgroundImage: `url("${art('garden-ground')}")` }} />
+      <div className="ws-sky"><Tones layer="sky" sky={sky} /></div>
+      <div className="ws-night" style={{ opacity: sky.stars }}>
+        <div className="ws-stars" style={{ backgroundImage: `url("${art('garden-stars-1')}")` }} />
+        <div className="ws-stars is-second" style={{ backgroundImage: `url("${art('garden-stars-2')}")` }} />
+      </div>
+      {sky.sun && <img className="ws-orb is-sun" src={art('garden-sun')} alt="" draggable={false} style={{ '--x': sky.sun.x, '--lift': sky.sun.lift } as CSSProperties} />}
+      {sky.moon && <img className="ws-orb is-moon" src={art('garden-moon')} alt="" draggable={false} style={{ '--x': sky.moon.x, '--lift': sky.moon.lift } as CSSProperties} />}
+      <div className="ws-strip is-cloud"><Tones layer="cloud" sky={sky} /></div>
+      <div className="ws-strip is-far"><Tones layer="far" sky={sky} /></div>
+      <div className="ws-strip is-mid"><Tones layer="mid" sky={sky} /></div>
+      <div className="ws-strip is-ground"><Tones layer="ground" sky={sky} /></div>
       <div className="ws-clock"><Clock now={now} /></div>
       <div className="ws-echo" aria-hidden="true">
         <img src={art('echo-walk')} alt="" draggable={false} />
