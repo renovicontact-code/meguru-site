@@ -66,7 +66,7 @@ import { hasVideoPlaybackResume } from './lib/video-learning'
 import { isAdmin } from './lib/account'
 
 // トップページで何もさわらずに、この時間がたつと作業用画面になる
-const WORK_SCREEN_IDLE_MS = 3 * 60 * 1000
+const WORK_SCREEN_IDLE_MS = 60 * 1000
 
 // 右下のチャットの小窓（public/meguru/floating-chat.js）が開いているか
 const isFloatingChatOpen = () => document.documentElement.classList.contains('meguru-chat-open')
@@ -797,7 +797,7 @@ export default function App() {
     document.documentElement.dataset.meguruChat = floatingChatOn ? 'on' : 'off'
   }, [floatingChatOn])
 
-  // 作業用画面：トップページだけが見えている状態で、3分間なにも操作がなければ切り替える。BGM は流れたまま。
+  // 作業用画面：トップページだけが見えている状態で、1分間なにも操作がなければ切り替える。BGM は流れたまま。
   // チャットの小窓は別の枠（iframe）で、中の操作がここに届かないので、開いているあいだは数えない
   const openWorkScreen = useCallback(() => {
     setWorkScreenPreview(false)
