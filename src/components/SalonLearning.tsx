@@ -1,8 +1,10 @@
 import { siteUrl } from '@/lib/site-root'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import {
+  ArrowDown,
   ArrowLeft,
+  AtSign,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
@@ -337,6 +339,9 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
   const [chatEntered, setChatEntered] = useState(false)
   const swipeOutTimer = useRef<number | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const messageScrollRef = useRef<HTMLDivElement>(null)
+  // 最新（いちばん下）から離れて読んでいるか。離れているあいだ、右上に「最新のチャットへ」を出す
+  const [awayFromLatest, setAwayFromLatest] = useState(false)
   const chatHeaderRef = useRef<HTMLElement>(null)
   const chatSectionRef = useRef<HTMLElement>(null)
   const pollQuestionRef = useRef<HTMLTextAreaElement>(null)
@@ -381,6 +386,9 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
   }, [hasPolls])
 
   useEffect(() => {
+    // 未読があるルームを開いたときは、いちばん下ではなく「ここから未読」の線を上に出す（下の useLayoutEffect）。
+    // 未読は、このあとの effect で既読にするので、ここではまだ残っている
+    if (!learningMode && salonChatUnreadMessages(salonDisplayName).some((message) => message.roomId === selectedRoomId)) return
     messagesEndRef.current?.scrollIntoView({ block: 'end' })
   }, [selectedRoomId, roomMessages.length])
 
@@ -403,6 +411,35 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     markSalonRoomSeen(selectedRoomId)
     setUnreadVersion((version) => version + 1)
   }, [selectedRoomId, mobileView, learningMode, salonDisplayName])
+
+  // 未読があるルームを開いたとき：「ここから未読」の線をメッセージ欄のいちばん上に出し、そこから下を読めるようにする
+  useLayoutEffect(() => {
+    if (learningMode || firstUnseen?.roomId !== selectedRoomId) return
+    const scroller = messageScrollRef.current
+    const divider = scroller?.querySelector<HTMLElement>('.discord-new-divider')
+    if (!scroller || !divider) return
+    // 線は出てくるときに少し動く（アニメーション）ので、見た目の位置ではなく、並びの位置（offsetTop）で合わせる。
+    // メッセージ欄は position: relative（SalonChatFormat.css）なので、offsetTop はメッセージ欄の中での位置
+    scroller.scrollTop = Math.max(0, divider.offsetTop - 6)
+    setAwayFromLatest(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 120)
+  }, [firstUnseen, selectedRoomId, learningMode])
+
+  // ルームを変えたら、「最新のチャットへ」はいったん隠す（開いたルームの位置で、もう一度判断する）
+  useEffect(() => { setAwayFromLatest(false) }, [selectedRoomId, learningMode])
+
+  const updateAwayFromLatest = () => {
+    const scroller = messageScrollRef.current
+    if (!scroller) return
+    const away = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 120
+    setAwayFromLatest((current) => (current === away ? current : away))
+  }
+
+  const jumpToLatest = () => {
+    const scroller = messageScrollRef.current
+    if (!scroller) return
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduced ? 'auto' : 'smooth' })
+    setAwayFromLatest(false)
+  }
 
   useEffect(() => {
     if (!editingMessage) return
@@ -960,7 +997,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                 const selected = room.id === selectedRoomId
                 const unread = unreadRooms[room.id] ?? 0
                 const mentions = unreadMentions[room.id] ?? 0
-                const unreadLabel = mentions ? `、あなたへのメンション${mentions}件` : unread ? `、未読${unread}件` : ''
+                const unreadLabel = unread ? `、未読${unread}件${mentions ? `（あなたへのメンション${mentions}件）` : ''}` : ''
                 return (
                   <button
                     type="button"
@@ -974,10 +1011,14 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                   >
                     <Icon className="discord-channel-leading-icon" size={17} strokeWidth={1.5} aria-hidden="true" />
                     <span>{room.shortName}</span>
-                    {mentions ? (
-                      <span className="discord-channel-mention-badge" aria-hidden="true">@{mentions}</span>
+                    {unread ? (
+                      // 未読の数。自分あてのメンションがあるときは、数の左に＠の印をつける（数は未読の数のまま）
+                      <span className={`discord-channel-unread${mentions ? ' has-mention' : ''}`} aria-hidden="true">
+                        {mentions ? <span className="discord-channel-at"><AtSign size={11} strokeWidth={2.6} /></span> : null}
+                        <span className="discord-channel-count">{unread > 99 ? '99+' : unread}</span>
+                      </span>
                     ) : (
-                      <span className={`discord-channel-dot${unread ? ' is-unread' : ''}`} aria-hidden="true" />
+                      <span className="discord-channel-dot" aria-hidden="true" />
                     )}
                   </button>
                 )
@@ -1025,7 +1066,14 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
               <span className="discord-sample-badge"><UsersRound size={15} /> サンプル</span>
             </header>
 
-            <div className="discord-message-scroll" key={selectedRoomId} role="log" aria-live="polite" aria-label={`${selectedRoom.name}のチャット履歴`}>
+            <div className="discord-message-pane">
+            {awayFromLatest && (
+              <button type="button" className="discord-jump-latest" onClick={jumpToLatest}>
+                <ArrowDown size={14} strokeWidth={2.2} aria-hidden="true" />
+                最新のチャットへ
+              </button>
+            )}
+            <div className="discord-message-scroll" key={selectedRoomId} ref={messageScrollRef} onScroll={updateAwayFromLatest} role="log" aria-live="polite" aria-label={`${selectedRoom.name}のチャット履歴`}>
               <div className="discord-conversation-start">
                 <span>集いの部屋 / {selectedRoom.shortName}</span>
                 <h2>{selectedRoom.name}へようこそ</h2>
@@ -1046,7 +1094,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                 const showNewDivider = firstUnseen?.roomId === selectedRoomId && firstUnseen.messageId === message.id
                 return (
                   <Fragment key={message.id}>
-                  {showNewDivider && <div className="discord-new-divider" role="separator"><span>ここから新着</span></div>}
+                  {showNewDivider && <div className="discord-new-divider" role="separator" aria-label="ここから未読"><span>ここから未読</span></div>}
                   <ContextMenu
                     onOpenChange={(open) => handleMessageMenuOpenChange(message.id, 'context', open)}
                   >
@@ -1323,6 +1371,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                 </div>
               )}
               <div ref={messagesEndRef} />
+            </div>
             </div>
 
             <div className="discord-composer-area">
