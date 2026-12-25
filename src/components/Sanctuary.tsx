@@ -14,7 +14,8 @@ import type { EchoExpression, EchoRebelTypeId } from '../lib/echo-art'
 import { echoExpressionArt, preloadEchoExpressions } from '../lib/echo-art'
 import { useEchoText } from '../lib/echo-name'
 import type { SanctuaryTheme } from '../lib/sanctuary'
-import { dragonVitalityAppearance } from '../lib/sanctuary'
+import { dragonFaceArt, dragonVitalityAppearance, preloadDragonFaces } from '../lib/sanctuary'
+import type { DragonFace, DragonVitalityBand } from '../lib/sanctuary'
 import { playCompanionTouchSound, playPlaceMenuSound, playStoryBookTouchSound, playVitalityRiseSound, soundUnlocked } from '../lib/sound'
 import { createLinePicker, ECHO_TAP_LINES, echoLineExpression, EGG_TAP_LINES, eggWarmth } from '../lib/companion-lines'
 import './CompanionTouch.css'
@@ -251,33 +252,34 @@ const NEXT_SCENE_HREFS: Partial<Record<string, string>> = {
   scene10: 'meguru/scene10/index.html',
 }
 
-const DRAGON_TOUCH_LINES = {
+// はじめのドラゴンにふれたときの一言と、それに合わせた表情（face。表情の絵がない段階には付けない）
+const DRAGON_TOUCH_LINES: Record<DragonVitalityBand, readonly { text: string; face?: DragonFace }[]> = {
   '0-25': [
-    '……すう。まだ、体を起こす力がないみたい。',
-    '翼を広げられない。もう少し、休ませて。',
-    '……力が足りない。学びのページを、もっと届けてほしい。',
+    { text: '……すう。まだ、体を起こす力がないみたい。' },
+    { text: '翼を広げられない。もう少し、休ませて。' },
+    { text: '……力が足りない。学びのページを、もっと届けてほしい。' },
   ],
   '26-50': [
-    '少しだけ、体を起こせそう。触れてくれてありがとう。',
-    '胸が、ゆっくりと上下している。力が戻りつつある。',
-    '翼を少しだけ開けるよ。君の学びが届いている。',
+    { text: '少しだけ、体を起こせそう。触れてくれてありがとう。' },
+    { text: '胸が、ゆっくりと上下している。力が戻りつつある。' },
+    { text: '翼を少しだけ開けるよ。君の学びが届いている。' },
   ],
   '51-75': [
-    '目が、少し開いたよ。君の学びが届いているよ。',
-    'さっきより、呼吸が楽になった。もう少しだけ休もう。',
-    '顔を上げられるようになった。次の学びも、聞かせて。',
+    { text: '目が、少し開いたよ。君の学びが届いているよ。', face: 'open' },
+    { text: 'さっきより、呼吸が楽になった。もう少しだけ休もう。', face: 'think' },
+    { text: '顔を上げられるようになった。次の学びも、聞かせて。', face: 'smile' },
   ],
   '76-99': [
-    'だいぶ、力が戻ってきた。あともう少しだね。',
-    '翼を大きく広げられるよ。君の学びが力になっている。',
-    'もう少しで完全に目覚めるよ。最後の学びを届けて。',
+    { text: 'だいぶ、力が戻ってきた。あともう少しだね。', face: 'closed' },
+    { text: '翼を大きく広げられるよ。君の学びが力になっている。', face: 'smile' },
+    { text: 'もう少しで完全に目覚めるよ。最後の学びを届けて。', face: 'think' },
   ],
   '100': [
-    '僕、元気になったよ。次は、記憶を開いてみよう。',
-    '卵を届ける約束を、まだ覚えているよ。',
-    'ここまで学びを届けてくれてありがとう。次の物語へ進もう。',
+    { text: '僕、元気になったよ。次は、記憶を開いてみよう。', face: 'smile' },
+    { text: '卵を届ける約束を、まだ覚えているよ。', face: 'think' },
+    { text: 'ここまで学びを届けてくれてありがとう。次の物語へ進もう。', face: 'closed' },
   ],
-} as const
+}
 
 type PlacePill = {
   key: string
@@ -915,6 +917,9 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const [riseWaiting, setRiseWaiting] = useState(false)
   const dragonButtonRef = useRef<HTMLButtonElement | null>(null)
   const [dragonTouchCount, setDragonTouchCount] = useState(-1)
+  // ふれたあと少しのあいだ、いまの一言に合わせた表情を見せる
+  const [dragonFaceOn, setDragonFaceOn] = useState(false)
+  const dragonFaceTimer = useRef<number | null>(null)
   const [sceneMenuOpen, setSceneMenuOpen] = useState(false)
   const [placeMenuOpen, setPlaceMenuOpen] = useState(false)
   const [placeMenuMounted, setPlaceMenuMounted] = useState(false)
@@ -938,6 +943,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   useEffect(() => () => {
     if (responseTimer.current) window.clearTimeout(responseTimer.current)
     if (faceTimer.current) window.clearTimeout(faceTimer.current)
+    if (dragonFaceTimer.current) window.clearTimeout(dragonFaceTimer.current)
     if (placeMenuTimer.current) window.clearTimeout(placeMenuTimer.current)
     if (lockedNoteTimer.current) window.clearTimeout(lockedNoteTimer.current)
   }, [])
@@ -1316,6 +1322,9 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       setDragonInfoVisible(true)
       setDragonTouchCount((current) => current + 1)
     }
+    setDragonFaceOn(true)
+    if (dragonFaceTimer.current) window.clearTimeout(dragonFaceTimer.current)
+    dragonFaceTimer.current = window.setTimeout(() => setDragonFaceOn(false), ECHO_FACE_MS)
     // 眠るように弱っているあいだは小さな身じろぎ、回復しはじめたら持ち上がって弾む反応にする。
     playCompanionTouch({
       event,
@@ -1354,6 +1363,16 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const echoVitalStatus = ECHO_VITAL_STATUS[financialEchoVitalityState(artVitality).id]
   const dragonAppearance = dragonVitalityAppearance(artVitality)
   const nextDragonAppearance = dragonVitalityAppearance(risePhase === 'before' || risePhase === 'rising' ? dragonVitality : Math.min(100, dragonVitality + 20))
+  // ふれたときの一言と、その表情の絵（読めなかった絵は出さず、いつもの絵のまま）
+  const dragonLines = DRAGON_TOUCH_LINES[dragonAppearance.band]
+  const dragonLine = dragonTouchCount < 0 ? null : dragonLines[dragonTouchCount % dragonLines.length]
+  const dragonFace = dragonFaceOn && risePhase === 'idle' && dragonLine?.face ? dragonLine.face : null
+  const dragonFaceCandidate = dragonFace ? dragonFaceArt(dragonAppearance, dragonFace) : null
+  const shownDragonFace = dragonFaceCandidate && !failedEchoFaceSrcs.has(dragonFaceCandidate.src) ? dragonFaceCandidate : null
+  // いまの姿の表情の絵を、先に読み込んでおく
+  useEffect(() => {
+    if (weakDragonCompanion) preloadDragonFaces(artVitality)
+  }, [weakDragonCompanion, artVitality])
   const dragonImageClass = dragonAppearance.band === '0-25' ? 'is-crouched' : 'is-vitality-recovering'
 
   // 学びのページを与えてすみかへ戻ったら、ロード画面が消えてから、エコーの生命力カードを開き、
@@ -1575,11 +1594,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   // セリフはふれるまで表示せず、ふれるたびに次の一言へ進む。
   // 孵化する前のエコー（銀灰のドラゴン）は、名前と生命力だけをタップ表示に切り替える。
   const whisper = weakDragonCompanion
-    ? riseWhisper ?? (dragonTouchCount < 0
-      ? null
-      : dragonVitality < 25
-        ? '…'
-        : DRAGON_TOUCH_LINES[dragonAppearance.band][dragonTouchCount % DRAGON_TOUCH_LINES[dragonAppearance.band].length])
+    ? riseWhisper ?? (dragonLine && dragonVitality < 25 ? '…' : dragonLine?.text ?? null)
     : !evolved
       ? eggLine
       : riseWhisper ?? latchedVitalityText ?? echoLine
@@ -1677,16 +1692,25 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                 <img
                   key={dragonAppearance.src}
                   className={`${dragonImageClass}${artVitality >= 100 ? ' is-recovered' : ''}`}
-                  src={dragonAppearance.src}
-                  alt={dragonAppearance.alt}
+                  src={shownDragonFace?.src ?? dragonAppearance.src}
+                  alt={shownDragonFace?.alt ?? dragonAppearance.alt}
+                  data-face={shownDragonFace ? dragonFace ?? undefined : undefined}
                   width={dragonAppearance.width}
                   height={dragonAppearance.height}
                   loading="eager"
-                  decoding="async"
+                  // 表情が切り替わる瞬間に、絵が一コマ消えてちらつかないようにする
+                  decoding="sync"
                   fetchPriority="high"
                   draggable="false"
                   onError={(event) => {
                     const image = event.currentTarget
+                    // 表情の絵が読めなかったときは、いつもの絵に戻す
+                    if (image.dataset.face) {
+                      const faceSrc = image.getAttribute('src')
+                      if (faceSrc) failedEchoFaceSrcs.add(faceSrc)
+                      setDragonFaceOn(false)
+                      return
+                    }
                     if (!image.src.endsWith(dragonAppearance.fallbackSrc)) image.src = dragonAppearance.fallbackSrc
                   }}
                 />

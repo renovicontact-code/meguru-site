@@ -83,3 +83,35 @@ export function dragonVitalityAppearance(vitality: number): DragonVitalityAppear
     alt: '虹色の卵を両手で抱える、虹色の翼を持つ幼いドラゴン',
   }
 }
+
+// すみかで、はじめのドラゴンにふれたときの表情。Drive「初期ドラゴン」の「めぐるドラゴン_生命力…_<表情>」をサイト用に変換したもの。
+// 絵の名前は「いつもの絵の名前-<表情>.webp」。いつもの絵と同じ位置・大きさにそろえてある。
+// いつもの絵が口を閉じている 51〜75％ には口を開けた絵（open）、口を開けている 76％以上には口を閉じた絵（closed）がある。
+// 50％以下の弱っているあいだは、表情の絵はない（いつもの絵のまま）。
+export type DragonFace = 'smile' | 'think' | 'open' | 'closed'
+const DRAGON_FACE_LABELS: Record<DragonFace, string> = { smile: '笑顔', think: '考えている表情', open: '口を開けて話す表情', closed: '口を閉じてほほえむ表情' }
+const DRAGON_FACES: Record<DragonVitalityBand, readonly DragonFace[]> = {
+  '0-25': [],
+  '26-50': [],
+  '51-75': ['open', 'smile', 'think'],
+  '76-99': ['closed', 'smile', 'think'],
+  '100': ['closed', 'smile', 'think'],
+}
+
+export function dragonFaceArt(appearance: DragonVitalityAppearance, face: DragonFace): { src: string; alt: string } | null {
+  if (!DRAGON_FACES[appearance.band].includes(face)) return null
+  return { src: appearance.src.replace(/\.webp$/, `-${face}.webp`), alt: `${appearance.alt}（${DRAGON_FACE_LABELS[face]}）` }
+}
+
+// ふれた瞬間に表情が変わるよう、いまの姿の表情の絵を先に読み込む。
+export function preloadDragonFaces(vitality: number) {
+  if (typeof Image === 'undefined') return
+  const appearance = dragonVitalityAppearance(vitality)
+  for (const face of DRAGON_FACES[appearance.band]) {
+    const art = dragonFaceArt(appearance, face)
+    if (!art) continue
+    const image = new Image()
+    image.decoding = 'async'
+    image.src = art.src
+  }
+}
