@@ -584,7 +584,7 @@
     syncQueued = false
     if (!started) return
     info = finished ? null : (ui.storyGuide() || (tierDone || typeof ui.tierGuide !== 'function' ? null : ui.tierGuide()))
-    if (info) window.MeguruAiVoice?.preload(voiceGroup(info))
+    if (info) window.MeguruAiVoice?.preload(voiceGroup(info), info.assetLabel)
     const id = info ? currentStep(info) : null
     if (id !== step) enterStep(id)
     else if (id) refreshFinal()
@@ -643,7 +643,7 @@
   // 声のファイルは、読み込み画面のあいだに読みこみはじめる（話しはじめに間に合うように）
   try {
     const early = ui.storyGuide() || (tierDone || typeof ui.tierGuide !== 'function' ? null : ui.tierGuide())
-    if (early) window.MeguruAiVoice?.preload(voiceGroup(early))
+    if (early) window.MeguruAiVoice?.preload(voiceGroup(early), early.assetLabel)
   } catch { /* 話しはじめるときに読みこむ */ }
 
   // 読み込み画面が消えてから話し始める（学びの庭では、四つの資産が広がる演出を少し見せてから）

@@ -1,16 +1,24 @@
 """AIアシスタントのセリフの声（public/meguru/ai-voice/ai-voice-*.mp3）をつくる。
 
-使い方: python3 tools/ai-voice/voice.py <声のフォルダ>
+使い方: python3 tools/ai-voice/voice.py <声のフォルダ> [<書き出しの名前>=<声のフォルダ> …]
   声のフォルダ：S01_L001_….wav 〜 S01_L036_….wav があるフォルダ（2026-12-19 に受けとった「02_書き出し」。女性C・元気、36 本）。
+  2026-12-25 に受けとった、2 回目の「02_書き出し」（女性C・元気、25 本。中級・上級の案内のほかの資産と、クイズの獲得条件）は、
+  用途のフォルダごとに書き出しの名前を分ける（どのフォルダにも L001 から番号があるので、フォルダごとに渡す）：
+    01_獲得状況と動画案内 →「add25-1」、02_資産選択 →「add25-2」、03_中級と上級のクイズ →「add25-3」
+  いまの声のつくり直し：<36本のフォルダ> add25-1=<01_獲得状況と動画案内> add25-2=<02_資産選択> add25-3=<03_中級と上級のクイズ>
   元の wav はリポジトリには入れていない（声を差しかえるときは、新しい書き出しを受けとって、このスクリプトをもう一度動かす）。
-出力: public/meguru/ai-voice/ai-voice-<場面>.mp3（場面ごとに、セリフの声を、あいだを空けて 1 つのファイルに並べたもの）と、
+出力: public/meguru/ai-voice/ai-voice-<場面>.mp3（場面ごとに、セリフの声を、あいだを空けて 1 つのファイルに並べたもの。
+      part のある行は ai-voice-<場面>-<資産>.mp3）と、
       public/meguru/ai-voice/ai-voice.js の「声の表」（▼〜▲ のあいだを書きかえる）。
 必要なもの: numpy と ffmpeg（libmp3lame）。声の扱い（無音を切る・大きさをそろえる・頭と終わりをそっと入れて消す）は、
       オープニングの声（tools/opening-audio/voice.py）とまったく同じ。
 
 ■ どの声をどのセリフに使うかは lines.csv に書く。
   group：場面（scene2 / first / tier）、clip：声のファイルの番号（L001〜）、
-  text：画面に出るセリフ（そのまま。名前は {name}、動画の題名は {title}）、heard：声が実際に言っていること（text と違うときだけ）。
+  text：画面に出るセリフ（そのまま。名前は {name}、動画の題名は {title}）、heard：声が実際に言っていること（text と違うときだけ）、
+  take：書き出しの名前（空なら、最初に渡す 36 本のフォルダ）、
+  part：金融資産のほかの資産を案内する行の、資産（human / relation / experience）。その資産の行は ai-voice-<場面>-<資産>.mp3 に分けて、
+        案内がその資産を指したときだけ読みこむ（空なら ai-voice-<場面>.mp3）。
   サイトの文字が text と同じときだけ声が鳴る。台本と合わなくなった声（L019、L032〜L036：中級・上級をクイズで獲得する前の台本）は使っていない。
 
 ■ クイズの声（学びのページ獲得前クイズ。画面の文字とはくらべず、場面ごとに数本からランダムに鳴らす）
@@ -49,6 +57,7 @@ ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
 OUT = os.path.join(ROOT, 'public', 'meguru', 'ai-voice')
 SCRIPT = os.path.join(OUT, 'ai-voice.js')
 GROUPS = ('scene2', 'first', 'tier')
+PARTS = ('human', 'relation', 'experience')
 # クイズの場面 → 声のファイル（ai-voice-<名前>.mp3）。
 #   start-1/2/3：クイズのはじめ（初級・中級・上級）、start-story：物語の最初の動画のクイズのはじめ、
 #   next：続けて次のページのクイズ、written：問4（記述式）、result-all/some/none：結果（選択式 3 問の正解が 全部／1〜2 問／0 問）
@@ -155,11 +164,21 @@ def main():
             raise SystemExit(__doc__)
         quiz(sys.argv[2:])
         return
-    if len(sys.argv) != 2:
+    if len(sys.argv) < 2 or '=' in sys.argv[1]:
         raise SystemExit(__doc__)
-    folder = os.path.realpath(sys.argv[1])
+    folders = {'': os.path.realpath(sys.argv[1])}
+    for arg in sys.argv[2:]:
+        take, sep, folder = arg.partition('=')
+        if not sep or not take or not folder:
+            raise SystemExit(f'「<書き出しの名前>=<声のフォルダ>」で渡す（{arg}）')
+        folders[take] = os.path.realpath(folder)
     with open(os.path.join(HERE, 'lines.csv'), encoding='utf-8', newline='') as handle:
         rows = list(csv.DictReader(handle))
+    for row in rows:
+        if row['take'] not in folders:
+            raise SystemExit(f"書き出し「{row['take']}」のフォルダが渡されていない（{row['text']}）")
+        if row['part'] and row['part'] not in PARTS:
+            raise SystemExit(f"lines.csv：知らない資産（{row['part']}）")
     table, sprites = {}, []
     for group in GROUPS:
         picked = [r for r in rows if r['group'] == group]
@@ -167,17 +186,38 @@ def main():
         for text in texts:
             if texts.count(text) > 1:
                 raise SystemExit(f'{group}: 同じセリフが 2 回ある（{text}）')
-        file, spans, data = sprite(group, [(find_clip(folder, row['clip']), f"{row['clip']} {row['text']}") for row in picked])
-        sprites.append((file, data))
-        table[group] = {'file': file, 'lines': {row['text']: span for row, span in zip(picked, spans)}}
+        entry = {'file': '', 'parts': {}, 'lines': {}}
+        for part in ('',) + PARTS:
+            rows_of_part = [r for r in picked if r['part'] == part]
+            if not rows_of_part:
+                continue
+            name = f'{group}-{part}' if part else group
+            file, spans, data = sprite(name, [(find_clip(folders[row['take']], row['clip']), f"{row['take'] or 'ai36'}/{row['clip']} {row['text']}") for row in rows_of_part])
+            sprites.append((file, data))
+            if part:
+                entry['parts'][part] = file
+            else:
+                entry['file'] = file
+            for row, span in zip(rows_of_part, spans):
+                entry['lines'][row['text']] = span + ([part] if part else [])
+        # 並びは lines.csv の順
+        entry['lines'] = {row['text']: entry['lines'][row['text']] for row in picked}
+        table[group] = entry
 
     out = ['const GROUPS = {']
     for group, entry in table.items():
         out.append(f'    {group}: {{')
         out.append(f"      file: '{entry['file']}',")
+        if entry['parts']:
+            # 金融資産のほかの資産を案内する行の声（その資産を指したときだけ読みこむ）
+            out.append('      parts: {')
+            for part, file in entry['parts'].items():
+                out.append(f"        {part}: '{file}',")
+            out.append('      },')
         out.append('      lines: {')
-        for text, (head, length) in entry['lines'].items():
-            out.append(f'        {json.dumps(text, ensure_ascii=False)}: [{head}, {length}],')
+        for text, line in entry['lines'].items():
+            values = ', '.join(json.dumps(value, ensure_ascii=False).replace('"', "'") if isinstance(value, str) else str(value) for value in line)
+            out.append(f'        {json.dumps(text, ensure_ascii=False)}: [{values}],')
         out.append('      },')
         out.append('    },')
     out.append('  }')
