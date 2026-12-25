@@ -697,8 +697,7 @@ html.motion-reduced .memory-echo::after { opacity: 0.44; }
 }
 
 
-/* 重要語の伏字。本文の組版を保ったまま、押した部分だけを表示する。 */
-/* 伏字の使い方は読み落とされないよう、赤の太字で目立たせる */
+/* 重要な言葉の付箋（本体は下の「付箋」の決まり）。付箋の使い方は読み落とされないよう、赤の太字で目立たせる */
 .learning-cloze-guide {
   margin: 0 0 20px;
   padding: 10px 12px;
@@ -711,37 +710,6 @@ html.motion-reduced .memory-echo::after { opacity: 0.44; }
   font-weight: 800 !important;
   line-height: 1.7;
 }
-.learning-cloze {
-  position: relative;
-  display: inline;
-  margin: 0;
-  padding: 0 .14em;
-  border: 0;
-  border-bottom: 1px dashed #947d51;
-  border-radius: 3px;
-  color: transparent !important;
-  background: #2e3731;
-  text-shadow: none !important;
-  font: inherit;
-  line-height: inherit;
-  user-select: none;
-  cursor: pointer;
-  transition: color 160ms ease-out, background-color 160ms ease-out;
-}
-.learning-cloze::after {
-  content: "";
-  position: absolute;
-  inset: -6px -3px;
-}
-.learning-cloze.is-revealed {
-  color: #5a3f10 !important;
-  background: rgba(218, 183, 99, .22);
-}
-.learning-cloze:focus-visible {
-  outline: 2px solid #806a43;
-  outline-offset: 3px;
-}
-
 /* 「本がふわりと浮かび上がった」：開いた本が、下から光とともに浮かび上がり、そのまま宙に浮かぶ */
 .open-book-layer.is-afloat { animation: book-afloat 4.6s ease-in-out infinite; }
 .open-book-layer.is-afloat.is-rising { animation: book-rise 2.2s cubic-bezier(0.2, 0.72, 0.24, 1) both; }
@@ -830,3 +798,83 @@ html.motion-reduced .book-rise-light.is-rising .book-rise-rays,
 html.motion-reduced .book-rise-light.is-rising .book-rise-motes i { animation: none; opacity: 0; }
 html.motion-reduced .book-rise-light.is-rising .book-rise-core { animation: book-rise-core-still 900ms ease-out both; }
 @keyframes book-rise-core-still { 0% { opacity: 0; } 40% { opacity: 0.8; } 100% { opacity: 0; } }
+
+/* 重要な言葉の付箋（2026-12-25）。言葉の上に、言葉と同じ幅の付箋（色紙。::before）が貼ってあり、
+   押すと付箋がめくれてはがれ、言葉が見える（下に蛍光ペンの線が残る）。もう一度押すと、付箋を貼りなおす。
+   付箋の色は、段落の中で黄・桃・緑・水色を順に使う。押せる範囲は ::after で少し広げる */
+.learning-cloze {
+  --note: #fde68a;
+  --note-edge: rgba(201, 158, 30, .55);
+  --note-glue: rgba(214, 170, 40, .3);
+  --note-mark: rgba(253, 218, 100, .62);
+  --note-tilt: -1.4deg;
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 .12em;
+  padding: 0 .16em;
+  border: 0;
+  border-radius: 2px;
+  color: #33240a !important;
+  background: transparent;
+  text-shadow: none !important;
+  font: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  vertical-align: baseline;
+  white-space: normal;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  isolation: isolate;
+  transition: background-size 260ms ease-out 120ms;
+}
+.learning-cloze:nth-of-type(4n+2) { --note: #fbcfe0; --note-edge: rgba(214, 102, 146, .45); --note-glue: rgba(214, 90, 130, .22); --note-mark: rgba(249, 178, 206, .62); --note-tilt: 1.2deg; }
+.learning-cloze:nth-of-type(4n+3) { --note: #c4eed3; --note-edge: rgba(66, 160, 104, .45); --note-glue: rgba(60, 150, 95, .2); --note-mark: rgba(160, 226, 188, .7); --note-tilt: -.8deg; }
+.learning-cloze:nth-of-type(4n+4) { --note: #cfe4fc; --note-edge: rgba(74, 132, 204, .45); --note-glue: rgba(70, 130, 200, .22); --note-mark: rgba(176, 210, 250, .75); --note-tilt: 1.6deg; }
+/* 付箋：言葉をすっかり覆う。上の端に糊の帯、紙の光、下の角が少し浮いた影 */
+.learning-cloze::before {
+  content: "";
+  position: absolute;
+  inset: -.1em -.12em -.12em;
+  z-index: 1;
+  border-radius: 1px 1px 3px 2px;
+  background:
+    linear-gradient(180deg, var(--note-glue) 0 20%, transparent 20%),
+    linear-gradient(165deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 60%),
+    var(--note);
+  box-shadow: inset 0 0 0 1px var(--note-edge), 0 1px 1.5px rgba(70, 50, 10, .2), 1px 3px 5px -2px rgba(70, 50, 10, .32);
+  transform: rotate(var(--note-tilt));
+  transform-origin: 50% 0;
+  opacity: 1;
+  pointer-events: none;
+  /* 貼りなおすとき：上から落ちてきて、ぴたっと貼りつく */
+  transition: transform 260ms cubic-bezier(.2, .9, .3, 1.25), opacity 120ms ease-out;
+}
+.learning-cloze::after {
+  content: "";
+  position: absolute;
+  inset: -6px -3px;
+}
+/* ふれると、付箋の下の端が少し持ちあがる（押せることが分かるように） */
+@media (hover: hover) {
+  .learning-cloze:not(.is-revealed):hover::before { transform: rotate(var(--note-tilt)) perspective(12em) rotateX(14deg) translateY(-1px); }
+}
+.learning-cloze:not(.is-revealed):active::before { transform: rotate(var(--note-tilt)) perspective(12em) rotateX(22deg) translateY(-1px); }
+/* はがしたあと：付箋は下の端からめくれて上へはがれ、消える。言葉には蛍光ペンの線 */
+.learning-cloze.is-revealed {
+  background: linear-gradient(transparent 60%, var(--note-mark) 60%) no-repeat 0 0 / 100% 100%;
+}
+.learning-cloze.is-revealed::before {
+  opacity: 0;
+  transform: rotate(calc(var(--note-tilt) - 14deg)) perspective(12em) rotateX(64deg) translate(-8%, -85%) scale(.94);
+  transition: transform 460ms cubic-bezier(.3, .6, .25, 1), opacity 260ms ease-in 160ms;
+}
+.learning-cloze:focus-visible {
+  outline: 2px solid #806a43;
+  outline-offset: 4px;
+}
+html.motion-reduced .learning-cloze::before { transition-duration: .01ms !important; transition-delay: 0s !important; }
+/* 印刷したときも、付箋の下の言葉は見せない（付箋の色は印刷で消えることがあるため） */
+@media print { .learning-cloze:not(.is-revealed) { color: transparent; } }

@@ -180,10 +180,16 @@
   }
 
   function resolveLearningContent() {
-    if (progress.learningContent?.title && progress.learningContent?.body) return progress.learningContent
+    // 物語の最初のページの写しなら、付箋の言葉はいまのもの（写したときの古い言葉のままにしない）
+    if (progress.learningContent?.title && progress.learningContent?.body) {
+      const content = progress.learningContent
+      return content.body === FIRST_PAGE.body ? { ...content, clozePhrases: window.MeguruLearningPages.storyClozePhrases(1) } : content
+    }
     try {
       const archive = JSON.parse(localStorage.getItem(ARCHIVE_STORAGE_KEY) || '{}')
-      const book = [...(archive.books || []), ...(archive.catalogBooks || [])].find((item) => item.id === INITIAL_CONTENT_ID)
+      const saved = [...(archive.books || []), ...(archive.catalogBooks || [])].find((item) => item.id === INITIAL_CONTENT_ID)
+      // 古い版の写し（付箋の言葉が文のまま）は、いまの版の中身にしてから読む
+      const book = window.MeguruLearningPages?.currentBuiltInBook ? window.MeguruLearningPages.currentBuiltInBook(saved) : saved
       if (!book) return PREVIEW_MODE || SCENE2_HANDOFF ? INITIAL_LEARNING_CONTENT : null
       const firstVolume = book.volumes?.find((volume) => volume.stage === 1)
       return {

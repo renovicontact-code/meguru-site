@@ -267,7 +267,7 @@ function ClozeTextSegment({ segment }: { segment: LearningClozeSegment }) {
       type="button"
       className={`learning-cloze${revealed ? ' is-revealed' : ''}`}
       aria-expanded={revealed}
-      aria-label={revealed ? `重要な言葉「${segment.text}」をもう一度隠す` : '伏せられた重要な言葉を表示する'}
+      aria-label={revealed ? `重要な言葉「${segment.text}」に、もう一度付箋を貼る` : '付箋をはがして、重要な言葉を見る'}
       onClick={() => setRevealed((current) => !current)}
     >{segment.text}</button>
   )
@@ -297,7 +297,9 @@ function Reading({ book, onClose, onNote, onQuiz, storyMode = false, onStoryComp
   const volume = volumeFor(book, stage)
   const paragraphs = volume.body.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean)
   const clozeParagraphs = paragraphs.map((paragraph) => learningPages().clozeSegments(paragraph, stage, volume.clozePhrases))
-  const hasCloze = clozeParagraphs.some((segments) => segments.some((segment) => segment.cloze))
+  // 冒頭のまとめ（keyPoint）にも同じ重要な言葉が出てくるときは、そこにも付箋を貼る（上で言葉が見えてしまわないように）
+  const leadSegments = learningPages().clozeSegments(volume.keyPoint, stage, volume.clozePhrases)
+  const hasCloze = [leadSegments, ...clozeParagraphs].some((segments) => segments.some((segment) => segment.cloze))
   const hasVideo = Boolean(storyMode && book.videoUrl?.trim())
   const backLabel = storyMode ? '机にもどる' : closeLabel ?? '学びの詳細にもどる'
   return (
@@ -316,11 +318,11 @@ function Reading({ book, onClose, onNote, onQuiz, storyMode = false, onStoryComp
           <div className="reading-stage-flip" key={`head-${stage}`}>
           <span className="reading-stage-label">学びのページ・{VOLUME_LABELS[stage]}</span>
           <h1 tabIndex={-1} data-screen-heading><span className="learning-stage-badge">{VOLUME_LABELS[stage]}</span><span>{volumeTitle(book, stage)}</span></h1>
-          {hasCloze && <p className="learning-cloze-guide">重要な言葉は黒く伏せられています。隠れた部分をクリック・タップすると表示されます。</p>}
+          {hasCloze && <p className="learning-cloze-guide">重要な言葉に付箋が貼ってあります。付箋をクリック・タップすると、下の言葉が見えます。</p>}
           </div>
           {hasVideo && <LearningVideo url={book.videoUrl ?? ''} title={book.videoTitle || book.title} onEnded={handleVideoEnded} onAction={onStoryComplete} actionLabel={videoEnded ? '学習を完了して、初級ページを保存' : '動画を見なくても、学習を完了する'} actionDisabled={false} note={videoEnded ? '動画の再生完了を確認しました。' : '動画を最後まで再生しなくても、学習を完了できます。'} />}
           <div className="reading-stage-flip is-body" key={`body-${stage}`}>
-          <p className="book-lead">{volume.keyPoint}</p>
+          <p className="book-lead">{leadSegments.map((segment, segmentIndex) => <ClozeTextSegment key={`${stage}-lead-${segmentIndex}`} segment={segment} />)}</p>
           <div className="paper-divider"><Sigil genre={book.genre} size={24} /></div>
           <div className="book-body">{clozeParagraphs.map((segments, paragraphIndex) => <p key={paragraphIndex} style={{ '--n': Math.min(paragraphIndex, 10) } as CSSProperties}>{segments.map((segment, segmentIndex) => <ClozeTextSegment key={`${stage}-${paragraphIndex}-${segmentIndex}`} segment={segment} />)}</p>)}</div>
           {volume.example && <section className="reading-extra"><h2>具体例</h2><p>{volume.example}</p></section>}
@@ -739,6 +741,41 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     }
     setState(result.state)
   }, [screen, setState])
+  // 学びのページの一覧（learning-books）の中身が新しくなっていたら（付箋の言葉を見直したときなど）、獲得済みのページの写しを
+  // 新しい中身にする（動画会員サイトを開いたときと同じ。会員ごとの記録はそのまま）。一覧は、写しがあるときだけ裏で読み込む
+  useEffect(() => {
+    if (storyLearning) return
+    type CatalogEntry = { id: string; rev: string; builtIn?: boolean }
+    type CatalogSite = { catalogEntry?: (id: string) => CatalogEntry | null; loadCatalogPage?: (entry: CatalogEntry) => Promise<Book> }
+    const site = (window as Window & { MeguruVideoSite?: CatalogSite }).MeguruVideoSite
+    if (!site?.catalogEntry || !site.loadCatalogPage || !readArchiveState().books.some((book) => book.catalog === 'drive')) return
+    let cancelled = false
+    const loadCatalog = () => new Promise<void>((resolve, reject) => {
+      if (Array.isArray((window as Window & { MEGURU_LEARNING_CATALOG?: { books?: unknown } }).MEGURU_LEARNING_CATALOG?.books)) { resolve(); return }
+      const script = document.createElement('script')
+      script.src = siteUrl('learning-books/index.js')
+      script.onload = () => resolve()
+      script.onerror = () => reject(new Error('learning-books'))
+      document.head.appendChild(script)
+    })
+    void loadCatalog().then(async () => {
+      if (cancelled) return
+      const entryOf = (id: string) => site.catalogEntry?.(id) ?? null
+      const stale = readArchiveState().books.filter((book) => {
+        const entry = book.catalog === 'drive' ? entryOf(book.id) : null
+        return Boolean(entry && !entry.builtIn && entry.rev !== book.catalogRev)
+      })
+      if (!stale.length) return
+      const results = await Promise.allSettled(stale.slice(0, 60).map((book) => site.loadCatalogPage!(entryOf(book.id)!)))
+      const fresh = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+      if (cancelled || !fresh.length) return
+      setState((prev) => {
+        const result = learningPages().refreshCatalogPages(prev, fresh)
+        return result.changed ? result.state : prev
+      })
+    }).catch(() => { /* 古い写しのまま表示を続ける（次に開いたときにもう一度ためす） */ })
+    return () => { cancelled = true }
+  }, [setState, storyLearning])
   useEffect(() => {
     const sync = (event: StorageEvent) => { if (event.key === 'meguru-echo-archive-v1') setState(readArchiveState()) }
     window.addEventListener('storage', sync)

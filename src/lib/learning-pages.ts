@@ -68,6 +68,8 @@ export interface LearningPagesApi {
   ensureDailyAssignment: (state: AppState, now?: Date, random?: () => number) => DailyResult
   acquireInitialPage: (state: AppState, now?: Date, bookId?: string, options?: { sourceBook?: Book }) => AcquireResult
   refreshCatalogPages: (state: AppState, fresh: Book[]) => { state: AppState; changed: boolean }
+  /** 物語（シーン3・4）の最初のページで付箋を貼る言葉（管理者が直した言葉、なければ既定） */
+  storyClozePhrases: (stage?: VolumeStage) => string[]
   /** @deprecated 再復習で中級・上級を獲得するしくみは終えた（動画会員サイトのクイズに置き換えた）。いつも retired を返す */
   beginReview: (state: AppState, bookId: string, now?: Date, originQuestionId?: string) => ReviewStartResult
   /** 中級・上級を再復習では獲得できなくなったことの説明（動画会員サイトで、その級のクイズに答えると獲得できる） */

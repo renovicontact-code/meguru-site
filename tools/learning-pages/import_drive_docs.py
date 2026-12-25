@@ -24,9 +24,16 @@ DOCX_DIR, XLSX, LISTING, OUT = (Path(a) for a in sys.argv[1:5])
 SITE = Path(sys.argv[5]) if len(sys.argv) > 5 else None
 OUT.mkdir(parents=True, exist_ok=True)
 
-# 物語の最初の学びのページ。中身は public/meguru/learning-pages.js の DEFAULT_BOOK（伏せ字つき）を使うので、ファイルは作らない
+# 物語の最初の学びのページ。中身は public/meguru/learning-pages.js の DEFAULT_BOOK（付箋の言葉つき）を使うので、ファイルは作らない
 INITIAL_BOOK_ID = 'ECHO-V1201818908-01'
 IMPORTED_AT = '2026-12-18'
+# 付箋を貼る重要な言葉（{"<ページID>#<段階>": ["言葉", ...]}）。ドキュメントには書かれていないので、ここで持つ。
+# 取り込みなおしても残る。本文にない言葉（ドキュメントで本文を書きかえたとき）は外し、報告の notes に書く
+KEY_TERMS_FILE = Path(__file__).with_name('key-terms.json')
+if not KEY_TERMS_FILE.exists():
+    # ないまま取り込むと、すべてのページの付箋が消えてしまうので止める
+    sys.exit(f'{KEY_TERMS_FILE.name} が見つかりません（付箋を貼る重要な言葉の一覧）。取り込みを止めました')
+KEY_TERMS = json.loads(KEY_TERMS_FILE.read_text(encoding='utf-8'))
 
 STAGES = {'初級': 1, '中級': 2, '上級': 3}
 STAGES_BY_NUMBER = {number: name for name, number in STAGES.items()}
@@ -555,15 +562,20 @@ def main():
                 entry['notes'].append(f'段階ごとの表示タイトル（{name}：「{base}」）')
             if len(volume.get('keyPoint', [])) > 1:
                 pass  # multi-paragraph key point is fine; joined with a newline
+            body_text = joined(volume.get('body', []))
+            terms = [term for term in KEY_TERMS.get(f'{book_id}#{stage}', []) if isinstance(term, str) and term]
+            kept = [term for term in terms if term in body_text]
+            if len(kept) != len(terms):
+                entry['notes'].append(f'{name}の付箋の言葉のうち、本文にない言葉を外しました（' + '・'.join(term for term in terms if term not in kept) + '）')
             built_volumes.append({
                 'stage': stage,
                 'displayTitle': base or common_title,
                 'keyPoint': joined(volume.get('keyPoint', []), '\n'),
-                'body': joined(volume.get('body', [])),
+                'body': body_text,
                 'example': '',
                 'supplement': '',
                 'echoResponse': unquote(joined(volume.get('echoResponse', []), '\n'), book_id),
-                'clozePhrases': [],
+                'clozePhrases': kept,
             })
         # questions
         built_questions = []

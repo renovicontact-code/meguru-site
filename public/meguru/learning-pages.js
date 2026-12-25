@@ -14,7 +14,7 @@
   // 正解の数にかかわらず、4問すべてに答えると、その級のページが手に入る（待ち時間はない）
   const STAGES_LOCKED_MESSAGE = '中級・上級のクイズは、物語のシーン5で「学びの書」の案内を最後まで終えると解放されます。'
   // 物語の最初の学びのページ（DEFAULT_BOOK）の中身の版。変えると、獲得済みの写しも新しい中身に置き換わる
-  const BUILT_IN_REV = '2026-12-18'
+  const BUILT_IN_REV = '2026-12-25'
   function readSceneProgress(number) {
     try {
       const value = JSON.parse(window.localStorage.getItem(`meguru-scene${number}-progress-v1`) || 'null')
@@ -100,26 +100,11 @@
     },
   ]
 
+  // 物語の最初のページで、付箋を貼る重要な言葉（文ではなく単語。tools/learning-pages/key-terms.json と同じ）
   const CLOZE_PHRASES = Object.freeze({
-    1: [
-      '四つの役割',
-      '金融資産は、預貯金などのお金に関わる資産',
-      '人的資産は、自分の健康、使える時間、身に付けた技術や能力であるスキル',
-      '関係資産は、相談したり協力したりできる人とのつながり',
-      '経験資産は、学びや挑戦、楽しんだ時間など、自分の中に残る経験',
-      '四つを同じだけ増やす必要はありません',
-    ],
-    2: [
-      '別々に働くだけでなく、互いに関わります',
-      '使える時間や相手の都合',
-      '何が役立ち、何がまだ必要なのかを見分ける考え方',
-    ],
-    3: [
-      '一番楽しみにしていたことに立ち返って',
-      'さらにお金を貯めるだけでは予定は決まりません',
-      '近い場所で過ごす、別の日にする',
-      '目的に戻って考えます',
-    ],
+    1: ['金融資産', '人的資産', '関係資産', '経験資産'],
+    2: ['スキル', 'つながり', '相手の都合', '四つの役割'],
+    3: ['予算', '目的', '交流', '経験資産'],
   })
 
   function clozeSegments(body, stage, customPhrases) {
@@ -167,11 +152,11 @@
         button.className = 'learning-cloze'
         button.textContent = segment.text
         button.setAttribute('aria-expanded', 'false')
-        button.setAttribute('aria-label', '伏せられた重要な言葉を表示する')
+        button.setAttribute('aria-label', '付箋をはがして、重要な言葉を見る')
         button.addEventListener('click', () => {
           const revealed = button.classList.toggle('is-revealed')
           button.setAttribute('aria-expanded', String(revealed))
-          button.setAttribute('aria-label', revealed ? `重要な言葉「${segment.text}」をもう一度隠す` : '伏せられた重要な言葉を表示する')
+          button.setAttribute('aria-label', revealed ? `重要な言葉「${segment.text}」に、もう一度付箋を貼る` : '付箋をはがして、重要な言葉を見る')
         })
         paragraph.appendChild(button)
       }
@@ -180,7 +165,7 @@
     if (hasCloze) {
       const guide = document.createElement('p')
       guide.className = 'learning-cloze-guide'
-      guide.textContent = '重要な言葉は黒く伏せられています。隠れた部分をクリック・タップすると表示されます。'
+      guide.textContent = '重要な言葉に付箋が貼ってあります。付箋をクリック・タップすると、下の言葉が見えます。'
       container.prepend(guide)
     }
     return hasCloze
@@ -462,6 +447,19 @@
     return { state: changed ? { ...archive, books } : archive, changed }
   }
 
+  // 物語（シーン3・4）で見せる最初のページの、付箋を貼る重要な言葉。保存した写し（物語の記録の learningContent）には
+  // 写したときの言葉が入っているので、いまの言葉を使う：管理者が全員共通の学びのページで直した言葉があればそれ、なければ既定の言葉。
+  // いまの版より前に保存した写し（builtInRev が古い）は管理者の直しではないので、既定の中身に置きかえてから読む
+  function storyClozePhrases(stage = 1) {
+    try {
+      const archive = JSON.parse(window.localStorage.getItem('meguru-echo-archive-v1') || '{}')
+      const shared = refreshBuiltIn((Array.isArray(archive.catalogBooks) ? archive.catalogBooks : []).find((book) => book?.id === INITIAL_LEARNING_BOOK_ID))
+      const phrases = shared?.volumes?.find((volume) => volume?.stage === stage)?.clozePhrases
+      if (Array.isArray(phrases)) return phrases.filter((phrase) => typeof phrase === 'string')
+    } catch { /* 既定の言葉を使う */ }
+    return [...(CLOZE_PHRASES[stage] || [])]
+  }
+
   // 中級・上級は、動画会員サイトのクイズで獲得する（学びの書の再復習では獲得しない）。
   // 再復習の記録（reviewSessions・purpose 'review' の回答）は、これまでの記録として読めるように残す
   const REVIEW_RETIRED_MESSAGE = '中級・上級の学びのページは、動画会員サイトでその級のクイズに答えると獲得できます。'
@@ -715,6 +713,9 @@
     submitAnswer,
     ratingLabels,
     defaultClozePhrases: (stage) => [...(CLOZE_PHRASES[stage] || [])],
+    storyClozePhrases,
+    // 保存した物語の最初のページの写しを、いまの版の中身にする（古い版の写しだけ。ほかのページはそのまま返す）
+    currentBuiltInBook: (book) => refreshBuiltIn(book),
     clozeSegments,
     renderClozeBody,
     giftId,

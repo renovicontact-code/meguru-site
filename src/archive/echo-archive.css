@@ -530,6 +530,8 @@
 .echo-archive-app.reduced-motion *,
 .echo-archive-app.reduced-motion *::before,
 .echo-archive-app.reduced-motion *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+.echo-archive-app.reduced-motion .learning-cloze::before,
+html.motion-reduced .echo-archive-app .learning-cloze::before { transition-delay: 0s !important; }
 .echo-archive-app.reduced-motion .reduce-scene .chest-lid-moving,
 .echo-archive-app.reduced-motion .reduce-scene .chest-emblem-light,
 .echo-archive-app.reduced-motion .reduce-scene .chest-seam-light,
@@ -1639,7 +1641,7 @@
 }
 
 
-/* 書庫でも同じ伏字とチュートリアルを使用する。 */
+/* 書庫でも同じ付箋の案内を使う。 */
 .echo-archive-app .learning-cloze-guide {
   margin: 16px 0 20px;
   padding: 10px 12px;
@@ -1652,38 +1654,6 @@
   font-weight: 800 !important;
   line-height: 1.7;
 }
-.echo-archive-app .learning-cloze {
-  position: relative;
-  display: inline;
-  margin: 0;
-  padding: 0 .14em;
-  border: 0;
-  border-bottom: 1px dashed #947d51;
-  border-radius: 3px;
-  color: transparent !important;
-  background: #2e3731;
-  text-shadow: none !important;
-  font: inherit;
-  line-height: inherit;
-  user-select: none;
-  cursor: pointer;
-  transition: color 160ms ease-out, background-color 160ms ease-out;
-}
-.echo-archive-app .learning-cloze::after {
-  content: "";
-  position: absolute;
-  inset: -6px -3px;
-}
-.echo-archive-app .learning-cloze.is-revealed {
-  color: #5a3f10 !important;
-  background: rgba(218, 183, 99, .22);
-}
-.echo-archive-app .learning-cloze:focus-visible {
-  outline: 2px solid #806a43;
-  outline-offset: 3px;
-}
-
-
 /* 動画会員サイトの一覧・順序・表示リスト管理 */
 .echo-archive-app .manager-view-tabs {
   display: flex;
@@ -2227,9 +2197,6 @@
 .echo-archive-app .reading-volume-tabs button.active { border-color: #0c1f38; color: #f6e7bd; background: #0c1f38; }
 .echo-archive-app .learning-stage-badge { border-color: #c89d53; color: #f6e7bd; background: #0c1f38; box-shadow: 0 5px 14px rgba(12, 31, 56, .22); }
 .echo-archive-app .learning-cloze-guide { border-color: rgba(179, 38, 30, .5); color: #b3261e; background: rgba(179, 38, 30, .07); }
-.echo-archive-app .learning-cloze { border-bottom-color: #8a6a2c; background: #1d2f4a; }
-.echo-archive-app .learning-cloze.is-revealed { color: #4a3208 !important; background: rgba(242, 210, 138, .38); }
-.echo-archive-app .learning-cloze:focus-visible { outline-color: #0c1f38; }
 @media (max-width: 640px) {
   .echo-archive-app .reading-screen { padding: 78px 10px 25px; }
   .echo-archive-app .reading-toolbar { flex-wrap: wrap; gap: 2px 12px; }
@@ -2879,31 +2846,6 @@ html.motion-reduced .echo-archive-app .echo-gift-meter i { transition: none; }
 }
 .echo-archive-app .reading-volume-tabs button.active { box-shadow: 0 6px 16px rgba(12, 31, 56, .25), 0 0 0 1px rgba(242, 210, 138, .5); }
 
-/* 伏せた言葉を開くと、光がはじけて文字が浮かび上がる */
-.echo-archive-app .learning-cloze.is-revealed { animation: clozeReveal 520ms cubic-bezier(.2, .8, .2, 1) both; }
-.echo-archive-app .learning-cloze.is-revealed::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 2.6em;
-  height: 2.6em;
-  margin: -1.3em 0 0 -1.3em;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 244, 200, .9), rgba(242, 210, 138, .35) 45%, transparent 70%);
-  pointer-events: none;
-  animation: clozeBurst 620ms ease-out both;
-}
-@keyframes clozeReveal {
-  0% { filter: blur(5px); }
-  60% { filter: blur(0); }
-  100% { filter: none; }
-}
-@keyframes clozeBurst {
-  0% { opacity: .95; transform: scale(.2); }
-  100% { opacity: 0; transform: scale(1.8); }
-}
-
 /* 学びの詳細・日々の問いかけ・問いの画面：中身が順に浮かぶ */
 .echo-archive-app :is(.detail-screen, .daily-screen, .question-screen) > .back-button { animation: archiveSlideFromLeft 420ms cubic-bezier(.2, .75, .2, 1) both; }
 .echo-archive-app .detail-cover { animation: archiveCoverIn 760ms cubic-bezier(.2, .8, .2, 1) 80ms both; }
@@ -2953,3 +2895,82 @@ html.motion-reduced .echo-archive-app .echo-gift-meter i { transition: none; }
   55% { opacity: 1; transform: scale(1.03); }
   100% { transform: none; }
 }
+
+/* 重要な言葉の付箋（2026-12-25）。言葉の上に、言葉と同じ幅の付箋（色紙。::before）が貼ってあり、
+   押すと付箋がめくれてはがれ、言葉が見える（下に蛍光ペンの線が残る）。もう一度押すと、付箋を貼りなおす。
+   付箋の色は、段落の中で黄・桃・緑・水色を順に使う。押せる範囲は ::after で少し広げる */
+.echo-archive-app .learning-cloze {
+  --note: #fde68a;
+  --note-edge: rgba(201, 158, 30, .55);
+  --note-glue: rgba(214, 170, 40, .3);
+  --note-mark: rgba(253, 218, 100, .62);
+  --note-tilt: -1.4deg;
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 .12em;
+  padding: 0 .16em;
+  border: 0;
+  border-radius: 2px;
+  color: #33240a !important;
+  background: transparent;
+  text-shadow: none !important;
+  font: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  vertical-align: baseline;
+  white-space: normal;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  isolation: isolate;
+  transition: background-size 260ms ease-out 120ms;
+}
+.echo-archive-app .learning-cloze:nth-of-type(4n+2) { --note: #fbcfe0; --note-edge: rgba(214, 102, 146, .45); --note-glue: rgba(214, 90, 130, .22); --note-mark: rgba(249, 178, 206, .62); --note-tilt: 1.2deg; }
+.echo-archive-app .learning-cloze:nth-of-type(4n+3) { --note: #c4eed3; --note-edge: rgba(66, 160, 104, .45); --note-glue: rgba(60, 150, 95, .2); --note-mark: rgba(160, 226, 188, .7); --note-tilt: -.8deg; }
+.echo-archive-app .learning-cloze:nth-of-type(4n+4) { --note: #cfe4fc; --note-edge: rgba(74, 132, 204, .45); --note-glue: rgba(70, 130, 200, .22); --note-mark: rgba(176, 210, 250, .75); --note-tilt: 1.6deg; }
+/* 付箋：言葉をすっかり覆う。上の端に糊の帯、紙の光、下の角が少し浮いた影 */
+.echo-archive-app .learning-cloze::before {
+  content: "";
+  position: absolute;
+  inset: -.1em -.12em -.12em;
+  z-index: 1;
+  border-radius: 1px 1px 3px 2px;
+  background:
+    linear-gradient(180deg, var(--note-glue) 0 20%, transparent 20%),
+    linear-gradient(165deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 60%),
+    var(--note);
+  box-shadow: inset 0 0 0 1px var(--note-edge), 0 1px 1.5px rgba(70, 50, 10, .2), 1px 3px 5px -2px rgba(70, 50, 10, .32);
+  transform: rotate(var(--note-tilt));
+  transform-origin: 50% 0;
+  opacity: 1;
+  pointer-events: none;
+  /* 貼りなおすとき：上から落ちてきて、ぴたっと貼りつく */
+  transition: transform 260ms cubic-bezier(.2, .9, .3, 1.25), opacity 120ms ease-out;
+}
+.echo-archive-app .learning-cloze::after {
+  content: "";
+  position: absolute;
+  inset: -6px -3px;
+}
+/* ふれると、付箋の下の端が少し持ちあがる（押せることが分かるように） */
+@media (hover: hover) {
+  .echo-archive-app .learning-cloze:not(.is-revealed):hover::before { transform: rotate(var(--note-tilt)) perspective(12em) rotateX(14deg) translateY(-1px); }
+}
+.echo-archive-app .learning-cloze:not(.is-revealed):active::before { transform: rotate(var(--note-tilt)) perspective(12em) rotateX(22deg) translateY(-1px); }
+/* はがしたあと：付箋は下の端からめくれて上へはがれ、消える。言葉には蛍光ペンの線 */
+.echo-archive-app .learning-cloze.is-revealed {
+  background: linear-gradient(transparent 60%, var(--note-mark) 60%) no-repeat 0 0 / 100% 100%;
+}
+.echo-archive-app .learning-cloze.is-revealed::before {
+  opacity: 0;
+  transform: rotate(calc(var(--note-tilt) - 14deg)) perspective(12em) rotateX(64deg) translate(-8%, -85%) scale(.94);
+  transition: transform 460ms cubic-bezier(.3, .6, .25, 1), opacity 260ms ease-in 160ms;
+}
+.echo-archive-app .learning-cloze:focus-visible {
+  outline: 2px solid #806a43;
+  outline-offset: 4px;
+}
+/* 印刷したときも、付箋の下の言葉は見せない（付箋の色は印刷で消えることがあるため） */
+@media print { .echo-archive-app .learning-cloze:not(.is-revealed) { color: transparent; } }

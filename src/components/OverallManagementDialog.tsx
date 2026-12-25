@@ -124,14 +124,14 @@ export default function OverallManagementDialog({
                 <div className="settings-preference-icon" aria-hidden="true"><BookOpen size={20} /></div>
                 <div className="settings-preference-copy">
                   <strong id="overall-book-title">学びのページ管理</strong>
-                  <span>新規登録、三段階の本文、Q1〜Q5、伏字、公開状態を直感的に管理できます</span>
+                  <span>新規登録、三段階の本文、Q1〜Q5、付箋（重要な言葉）、公開状態を直感的に管理できます</span>
                 </div>
                 <div className="overall-management-book-actions">
                   <button type="button" className="overall-management-book-open is-create" onClick={onCreateBook}><Plus size={16} /><span>新しい学びを登録</span></button>
                   <button type="button" className="overall-management-book-open" onClick={onOpenBookManager} aria-label="全体管理から登録済みの学びのページ管理を開く"><span>登録済みを管理</span><ArrowRight size={15} /></button>
                 </div>
               </div>
-              <p className="settings-admin-note">「新しい学びを登録」では、動画URL・初級／中級／上級・質問・伏字をまとめて設定できます。{shared ? '公開して保存すると、全員の画面に反映されます（下書きは管理者だけに見えます）。' : '内容はこのブラウザに保存されます。'}</p>
+              <p className="settings-admin-note">「新しい学びを登録」では、動画URL・初級／中級／上級・質問・付箋の言葉をまとめて設定できます。{shared ? '公開して保存すると、全員の画面に反映されます（下書きは管理者だけに見えます）。' : '内容はこのブラウザに保存されます。'}</p>
             </section>
 
             <section className="settings-reset-section" aria-labelledby="overall-reset-title">

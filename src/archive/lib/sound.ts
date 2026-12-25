@@ -156,7 +156,7 @@ function playOpeningScore(context: AudioContext, now: number) {
 // 学びのページを操作するときの効果音の種類
 //  tap：ふつうのボタン（木を軽くたたく「とっ」）  select：一覧からページを取り出す（紙がすべる音と小さな鈴）
 //  filter：絞り込みの切り替え（小さな「かちっ」）  card：段階のページをひらく（紙がめくれて、鈴が上がる）
-//  flip：読む段階を切り替える（ページをめくる）  reveal / hide：伏せた言葉を見せる（きらめき）・もう一度伏せる
+//  flip：読む段階を切り替える（ページをめくる）  reveal / hide：重要な言葉の付箋をはがす（紙がぺりっとはがれる音）・もう一度貼る（ぺたっ）
 //  locked：まだ獲得していない段階（こもった「ことっ」）  back：一覧や前の画面へもどる（下がる音）
 //  success：回答や気づきを保存した（明るい和音）  toggle：設定の切り替え
 export type ArchiveSoundKind = 'open' | 'paper' | 'share' | 'tap' | 'type' | 'select' | 'filter' | 'card' | 'flip' | 'reveal' | 'hide' | 'locked' | 'back' | 'success' | 'toggle'
@@ -184,11 +184,14 @@ function playUiSound(context: AudioContext, kind: ArchiveSoundKind, now: number)
     hiss(context, now + 0.09, 0.12, 1500, 600, 0.03, 0.8)
     tone(context, 523.25, now + 0.06, 0.22, 0.016, 'sine', 0.006)
   } else if (kind === 'reveal') {
-    hiss(context, now, 0.18, 5200, 7600, 0.014, 0.7, 'highpass')
-    ;[1567.98, 2093, 2637.02].forEach((note, index) => bell(context, note, now + index * 0.035, 0.36, 0.022 - index * 0.004))
+    // 付箋がぺりっとはがれる：糊がはなれる細かい音（高い帯域へ上がる雑音）と、紙がはねる小さな音、軽いきらめき
+    hiss(context, now, 0.13, 1800, 5600, 0.034, 1.6)
+    hiss(context, now + 0.05, 0.1, 4200, 7800, 0.016, 0.8, 'highpass')
+    tone(context, 1318.51, now + 0.1, 0.22, 0.012, 'sine', 0.006)
   } else if (kind === 'hide') {
-    glide(context, 660, 440, now, 0.14, 0.032)
-    hiss(context, now, 0.12, 1200, 700, 0.016, 0.9, 'lowpass')
+    // 付箋をぺたっと貼りなおす：やわらかい紙のあたる音
+    hiss(context, now, 0.07, 1400, 600, 0.03, 0.9, 'lowpass')
+    tone(context, 392, now, 0.07, 0.03, 'triangle', 0.004)
   } else if (kind === 'locked') {
     glide(context, 190, 118, now, 0.16, 0.085)
     hiss(context, now, 0.035, 1500, 1300, 0.03, 2)

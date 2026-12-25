@@ -26,7 +26,7 @@ export interface LearningVolume {
   example: string
   supplement: string
   echoResponse: string
-  /** 本文内で黒く伏せる語句。未指定の初期教材だけ共通既定値を使う。 */
+  /** 本文内で付箋を貼って隠す重要な言葉。未指定の初期教材だけ共通既定値を使う。 */
   clozePhrases?: string[]
 }
 

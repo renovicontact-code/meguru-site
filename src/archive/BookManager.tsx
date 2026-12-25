@@ -122,7 +122,7 @@ function PreviewClozeSegment({ text, cloze }: { text: string; cloze: boolean }) 
 
 function ClozeBodyPreview({ body, stage, phrases }: { body: string; stage: VolumeStage; phrases: string[] }) {
   const paragraphs = body.split(/\n\s*\n/).map((item) => item.trim()).filter(Boolean)
-  if (!paragraphs.length) return <p>本文を入力すると、伏字の見た目をここで確認できます。</p>
+  if (!paragraphs.length) return <p>本文を入力すると、付箋の見た目をここで確認できます。</p>
   return <>{paragraphs.map((paragraph, index) => <p key={index}>{learningPages().clozeSegments(paragraph, stage, phrases).map((segment, segmentIndex) => <PreviewClozeSegment key={`${segmentIndex}-${segment.text}`} {...segment} />)}</p>)}</>
 }
 
@@ -159,9 +159,9 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
     const volume = draft.volumes.find((item) => item.stage === stage) ?? blankVolume(stage)
     const phrases = volume.clozePhrases ?? []
     let message = ''
-    if (!phrase) message = '伏字にする言葉を本文で選択するか、直接入力してください'
+    if (!phrase) message = '付箋で隠す言葉を本文で選択するか、直接入力してください'
     else if (!volume.body.includes(phrase)) message = '本文にある言葉と完全一致させてください。文字の途中からでも選択できます'
-    else if (phrases.includes(phrase)) message = 'この言葉はすでに伏字に指定されています'
+    else if (phrases.includes(phrase)) message = 'この言葉はすでに付箋に指定されています'
     if (message) { setErrors((current) => ({ ...current, [key]: message })); return }
     setClozePhrases(stage, [...phrases, phrase])
     setClozeInputs((current) => ({ ...current, [stage]: '' }))
@@ -214,7 +214,7 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
       const volume = draft.volumes.find((item) => item.stage === stage) ?? blankVolume(stage)
       if (!volume.keyPoint.trim()) next[`volume-${stage}-keyPoint`] = `${VOLUME_LABELS[stage]}の要点が未入力です`
       if (!volume.body.trim()) next[`volume-${stage}-body`] = `${VOLUME_LABELS[stage]}の解説本文が未入力です`
-      if ((volume.clozePhrases ?? []).some((phrase) => !volume.body.includes(phrase))) next[`volume-${stage}-cloze`] = '本文を編集したため、一致しなくなった伏字があります。一覧から削除するか、本文を戻してください'
+      if ((volume.clozePhrases ?? []).some((phrase) => !volume.body.includes(phrase))) next[`volume-${stage}-cloze`] = '本文を編集したため、一致しなくなった付箋の言葉があります。一覧から削除するか、本文を戻してください'
       if (!volume.echoResponse.trim()) next[`volume-${stage}-echoResponse`] = `${VOLUME_LABELS[stage]}のエコーの反応が未入力です`
     }
     const questionIds = new Set<string>()
@@ -304,16 +304,16 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
               <label className="manager-field"><span>要点 <b>公開時に必須</b></span><textarea value={volume.keyPoint} onChange={(event) => updateVolume(stage, 'keyPoint', event.target.value)} rows={3} maxLength={600} /><FieldError id={`volume-${stage}-keypoint-error`} message={errors[`volume-${stage}-keyPoint`]} /></label>
               <label className="manager-field"><span>解説本文 <b>公開時に必須</b></span><textarea ref={(element) => { bodyRefs.current[stage] = element }} className="manager-body-input" value={volume.body} onChange={(event) => { updateVolume(stage, 'body', event.target.value); setBodySelection((current) => current?.stage === stage ? null : current) }} onSelect={() => captureBodySelection(stage)} rows={13} maxLength={16000} /><small className="manager-character-count">{volume.body.length} / 16000</small><FieldError id={`volume-${stage}-body-error`} message={errors[`volume-${stage}-body`]} /></label>
               <fieldset className="manager-cloze-editor">
-                <legend><Highlighter size={18} />伏字にする重要な言葉 <span>{volume.clozePhrases?.length ?? 0}件</span></legend>
-                <p className="manager-cloze-help">本文をドラッグまたは長押しで選択するか、語句を直接入力してください。初級・中級・上級ごとに別々の伏字を指定できます。</p>
-                {bodySelection?.stage === stage && <div className="manager-cloze-selection"><span>選択中：<b>{bodySelection.text}</b></span><button type="button" className="primary-button ink" onClick={() => addClozePhrase(stage, bodySelection.text)}><Highlighter size={16} />選択部分を伏字にする</button></div>}
+                <legend><Highlighter size={18} />付箋で隠す重要な言葉 <span>{volume.clozePhrases?.length ?? 0}件</span></legend>
+                <p className="manager-cloze-help">重要な単語だけを、本文をドラッグまたは長押しで選択するか、直接入力してください（文全体ではなく、単語や短い言葉）。初級・中級・上級ごとに別々に指定できます。</p>
+                {bodySelection?.stage === stage && <div className="manager-cloze-selection"><span>選択中：<b>{bodySelection.text}</b></span><button type="button" className="primary-button ink" onClick={() => addClozePhrase(stage, bodySelection.text)}><Highlighter size={16} />選択した言葉を付箋にする</button></div>}
                 <form className="manager-cloze-add" onSubmit={(event) => { event.preventDefault(); addClozePhrase(stage, clozeInputs[stage]) }}>
                   <label htmlFor={`cloze-input-${stage}`}>語句を直接追加</label>
                   <div><input id={`cloze-input-${stage}`} value={clozeInputs[stage]} onChange={(event) => setClozeInputs((current) => ({ ...current, [stage]: event.target.value }))} placeholder="例：金融資産" maxLength={300} /><button type="submit" className="secondary-button"><Plus size={16} />追加</button></div>
                 </form>
-                {(volume.clozePhrases?.length ?? 0) > 0 ? <ul className="manager-cloze-list" aria-label={`${VOLUME_LABELS[stage]}の伏字一覧`}>{(volume.clozePhrases ?? []).map((phrase, index) => <li key={phrase} className={!volume.body.includes(phrase) ? 'is-missing' : ''}><span><b>{index + 1}</b>{phrase}{!volume.body.includes(phrase) && <small>本文と一致しません</small>}</span><button type="button" onClick={() => removeClozePhrase(stage, phrase)} aria-label={`伏字「${phrase}」を削除`}><X size={15} /></button></li>)}</ul> : <p className="manager-cloze-empty">伏字はまだありません。重要な語句だけを選ぶと、読み返しやすくなります。</p>}
+                {(volume.clozePhrases?.length ?? 0) > 0 ? <ul className="manager-cloze-list" aria-label={`${VOLUME_LABELS[stage]}の付箋の言葉の一覧`}>{(volume.clozePhrases ?? []).map((phrase, index) => <li key={phrase} className={!volume.body.includes(phrase) ? 'is-missing' : ''}><span><b>{index + 1}</b>{phrase}{!volume.body.includes(phrase) && <small>本文と一致しません</small>}</span><button type="button" onClick={() => removeClozePhrase(stage, phrase)} aria-label={`付箋の言葉「${phrase}」を削除`}><X size={15} /></button></li>)}</ul> : <p className="manager-cloze-empty">付箋はまだありません。重要な単語だけを選ぶと、読み返しやすくなります。</p>}
                 <FieldError id={`volume-${stage}-cloze-error`} message={errors[`volume-${stage}-cloze`]} />
-                <div className="manager-cloze-preview"><div><Eye size={16} /><b>会員側のプレビュー</b><small>黒い部分を押すと、答えを開閉できます。</small></div><ClozeBodyPreview body={volume.body} stage={stage} phrases={volume.clozePhrases ?? []} /></div>
+                <div className="manager-cloze-preview"><div><Eye size={16} /><b>会員側のプレビュー</b><small>付箋を押すと、下の言葉が見えます（もう一度押すと貼りなおします）。</small></div><ClozeBodyPreview body={volume.body} stage={stage} phrases={volume.clozePhrases ?? []} /></div>
               </fieldset>
               <label className="manager-field"><span>具体例 <small>任意</small></span><textarea value={volume.example} onChange={(event) => updateVolume(stage, 'example', event.target.value)} rows={5} maxLength={6000} /></label>
               <label className="manager-field"><span>補足 <small>任意</small></span><textarea value={volume.supplement} onChange={(event) => updateVolume(stage, 'supplement', event.target.value)} rows={5} maxLength={6000} /></label>
