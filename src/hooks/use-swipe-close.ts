@@ -22,6 +22,14 @@ type SwipeCloseOptions = {
   onClose: () => void
 }
 
+// チャットルームを右スライドで閉じられるのは、ルーム一覧が出ているとき。
+// ルームから一覧へ抜けている途中（すぐ続けてスライドしたとき）も、一覧として数える
+export function salonRoomListShown(root: HTMLElement | null) {
+  const shell = root?.querySelector<HTMLElement>('.discord-salon-shell')
+  if (!shell) return false
+  return shell.dataset.mobileView === 'rooms' || Boolean(shell.querySelector('.discord-chat.is-dragging-out'))
+}
+
 // 指で右へスライドすると、画面ごと右へ動いて閉じる。途中で離すと元の位置へ戻る。
 // 指の動きのたびに画面全体を描き直さないよう、位置は要素の style に直接入れる。
 // 返す reset は、外で閉じ終わったとき（次に開くとき、元の位置から始まるように）に呼ぶ。
@@ -41,6 +49,7 @@ export function useSwipeClose({ ref, enabled, reduced, canStart, onSlide, onComm
     if (element) {
       element.style.transition = ''
       element.style.transform = ''
+      element.classList.remove('is-sliding')
     }
     if (sliding.current) {
       sliding.current = false
@@ -88,6 +97,7 @@ export function useSwipeClose({ ref, enabled, reduced, canStart, onSlide, onComm
         window.clearTimeout(timer.current)
         if (!sliding.current) {
           sliding.current = true
+          element.classList.add('is-sliding')
           latest.current.onSlide(true)
         }
       }

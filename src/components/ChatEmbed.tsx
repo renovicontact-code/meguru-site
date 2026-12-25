@@ -14,7 +14,7 @@ import { readSalonChatSummary, SALON_ROOMS, writeSalonChatSummary } from '../lib
 import type { SalonRoomId } from '../lib/salon-chat'
 import { siteUrl } from '../lib/site-root'
 import { playSalonRoomSound } from '../lib/sound'
-import { useSwipeClose } from '../hooks/use-swipe-close'
+import { salonRoomListShown, useSwipeClose } from '../hooks/use-swipe-close'
 
 const SETTINGS_KEY = 'meguru-echo-prototype-v1'
 
@@ -36,13 +36,6 @@ function post(type: string, extra: Record<string, unknown> = {}) {
   } catch {
     // 外の画面がないときは何もしない
   }
-}
-
-// 右スライドで閉じられるのは、ルーム一覧が出ているとき。ルームから一覧へ抜けている途中（すぐ続けてスライドしたとき）も数える
-function roomListShown(root: HTMLElement | null) {
-  const shell = root?.querySelector<HTMLElement>('.discord-salon-shell')
-  if (!shell) return false
-  return shell.dataset.mobileView === 'rooms' || Boolean(shell.querySelector('.discord-chat.is-dragging-out'))
 }
 
 export default function ChatEmbed() {
@@ -88,7 +81,7 @@ export default function ChatEmbed() {
     ref: slideRef,
     enabled: !layout.canFull,
     reduced: settings.reduced,
-    canStart: () => roomListShown(slideRef.current),
+    canStart: () => salonRoomListShown(slideRef.current),
     onSlide: (on) => {
       document.documentElement.classList.toggle('is-chat-sliding', on)
       post('slide', { on })
@@ -141,7 +134,7 @@ export default function ChatEmbed() {
   }, [])
 
   return (
-    <div className="chat-embed-slide" ref={slideRef}>
+    <div className="swipe-close-frame" ref={slideRef}>
       <SalonLearning
         embedded
         requestedRoom={requestedRoom}

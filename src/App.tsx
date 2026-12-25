@@ -12,7 +12,7 @@ import MemoryArchive from './components/MemoryArchive'
 import TeachingRitual from './components/TeachingRitual'
 import Tutorial from './components/Tutorial'
 import SettingsDialog from './components/SettingsDialog'
-import SalonLearning from './components/SalonLearning'
+import SalonLearningPage from './components/SalonLearningPage'
 import type { SalonLearningDraft } from './components/SalonLearning'
 import DragonGift from './components/DragonGift'
 import AdminDashboard from './components/AdminDashboard'
@@ -1031,6 +1031,9 @@ export default function App() {
     setShowSalonLearning(true)
   }, [])
 
+  // チャットルームを右へスライドして閉じるとき：戻り先のすみかを、先に後ろへ出しておく（本の一覧などから開いていたとき）
+  const showHomeBehind = useCallback(() => setView('home'), [])
+
   const startSalonJourney = useCallback(() => {
     playSceneJourneySound(soundOn)
     // 掲示板からは、進行状況にかかわらずチャットのサロンを開く。
@@ -1571,7 +1574,7 @@ export default function App() {
         />
       )}
       {showSalonLearning && (
-        <SalonLearning
+        <SalonLearningPage
           reduced={reduced}
           soundOn={soundOn}
           salonProfile={salonProfile}
@@ -1579,6 +1582,7 @@ export default function App() {
           onSalonProfileChange={setSalonProfile}
           onOpenSettings={() => setShowSettings(true)}
           onClose={goHome}
+          onSlideStart={showHomeBehind}
           onComplete={completeSalonContent}
         />
       )}
