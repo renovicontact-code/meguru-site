@@ -458,6 +458,19 @@ html.motion-reduced .dragon-salon .discord-new-divider {
   box-shadow: 0 0 9px rgba(242, 234, 210, 0.35);
 }
 
+/* 「新着」の字は小さく、数を大きく */
+.dragon-salon .discord-channel-count > small {
+  margin-right: 3px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* ルーム一覧のいちばん上の見出し（集いの部屋）はなくしたので、一覧の上に少し余白をとる */
+.dragon-salon .discord-channel-nav {
+  padding-top: 12px;
+}
+
 .dragon-salon .discord-channel-unread {
   display: inline-flex;
   align-items: center;

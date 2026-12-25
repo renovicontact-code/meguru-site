@@ -374,7 +374,8 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
   const [composerHint] = useState(() => (enterSendsMessage() ? 'Enterで送信・Shift＋Enterで改行' : '改行して、送るボタンで送信'))
   // 未読：開いたルームの表示例を既読にし、ルーム一覧に未読の印と、自分あてのメンションの数を出す
   const [unreadVersion, setUnreadVersion] = useState(0)
-  const [firstUnseen, setFirstUnseen] = useState<{ roomId: RoomId; messageId: string } | null>(null)
+  // 開いたルームの、まだ見ていなかった最初のメッセージと、その件数（「ここから未読（3件）」の線に出す）
+  const [firstUnseen, setFirstUnseen] = useState<{ roomId: RoomId; messageId: string; count: number } | null>(null)
   const unreadRooms = useMemo(() => salonChatUnread(salonDisplayName).rooms, [unreadVersion, salonDisplayName])
   const unreadMentions = useMemo(() => salonChatUnreadMentions(salonDisplayName), [unreadVersion, salonDisplayName])
 
@@ -406,8 +407,8 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     if (learningMode) return
     // スマホでルーム一覧を見ているあいだは、まだ既読にしない
     if (mobileView !== 'chat' && window.matchMedia('(max-width: 700px)').matches) return
-    const first = salonChatUnreadMessages(salonDisplayName).find((message) => message.roomId === selectedRoomId)
-    setFirstUnseen(first ? { roomId: selectedRoomId, messageId: first.messageId } : null)
+    const unseen = salonChatUnreadMessages(salonDisplayName).filter((message) => message.roomId === selectedRoomId)
+    setFirstUnseen(unseen.length ? { roomId: selectedRoomId, messageId: unseen[0].messageId, count: unseen.length } : null)
     markSalonRoomSeen(selectedRoomId)
     setUnreadVersion((version) => version + 1)
   }, [selectedRoomId, mobileView, learningMode, salonDisplayName])
@@ -990,14 +991,13 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
           data-room-reveal={isSwipeDragging || isSwipeOut ? 'true' : 'false'}
         >
           <aside className="discord-channel-sidebar">
-            <div className="discord-channel-caption"><span>集いの部屋</span><small>{ROOMS.length}</small></div>
             <nav className="discord-channel-nav" aria-label="サロンのルーム一覧">
               {ROOMS.map((room, index) => {
                 const Icon = room.icon
                 const selected = room.id === selectedRoomId
                 const unread = unreadRooms[room.id] ?? 0
                 const mentions = unreadMentions[room.id] ?? 0
-                const unreadLabel = unread ? `、未読${unread}件${mentions ? `（あなたへのメンション${mentions}件）` : ''}` : ''
+                const unreadLabel = unread ? `、新着${unread}件${mentions ? `（あなたへのメンション${mentions}件）` : ''}` : ''
                 return (
                   <button
                     type="button"
@@ -1015,7 +1015,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                       // 未読の数。自分あてのメンションがあるときは、数の左に＠の印をつける（数は未読の数のまま）
                       <span className={`discord-channel-unread${mentions ? ' has-mention' : ''}`} aria-hidden="true">
                         {mentions ? <span className="discord-channel-at"><AtSign size={11} strokeWidth={2.6} /></span> : null}
-                        <span className="discord-channel-count">{unread > 99 ? '99+' : unread}</span>
+                        <span className="discord-channel-count"><small>新着</small>{unread > 99 ? '99+' : unread}</span>
                       </span>
                     ) : (
                       <span className="discord-channel-dot" aria-hidden="true" />
@@ -1094,7 +1094,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                 const showNewDivider = firstUnseen?.roomId === selectedRoomId && firstUnseen.messageId === message.id
                 return (
                   <Fragment key={message.id}>
-                  {showNewDivider && <div className="discord-new-divider" role="separator" aria-label="ここから未読"><span>ここから未読</span></div>}
+                  {showNewDivider && <div className="discord-new-divider" role="separator" aria-label={`ここから未読、新着${firstUnseen.count}件`}><span>ここから未読（{firstUnseen.count}件）</span></div>}
                   <ContextMenu
                     onOpenChange={(open) => handleMessageMenuOpenChange(message.id, 'context', open)}
                   >
