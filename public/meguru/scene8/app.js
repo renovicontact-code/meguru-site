@@ -186,7 +186,19 @@
     let allowed = false
     try {
       const previous = JSON.parse(localStorage.getItem(SCENE7_STORAGE_KEY) || '{}')
-      allowed = (previous.selfAnalysisReady === true || previous.homeReturned === true) && mainState().eggReceived === true
+      const ready = previous.selfAnalysisReady === true || previous.homeReturned === true
+      // シーン7で卵を受け取っているのに、すみか側の記録だけが抜けているときは、ここで書き足す
+      // （シーン7へ戻すと、卵を取り出す映像がもう一度流れて、先へ進めなくなる）
+      const main = mainState()
+      if (ready && previous.eggReceived === true && main.eggReceived !== true) {
+        localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify({ ...main, eggReceived: true }))
+      }
+      allowed = ready && mainState().eggReceived === true
+      // シーン7の途中まで見ているなら、映像は省いて続きの場面から
+      if (!allowed && previous.stage) {
+        window.location.replace(((window.__SITE_ROOT__||'/')+'meguru/scene7/index.html?intro=done'))
+        return
+      }
     } catch { allowed = false }
     if (!allowed) {
       window.location.replace(((window.__SITE_ROOT__||'/')+'meguru/scene7/index.html'))

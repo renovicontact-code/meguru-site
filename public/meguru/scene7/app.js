@@ -702,11 +702,15 @@
 
   function goToScene8() {
     if (!canAct() || currentStage().id !== 's8') return
-    if (!writeProgress({ selfAnalysisReady: true, selfAnalysisReadyAt: new Date().toISOString() })) {
+    const scene8 = (window.__SITE_ROOT__||'/')+'meguru/scene8/index.html'
+    // 「シーンを選ぶ」から見ているときは、次のシーンも同じ見方で開く。
+    // 印を外して開くと、シーン8が「まだ卵を受け取っていない」と見なしてシーン7へ戻し、卵を取り出す映像がもう一度流れてしまう
+    if (PREVIEW_MODE) { window.location.assign(`${scene8}?preview=1`); return }
+    if (!writeProgress({ eggReceived: true, selfAnalysisReady: true, selfAnalysisReadyAt: new Date().toISOString() })) {
       actionError.textContent = '保存できませんでした。もう一度お試しください。'
       return
     }
-    window.location.assign(((window.__SITE_ROOT__||'/')+'meguru/scene8/index.html'))
+    window.location.assign(scene8)
   }
 
   function departDragon(fromVideo = false) {

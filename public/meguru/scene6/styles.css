@@ -24,6 +24,12 @@
 
 .scene[data-stage="s7"][data-line="2"] .next-label { display: none; }
 .scene[data-stage="s7"][data-line="2"] .narration-text { text-align: center; }
+/* 「僕は……卵を届けに来たんだ。」：物語が動く一言なので、色と大きさで目立たせる */
+.scene[data-stage="s7"][data-line="2"][data-echo-dialogue="true"] .story-panel .narration-text {
+  color: #c2255c;
+  font-size: clamp(19px, 2vw, 25px);
+  font-weight: 700 !important;
+}
 .scene[data-stage="s7"][data-line="2"] .home-link { opacity: 0.45; }
 
 .choice-group .action-button { white-space: normal; }
