@@ -19,6 +19,8 @@ import AdminDashboard from './components/AdminDashboard'
 import OverallManagementDialog from './components/OverallManagementDialog'
 import PlayerNameRegistration from './components/PlayerNameRegistration'
 import NotificationPrompt from './components/NotificationPrompt'
+import WorkScreen from './components/WorkScreen'
+import { useIdle } from './hooks/use-idle'
 import { refreshNotificationSubscription, saveEchoNotifyState, shouldAskForNotifications } from './lib/notify'
 import { createInitialState as createInitialArchiveState } from './archive/data'
 import { cloneInitialLearningBook } from './archive/learningContent'
@@ -61,6 +63,12 @@ import { loadSalonProfile, SALON_PROFILE_REGISTRATION_KEY, SALON_PROFILE_STORAGE
 import { storedEchoBookFields } from './lib/echo-book'
 import { hasVideoPlaybackResume } from './lib/video-learning'
 import { isAdmin } from './lib/account'
+
+// トップページで何もさわらずに、この時間がたつと作業用画面になる
+const WORK_SCREEN_IDLE_MS = 5 * 60 * 1000
+
+// 右下のチャットの小窓（public/meguru/floating-chat.js）が開いているか
+const isFloatingChatOpen = () => document.documentElement.classList.contains('meguru-chat-open')
 
 type View = 'home' | 'create' | 'library' | 'memory' | 'quadrant2'
 type SceneJourneyDestination = 'salon' | 'quadrant2' | 'video'
@@ -637,6 +645,12 @@ export default function App() {
   ))
   // オープニングが前に出ているあいだは、後ろのすみかを静かにしておく（BGM・通知のお願い・操作）。保存の判断は needsPlayerName のまま
   const openingVisible = needsPlayerName || openingPreview
+  // 作業用画面（トップページを放置すると出る）。?work=preview なら、待たずにすぐ見せる（確認用）
+  const [workScreen, setWorkScreen] = useState(false)
+  const [workScreenCovered, setWorkScreenCovered] = useState(false)
+  const [workScreenPreview, setWorkScreenPreview] = useState(() => (
+    sitePathname() === '/' && new URLSearchParams(window.location.search).get('work') === 'preview'
+  ))
   const [playerNameError, setPlayerNameError] = useState('')
   const [resetProgressError, setResetProgressError] = useState('')
   // 管理者画面は管理者だけ。保存済みの adminMode が残っていても、一般の会員には出さない
@@ -772,16 +786,32 @@ export default function App() {
   useEffect(() => {
     writeSalonChatSummary({ enabled: chatEnabled, echoAvatar: { src: echoAvatar.src, label: echoAvatar.label } })
   }, [chatEnabled, echoAvatar.src, echoAvatar.label])
-  const floatingChatOn = chatEnabled && !openingVisible && !overlayOpen && !showNotifyPrompt
+  const floatingChatOn = chatEnabled && !openingVisible && !overlayOpen && !showNotifyPrompt && !workScreen
   useEffect(() => {
     document.documentElement.dataset.meguruChat = floatingChatOn ? 'on' : 'off'
   }, [floatingChatOn])
+
+  // 作業用画面：トップページだけが見えている状態で、5分間なにも操作がなければ切り替える。BGM は流れたまま。
+  // チャットの小窓は別の枠（iframe）で、中の操作がここに届かないので、開いているあいだは数えない
+  const openWorkScreen = useCallback(() => {
+    setWorkScreenPreview(false)
+    // 通知をオンにし終えた案内が残っていたら、戻ってきたときにもう一度お願いしない
+    if ('Notification' in window && Notification.permission === 'granted') setShowNotifyPrompt(false)
+    setWorkScreen(true)
+  }, [])
+  const closeWorkScreen = useCallback(() => setWorkScreen(false), [])
+  useIdle(
+    !archiveOpen && view === 'home' && !openingVisible && !overlayOpen && !vitalityRise && !workScreen,
+    workScreenPreview ? 600 : WORK_SCREEN_IDLE_MS,
+    openWorkScreen,
+    isFloatingChatOpen,
+  )
 
   // 通知：はじめてすみかを開いたとき（ほかの画面が重なっていないとき）に、通知をオンにしてもらうお願いを出す
   const notifyPromptChecked = useRef(false)
   useEffect(() => {
     // エコーの生命力が上がる演出の最中は待つ
-    if (notifyPromptChecked.current || view !== 'home' || openingVisible || overlayOpen || vitalityRise) return
+    if (notifyPromptChecked.current || view !== 'home' || openingVisible || overlayOpen || vitalityRise || workScreen) return
     let cancelled = false
     const timer = window.setTimeout(() => {
       void shouldAskForNotifications().then((ask) => {
@@ -794,7 +824,7 @@ export default function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [view, openingVisible, overlayOpen, vitalityRise])
+  }, [view, openingVisible, overlayOpen, vitalityRise, workScreen])
 
   // 通知：朝夜の文面を端末で作れるよう、エコーの様子をこの端末にだけ置く（サーバーには送らない）
   useEffect(() => {
@@ -1404,11 +1434,12 @@ export default function App() {
           preview={openingPreview}
         />
       )}
-      {showNotifyPrompt && <NotificationPrompt avatarSrc={echoAvatar.src} onClose={() => setShowNotifyPrompt(false)} />}
+      {workScreen && <WorkScreen reduced={reduced} onCoverChange={setWorkScreenCovered} onClose={closeWorkScreen} />}
+      {showNotifyPrompt && !workScreen && <NotificationPrompt avatarSrc={echoAvatar.src} onClose={() => setShowNotifyPrompt(false)} />}
       <div
-        className={`app-view${openingVisible ? ' is-under-opening' : ''}`}
-        inert={Boolean(openingVisible || overlayOpen || showNotifyPrompt)}
-        aria-hidden={overlayOpen || showNotifyPrompt ? true : undefined}
+        className={`app-view${openingVisible ? ' is-under-opening' : ''}${workScreenCovered ? ' is-under-work' : ''}`}
+        inert={Boolean(openingVisible || overlayOpen || showNotifyPrompt || workScreen)}
+        aria-hidden={overlayOpen || showNotifyPrompt || workScreen ? true : undefined}
       >
       {view === 'home' && (
         <Sanctuary
@@ -1443,7 +1474,7 @@ export default function App() {
           adolescentAsset={echoAdolescentAsset}
           theme={sanctuaryTheme}
           reduced={reduced}
-          backgroundPaused={openingVisible}
+          backgroundPaused={openingVisible || workScreenCovered}
           soundOn={soundOn}
           customName={echoCustomName}
           financialVitality={financialEchoVitality}

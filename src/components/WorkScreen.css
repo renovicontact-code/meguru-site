@@ -1,0 +1,193 @@
+/* 作業用画面（WorkScreen.tsx）。--dot はドット絵の 1 ドットの大きさ */
+@font-face {
+  /* DotGothic16（SIL Open Font License。public/work-screen/dotgothic16-LICENSE.txt）から、使う字だけを取り出したもの */
+  font-family: 'Work Screen Dot';
+  src: url('/work-screen/dotgothic16-label.woff2') format('woff2');
+  font-display: block;
+}
+
+.app-view.is-under-work { visibility: hidden; }
+.app-view.is-under-work *,
+.app-view.is-under-work *::before,
+.app-view.is-under-work *::after { animation-play-state: paused !important; }
+
+.work-screen {
+  --floor: env(safe-area-inset-bottom, 0px);
+  --step-time: .96s; /* 8 コマで 1 周。地面はその間に 16 ドット流れる */
+  position: fixed;
+  inset: 0;
+  z-index: 480;
+  overflow: hidden;
+  background: #0a1330;
+  opacity: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.work-screen.is-shown { opacity: 1; transition: opacity var(--fade-in) ease; }
+.work-screen.is-leaving { opacity: 0; transition: opacity var(--fade-out) ease; }
+.work-screen.is-loading { pointer-events: none; }
+
+/* 地平線より下（ホームバーのまわり）は、草地のいちばん下の色 */
+.work-screen::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--floor);
+  background: #0f2538;
+}
+
+.ws-sky,
+.ws-stars,
+.ws-strip { position: absolute; pointer-events: none; image-rendering: pixelated; }
+
+.ws-sky {
+  inset: auto 0 calc(var(--floor) + 28 * var(--dot));
+  height: calc(132 * var(--dot));
+  background-size: calc(4 * var(--dot)) calc(132 * var(--dot));
+}
+.ws-stars {
+  inset: 0;
+  z-index: 1;
+  background-size: calc(200 * var(--dot)) calc(150 * var(--dot));
+  -webkit-mask-image: linear-gradient(#000 45%, transparent 72%);
+  mask-image: linear-gradient(#000 45%, transparent 72%);
+  animation: ws-twinkle 5.2s steps(6) infinite alternate;
+}
+.ws-stars.is-second { animation-duration: 3.7s; animation-direction: alternate-reverse; }
+
+.ws-strip {
+  z-index: 2;
+  left: 0;
+  width: calc(100% + 320 * var(--dot));
+  background-repeat: repeat-x;
+  background-position: 0 0;
+  animation: ws-flow calc(var(--step-time) * 20) steps(320) infinite;
+  will-change: transform;
+}
+.ws-strip.is-far {
+  bottom: calc(var(--floor) + 27 * var(--dot));
+  height: calc(62 * var(--dot));
+  background-size: calc(320 * var(--dot)) calc(62 * var(--dot));
+  animation-duration: calc(var(--step-time) * 260);
+}
+.ws-strip.is-mid {
+  bottom: calc(var(--floor) + 26 * var(--dot));
+  height: calc(66 * var(--dot));
+  background-size: calc(320 * var(--dot)) calc(66 * var(--dot));
+  animation-duration: calc(var(--step-time) * 80);
+}
+.ws-strip.is-ground {
+  bottom: var(--floor);
+  height: calc(34 * var(--dot));
+  background-size: calc(320 * var(--dot)) calc(34 * var(--dot));
+}
+
+.ws-echo {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: calc(var(--floor) + 18 * var(--dot));
+  width: calc(88 * var(--dot));
+  height: calc(72 * var(--dot));
+  margin-left: calc(-44 * var(--dot));
+  overflow: hidden;
+  pointer-events: none;
+}
+.ws-echo img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(704 * var(--dot));
+  max-width: none;
+  height: calc(144 * var(--dot));
+  image-rendering: pixelated;
+  animation: ws-walk var(--step-time) steps(8) infinite;
+  will-change: transform;
+}
+.ws-echo img.is-blink {
+  top: calc(-72 * var(--dot));
+  animation: ws-walk var(--step-time) steps(8) infinite, ws-blink 5.4s step-end infinite;
+}
+
+/* 時計 */
+.ws-clock {
+  position: absolute;
+  z-index: 4;
+  inset: env(safe-area-inset-top, 0px) 0 calc(var(--floor) + 88 * var(--dot));
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  pointer-events: none;
+}
+.ws-clock-face { width: auto; height: min(calc(100% - 44px), 84vw, 600px); aspect-ratio: 1; overflow: visible; }
+.ws-clock-plate { fill: rgba(6, 12, 32, .86); stroke: rgba(242, 210, 138, .3); stroke-width: .8; }
+
+.ws-tick { fill: rgba(196, 210, 255, .17); transition: fill .45s ease; }
+.ws-tick.is-hour { fill: rgba(242, 210, 138, .34); }
+.ws-tick.is-lit { fill: #dcb877; }
+.ws-tick.is-hour.is-lit { fill: #ffe0a0; }
+.ws-tick.is-now { fill: #fff6dc; }
+.ws-ticks.is-reset .ws-tick { transition-delay: calc(var(--step) * 10ms); }
+
+.ws-digits { filter: drop-shadow(0 0 2.4px rgba(255, 205, 120, .42)); }
+.ws-dot { --rest: rgba(196, 210, 255, .07); fill: var(--rest); transform-box: fill-box; transform-origin: center; }
+.ws-dot.is-lit { --rest: #ffe9b9; }
+.is-seconds .ws-dot.is-lit { --rest: #f2d28a; }
+
+/* 数字の切り替わり：左上から右下へ、エコーのたてがみの色が通り抜けながら点が組み変わる */
+.ws-dot.is-in { animation: ws-dot-in .56s cubic-bezier(.3, .9, .4, 1) calc(var(--step) * 30ms) both; }
+.ws-dot.is-out { animation: ws-dot-out .5s ease calc(var(--step) * 30ms) both; }
+.ws-dot.is-pass { animation: ws-dot-pass .5s ease calc(var(--step) * 30ms) both; }
+.is-seconds .ws-dot { animation-duration: .4s; animation-delay: calc(var(--step) * 16ms); }
+
+.ws-colon { transition: opacity .5s ease; }
+.ws-colon.is-dim { opacity: .38; }
+
+/* 画面のどこをタップしても、このボタンが受ける */
+.ws-open {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 16px calc(var(--floor) + 7 * var(--dot));
+  border: 0;
+  background: none;
+  color: #f6e8c9;
+  font: 400 clamp(15px, calc(4.4 * var(--dot)), 26px) / 1 'Work Screen Dot', 'Hiragino Sans', sans-serif;
+  letter-spacing: .1em;
+  transform: none;
+  cursor: pointer;
+}
+.ws-open span { white-space: nowrap; text-shadow: 0 1px 0 #071625, 0 0 10px #071625; transform: translateY(50%); animation: ws-label 4.6s ease-in-out infinite; }
+/* 押せるのは画面全体のこのボタンだけなので、選択中の枠は出さない（文字だけにする） */
+.ws-open:focus,
+.ws-open:focus-visible { outline: none; }
+
+@keyframes ws-flow { to { transform: translate3d(calc(-320 * var(--dot)), 0, 0); } }
+@keyframes ws-walk { to { transform: translate3d(calc(-704 * var(--dot)), 0, 0); } }
+@keyframes ws-blink { 0%, 100% { opacity: 0; } 62% { opacity: 1; } 65% { opacity: 0; } 67.5% { opacity: 1; } 70% { opacity: 0; } }
+@keyframes ws-twinkle { from { opacity: .45; } to { opacity: 1; } }
+@keyframes ws-label { 0%, 100% { opacity: 1; } 50% { opacity: .66; } }
+@keyframes ws-dot-in {
+  0% { fill: rgba(196, 210, 255, .07); transform: scale(.3); }
+  45% { fill: var(--wave); transform: scale(1.42); }
+  100% { fill: var(--rest); transform: scale(1); }
+}
+@keyframes ws-dot-out {
+  0% { fill: #ffe9b9; transform: scale(1); }
+  40% { fill: var(--wave); transform: scale(1.2); }
+  100% { fill: var(--rest); transform: scale(1); }
+}
+@keyframes ws-dot-pass {
+  0%, 100% { fill: var(--rest); }
+  40% { fill: var(--wave); }
+}
+
+/* 演出をオフにしているとき：エコーは立ち止まり、時刻だけが静かに変わる */
+.work-screen.is-still *,
+.work-screen.is-still *::before { animation: none !important; transition: none !important; }
+.work-screen.is-still .ws-echo img { transform: translate3d(calc(-176 * var(--dot)), 0, 0); }
+.work-screen.is-still .ws-echo img.is-blink { opacity: 0; }
