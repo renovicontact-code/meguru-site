@@ -945,6 +945,25 @@ function playEchoTouchSound(ctx: AudioContext, now: number, step: number, vitali
   }, 3600)
 }
 
+// 作業用画面をタップして戻るとき：ドット絵のエコーが「きゅっ」と振り向き、笑顔で「ポロロン♪」と跳ねる（smileAt 秒後）
+export function playWorkScreenReturnSound(enabled: boolean, smileAt: number) {
+  if (!enabled) return
+  let ctx: AudioContext
+  try { ctx = context() } catch { return }
+  const now = ctx.currentTime + 0.01
+  const master = ctx.createGain()
+  master.gain.value = 1.35
+  master.connect(ctx.destination)
+  softPop(ctx, master, now, 480, 860, 0.13, 0.09)
+  const smile = now + smileAt
+  softPop(ctx, master, smile, 760, 1380, 0.12, 0.07)
+  ;[1046.5, 1318.51, 1567.98, 2093].forEach((frequency, index) => {
+    bell(ctx, master, frequency, smile + 0.03 + index * 0.085, 0.55 + index * 0.12, 0.05 - index * 0.006)
+  })
+  softPop(ctx, master, smile + 0.42, 980, 1560, 0.1, 0.045)
+  window.setTimeout(() => master.disconnect(), 2600)
+}
+
 export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSound, vitality?: number) {
   if (!enabled) return
   let ctx: AudioContext

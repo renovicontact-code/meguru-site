@@ -66,7 +66,7 @@ import { hasVideoPlaybackResume } from './lib/video-learning'
 import { isAdmin } from './lib/account'
 
 // トップページで何もさわらずに、この時間がたつと作業用画面になる
-const WORK_SCREEN_IDLE_MS = 5 * 60 * 1000
+const WORK_SCREEN_IDLE_MS = 3 * 60 * 1000
 
 // 右下のチャットの小窓（public/meguru/floating-chat.js）が開いているか
 const isFloatingChatOpen = () => document.documentElement.classList.contains('meguru-chat-open')
@@ -797,7 +797,7 @@ export default function App() {
     document.documentElement.dataset.meguruChat = floatingChatOn ? 'on' : 'off'
   }, [floatingChatOn])
 
-  // 作業用画面：トップページだけが見えている状態で、5分間なにも操作がなければ切り替える。BGM は流れたまま。
+  // 作業用画面：トップページだけが見えている状態で、3分間なにも操作がなければ切り替える。BGM は流れたまま。
   // チャットの小窓は別の枠（iframe）で、中の操作がここに届かないので、開いているあいだは数えない
   const openWorkScreen = useCallback(() => {
     setWorkScreenPreview(false)
@@ -809,7 +809,7 @@ export default function App() {
   const floatingChatOpen = useSyncExternalStore(watchFloatingChat, isFloatingChatOpen)
   const onlyTopPage = !archiveOpen && view === 'home' && !openingVisible && !overlayOpen && !vitalityRise && !floatingChatOpen
   useIdle(onlyTopPage && !workScreen, workScreenPreview ? 600 : WORK_SCREEN_IDLE_MS, openWorkScreen)
-  // スマホは5分たつ前に画面が自動で消えることが多いので、作業用画面に切り替わるまで（切り替わってからも）消えないようにする
+  // スマホは切り替わる前に画面が自動で消えることが多いので、トップページと作業用画面では消えないようにする
   useScreenAwake(onlyTopPage)
 
   // 通知：はじめてすみかを開いたとき（ほかの画面が重なっていないとき）に、通知をオンにしてもらうお願いを出す
@@ -1439,7 +1439,7 @@ export default function App() {
           preview={openingPreview}
         />
       )}
-      {workScreen && <WorkScreen reduced={reduced} onCoverChange={setWorkScreenCovered} onClose={closeWorkScreen} />}
+      {workScreen && <WorkScreen reduced={reduced} soundOn={soundOn} onCoverChange={setWorkScreenCovered} onClose={closeWorkScreen} />}
       {showNotifyPrompt && !workScreen && <NotificationPrompt avatarSrc={echoAvatar.src} onClose={() => setShowNotifyPrompt(false)} />}
       <div
         className={`app-view${openingVisible ? ' is-under-opening' : ''}${workScreenCovered ? ' is-under-work' : ''}`}

@@ -1,16 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { siteUrl } from '@/lib/site-root'
+import { playWorkScreenReturnSound } from '@/lib/sound'
+import { shuffledWorkLines } from '@/lib/work-lines'
+import type { WorkLine } from '@/lib/work-lines'
 import './WorkScreen.css'
 
 // 作業用画面：トップページを開いたまま放置すると、BGM はそのままで、この画面に切り替わる。
-// 夜の庭を歩くドット絵のエコー（ドラゴン）と、いまの時刻。タップするとトップページに戻る。
+// 夜の庭を歩くドット絵のエコー（ドラゴン）と、いまの時刻。エコーは 1 分ごとに、励ましの言葉をかける。
+// タップすると、エコーが笑顔でこちらを振り向き、ディゾルブでトップページに戻る。
 // 絵は tools/work-screen/ の Python で描いて public/work-screen/ に置いている。
 
 const art = (name: string) => siteUrl(`work-screen/${name}.png`)
-const ART = ['echo-walk', 'garden-ground', 'garden-mid', 'garden-far', 'garden-sky', 'garden-stars-1', 'garden-stars-2'].map(art)
+const ART = ['echo-walk', 'echo-turn', 'heart', 'garden-ground', 'garden-mid', 'garden-far', 'garden-sky', 'garden-stars-1', 'garden-stars-2'].map(art)
 const FADE_IN_MS = 1600
-const FADE_OUT_MS = 520
+// 次の言葉に変わるまで
+const LINE_MS = 60 * 1000
+// 戻るとき：振り向いて → 笑顔になって → ディゾルブ
+const SMILE_AT_MS = 340
+const GREETING_MS = 1150
+const GREETING_REDUCED_MS = 700
+const DISSOLVE_MS = 950
 
 // 数字の形（横 5 × 縦 9 の点）
 const DIGITS = [
@@ -66,12 +76,10 @@ function Clock({ now }: { now: Date }) {
   const hours = now.getHours()
   const minutes = now.getMinutes()
   const seconds = now.getSeconds()
-  const big = 5.5
-  const small = 2.7
+  // 時と分だけを、円の真ん中に置く（秒は、まわりの点だけで表す）
+  const big = 6
   const left = 100 - (25 * big - big * 0.18) / 2
-  const top = 60
-  const smallLeft = 100 - (11 * small - small * 0.18) / 2
-  const smallTop = 127
+  const top = 100 - (9 * big - big * 0.18) / 2
   return (
     <svg className="ws-clock-face" viewBox="0 0 200 200" role="img" aria-label={`いまの時刻 ${hours}時${minutes}分`}>
       <circle className="ws-clock-plate" cx="100" cy="100" r="98.5" />
@@ -102,10 +110,6 @@ function Clock({ now }: { now: Date }) {
         <DotDigit value={Math.floor(minutes / 10)} x={left + 14 * big} y={top} pitch={big} />
         <DotDigit value={minutes % 10} x={left + 20 * big} y={top} pitch={big} />
       </g>
-      <g className="ws-digits is-seconds">
-        <DotDigit value={Math.floor(seconds / 10)} x={smallLeft} y={smallTop} pitch={small} />
-        <DotDigit value={seconds % 10} x={smallLeft + 6 * small} y={smallTop} pitch={small} />
-      </g>
     </svg>
   )
 }
@@ -130,10 +134,26 @@ function useNow() {
   return now
 }
 
+// エコーの吹き出し。1 文字ずつ出てくる
+function Bubble({ line, lead }: { line: WorkLine; lead: number }) {
+  let index = 0
+  return (
+    <p className="ws-bubble" role="img" aria-label={line.join('')} style={{ '--lead': `${lead}ms` } as CSSProperties}>
+      {line.map((part, row) => (
+        <span key={row} className="ws-bubble-row">
+          {Array.from(part, (character, column) => <span key={column} style={{ '--step': index++ } as CSSProperties}>{character}</span>)}
+        </span>
+      ))}
+    </p>
+  )
+}
+
 // ドット絵の 1 ドットの大きさ。画面の実際の画素にぴったり合わせて、ドットの大きさをそろえる
 function dotSize() {
   const ratio = window.devicePixelRatio || 1
-  const fit = Math.min(window.innerWidth / 112, window.innerHeight / 190, 9)
+  // 縦長の画面では、時計とエコーのあいだに吹き出しが入る
+  const rows = window.innerWidth / window.innerHeight < 1.25 ? 210 : 190
+  const fit = Math.min(window.innerWidth / 112, window.innerHeight / rows, 9)
   return Math.max(1, Math.floor(fit * ratio) / ratio)
 }
 
@@ -147,15 +167,18 @@ function useDotSize() {
   return size
 }
 
-export default function WorkScreen({ reduced, onCoverChange, onClose }: {
+export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }: {
   reduced: boolean
+  soundOn: boolean
   // 画面をおおいきったら true、戻り始めたら false（後ろのトップページを休ませるため）
   onCoverChange: (covered: boolean) => void
   onClose: () => void
 }) {
   const now = useNow()
   const dot = useDotSize()
-  const [phase, setPhase] = useState<'loading' | 'shown' | 'leaving'>('loading')
+  const [phase, setPhase] = useState<'loading' | 'shown' | 'greeting' | 'leaving'>('loading')
+  const [lines] = useState(shuffledWorkLines)
+  const [spoken, setSpoken] = useState(0)
   const button = useRef<HTMLButtonElement>(null)
 
   // 絵がそろってから、ゆっくり切り替える
@@ -185,12 +208,29 @@ export default function WorkScreen({ reduced, onCoverChange, onClose }: {
   }, [phase, onCoverChange])
 
   useEffect(() => {
+    if (phase !== 'shown') return
+    const timer = window.setInterval(() => setSpoken((count) => count + 1), LINE_MS)
+    return () => window.clearInterval(timer)
+  }, [phase])
+
+  useEffect(() => {
+    if (phase !== 'greeting') return
+    const timer = window.setTimeout(() => setPhase('leaving'), reduced ? GREETING_REDUCED_MS : GREETING_MS)
+    return () => window.clearTimeout(timer)
+  }, [phase, reduced])
+
+  useEffect(() => {
     if (phase !== 'leaving') return
-    const timer = window.setTimeout(onClose, FADE_OUT_MS)
+    const timer = window.setTimeout(onClose, DISSOLVE_MS)
     return () => window.clearTimeout(timer)
   }, [phase, onClose])
 
-  const leave = useCallback(() => setPhase('leaving'), [])
+  const leave = useCallback(() => {
+    if (phase === 'loading') onClose()
+    if (phase !== 'shown') return
+    playWorkScreenReturnSound(soundOn, reduced ? 0.05 : SMILE_AT_MS / 1000)
+    setPhase('greeting')
+  }, [phase, soundOn, reduced, onClose])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') leave() }
     window.addEventListener('keydown', onKey)
@@ -200,7 +240,7 @@ export default function WorkScreen({ reduced, onCoverChange, onClose }: {
   return (
     <div
       className={`work-screen is-${phase}${reduced ? ' is-still' : ''}`}
-      style={{ '--dot': `${dot}px`, '--fade-in': `${FADE_IN_MS}ms`, '--fade-out': `${FADE_OUT_MS}ms` } as CSSProperties}
+      style={{ '--dot': `${dot}px`, '--fade-in': `${FADE_IN_MS}ms`, '--dissolve': `${DISSOLVE_MS}ms`, '--greeting': `${GREETING_MS + DISSOLVE_MS}ms`, '--smile-at': `${SMILE_AT_MS}ms` } as CSSProperties}
       role="dialog"
       aria-modal="true"
       aria-label="作業用画面"
@@ -215,7 +255,13 @@ export default function WorkScreen({ reduced, onCoverChange, onClose }: {
       <div className="ws-echo" aria-hidden="true">
         <img src={art('echo-walk')} alt="" draggable={false} />
         <img className="is-blink" src={art('echo-walk')} alt="" draggable={false} />
+        <img className="is-turn-shadow" src={art('echo-turn')} alt="" draggable={false} />
+        <img className="is-turn" src={art('echo-turn')} alt="" draggable={false} />
       </div>
+      <div className="ws-hearts" aria-hidden="true">
+        {[0, 1, 2].map((heart) => <img key={heart} src={art('heart')} alt="" draggable={false} />)}
+      </div>
+      <Bubble key={spoken} line={lines[spoken % lines.length]} lead={spoken ? 250 : FADE_IN_MS} />
       <button ref={button} type="button" className="ws-open" onClick={leave}>
         <span>タップでトップページを開く</span>
       </button>

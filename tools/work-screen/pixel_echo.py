@@ -1,6 +1,8 @@
 """作業用画面（src/components/WorkScreen.tsx）のドット絵を描く。
   python3 tools/work-screen/pixel_echo.py <出力フォルダ>
 出力：echo-walk.png（横向きに歩くドラゴンのエコー。横 8 コマ × 縦 2 段。下の段は目をとじた顔）
+　　　echo-turn.png（画面をタップしたとき、立ち止まってこちらを振り向く。横 5 コマ：振り向く途中・こちらを見る・笑顔・笑顔としっぽふり・足もとの影だけ）
+　　　heart.png（笑顔のときに飛び出すハート）
 
 物語の淡い色のドラゴンのエコー（白い体・虹色のたてがみと羽・クリーム色の角・琥珀色の目）を、
 部品ごとの形（多角形・だ円）で決め、1 ドットずつの升目に落として塗る。ぼかしは使わない。
@@ -128,8 +130,8 @@ def leg_pose(phase):
     return -reach + 2 * reach * (0.5 - 0.5 * math.cos(math.pi * s)), 4.0 * math.sin(math.pi * s)
 
 
-def draw_leg(c, hx, hy, phase, pal, front):
-    dx, lift = leg_pose(phase)
+def draw_leg(c, hx, hy, phase, pal, front, stand=None):
+    dx, lift = leg_pose(phase) if stand is None else (stand, 0.0)
     fx, fy = hx + dx, GROUND - 2.6 - lift
     knee = (hx + dx * 0.45 + (1.5 if front else -1.8), (hy + fy) / 2)
     c.part(both(stroke([(hx, hy), knee, (fx, fy)], [4.8, 4.0, 3.5] if front else [5.6, 4.2, 3.5]), ell(fx + 1.3, fy + 0.1, 4.7, 3.0)), pal)
@@ -139,17 +141,30 @@ def draw_leg(c, hx, hy, phase, pal, front):
 
 
 def draw(frame, blink):
+    """横向きに歩く frame コマ目"""
+    c, hx, hy, ms = draw_body(frame / FRAMES)
+    draw_side_head(c, hx, hy, ms, blink)
+    return Image.fromarray(c.px)
+
+
+def draw_shadow(c):
+    for y, x0, x1 in [(GROUND - 3, 24, 67), (GROUND - 2, 20, 71), (GROUND - 1, 18, 73), (GROUND, 20, 71), (GROUND + 1, 25, 66)]:
+        c.px[y, x0:x1] = (10, 22, 44, 105)
+
+
+def draw_body(t, stand=False, sway=None):
     c = Canvas()
-    t = frame / FRAMES
     bob = 0.9 * math.cos(2 * math.tau * t)          # 体は一歩ごとに上下
     head_bob = 0.9 * math.cos(2 * math.tau * (t - 0.10))
-    sway = math.sin(math.tau * t)
+    if stand:
+        bob = head_bob = 0.5
+    if sway is None:
+        sway = math.sin(math.tau * t)
     by = 48.5 + bob
     hx, hy = 65, 32.5 + head_bob
 
-    # 足もとの影
-    for y, x0, x1 in [(GROUND - 3, 24, 67), (GROUND - 2, 20, 71), (GROUND - 1, 18, 73), (GROUND, 20, 71), (GROUND + 1, 25, 66)]:
-        c.px[y, x0:x1] = (10, 22, 44, 105)
+    if not stand:
+        draw_shadow(c)
 
     # しっぽ（奥から手前へ）
     tip = (11 + 1.6 * sway, 32 - 1.2 * sway)
@@ -166,16 +181,16 @@ def draw(frame, blink):
         c.part(leaf(43, wy + 1, ln, wd, ang - flap, -2), pal)
 
     # 奥の足（後ろ足 → 前足）
-    draw_leg(c, 31, by + 5, (t + 0.5) % 1, FAR, False)
-    draw_leg(c, 53, by + 5, (t + 0.25) % 1, FAR, True)
+    draw_leg(c, 31, by + 5, (t + 0.5) % 1, FAR, False, 4 if stand else None)
+    draw_leg(c, 53, by + 5, (t + 0.25) % 1, FAR, True, 6 if stand else None)
 
     # 体と首
     c.part(both(ell(41, by, 18.5, 10.2, -0.06), stroke([(52, by - 1), (57, by - 6), (60, hy + 6)], [9.2, 8.4, 7.4])), BODY)
     c.part(stroke([(60.5, by + 5), (63.5, by - 1), (63.5, hy + 11)], [3.4, 3.7, 3.2]), BELLY)
 
     # 手前の足
-    draw_leg(c, 28.5, by + 4, t, BODY, False)
-    draw_leg(c, 55, by + 5, (t + 0.75) % 1, BODY, True)
+    draw_leg(c, 28.5, by + 4, t, BODY, False, -1 if stand else None)
+    draw_leg(c, 55, by + 5, (t + 0.75) % 1, BODY, True, 0 if stand else None)
     # 足のつけねの線を、体の色でなじませる
     c.part(ell(31, by + 1.5, 6.2, 5.6), BODY, outline=False)
     c.part(ell(54.5, by, 5.6, 6.0), BODY, outline=False)
@@ -190,8 +205,96 @@ def draw(frame, blink):
         c.part(leaf(47, wy + 0.5, ln, wd, ang - flap, -2), BODY)
     c.part(ell(47, wy + 1.5, 4.6, 3.8, 0.5), BODY)
 
+    return c, hx, hy, 0.10 * math.sin(math.tau * (t - 0.12))
+
+
+LASH, DEEP, AMBER, GLOW = '#43284a', '#7a3c1c', '#e8981c', '#ffd35c'
+R = range
+
+
+def open_eye(c, ex, ey, side):
+    """side：まつげのはねる向き（-1 で左）"""
+    c.dots([(ex + i, ey + j) for i in R(-2, 3) for j in R(-3, 4) if not (abs(i) == 2 and j in (-3, 3))], AMBER)
+    c.dots([(ex + i, ey - 4) for i in R(-1, 2)] + [(ex - 2, ey - 3), (ex + 2, ey - 3), (ex + 2 * side, ey + 3), (ex + 4 * side, ey - 3)] + [(ex + 3 * side, ey + j) for j in R(-2, 2)], LASH)
+    c.dots([(ex + i, ey + j) for i in (-1, 0, 1) for j in (-3, -2, -1, 0, 1)] + [(ex - 2, ey - 2), (ex + 2, ey - 2)], DEEP)
+    c.dots([(ex, ey - 1), (ex, ey), (ex + 1, ey - 1), (ex + 1, ey), (ex, ey + 1)], LASH)
+    c.dots([(ex - 1, ey + 3), (ex, ey + 3), (ex + 1, ey + 3), (ex + 1, ey + 2), (ex, ey + 2)], GLOW)
+    c.dots([(ex - 1, ey - 2), (ex - 1, ey - 3), (ex, ey - 3), (ex, ey - 2), (ex + 1, ey + 1)], '#ffffff')
+
+
+def draw_front_head(c, hx, hy, face, look=0):
+    """こちらを向いた顔。look は振り向く途中のずれ（0 で真正面）"""
+    both_sides = lambda f: [f(-1), f(1)]
+    mirror = lambda a, s: a if s > 0 else math.pi - a
+    hx, hy = 63, hy + 1
+    # うしろのたてがみ（下から上へ）
+    for dx, dy, ln, wd, ang, pals, curl in [
+        (3, 11, 12, 3.3, 1.35, (YEL, MINT), 1.5), (7, 10, 13, 3.7, 1.02, (MINT, LAV), 1.5), (9, 7, 14, 4.0, 0.68, (LAV, SKY), 1.5),
+        (9, 3, 14.5, 4.1, 0.34, (PINK, PINK), 1.0), (9, -1, 14, 4.0, 0.02, (SKY, LAV), 0), (9, -5, 12.5, 3.7, -0.34, (LAV, MINT), -1.0),
+    ]:
+        both_sides(lambda s: c.part(leaf(hx + s * dx, hy + dy, ln, wd, mirror(ang, s), curl * s), pals[0 if s < 0 else 1]))
+    # 角（三日月形。左右とも内側へ曲がる）
+    both_sides(lambda s: c.part(stroke([(hx + s * 7, hy - 8), (hx + s * 19, hy - 12), (hx + s * 17, hy - 27), (hx + s * 7, hy - 25)], [4.2, 4.0, 2.9, 1.1]), HORN))
+    both_sides(lambda s: c.dots([(hx + s * 13, hy - 13), (hx + s * 14, hy - 12.4), (hx + s * 14, hy - 16.4), (hx + s * 15, hy - 16)], HORN[2]))
+    # ほおの毛 → 顔
+    for dy, ln, ang, pal in [(8, 9, 0.75, YEL), (5, 9.5, 0.35, PINK)]:
+        both_sides(lambda s: c.part(leaf(hx + s * 9.5, hy + dy, ln, 2.6, mirror(ang, s), 0), pal))
+    c.part(both(ell(hx, hy, 14.2, 12), ell(hx, hy + 5.5, 11, 7.6)), BODY, light=(0, -1))
+    # 前髪
+    for mx, my, ln, wd, ang, pal, curl in [
+        (-1, -10, 13, 3.2, 2.62, SKY, -2.5), (1, -10.5, 13, 3.2, 0.40, MINT, 2.5), (1, -11, 11.5, 3.1, 0.86, LAV, 2.0),
+        (-1, -11, 11, 3.0, 2.12, YEL, -1.5), (0, -11.5, 11, 3.3, 1.42, PINK, 1.5),
+    ]:
+        c.part(leaf(hx + mx, hy + my, ln, wd, ang, curl), pal)
+    # 顔のつくり
+    cx, ey = hx + look, round(hy + 2)
+    if face == 'open':
+        open_eye(c, cx - 7, ey, -1)
+        open_eye(c, cx + 7, ey, 1)
+    elif face == 'closed':
+        for ex in (cx - 7, cx + 6):
+            c.dots([(ex - 3, ey), (ex - 2, ey + 1), (ex - 1, ey + 2), (ex, ey + 2), (ex + 1, ey + 2), (ex + 2, ey + 1), (ex + 3, ey)], LASH)
+    else:  # にっこり
+        for ex in (cx - 7, cx + 7):
+            arch = [(-3, 1), (-2, 0), (-1, -1), (0, -1), (1, -1), (2, 0), (3, 1)]
+            c.dots([(ex + i, ey + j) for i, j in arch] + [(ex + i, ey + j - 1) for i, j in arch[1:-1]], LASH)
+    my = round(hy + 8)
+    c.dots([(cx - 1, my - 2), (cx + 1, my - 2)], BODY[3])
+    if face == 'smile':
+        c.dots([(cx + i, my) for i in R(-3, 4)] + [(cx - 3, my - 1), (cx + 3, my - 1)], '#8c5a78')
+        c.dots([(cx + i, my + 1) for i in R(-2, 3)], '#a8455f')
+        c.dots([(cx + i, my + 2) for i in R(-1, 2)], '#ff8fa3')
+    else:
+        c.dots([(cx - 3, my), (cx - 2, my + 1), (cx - 1, my + 1), (cx, my), (cx + 1, my + 1), (cx + 2, my + 1), (cx + 3, my)], '#8c5a78')
+    for s in (-1, 1) if not look else (-1,):
+        c.dots([(cx + s * 8 + i, ey + 5 + j) for i in (-1, 0, 1) for j in (0, 1)], '#ffb9c9')
+
+
+def draw_turn():
+    cells = []
+    for face, look, sway in [('closed', 4, 0), ('open', 0, 0.2), ('smile', 0, -1), ('smile', 0, 1.2)]:
+        c, hx, hy, _ = draw_body(0, stand=True, sway=sway)
+        draw_front_head(c, hx, hy, face, look)
+        cells.append(Image.fromarray(c.px))
+    # 跳ねても影は地面に残るよう、影だけを最後のコマに分ける
+    c = Canvas()
+    draw_shadow(c)
+    return [*cells, Image.fromarray(c.px)]
+
+
+def draw_heart():
+    rows = ['.##.##.', '#ab#aa#', '#aaaaa#', '#aaaac#', '.#aac#.', '..#c#..', '...#...']
+    cols = {'#': '#8c5a98', 'a': '#ff9fc4', 'b': '#ffffff', 'c': '#e87aa8'}
+    px = np.zeros((len(rows), 7, 4), np.uint8)
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch != '.':
+                px[y, x] = (*hexc(cols[ch]), 255)
+    return Image.fromarray(px)
+
+
+def draw_side_head(c, hx, hy, ms, blink):
     # 首のうしろのたてがみ（下から上へ重ねる）
-    ms = 0.10 * math.sin(math.tau * (t - 0.12))
     for (mx, my, ln, wd, ang, pal) in [
         (61, 13, 12, 3.4, 1.75, YEL), (59, 12, 14, 3.8, 2.02, MINT), (58, 10, 16, 4.1, 2.26, LAV),
         (58, 7, 17, 4.2, 2.50, PINK), (58, 4, 17, 4.2, 2.76, SKY), (58, 0, 16.5, 4.2, 3.02, LAV),
@@ -218,22 +321,13 @@ def draw(frame, blink):
 
     # 顔
     ex, ey = 71, round(hy + 1.4)
-    lash, deep, amber, glow = '#43284a', '#7a3c1c', '#e8981c', '#ffd35c'
-    R = range
     if blink:
-        c.dots([(ex - 3, ey), (ex - 2, ey + 1), (ex - 1, ey + 2), (ex, ey + 2), (ex + 1, ey + 2), (ex + 2, ey + 1), (ex - 4, ey - 1)], lash)
+        c.dots([(ex - 3, ey), (ex - 2, ey + 1), (ex - 1, ey + 2), (ex, ey + 2), (ex + 1, ey + 2), (ex + 2, ey + 1), (ex - 4, ey - 1)], LASH)
     else:
-        c.dots([(ex + i, ey + j) for i in R(-2, 3) for j in R(-3, 4) if not (abs(i) == 2 and j in (-3, 3))], amber)
-        c.dots([(ex + i, ey - 4) for i in R(-1, 2)] + [(ex - 2, ey - 3), (ex + 2, ey - 3), (ex - 3, ey - 2), (ex - 3, ey - 1), (ex - 3, ey), (ex - 3, ey + 1), (ex - 4, ey - 3), (ex - 2, ey + 3)], lash)
-        c.dots([(ex + i, ey + j) for i in (-1, 0, 1) for j in (-3, -2, -1, 0, 1)] + [(ex - 2, ey - 2), (ex + 2, ey - 2)], deep)
-        c.dots([(ex, ey - 1), (ex, ey), (ex + 1, ey - 1), (ex + 1, ey), (ex, ey + 1)], lash)
-        c.dots([(ex - 1, ey + 3), (ex, ey + 3), (ex + 1, ey + 3), (ex + 1, ey + 2), (ex, ey + 2)], glow)
-        c.dots([(ex - 1, ey - 2), (ex - 1, ey - 3), (ex, ey - 3), (ex, ey - 2)], '#ffffff')
-        c.dots([(ex + 1, ey + 1)], '#ffffff')
+        open_eye(c, ex, ey, -1)
     c.dots([(78, round(hy + 3))], BODY[3])
     c.dots([(77, round(hy + 6)), (76, round(hy + 7)), (75, round(hy + 7)), (74, round(hy + 6))], '#8c5a78')
     c.dots([(66, round(hy + 7)), (67, round(hy + 7)), (68, round(hy + 7)), (66, round(hy + 8)), (67, round(hy + 8))], '#ffb9c9')
-    return Image.fromarray(c.px)
 
 
 def main(out):
@@ -243,7 +337,13 @@ def main(out):
         for f in range(FRAMES):
             sheet.paste(draw(f, blink), (f * W, row * H))
     sheet.save(out / 'echo-walk.png', optimize=True)
-    print('echo-walk.png', sheet.size, 'colors', len(sheet.getcolors(65536)))
+    turn = draw_turn()
+    strip = Image.new('RGBA', (W * len(turn), H))
+    for i, cell in enumerate(turn):
+        strip.paste(cell, (i * W, 0))
+    strip.save(out / 'echo-turn.png', optimize=True)
+    draw_heart().save(out / 'heart.png', optimize=True)
+    print('echo-walk.png', sheet.size, 'echo-turn.png', strip.size)
 
 
 if __name__ == '__main__':
