@@ -1,5 +1,5 @@
 import { siteUrl } from '@/lib/site-root'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   Archive, ArrowLeft, ArrowRight, BookOpen, Check, Feather, Gift,
@@ -312,9 +312,8 @@ function Reading({ book, onClose, onNote, onQuiz, storyMode = false, onStoryComp
           <div className="reading-volume-tabs" role="group" aria-label="読む段階を選択">{([1, 2, 3] as VolumeStage[]).map((item) => <button key={item} disabled={item > availableStage} className={stage === item ? 'active' : ''} aria-pressed={stage === item} onClick={() => setStage(item)} title={item > availableStage ? stageHint(item, availableStage, Boolean(stagesOpen), quizzable) : `${VOLUME_LABELS[item]}を読む`}><span>{VOLUME_LABELS[item]}</span><small>{item > availableStage ? '未獲得' : '獲得済み'}</small></button>)}</div>
           {!storyMode && availableStage < 3 && (() => {
             const next = (availableStage + 1) as VolumeStage
-            const hint = stageHint(next, availableStage, Boolean(stagesOpen), quizzable)
-            const sealed = hint.startsWith('解放')
-            return <p className={`reading-next-condition${sealed ? ' is-sealed' : ''}`}><b>{sealed && <Lock size={13} aria-hidden="true" />}{VOLUME_LABELS[next]}</b>{hint}</p>
+            const sealed = stageHintParts(next, availableStage, Boolean(stagesOpen), quizzable).kind === 'unlock'
+            return <p className={`reading-next-condition${sealed ? ' is-sealed' : ''}`}><b>{sealed && <Lock size={13} aria-hidden="true" />}{VOLUME_LABELS[next]}</b><StageHint stage={next} owned={availableStage} open={Boolean(stagesOpen)} quizzable={quizzable} /></p>
           })()}
           <div className="reading-stage-flip" key={`head-${stage}`}>
           <span className="reading-stage-label">学びのページ・{VOLUME_LABELS[stage]}</span>
@@ -342,24 +341,40 @@ type CollectionEntry = { book: Book; owned: number }
 
 const STAGE_MARKS: Record<VolumeStage, string> = { 1: '初', 2: '中', 3: '上' }
 
-// 解放条件（箇条書きで一言ずつ）。初級は最初から解放。中級・上級は、前の級のクイズのクリアと、物語のシーン5（まだのときだけ出す）。
-// 獲得条件は、その級のクイズのクリア（4問すべてに答えればクリア。正解の数は問わない）。クイズのないページは初級だけ（タスクの完了で受け取る）。
-// 条件を増やすとき（学んでから何日たったか など）は、unlockRules に一行ずつ足す（解放のしくみは public/meguru/learning-pages.js の quizAvailable）
+// クイズの解放条件（箇条書きで一言ずつ）。初級は、その動画を再生すると解放（動画サイトで再生する。獲得済みなら満たしている）。
+// 中級・上級は、前の級のクイズのクリアと、物語のシーン5（まだのときだけ出す）。
+// ページの獲得条件は、その級のクイズのクリア（4問すべてに答えればクリア。正解の数は問わない）。クイズのないページは初級だけ（タスクの完了で受け取る）。
+// 条件を増やすとき（学んでから何日たったか など）は、unlockRules に一行ずつ足す
+//（解放のしくみは、初級は public/video-learning/video-site-ui.js の videoStarted、中級・上級は public/meguru/learning-pages.js の quizAvailable）
+// 「クイズの解放」と「ページの獲得」は、同じ色の系統のまま、枠だけ（解放）と塗り（獲得）で分ける（.rule-kind.is-unlock / .is-gain）
 type UnlockRule = { text: string; met: boolean }
 function unlockRules(stage: VolumeStage, owned: number, open: boolean, quizzable = true): UnlockRule[] {
-  if (stage === 1) return [{ text: '最初から解放', met: true }]
   if (!quizzable) return [{ text: 'クイズなし', met: false }]
+  if (stage === 1) return [{ text: '動画を再生する', met: owned >= 1 }]
   const rules: UnlockRule[] = [{ text: `${VOLUME_LABELS[(stage - 1) as VolumeStage]}のクイズをクリア`, met: owned >= stage - 1 }]
   if (!open) rules.push({ text: '物語のシーン5を終える', met: false })
   return rules
 }
 const gainRule = (stage: VolumeStage, quizzable = true) => (quizzable ? `${VOLUME_LABELS[stage]}のクイズをクリア` : 'タスクを完了する')
-// 札などに出す一言：まだ満たしていない解放条件。解放されていれば、獲得条件
-function stageHint(stage: VolumeStage, owned: number, open: boolean, quizzable = true) {
-  if (!quizzable && stage > 1) return 'クイズなし'
+// 札などに出す一言：まだ満たしていないクイズの解放条件。解放されていれば、ページの獲得条件
+type HintKind = 'unlock' | 'gain' | 'none'
+const HINT_LABELS: Record<HintKind, string> = { unlock: 'クイズ解放', gain: 'ページ獲得', none: '' }
+function stageHintParts(stage: VolumeStage, owned: number, open: boolean, quizzable = true): { kind: HintKind; text: string } {
+  if (!quizzable) return stage > 1 ? { kind: 'none', text: 'クイズなし' } : { kind: 'gain', text: gainRule(1, false) }
   const unmet = unlockRules(stage, owned, open, quizzable).find((rule) => !rule.met)
-  return unmet ? `解放：${unmet.text}` : `獲得：${gainRule(stage, quizzable)}`
+  return unmet ? { kind: 'unlock', text: unmet.text } : { kind: 'gain', text: gainRule(stage, quizzable) }
 }
+// 文字だけ（title・読み上げ用）
+function stageHint(stage: VolumeStage, owned: number, open: boolean, quizzable = true) {
+  const { kind, text } = stageHintParts(stage, owned, open, quizzable)
+  return kind === 'none' ? text : `${HINT_LABELS[kind]}：${text}`
+}
+// 画面に出す形：「クイズ解放」「ページ獲得」の小さな札と、一言
+function StageHint({ stage, owned, open, quizzable = true }: { stage: VolumeStage; owned: number; open: boolean; quizzable?: boolean }) {
+  const { kind, text } = stageHintParts(stage, owned, open, quizzable)
+  return <>{kind !== 'none' && <em className={`rule-kind is-${kind}`}>{HINT_LABELS[kind]}</em>}<span>{text}</span></>
+}
+const RuleKind = ({ kind, children }: { kind: 'unlock' | 'gain'; children: ReactNode }) => <em className={`rule-kind is-${kind}`}>{children}</em>
 const hasQuiz = (book: Pick<Book, 'id' | 'catalog'>) => learningPages().hasQuiz(book)
 function UnlockRuleList({ rules }: { rules: UnlockRule[] }) {
   return (
@@ -489,7 +504,7 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
           <span className="collection-eyebrow"><i aria-hidden="true">◆</i>学びの書・LEARNING PAGES</span>
           <h1 tabIndex={-1} data-screen-heading>学びのページ</h1>
           <p>動画で学ぶたびに、学びのページが一枚ずつこの本に挟まれていきます。動画会員サイトで初級・中級・上級のクイズに答えるたびに、その段階を獲得し、ページに書き足されます。一覧から選ぶと、本からページを取り出して読めます。</p>
-          {!stagesOpen && <p className="collection-sealed-intro"><Lock size={14} aria-hidden="true" />中級・上級の解放：物語のシーン5を終える</p>}
+          {!stagesOpen && <p className="collection-sealed-intro"><Lock size={14} aria-hidden="true" />中級・上級のクイズの解放：物語のシーン5を終える</p>}
         </div>
         <div className="collection-summary" aria-label="コレクションの概要">
           <span><b><CountUp value={ownedCount} reduced={reduced || hold} delay={260} /><small>/{entries.length}</small></b><small>挟んだページ</small></span>
@@ -578,14 +593,14 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
                     <span className="collection-card-top"><span className="collection-card-badge">{VOLUME_LABELS[stage]}</span><small>STAGE 0{stage}</small></span>
                     <span className="collection-card-mark" aria-hidden="true">{unlocked ? STAGE_MARKS[stage] : <Lock size={20} />}</span>
                     <strong>{unlocked ? volumeTitle(book, stage) : 'まだ獲得していません'}</strong>
-                    <small className="collection-card-status">{unlocked ? <>この段階を読む<ArrowRight size={14} aria-hidden="true" /></> : stageHint(stage, current.owned, stagesOpen, quizzable)}</small>
+                    <small className="collection-card-status">{unlocked ? <>この段階を読む<ArrowRight size={14} aria-hidden="true" /></> : <StageHint stage={stage} owned={current.owned} open={stagesOpen} quizzable={quizzable} />}</small>
                   </button>
                 </li>
               )
             })}
           </ol>
           <section className="collection-conditions" aria-labelledby="collection-conditions-title">
-            <h3 id="collection-conditions-title">解放条件</h3>
+            <h3 id="collection-conditions-title"><RuleKind kind="unlock">クイズの解放条件</RuleKind></h3>
             <ol>
               {([1, 2, 3] as VolumeStage[]).map((stage) => {
                 const none = !quizzable && stage > 1
@@ -599,7 +614,7 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
                 )
               })}
             </ol>
-            <p className="collection-conditions-note">獲得：{quizzable ? '各級のクイズをクリア' : 'タスクを完了する（初級だけのページ）'}</p>
+            <p className="collection-conditions-note"><RuleKind kind="gain">ページの獲得条件</RuleKind><span>{quizzable ? '各級のクイズをクリア' : 'タスクを完了する（初級だけのページ）'}</span></p>
           </section>
           <div className="collection-book-actions">
             {current.owned > 0 && current.owned < 3 && stagesOpen && quizzable && <button type="button" className="primary-button" onClick={() => onQuiz(book.id, (current.owned + 1) as VolumeStage)}><PenLine size={17} />{VOLUME_LABELS[(current.owned + 1) as VolumeStage]}のクイズに答える<ArrowRight size={16} /></button>}
@@ -649,7 +664,7 @@ function Detail({ book, answers, onBack, onRead, onAppend, onQuiz, onDaily, onOp
           {!quizzable
             ? <section className="review-section"><div><span>NEXT PAGE</span><h2>初級だけのページです</h2></div><div className="review-source"><b>元の動画・{book.videoTitle || '未設定'}</b></div></section>
             : nextStage
-            ? <section className={`review-section${sealed ? ' is-sealed' : ''}`}><div><span>{sealed ? 'LOCKED' : 'NEXT PAGE'}</span><h2>{sealed && <Lock size={18} aria-hidden="true" />}{VOLUME_LABELS[nextStage]}の解放条件</h2></div><UnlockRuleList rules={unlockRules(nextStage, ownedStage, Boolean(stagesOpen))} /><p className="review-note">獲得：{gainRule(nextStage)}</p><div className="review-source"><b>元の動画・{book.videoTitle || '未設定'}</b></div>{!sealed && <button className="primary-button ink" onClick={() => onQuiz(nextStage)}><PenLine size={17} />{VOLUME_LABELS[nextStage]}のクイズに答える<ArrowRight size={17} /></button>}</section>
+            ? <section className={`review-section${sealed ? ' is-sealed' : ''}`}><div><span>{sealed ? 'LOCKED' : 'NEXT PAGE'}</span><h2>{sealed && <Lock size={18} aria-hidden="true" />}{VOLUME_LABELS[nextStage]}のページ</h2></div><div className="review-rule"><RuleKind kind="unlock">{VOLUME_LABELS[nextStage]}クイズの解放条件</RuleKind><UnlockRuleList rules={unlockRules(nextStage, ownedStage, Boolean(stagesOpen))} /></div><div className="review-rule"><RuleKind kind="gain">{VOLUME_LABELS[nextStage]}ページの獲得条件</RuleKind><UnlockRuleList rules={[{ text: gainRule(nextStage), met: false }]} /></div><div className="review-source"><b>元の動画・{book.videoTitle || '未設定'}</b></div>{!sealed && <button className="primary-button ink" onClick={() => onQuiz(nextStage)}><PenLine size={17} />{VOLUME_LABELS[nextStage]}のクイズに答える<ArrowRight size={17} /></button>}</section>
             : <section className="review-section"><div><span>NEXT PAGE</span><h2>上級まで獲得しています</h2></div><div className="review-source"><b>元の動画・{book.videoTitle || '未設定'}</b></div></section>}
           <section className="answer-history"><h2><MessageCircleQuestion size={18} />質問の回答 <span>{bookAnswers.length}</span></h2>{bookAnswers.length ? <div>{bookAnswers.map((answer) => { const question = answer.questionSnapshot ?? questionFor(book, answer.questionId); return <article key={answer.id}><div><b>Q{answer.questionNumber}・{answer.purpose === 'review' ? '以前の復習' : '日々の問いかけ'}</b><time>{formatDate(answer.answeredAt)}</time></div>{question && <h3>{question.prompt}</h3>}<p>{answer.answer}</p><footer>{answer.selfRating && <span>旧自己評価・{answer.selfRating}/5</span>}{answer.ratingCode && <span>4段階・{answer.ratingCode}</span>}{answer.memo && <small>{answer.memo}</small>}</footer><button className="text-button light-ink" onClick={() => onOpenAnswer(answer.id)}>回答・評価・メモを確認<ArrowRight size={14} /></button></article>})}</div> : <p>まだ回答はありません。日々の問いかけから答えられます。</p>}<button className="text-button light-ink" onClick={onDaily}>日々の問いかけをひらく<ArrowRight size={15} /></button></section>
           <section className="reflection-section"><h2><Feather size={18} />その後の気づき <span>{book.reflections.length}</span></h2>{book.reflections.length ? <div className="reflection-list">{book.reflections.slice().reverse().map((item) => <div key={item.id}><time>{formatDate(item.createdAt)}</time><p>{item.text}</p></div>)}</div> : <p className="no-reflection">思い出したことや試したことがあれば、あとから残せます。</p>}<label htmlFor="new-reflection">気づきを追記する <span>任意</span></label><textarea id="new-reflection" rows={3} value={reflection} onChange={(event) => setReflection(event.target.value)} maxLength={1000} /><div className="reflection-actions"><button className="secondary-button" disabled={!reflection.trim()} onClick={submit}><Plus size={16} />この学びに追記</button></div></section>

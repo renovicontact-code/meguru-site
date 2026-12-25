@@ -436,6 +436,8 @@
     const quizPages = pages.filter((page) => page.quiz)
     const count = pages.length && !quizPages.length ? 1 : 3
     const playable = isPlayable(task)
+    // 初級のクイズは、動画を再生すると解放（クイズのないページだけの動画は、これまでどおり「タスクを完了する」で受け取れる）
+    const firstOpen = playable && (!quizPages.length || videoStarted(task))
     const tiers = []
     for (let stage = 1; stage <= count; stage += 1) {
       const scope = stage === 1 ? pages : quizPages
@@ -443,10 +445,10 @@
       const total = scope.length
       let state = 'locked'
       if (total && cleared >= total) state = 'clear'
-      // 初級は、動画を見られれば挑戦できる。中級・上級は、前の級を獲得したページがあり、解放されていれば挑戦できる。
+      // 初級は、動画を再生すると挑戦できる。中級・上級は、前の級を獲得したページがあり、解放されていれば挑戦できる。
       // 一部のページでクリアした級は、ほかのページが前の級を待っていても、途中（未クリア）として見せる（未解放にはしない）
-      else if (playable && (stage === 1 || cleared > 0 || (stagesOpen() && quizPages.some((page) => page.stage === stage - 1)))) state = 'open'
-      const ready = playable ? scope.filter((page) => page.stage === stage - 1 && (stage === 1 || stagesOpen())).length : 0
+      else if (playable && (stage === 1 ? firstOpen || cleared > 0 : cleared > 0 || (stagesOpen() && quizPages.some((page) => page.stage === stage - 1)))) state = 'open'
+      const ready = playable ? scope.filter((page) => page.stage === stage - 1 && (stage === 1 ? firstOpen : stagesOpen())).length : 0
       tiers.push({ stage, state, cleared, ready, total })
     }
     let cleared = 0
@@ -461,20 +463,20 @@
     return Boolean(window.MeguruLearningPages) && site.catalogLoaded() && !page.pages.length
   }
 
-  // その級のクイズに、いま答えられるページ（動画のページの順）。初級は動画を完了してから
+  // その級のクイズに、いま答えられるページ（動画のページの順）。初級は動画を再生してから（quizOffers・openQuizSession で確かめる）
   function quizQueue(task, stage, archive = readArchive()) {
     const api = window.MeguruLearningPages
     if (!api?.quizAvailable || !isPlayable(task)) return []
     return pageStates(task, archive).pages.filter((page) => page.quiz && page.stage === stage - 1 && api.quizAvailable(archive, page.id, stage).ok)
   }
 
-  // 一覧と動画の画面に出すクイズのボタン：いま答えられる級ごとに1つ（初級は、動画を完了したのに受け取っていないページがあるとき）。
+  // 一覧と動画の画面に出すクイズのボタン：いま答えられる級ごとに1つ（初級は、動画を再生したのに受け取っていないページがあるとき）。
   // 例：物語のあと、1枚目は初級を獲得済み・2〜4枚目は未獲得 → 「初級のクイズに答える 3ページ」と「中級のクイズに答える」
   function quizOffers(task, archive = readArchive()) {
     if (!window.MeguruLearningPages?.quizAvailable || !isPlayable(task) || opensStory(task)) return []
     const offers = []
     for (const stage of [1, 2, 3]) {
-      if (stage === 1 && !site.isCompleted(task.id)) continue
+      if (stage === 1 && !videoStarted(task)) continue
       const queue = quizQueue(task, stage, archive)
       if (queue.length) offers.push({ stage, count: queue.length })
     }
@@ -866,15 +868,27 @@
 
   // 学びのページの級。どの級も、その級のクイズ（選択式3問と記述式1問）をクリアすると獲得する（4問すべてに答えればクリア。正解の数は問わない）
   const PAGE_STAGES = [['初級'], ['中級'], ['上級']]
-  // 解放条件（箇条書きで一言ずつ）。初級は最初から解放。中級・上級は、前の級のクイズのクリアと、物語のシーン5（まだのときだけ出す）。
-  // 条件を増やすとき（学んでから何日たったか など）は、ここに一行ずつ足す（解放のしくみは learning-pages.js の quizAvailable）
+  // クイズの解放条件（箇条書きで一言ずつ）。初級は、その動画を再生すると解放。中級・上級は、前の級のクイズのクリアと、物語のシーン5（まだのときだけ出す）。
+  // 条件を増やすとき（学んでから何日たったか など）は、ここに一行ずつ足す
+  //（解放のしくみは、初級は videoStarted、中級・上級は learning-pages.js の quizAvailable）
   function unlockRules(stage, open) {
-    if (stage === 1) return ['最初から解放']
+    if (stage === 1) return ['動画を再生する']
     const rules = [`${STAGE_NAMES[stage - 2]}のクイズをクリア`]
     if (!open) rules.push('物語のシーン5を終える')
     return rules
   }
   const bullets = (items) => items.map((item) => `・${esc(item)}`).join('<br>')
+  // 吹き出しの見出し：何の条件かが分かるように「〇〇クイズの解放条件」と「〇〇ページの獲得条件」。
+  // 色は級の色のまま、クイズの解放は枠だけ・ページの獲得は塗りにして、別の項目だと分かるようにする（CSS の .is-unlock / .is-gain）
+  const unlockTip = (name, items) => ['unlock', `${name}クイズの解放条件`, bullets(items)]
+  const gainTip = (name, items) => ['gain', `${name}ページの獲得条件`, bullets(items)]
+  // その動画を再生したことがあるか（初級のクイズの解放条件）。再生した記録・見終えた記録・完了・途中の再生位置のどれかがあれば再生済み
+  function videoStarted(task) {
+    if (!task) return false
+    if (player?.played && player.taskId === String(task.id)) return true
+    const progress = site.taskProgress(task.id)
+    return Boolean(progress.videoPlayedAt || progress.videoWatchedAt || progress.completedAt) || Number(progress.position) > 0
+  }
   // 中級・上級は、物語のシーン5で「学びの書」の案内を最後まで終えると解放される（それまでは獲得できない）
   function stagesOpen() {
     const api = window.MeguruLearningPages
@@ -903,20 +917,15 @@
       : `${'<i class="is-clear"></i>'.repeat(tier.cleared)}${'<i class="is-ready"></i>'.repeat(tier.ready)}${'<i></i>'.repeat(locked)}`
     return `<span class="vs-tier-progress"><span class="vs-tier-meter" aria-hidden="true">${marks}</span><span class="vs-tier-count" aria-label="${tier.total}ページ中${tier.cleared}ページ獲得"><strong>${tier.cleared}</strong>/${tier.total}</span></span>`
   }
-  // 各級の短い解放条件（行の中）と、解放条件・獲得条件の箇条書き（押す・カーソルを合わせると出る吹き出し）
+  // 各級の短いクイズの解放条件（行の中）と、クイズの解放条件・ページの獲得条件の箇条書き（押す・カーソルを合わせると出る吹き出し）
   function tierNotes(tier, prev, done, open) {
     const name = STAGE_NAMES[tier.stage - 1]
     const before = tier.stage > 1 ? STAGE_NAMES[tier.stage - 2] : ''
-    const short = tier.stage === 1 ? '<em>解放</em>最初から'
-      : !open ? '<em>解放</em>シーン5を終える'
-      : `<em>解放</em>${before}クリア <strong>${prev.cleared}/${prev.total}</strong>`
-    return {
-      short,
-      tip: [
-        ['解放条件', bullets(unlockRules(tier.stage, open))],
-        ['獲得条件', bullets([`${name}のクイズをクリア`])],
-      ],
-    }
+    const chip = '<em class="is-unlock">クイズ解放</em>'
+    const short = tier.stage === 1 ? `${chip}動画を再生`
+      : !open ? `${chip}シーン5を終える`
+      : `${chip}${before}クリア <strong>${prev.cleared}/${prev.total}</strong>`
+    return { short, tip: [unlockTip(name, unlockRules(tier.stage, open)), gainTip(name, [`${name}のクイズをクリア`])] }
   }
   function tierRowHtml(tier, label, notes, stateClass) {
     const id = `vs-tier-tip-${tier.stage}`
@@ -924,22 +933,23 @@
       <button type="button" class="vs-tier-row" data-tier-tip aria-expanded="false" aria-controls="${id}" aria-describedby="${id}">
         <b>${label}</b><span class="vs-tier-cond">${notes.short}</span>${tierMeterHtml(tier)}${tierTagHtml(tier)}<span class="vs-tier-more" aria-hidden="true">${icon.help}</span>
       </button>
-      <div class="vs-tier-tip" id="${id}" role="tooltip">${notes.tip.map(([head, html]) => `<p><b>${head}</b><span>${html}</span></p>`).join('')}</div>
+      <div class="vs-tier-tip" id="${id}" role="tooltip">${notes.tip.map(([kind, head, html]) => `<p class="is-${kind}"><b>${head}</b><span>${html}</span></p>`).join('')}</div>
     </li>`
   }
   function pageSteps(states, quizzable = true, done = true) {
     const tierAt = (index) => states?.tiers[index] || { stage: index + 1, state: index ? 'locked' : 'open', cleared: 0, ready: 0, total: 0 }
     const stateClass = (tier) => tier.state === 'clear' ? 'is-done' : tier.state === 'open' ? 'is-next' : 'is-sealed'
     if (!quizzable) {
-      return `<ol class="vs-page-steps" aria-label="学びのページの解放条件">${PLAIN_PAGE_STAGES.map(([label, text], index) => {
+      return `<ol class="vs-page-steps" aria-label="学びのページの級（押すと、ページの獲得条件が出ます）">${PLAIN_PAGE_STAGES.map(([label, text], index) => {
         if (index > 0) return `<li class="is-none tier-${index + 1}"><b>${label}</b><span>${text}</span><small>クイズなし</small></li>`
         const tier = tierAt(0)
-        const notes = { short: '<em>解放</em>最初から', tip: [['解放条件', bullets(unlockRules(1, true))], ['獲得条件', bullets([text])]] }
+        // クイズがないので、ページの獲得条件だけを出す
+        const notes = { short: `<em class="is-gain">ページ獲得</em>${esc(text)}`, tip: [gainTip(label, [text])] }
         return tierRowHtml(tier, label, notes, stateClass(tier))
       }).join('')}</ol>`
     }
     const open = stagesOpen()
-    return `<ol class="vs-page-steps" aria-label="学びのページの解放条件（押すと、解放条件と獲得条件が出ます）">${PAGE_STAGES.map(([label], index) => {
+    return `<ol class="vs-page-steps" aria-label="学びのページの級（押すと、クイズの解放条件とページの獲得条件が出ます）">${PAGE_STAGES.map(([label], index) => {
       const tier = tierAt(index)
       return tierRowHtml(tier, label, tierNotes(tier, index ? tierAt(index - 1) : null, done, open), stateClass(tier))
     }).join('')}</ol>`
@@ -961,7 +971,7 @@
     }
   }
 
-  function pageCopy(page, done) {
+  function pageCopy(page, done, played = done) {
     const count = page.pages.length
     // 一覧を読み込めていないと、この動画のページが分からない
     if (window.MeguruLearningPages && !site.catalogLoaded()) return '「学びのページ」の一覧を読み込めませんでした。ページを読み込み直してください。'
@@ -976,8 +986,10 @@
     // クイズのあるページは、1ページずつクイズに答えて受け取る
     if (done && page.some) return `まだ受け取っていないページが${page.missing.length}枚あります。クイズに答えると、1ページずつエコーの本に加わります。`
     if (done) return count > 1 ? `この動画の学びのページは${count}枚です。初級のクイズに答えると、1ページずつエコーの本に加わります。` : '初級のクイズに答えると、エコーの本に加わります。'
-    if (page.some) return `「タスクを完了する」を押すと、まだ受け取っていない${page.missing.length}枚のクイズに進みます。答えて提出すると、タスクが完了します。`
-    return count > 1 ? `「タスクを完了する」を押すと、初級のクイズに進みます（この動画の学びのページは${count}枚。1ページずつ答えます）。答えて提出すると、タスクが完了します。` : '「タスクを完了する」を押すと、初級のクイズに進みます。答えて提出すると、タスクが完了し、エコーの本に加わります。'
+    // 初級のクイズは、動画を再生すると答えられる（答えて提出すると、タスクも完了する）
+    if (!played) return '動画を再生すると、初級のクイズに答えられます。'
+    if (page.some) return `まだ受け取っていないページが${page.missing.length}枚あります。クイズに答えると、1ページずつエコーの本に加わります。`
+    return count > 1 ? `この動画の学びのページは${count}枚です。初級のクイズに答えると、1ページずつエコーの本に加わります。` : '初級のクイズに答えると、エコーの本に加わります。'
   }
 
   // 「学びのページ」の欄：複数のページがあるときは、獲得したページと、その段階・学びの書で読むリンクを並べる
@@ -1104,7 +1116,7 @@
       </section>` : `<section class="panel vs-page${page.owned ? ' is-owned' : ''}${page.pages.length > 1 ? ' has-list' : ''}${catalogMissing ? '' : ' is-stacked'}" aria-labelledby="vs-page-title" data-motion-item>
         <div class="vs-page-copy">
           <h2 id="vs-page-title">${icon.sparkle}<span>「学びのページ」</span></h2>
-          <p>${pageCopy(page, done)}</p>
+          <p>${pageCopy(page, done, done || videoStarted(task))}</p>
           ${catalogMissing ? '' : pageSteps(tierStates(task), page.pages.some((item) => item.quiz), done)}
           ${catalogMissing ? '' : pageListHtml(page)}
         </div>
@@ -2091,7 +2103,7 @@
   }
 
   // 動画の画面で、その級のクイズを始める。options … afterVideo（動画を見終えた直後）／bookId（このページから始める。学びの書で選んだページ）／
-  // completing（「タスクを完了する」から開いた初級のクイズ。提出したときにタスクを完了する）／continued（ページの獲得のあと「次のクイズへ」で続けて開いた）
+  // completing（「タスクを完了する」から開いた初級のクイズ。提出したときにタスクを完了する。動画を再生したあとに開いた未完了のタスクの初級も同じ）／continued（ページの獲得のあと「次のクイズへ」で続けて開いた）
   function openQuizSession(task, stage, options = {}) {
     const api = window.MeguruLearningPages
     if (!task || !api?.quizAvailable || ![1, 2, 3].includes(stage)) return false
@@ -2102,9 +2114,10 @@
       showToast(api.STAGES_LOCKED_MESSAGE)
       return false
     }
-    const completesTask = stage === 1 && Boolean(options.completing) && !site.isCompleted(task.id)
+    // 初級のクイズは、動画を再生すると答えられる。タスクが未完了なら、提出したときにタスクも完了する（「タスクを完了する」から開いたときと同じ）
+    const completesTask = stage === 1 && !site.isCompleted(task.id) && (Boolean(options.completing) || videoStarted(task))
     if (stage === 1 && !site.isCompleted(task.id) && !completesTask) {
-      showToast('動画の画面で「タスクを完了する」を押すと、初級のクイズに答えられます。')
+      showToast('動画を再生すると、初級のクイズに答えられます。')
       return false
     }
     const archive = readArchive()
@@ -2258,7 +2271,7 @@
       const back = session.returnFocus
       if (document.activeElement === document.body && back && back !== document.body && back.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true })
     }
-    else if (session?.completing) showToast('タスクはまだ完了していません。「タスクを完了する」を押すと、もう一度クイズに答えられます。')
+    else if (session?.completing) showToast('タスクはまだ完了していません。初級のクイズは、あとでもう一度はじめから答えられます。')
     else if (session) showToast(`${STAGE_NAMES[session.stage - 1]}のクイズは、あとで動画の一覧や動画の画面から答えられます。`)
   }
 
@@ -2299,7 +2312,7 @@
     else if (step === 'leave') body.innerHTML = `
       <div class="vs-quiz-leave">
         <p class="vs-quiz-lead" data-quiz-focus tabindex="-1">クイズをやめますか？</p>
-        <p>ここまでの答えは保存されません。${session.story ? 'もう一度「学習を完了する」を押すと、はじめから答えられます。' : session.completing ? 'タスクも未完了のままです。もう一度「タスクを完了する」を押すと、はじめから答えられます。' : 'あとで動画の一覧や動画の画面から、はじめから答えられます。'}</p>
+        <p>ここまでの答えは保存されません。${session.story ? 'もう一度「学習を完了する」を押すと、はじめから答えられます。' : session.completing ? 'タスクも未完了のままです。初級のクイズは、あとでもう一度はじめから答えられます。' : 'あとで動画の一覧や動画の画面から、はじめから答えられます。'}</p>
       </div>
       <div class="vs-quiz-actions"><button type="button" class="secondary" data-quiz-leave>やめる</button><button type="button" class="primary" data-quiz-resume>答えを続ける</button></div>`
     else if (typeof step === 'number' && step < 3) body.innerHTML = quizChoiceHtml(session, step)
@@ -2653,6 +2666,15 @@
     if (toggleButton && !site.isCompleted(active.taskId)) toggleButton.classList.add('is-ready')
   }
 
+  // 動画を再生したら、記録して、初級のクイズを解放する（動画の画面の「学びのページ」欄とクイズのボタンを描き直す）。1つの動画につき一度だけ
+  function markPlayed(active) {
+    if (active.played) return
+    active.played = true
+    try { site.updateTaskProgress(active.taskId, { videoPlayedAt: site.taskProgress(active.taskId).videoPlayedAt || new Date().toISOString() }) } catch { /* 保存できなくても、この画面では解放する */ }
+    ownedBooksCache = null
+    if (player === active && currentTask && String(currentTask.id) === active.taskId && !celebration && !quizSession) renderTaskDynamic(currentTask)
+  }
+
   // 動画を最後まで見たら、自動で「タスクを完了する」を押したときと同じにする（クイズのあるページなら、クイズを開く）。
   // 1回の再生につき一度だけ。すでに完了済みのタスクや、演出の途中では何もしない。
   function autoCompleteAfterWatching(active) {
@@ -2701,6 +2723,8 @@
       lastSaved: Number.isFinite(saved.position) ? saved.position : null,
       lastSeconds: null,
       watched: Boolean(saved.videoWatchedAt),
+      // 再生したことがあるか（初級のクイズの解放条件）
+      played: Boolean(saved.videoPlayedAt || saved.videoWatchedAt),
       // 再生を待っているとき、最初に知らされた再生位置（ここから進んだら、映像が動きだしたとみなす）。待っていなければ undefined
       motionBase: undefined,
       playing: false,
@@ -2762,6 +2786,7 @@
         if (active.motionBase === null) active.motionBase = seconds
         else if (active.motionBase !== undefined && seconds > active.motionBase + 0.05) motionStarted()
         if (Number(duration) > 0) active.duration = Number(duration)
+        if (active.playing && seconds > 0) markPlayed(active)
         observe(seconds, percent)
       })
       listen('play', () => {
@@ -2772,7 +2797,7 @@
         window.MeguruVideoBgm?.videoStarted('task-video', iframe)
         void updateSound()
       })
-      listen('playing', motionStarted)
+      listen('playing', () => { motionStarted(); markPlayed(active) })
       // とちゅうで読みこみ待ちになったとき
       listen('bufferstart', () => { if (active.playing) waitForMotion() })
       listen('bufferend', motionStarted)

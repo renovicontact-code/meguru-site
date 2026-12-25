@@ -893,3 +893,23 @@ html.motion-reduced .vs-tier-tip, html.motion-reduced .vs-tier-tip * { transitio
   .vs-tier-tip { left: 0; width: 100%; }
   .vs-page-steps li.is-open .vs-tier-tip { width: auto; margin: 0 8px 10px; }
 }
+
+/* 学びのページの級：「クイズの解放条件」と「ページの獲得条件」を、同じ級の色のまま濃さで分ける。
+   クイズの解放は枠だけ（淡い）、ページの獲得は級の色で塗る（濃い）。行の中の「クイズ解放」も、解放と同じ枠だけの形 */
+.vs-tier-cond em.is-unlock { padding: 0 6px; border: 1px solid rgba(var(--tier-rgb), .7); color: var(--tier); background: transparent; line-height: 1.55; }
+.vs-tier-cond em.is-gain { color: var(--tier-ink); background: var(--tier); }
+.vs-page-steps li.is-sealed .vs-tier-cond em.is-unlock { border-color: rgba(220, 210, 190, .42); color: rgba(240, 232, 216, .78); background: transparent; }
+.vs-page-steps .vs-tier-tip p.is-unlock b,
+.vs-page-steps li.is-done .vs-tier-tip p.is-unlock b { padding: 0 6px; border: 1px solid rgba(var(--tier-rgb), .7); color: var(--tier); background: rgba(var(--tier-rgb), .06); line-height: 1.7; }
+.vs-page-steps .vs-tier-tip p.is-gain b,
+.vs-page-steps li.is-done .vs-tier-tip p.is-gain b { border: 1px solid var(--tier); color: var(--tier-ink); background: var(--tier); line-height: 1.7; }
+.vs-tier-tip p.is-gain + p, .vs-tier-tip p.is-unlock + p.is-gain { margin-top: 8px; }
+/* スマホ：見出しの下に箇条書き（見出しが長くても、箇条書きの幅を取れるように） */
+@media (max-width: 520px) {
+  .vs-tier-tip p { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .vs-tier-tip p > b { justify-self: start; }
+}
+/* スマホ：「クイズ解放」の札と一言が1行に収まるように、？の印は2段目（状態の札の右）へ */
+@media (max-width: 720px) {
+  .vs-tier-row { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "label cond cond cond" ". prog tag more"; }
+}

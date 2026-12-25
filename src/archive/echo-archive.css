@@ -2985,3 +2985,23 @@ html.motion-reduced .echo-archive-app .echo-gift-meter i { transition: none; }
 .echo-archive-app .collection-conditions li.is-later .unlock-rules { color: var(--garden-muted); }
 .echo-archive-app .collection-conditions .unlock-rules li > svg { color: var(--garden-gold); }
 .echo-archive-app .review-section .unlock-rules { margin: 4px 0 8px; }
+
+/* 「クイズの解放」と「ページの獲得」の札：同じ金色の系統のまま、解放は枠だけ・獲得は塗りにして、別の項目だと分かるようにする。
+   紙の上（カード・記録の画面・読む画面）は濃い金、暗い欄（コレクションの条件の欄）は明るい金 */
+.echo-archive-app .rule-kind { display: inline-flex; align-items: center; flex: none; margin-right: 7px; padding: 0 7px; border: 1px solid #9a6a1c; border-radius: 4px; font-size: 11.5px; font-style: normal; font-weight: 700; letter-spacing: .05em; line-height: 1.7; white-space: nowrap; }
+.echo-archive-app .rule-kind.is-unlock { color: #7a5716; background: rgba(154, 106, 28, .06); }
+.echo-archive-app .rule-kind.is-gain { color: #fff8e8; background: #8a5e14; border-color: #8a5e14; }
+/* まだ獲得していない段階のカードは暗い地なので、明るい金にする。札は一言の上に置く */
+.echo-archive-app .collection-card-status:has(.rule-kind) { flex-direction: column; align-items: flex-start; gap: 6px; }
+.echo-archive-app .collection-card .rule-kind.is-unlock { margin-right: 0; border-color: rgba(242, 210, 138, .62); color: #ecd39b; background: rgba(242, 210, 138, .06); }
+.echo-archive-app .collection-card .rule-kind.is-gain { margin-right: 0; border-color: #f2d28a; color: #2b1f05; background: #f2d28a; }
+.echo-archive-app .collection-card-status > span { min-width: 0; }
+.echo-archive-app .collection-conditions .rule-kind { padding: 1px 9px; font-size: 13px; letter-spacing: .06em; }
+.echo-archive-app .collection-conditions .rule-kind.is-unlock { border-color: rgba(242, 210, 138, .75); color: var(--garden-gold); background: rgba(242, 210, 138, .06); }
+.echo-archive-app .collection-conditions .rule-kind.is-gain { border-color: #f2d28a; color: #2b1f05; background: #f2d28a; }
+.echo-archive-app .collection-conditions h3 .rule-kind { font-family: inherit; }
+.echo-archive-app .collection-conditions-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin-top: 12px; color: var(--garden-text); font-size: 13.5px; }
+.echo-archive-app .review-section .review-rule { display: grid; justify-items: start; gap: 4px; margin: 6px 0 10px; }
+.echo-archive-app .review-section .review-rule .unlock-rules { margin: 0; }
+.echo-archive-app .reading-next-condition .rule-kind { margin-left: 2px; vertical-align: .06em; }
+.echo-archive-app .reading-next-condition.is-sealed .rule-kind.is-unlock { border-color: #8a7f6a; color: #5a5040; background: transparent; }
