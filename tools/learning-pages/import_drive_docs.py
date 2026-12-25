@@ -26,7 +26,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 # 物語の最初の学びのページ。中身は public/meguru/learning-pages.js の DEFAULT_BOOK（付箋の言葉つき）を使うので、ファイルは作らない
 INITIAL_BOOK_ID = 'ECHO-V1201818908-01'
-IMPORTED_AT = '2026-12-18'
+IMPORTED_AT = '2026-12-26'
 # 付箋を貼る重要な言葉（{"<ページID>#<段階>": ["言葉", ...]}）。ドキュメントには書かれていないので、ここで持つ。
 # 取り込みなおしても残る。本文にない言葉（ドキュメントで本文を書きかえたとき）は外し、報告の notes に書く
 KEY_TERMS_FILE = Path(__file__).with_name('key-terms.json')
