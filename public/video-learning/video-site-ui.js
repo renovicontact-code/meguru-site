@@ -864,14 +864,17 @@
     return index >= 0 ? ordered[index + 1] || null : null
   }
 
-  // 学びのページの獲得条件。どの級も「学びのページ獲得前クイズ」（選択式3問と記述式1問）に答えて提出すると獲得する。
-  // 正解の数は問わない。中級・上級は、物語のシーン5のあとに解放される
-  const PAGE_STAGES = [
-    ['初級', '初級のクイズ（4問）に答えると獲得'],
-    ['中級', '初級の獲得後、中級のクイズ（4問）に答えると獲得'],
-    ['上級', '中級の獲得後、上級のクイズ（4問）に答えると獲得'],
-  ]
-  const QUIZ_RULE = '4問すべてに答えると、正解の数にかかわらず、その級の「学びのページ」が手に入ります。'
+  // 学びのページの級。どの級も、その級のクイズ（選択式3問と記述式1問）をクリアすると獲得する（4問すべてに答えればクリア。正解の数は問わない）
+  const PAGE_STAGES = [['初級'], ['中級'], ['上級']]
+  // 解放条件（箇条書きで一言ずつ）。初級は最初から解放。中級・上級は、前の級のクイズのクリアと、物語のシーン5（まだのときだけ出す）。
+  // 条件を増やすとき（学んでから何日たったか など）は、ここに一行ずつ足す（解放のしくみは learning-pages.js の quizAvailable）
+  function unlockRules(stage, open) {
+    if (stage === 1) return ['最初から解放']
+    const rules = [`${STAGE_NAMES[stage - 2]}のクイズをクリア`]
+    if (!open) rules.push('物語のシーン5を終える')
+    return rules
+  }
+  const bullets = (items) => items.map((item) => `・${esc(item)}`).join('<br>')
   // 中級・上級は、物語のシーン5で「学びの書」の案内を最後まで終えると解放される（それまでは獲得できない）
   function stagesOpen() {
     const api = window.MeguruLearningPages
@@ -879,9 +882,9 @@
   }
   // クイズのないページ（動画の概要から自動で作ったページなど）は、初級だけ。「タスクを完了する」で受け取る
   const PLAIN_PAGE_STAGES = [
-    ['初級', '動画を見て「タスクを完了する」を押すと獲得'],
-    ['中級', 'この動画のページには、中級のクイズがありません'],
-    ['上級', 'この動画のページには、上級のクイズがありません'],
+    ['初級', 'タスクを完了する'],
+    ['中級', 'なし'],
+    ['上級', 'なし'],
   ]
   // states … tierStates() の結果。各級の右に、一覧と同じ「クリア／未クリア／未解放」を出す
   // done … タスクを完了済みか（未完了なら、初級は「タスクを完了する」から始めると案内する）
@@ -900,29 +903,18 @@
       : `${'<i class="is-clear"></i>'.repeat(tier.cleared)}${'<i class="is-ready"></i>'.repeat(tier.ready)}${'<i></i>'.repeat(locked)}`
     return `<span class="vs-tier-progress"><span class="vs-tier-meter" aria-hidden="true">${marks}</span><span class="vs-tier-count" aria-label="${tier.total}ページ中${tier.cleared}ページ獲得"><strong>${tier.cleared}</strong>/${tier.total}</span></span>`
   }
-  // 各級の短い条件（行の中）と、くわしい条件（押す・カーソルを合わせると出る吹き出し）
+  // 各級の短い解放条件（行の中）と、解放条件・獲得条件の箇条書き（押す・カーソルを合わせると出る吹き出し）
   function tierNotes(tier, prev, done, open) {
     const name = STAGE_NAMES[tier.stage - 1]
-    const total = tier.total
-    const now = [`獲得 ${tier.cleared}/${total}ページ`]
-    if (tier.state !== 'clear' && tier.ready) now.push(`いま挑戦できる ${tier.ready}ページ`)
-    if (tier.stage === 1) {
-      return {
-        short: done ? `<em>獲得</em>初級のクイズに答える` : `<em>獲得</em>動画のあと、初級のクイズに答える`,
-        tip: [
-          ['獲得条件', `初級のクイズ（4問）に答えて提出すると、1ページずつ獲得できます。${done ? '' : '動画を見て「タスクを完了する」を押すと、クイズが始まります。'}`],
-          ['いま', now.join('・')],
-        ],
-      }
-    }
-    const before = STAGE_NAMES[tier.stage - 2]
-    const unlockShort = open ? `<em>解放</em>${before}クリア <strong>${prev.cleared}/${prev.total}</strong>` : `<em>解放</em>物語を進める`
+    const before = tier.stage > 1 ? STAGE_NAMES[tier.stage - 2] : ''
+    const short = tier.stage === 1 ? '<em>解放</em>最初から'
+      : !open ? '<em>解放</em>シーン5を終える'
+      : `<em>解放</em>${before}クリア <strong>${prev.cleared}/${prev.total}</strong>`
     return {
-      short: unlockShort,
+      short,
       tip: [
-        ['解放条件', open ? `そのページの${before}を獲得すると、${name}に挑戦できます（${before}を獲得したページ ${prev.cleared}/${prev.total}）。` : window.MeguruLearningPages.STAGES_LOCKED_MESSAGE],
-        ['獲得条件', `${name}のクイズ（4問）に答えて提出すると、1ページずつ獲得できます。正解の数は関係ありません。`],
-        ['いま', now.join('・')],
+        ['解放条件', bullets(unlockRules(tier.stage, open))],
+        ['獲得条件', bullets([`${name}のクイズをクリア`])],
       ],
     }
   }
@@ -932,26 +924,25 @@
       <button type="button" class="vs-tier-row" data-tier-tip aria-expanded="false" aria-controls="${id}" aria-describedby="${id}">
         <b>${label}</b><span class="vs-tier-cond">${notes.short}</span>${tierMeterHtml(tier)}${tierTagHtml(tier)}<span class="vs-tier-more" aria-hidden="true">${icon.help}</span>
       </button>
-      <div class="vs-tier-tip" id="${id}" role="tooltip">${notes.tip.map(([head, text]) => `<p><b>${head}</b><span>${esc(text)}</span></p>`).join('')}</div>
+      <div class="vs-tier-tip" id="${id}" role="tooltip">${notes.tip.map(([head, html]) => `<p><b>${head}</b><span>${html}</span></p>`).join('')}</div>
     </li>`
   }
   function pageSteps(states, quizzable = true, done = true) {
     const tierAt = (index) => states?.tiers[index] || { stage: index + 1, state: index ? 'locked' : 'open', cleared: 0, ready: 0, total: 0 }
     const stateClass = (tier) => tier.state === 'clear' ? 'is-done' : tier.state === 'open' ? 'is-next' : 'is-sealed'
     if (!quizzable) {
-      return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件">${PLAIN_PAGE_STAGES.map(([label, text], index) => {
+      return `<ol class="vs-page-steps" aria-label="学びのページの解放条件">${PLAIN_PAGE_STAGES.map(([label, text], index) => {
         if (index > 0) return `<li class="is-none tier-${index + 1}"><b>${label}</b><span>${text}</span><small>クイズなし</small></li>`
         const tier = tierAt(0)
-        const notes = { short: '<em>獲得</em>「タスクを完了する」で受け取る', tip: [['獲得条件', text], ['いま', `獲得 ${tier.cleared}/${tier.total}ページ`]] }
+        const notes = { short: '<em>解放</em>最初から', tip: [['解放条件', bullets(unlockRules(1, true))], ['獲得条件', bullets([text])]] }
         return tierRowHtml(tier, label, notes, stateClass(tier))
-      }).join('')}</ol><p class="vs-page-rule">この動画の学びのページは、初級だけです。</p>`
+      }).join('')}</ol>`
     }
     const open = stagesOpen()
-    const stage = states?.cleared || 0
-    return `<ol class="vs-page-steps" aria-label="学びのページの獲得条件（押すと、くわしい条件が出ます）">${PAGE_STAGES.map(([label], index) => {
+    return `<ol class="vs-page-steps" aria-label="学びのページの解放条件（押すと、解放条件と獲得条件が出ます）">${PAGE_STAGES.map(([label], index) => {
       const tier = tierAt(index)
       return tierRowHtml(tier, label, tierNotes(tier, index ? tierAt(index - 1) : null, done, open), stateClass(tier))
-    }).join('')}</ol><p class="vs-page-rule">${esc(QUIZ_RULE)}</p>${open || stage >= 3 ? '' : `<p class="vs-page-sealed">${icon.lock}<span>${esc(stage === 2 ? window.MeguruLearningPages.STAGES_LOCKED_MESSAGE.replace('中級・上級', '上級') : window.MeguruLearningPages.STAGES_LOCKED_MESSAGE)}</span></p>`}`
+    }).join('')}</ol>`
   }
 
   // owned … このタスクのページをすべて受け取った / some … 1枚以上受け取った / stage … 受け取ったページのいちばん低い段階

@@ -2426,7 +2426,7 @@ html.motion-reduced .echo-archive-app .learning-cloze::before { transition-delay
 }
 .echo-archive-app .collection-conditions h3 { margin: 0 0 12px; color: var(--garden-gold); font-family: var(--font-book); font-size: 15px; font-weight: 600; letter-spacing: .08em; }
 .echo-archive-app .collection-conditions ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.echo-archive-app .collection-conditions li {
+.echo-archive-app .collection-conditions ol > li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -2435,7 +2435,7 @@ html.motion-reduced .echo-archive-app .learning-cloze::before { transition-delay
   border: 1px solid transparent;
   border-radius: 8px;
 }
-.echo-archive-app .collection-conditions li.is-next { border-color: rgba(242, 210, 138, .55); background: rgba(242, 210, 138, .09); }
+.echo-archive-app .collection-conditions ol > li.is-next { border-color: rgba(242, 210, 138, .55); background: rgba(242, 210, 138, .09); }
 .echo-archive-app .collection-condition-badge { padding: 3px 9px; border: 1px solid rgba(242, 210, 138, .5); border-radius: 3px; color: var(--garden-gold); font-size: 13px; font-weight: 700; letter-spacing: .1em; white-space: nowrap; }
 .echo-archive-app .collection-conditions li.is-done .collection-condition-badge { border-color: #c4513a; color: #fff4e6; background: #a73a2b; }
 .echo-archive-app .collection-conditions li p { margin: 0; color: var(--garden-text); font-size: 14px; line-height: 1.7; }
@@ -2446,7 +2446,8 @@ html.motion-reduced .echo-archive-app .learning-cloze::before { transition-delay
 .echo-archive-app .collection-conditions-note { margin: 10px 0 0; color: var(--garden-muted); font-size: 12px; line-height: 1.7; }
 @media (max-width: 899px) {
   .echo-archive-app .collection-conditions { padding: 14px 12px 12px; }
-  .echo-archive-app .collection-conditions li { grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; padding: 10px; }
+  .echo-archive-app .collection-conditions ol > li { grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; padding: 10px; }
+  .echo-archive-app .collection-conditions .unlock-rules li { font-size: 13px; }
   .echo-archive-app .collection-conditions li small { grid-column: 2; }
   .echo-archive-app .collection-conditions li p { font-size: 13px; }
 }
@@ -2974,3 +2975,13 @@ html.motion-reduced .echo-archive-app .echo-gift-meter i { transition: none; }
 }
 /* 印刷したときも、付箋の下の言葉は見せない（付箋の色は印刷で消えることがあるため） */
 @media print { .echo-archive-app .learning-cloze:not(.is-revealed) { color: transparent; } }
+
+/* 解放条件の箇条書き（一言ずつ）。満たした条件には印をつける */
+.echo-archive-app .unlock-rules { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.echo-archive-app .unlock-rules li { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.65; }
+.echo-archive-app .unlock-rules li > i { width: 13px; font-style: normal; text-align: center; opacity: .75; }
+.echo-archive-app .unlock-rules li > svg { flex: none; color: #9a6a1c; }
+.echo-archive-app .collection-conditions .unlock-rules { color: var(--garden-text); }
+.echo-archive-app .collection-conditions li.is-later .unlock-rules { color: var(--garden-muted); }
+.echo-archive-app .collection-conditions .unlock-rules li > svg { color: var(--garden-gold); }
+.echo-archive-app .review-section .unlock-rules { margin: 4px 0 8px; }
