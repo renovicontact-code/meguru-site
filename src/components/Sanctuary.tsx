@@ -9,7 +9,7 @@ import DragonVitalCard from './DragonVitalCard'
 import DragonWhisper from './DragonWhisper'
 import type { GenreId, Memory } from '../lib/data'
 import type { EchoStage, FinancialEchoVitalityReaction, FinancialEchoVitalityStateId } from '../lib/echo'
-import { echoAppearance, echoName as getEchoName, financialEchoVitalityState } from '../lib/echo'
+import { echoAppearance, echoGrowthLabel, echoName as getEchoName, financialEchoVitalityState, FIRST_ECHO_GROWTH_LABEL } from '../lib/echo'
 import type { EchoExpression, EchoRebelTypeId } from '../lib/echo-art'
 import { echoExpressionArt, preloadEchoExpressions } from '../lib/echo-art'
 import { useEchoText } from '../lib/echo-name'
@@ -182,6 +182,8 @@ const ECHO_VITAL_STATUS: Record<FinancialEchoVitalityStateId, string> = {
   tired: 'ぐったりしています',
   curled: 'うずくまって休んでいます',
 }
+// 卵には生命力がないので、カードには名前・進化段階と、この状態だけを出す
+const EGG_VITAL_STATUS = '孵化のときを待っています'
 
 // 進化するほど大きくなる（幼児期 1 → 反抗期 1.3 → 思春期 1.6。足もとを動かさずに大きくする）
 const ECHO_STAGE_GROWTH: Record<number, number> = { 1: 1, 2: 1.3, 3: 1.6 }
@@ -1266,6 +1268,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const touchEgg = (event: ReactMouseEvent<HTMLButtonElement>) => {
     setWhisperTap((count) => count + 1)
     eggTouches.current += 1
+    // エコーと同じカードで、名前と進化段階（卵）を見せる
+    setDragonInfoVisible(true)
     const warmth = eggWarmth(eggTouches.current)
     setEggLine(pickLine(`egg-${warmth}`, EGG_TAP_LINES[warmth]))
     playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: 'egg', reduced })
@@ -1645,8 +1649,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                 ref={echoButtonRef}
                 className={`habitat-echo-button${financialEcho && (risePhase === 'rising' || risePhase === 'transforming') ? ' is-vitality-rising' : ''}${financialEcho && risePhase === 'rising' ? ' is-vitality-charging' : ''}${financialEcho && risePhase === 'transforming' ? ' is-vitality-transforming' : ''}${financialEcho && riseWaiting ? ' is-rise-waiting' : ''}`}
                 onClick={evolved ? touchEcho : touchEgg}
-                aria-expanded={financialEcho ? dragonInfoVisible : undefined}
-                aria-controls={financialEcho && dragonInfoVisible ? 'habitat-dragon-info' : undefined}
+                aria-expanded={dragonInfoVisible}
+                aria-controls={dragonInfoVisible ? 'habitat-dragon-info' : undefined}
                 aria-label={evolved ? echoText(`エコーにふれる。生命力${shownVitality}％`) : '卵にふれる'}
               >
                 {financialEcho && !reduced && risePhase === 'rising' && <VitalitySurge part="aura" />}
@@ -1726,6 +1730,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                 {dragonInfoVisible && (
                   <DragonVitalCard
                     name="エコー"
+                    growthLabel={FIRST_ECHO_GROWTH_LABEL}
                     vitality={shownVitality}
                     band={dragonAppearance.band}
                     reduced={reduced}
@@ -1738,14 +1743,15 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
           </div>
         </div>
       </div>
-      {/* 孵化したエコーの生命力カード（ドラゴンと同じカード）。エコーの絵は位置合わせで動かしているため、
+      {/* 孵化したエコーと卵のカード（ドラゴンと同じカード。卵は生命力なし）。エコーの絵は位置合わせで動かしているため、
           その中ではなく、すみか全体の上に置き、カード自身がエコーのすぐ上・横へ位置を決める */}
-      {financialEcho && dragonInfoVisible && rootRef.current && createPortal(
+      {eggReceived && dragonInfoVisible && rootRef.current && createPortal(
         <DragonVitalCard
           name={echoName}
-          vitality={shownVitality}
+          growthLabel={echoGrowthLabel(stage)}
+          vitality={financialEcho ? shownVitality : null}
           band={dragonVitalityAppearance(artVitality).band}
-          statusText={echoVitalStatus}
+          statusText={financialEcho ? echoVitalStatus : EGG_VITAL_STATUS}
           reduced={reduced}
           startValue={vitalityRise ? vitalityRise.before : undefined}
           rising={risePhase === 'rising' || risePhase === 'transforming'}

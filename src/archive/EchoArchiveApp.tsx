@@ -344,7 +344,8 @@ const STAGE_MARKS: Record<VolumeStage, string> = { 1: '初', 2: '中', 3: '上' 
 // クイズの解放条件（箇条書きで一言ずつ）。初級は、その動画を再生すると解放（動画サイトで再生する。獲得済みなら満たしている）。
 // 中級・上級は、前の級のクイズのクリアと、物語のシーン5（まだのときだけ出す）。
 // ページの獲得条件は、その級のクイズのクリア（4問すべてに答えればクリア。正解の数は問わない）。クイズのないページは初級だけ（タスクの完了で受け取る）。
-// 条件を増やすとき（学んでから何日たったか など）は、unlockRules に一行ずつ足す
+// 条件を増やすとき（学んでから何日たったか など）は、unlockRules に一行ずつ足す。
+// 予定：中級は1週間後、上級は1か月後に開く条件を、すべての動画に共通で入れる（2026-12-26 の依頼。いまはテスト段階なので入れない）
 //（解放のしくみは、初級は public/video-learning/video-site-ui.js の videoStarted、中級・上級は public/meguru/learning-pages.js の quizAvailable）
 // 「クイズの解放」と「ページの獲得」は、同じ色の系統のまま、枠だけ（解放）と塗り（獲得）で分ける（.rule-kind.is-unlock / .is-gain）
 type UnlockRule = { text: string; met: boolean }

@@ -17667,6 +17667,20 @@ html .sanctuary-habitat .habitat-weak-dragon:hover > img {
   font-weight: 600;
   letter-spacing: 0.05em;
 }
+/* 名前の横の進化段階（卵・幼児期・反抗期・思春期・成体・完全体） */
+.habitat-dragon-vital-name-text { min-width: 0; overflow-wrap: anywhere; }
+.habitat-dragon-vital-growth {
+  flex: none;
+  padding: 0 8px;
+  border: 1px solid rgba(242, 210, 138, .6);
+  border-radius: 3px;
+  background: rgba(242, 210, 138, .12);
+  color: #f2d28a;
+  font-size: 11px;
+  line-height: 1.65;
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
 .habitat-dragon-vital-kicker {
   display: flex;
   align-items: center;

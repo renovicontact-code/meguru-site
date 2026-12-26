@@ -19,6 +19,12 @@ export const ECHO_GROWTH_STAGES = [
   { id: 'complete', label: '完全体' },
 ] as const
 export type EchoGrowthStageId = typeof ECHO_GROWTH_STAGES[number]['id']
+// 生命力のカードで、名前の横に見せる進化段階。0＝卵、1＝幼児期…
+export function echoGrowthLabel(stage: EchoStage) {
+  return stage === 0 ? '卵' : ECHO_GROWTH_STAGES[stage - 1].label
+}
+// 物語のはじめに出会うエコー（ドラゴン）は、進化を終えた完全体
+export const FIRST_ECHO_GROWTH_LABEL = ECHO_GROWTH_STAGES[4].label
 export type EchoAppearance = { src: string; alt: string }
 
 export const ECHO_APPEARANCES: Record<EchoStage, EchoAppearance> = {
