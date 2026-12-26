@@ -166,14 +166,7 @@
       if (slid) panel.classList.remove('is-visible') // もう右へ抜けているので、閉じる動きはくり返さない
       else closeTimer = window.setTimeout(() => panel.classList.remove('is-visible'), reducedMotion() ? 140 : 360)
       sendToFrame({ type: 'meguru-chat:hide' })
-      if (panel.contains(document.activeElement) || document.activeElement === frame) {
-        fab.focus({ preventScroll: true })
-        // 隠れていたボタンは、出てくる動きが始まるまで選べないので、少しあとでもう一度
-        window.setTimeout(() => {
-          const now = document.activeElement
-          if (!open && (now === document.body || now === frame || panel.contains(now))) fab.focus({ preventScroll: true })
-        }, 90)
-      }
+      if (panel.contains(document.activeElement) || document.activeElement === frame) fab.focus({ preventScroll: true })
     }
   }
 

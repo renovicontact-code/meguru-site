@@ -35,7 +35,8 @@
   background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, .34), transparent 46%), linear-gradient(150deg, var(--mc-a), var(--mc-b));
   box-shadow: 0 12px 28px rgba(28, 12, 74, .46), 0 0 0 5px rgba(160, 120, 255, .16);
   cursor: pointer;
-  transition: transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s, background .3s, opacity .18s, visibility .18s;
+  /* 隠すときだけ、消えきってから選べなくする（出すときはすぐ選べるようにして、閉じたあとの選択の位置がここへ戻るように） */
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s, background .3s, opacity .18s;
   animation: meguru-chat-fab-in .42s cubic-bezier(.22, 1, .36, 1) both;
 }
 .meguru-chat-fab:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 16px 32px rgba(28, 12, 74, .52), 0 0 0 7px rgba(160, 120, 255, .2); }
@@ -49,7 +50,7 @@
 .meguru-chat-dock.is-open .meguru-chat-fab { background: linear-gradient(150deg, #4a3a8c, #2a2160); }
 /* トップページの＋のメニューを開いているあいだ：画面が小さいと行き先のボタンに重なり、押せなくなるので隠す */
 @media (max-width: 700px), (max-height: 500px) {
-  html.is-place-menu-open .meguru-chat-dock:not(.is-open) :is(.meguru-chat-fab, .meguru-chat-toast) { opacity: 0; visibility: hidden; pointer-events: none; }
+  html.is-place-menu-open .meguru-chat-dock:not(.is-open) :is(.meguru-chat-fab, .meguru-chat-toast) { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .18s, visibility 0s .18s; }
 }
 @keyframes meguru-chat-fab-in { from { opacity: 0; transform: translateY(18px) scale(.7); } }
 
@@ -158,7 +159,7 @@
       right .4s cubic-bezier(.22, 1, .36, 1), bottom .4s cubic-bezier(.22, 1, .36, 1),
       border-radius .4s cubic-bezier(.22, 1, .36, 1), border-color .4s, box-shadow .4s;
   }
-  .meguru-chat-dock.is-full.is-open .meguru-chat-fab { opacity: 0; visibility: hidden; pointer-events: none; }
+  .meguru-chat-dock.is-full.is-open .meguru-chat-fab { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .18s, visibility 0s .18s; }
   html.meguru-chat-full, html.meguru-chat-full body { overflow: hidden !important; }
 }
 
@@ -176,7 +177,7 @@
   /* 右へスライドしているあいだは、小窓の地を透明にして、後ろの元の画面を見せる */
   .meguru-chat-panel.is-sliding, .meguru-chat-panel.is-sliding .meguru-chat-frame { background: transparent; box-shadow: none; }
   html.meguru-chat-open, html.meguru-chat-open body { overflow: hidden !important; }
-  .meguru-chat-dock.is-open .meguru-chat-fab { opacity: 0; pointer-events: none; visibility: hidden; }
+  .meguru-chat-dock.is-open .meguru-chat-fab { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .18s, visibility 0s .18s; }
   .meguru-chat-fab { width: 54px; height: 54px; }
   .meguru-chat-toast { bottom: calc(var(--mc-bottom) + 66px); }
 }
