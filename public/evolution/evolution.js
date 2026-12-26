@@ -492,7 +492,7 @@
       size: rand(1, 2.2),
       source: [Math.min(255, p.r + 40), Math.min(255, p.g + 40), Math.min(255, p.b + 40)],
       target: WARM,
-      // 下からほどけていく覆い（DISSOLVE_SEC 秒）と同じ順で、粒が離れていく（覆いの枠は姿の上下に 20% ずつ広い）
+      // 下からほどけていく覆い（DISSOLVE_SEC 秒）と同じ順で、粒が離れていく（覆いの境目は、姿の下 1.55 倍の高さから上へ、姿の高さの 2.1 倍ぶん動く）
       delay: Math.max(0, DISSOLVE_SEC * (1.25 - (.2 + p.ny) / 1.4) / 1.5 + rand(-.1, .1)),
       free: false,
       mix: 0,
@@ -577,6 +577,7 @@
   }
   // 姿が下から光にほどけていく長さ（秒）。ほどけ終わってから、光が集まり始める
   const DISSOLVE_SEC = 2.2
+  const DISSOLVE_OVERRUN = 1.2
   let pressedAt = 0
   const waitUntil = (ms) => wait(Math.max(0, pressedAt + ms - performance.now()))
   const setPhase = (phase) => { body.dataset.phase = phase }
@@ -698,10 +699,14 @@
     sound.effect('dissolve')
     makeDots()
     setMode('dissolve')
+    // 覆いを、DISSOLVE_SEC 秒で姿の高さの 2.1 倍ぶん上へ動かす。頭の上に広がる光まで消えきるよう、同じ速さで少し先まで動かす
+    const sweep = `0 ${Math.round(before.offsetHeight * -2.1 * DISSOLVE_OVERRUN)}px`
     play(beforeFloat, [
-      { webkitMaskPosition: '0 0%', maskPosition: '0 0%' },
-      { webkitMaskPosition: '0 100%', maskPosition: '0 100%' },
-    ], { duration: DISSOLVE_SEC * 1000, easing: 'linear' })
+      { webkitMaskPosition: '0 0px', maskPosition: '0 0px' },
+      { webkitMaskPosition: sweep, maskPosition: sweep },
+    ], { duration: DISSOLVE_SEC * DISSOLVE_OVERRUN * 1000, easing: 'linear' })
+    // 姿を消す時刻（T.condense）に、残った光がふっと途切れて見えないよう、直前に薄くする
+    play(beforeFloat, [{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: T.condense - T.dissolve - 320, easing: 'ease-in', fill: 'forwards' })
     await waitUntil(T.condense)
 
     // 4. 光がひとつに集まる（8.0〜9.6 秒）

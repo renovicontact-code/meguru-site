@@ -186,8 +186,12 @@ body.ev {
   height: 92%;
   translate: -50% 0;
   background: linear-gradient(to top, rgba(255, 228, 170, .55), rgba(255, 214, 170, .2) 46%, rgba(255, 214, 170, 0));
-  -webkit-mask: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
-  mask: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+  /* 光の柱は、左右だけでなく下の端（紋章の上）でも、だんだん消えるようにする。
+     覆いの枠の外はすっぱり切り落とされるので、枠の端まで光を残さない */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent), linear-gradient(to top, transparent 2%, rgba(0, 0, 0, .3) 9%, rgba(0, 0, 0, .75) 17%, #000 26%);
+  mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent), linear-gradient(to top, transparent 2%, rgba(0, 0, 0, .3) 9%, rgba(0, 0, 0, .75) 17%, #000 26%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
   filter: blur(8px);
   opacity: 0;
   transform: scaleY(.2);
@@ -222,23 +226,26 @@ body.ev {
   translate: -50% -50%;
 }
 /* 下からほどけていくための覆い（JS で位置を動かす）。
-   覆いの枠で光のにじみが四角く切れないよう、枠を姿より大きくとり、その中に姿を置く。 */
+   覆いの枠の外は切り落とされるので、光のにじみ（ぼかし 40px の約4倍まで広がる）が四角く切れないよう、
+   枠を姿より上下左右に --glow ずつ大きくとり、その中に姿を置く。
+   覆いは、姿の上から 1.2 倍の高さまでが不透明、1.9 倍で透明。JS がこれを上へ動かす。 */
 .evo-before-float {
+  --glow: 190px;
   position: absolute;
-  inset: -20% -30%;
+  inset: calc(var(--glow) * -1);
   animation: evoFloat 4.6s ease-in-out infinite;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 60%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 60%, transparent 100%);
-  -webkit-mask-size: 100% 250%;
-  mask-size: 100% 250%;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--glow) + var(--before-h) * 1.2), transparent calc(var(--glow) + var(--before-h) * 1.9));
+  mask-image: linear-gradient(to bottom, #000 calc(var(--glow) + var(--before-h) * 1.2), transparent calc(var(--glow) + var(--before-h) * 1.9));
+  -webkit-mask-size: 100% calc(var(--glow) + var(--before-h) * 2);
+  mask-size: 100% calc(var(--glow) + var(--before-h) * 2);
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
-  -webkit-mask-position: 0 0%;
-  mask-position: 0 0%;
+  -webkit-mask-position: 0 0;
+  mask-position: 0 0;
 }
 .evo-before img,
 .evo-after img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
-.evo-before img { inset: auto; top: 14.2857%; left: 18.75%; width: 62.5%; height: 71.4286%; }
+.evo-before img { inset: auto; top: var(--glow); left: var(--glow); width: calc(100% - var(--glow) * 2); height: calc(100% - var(--glow) * 2); }
 .evo-before-img { filter: drop-shadow(0 18px 30px rgba(4, 12, 26, .45)) drop-shadow(0 0 18px rgba(255, 200, 150, .3)); }
 .evo-before-light,
 .evo-after-light {
