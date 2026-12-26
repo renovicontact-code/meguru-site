@@ -4,7 +4,7 @@
 // 形は既存の動画会員サイトと同じ「カテゴリ（分野）→ トピック → タスク（動画）」。
 // カテゴリの asset は、学びの庭で選ぶ四つの資産（financial / human / relationship / experience）のどれに属するか。
 // 内容は既存の動画会員サイトの動画一覧（2026-12-07 取得、178本）から作成し、
-// 学びのページがあるのに一覧になかった7本を 2026-12-26 に加えた（計185本）。
+// 学びのページがあるのに一覧になかった7本と「決算発表とは？①」を 2026-12-26 に加えた（計186本）。
 // durations は Vimeo の再生時間（秒）。目安所要時間（再生時間×1.2倍）を、通信を待たずに表示するための控え。
 window.MEGURU_VIDEO_SITE_DATA = {
   "format": "meguru-video-site",
@@ -4660,6 +4660,29 @@ window.MEGURU_VIDEO_SITE_DATA = {
       "showCompletionBadge": false,
       "learningBookId": "",
       "sortOrder": 1790
+    },
+    {
+      "id": 5580009,
+      "categoryId": 90001,
+      "topicId": 180003,
+      "title": "決算発表とは？①",
+      "description": "",
+      "vimeoEmbedCode": "<iframe src=\"https://player.vimeo.com/video/1247149058?h=922a0e99bf\" width=\"640\" height=\"360\" frameborder=\"0\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen></iframe>",
+      "estimatedTimeLabel": "",
+      "googleFormEmbedCode": "",
+      "planningTitle": "",
+      "planningSubtitle": "",
+      "planningButtonLabel": "",
+      "showPlanningTitle": false,
+      "showPlanningSubtitle": false,
+      "showPlanningButton": false,
+      "showNextGuide": false,
+      "nextGuideText": "",
+      "showVideoBadge": false,
+      "showPlanningBadge": false,
+      "showCompletionBadge": false,
+      "learningBookId": "",
+      "sortOrder": 1493
     }
   ],
   "durations": {
@@ -4847,6 +4870,7 @@ window.MEGURU_VIDEO_SITE_DATA = {
     "1203366954": 507,
     "1247149075": 542,
     "1204402091": 228,
-    "1247914325": 283
+    "1247914325": 283,
+    "1247149058": 474
   }
 }

@@ -10,7 +10,7 @@ import './WorkScreen.css'
 
 // 作業用画面：トップページを開いたまま放置すると、BGM はそのままで、この画面に切り替わる。
 // 庭を歩くドット絵のエコー（ドラゴン）と、いまの時刻。庭の空は、早朝・朝・昼・夕方・夜と、時刻に合わせて少しずつ変わる。エコーは 1 分ごとに、励ましの言葉をかける。
-// タップすると、エコーが笑顔でこちらを振り向き、ディゾルブでトップページに戻る。
+// タップすると、エコーがその場ですぐ笑顔になり、そのままディゾルブでトップページに戻る。
 // 絵は tools/work-screen/ の Python で描いて public/work-screen/ に置いている。
 
 const art = (name: string) => siteUrl(`work-screen/${name}.png`)
@@ -27,11 +27,16 @@ const loadImage = (src: string) => {
 const FADE_IN_MS = 1600
 // 次の言葉に変わるまで
 const LINE_MS = 60 * 1000
-// 戻るとき：振り向いて → 笑顔になって → ディゾルブ
-const SMILE_AT_MS = 340
-const GREETING_MS = 1150
-const GREETING_REDUCED_MS = 700
-const DISSOLVE_MS = 950
+// 戻るとき：タップした瞬間に笑顔 → すぐディゾルブ
+const GREETING_MS = 420
+const DISSOLVE_MS = 650
+// トップページの絵の用意が遅い端末でも、これ以上は待たない
+const TOP_PAGE_WAIT_MS = 900
+const wait = (ms: number) => new Promise<void>((resolve) => { window.setTimeout(resolve, ms) })
+// 休ませていたトップページの絵を描ける状態に戻す（ディゾルブの途中で、エコーだけ遅れて出てこないように）
+const topPageReady = () => Promise.allSettled(
+  Array.from(document.querySelectorAll<HTMLImageElement>('.app-view img')).filter((image) => image.complete).map((image) => image.decode()),
+)
 
 // 数字の形（横 5 × 縦 9 の点）
 const DIGITS = [
@@ -241,11 +246,9 @@ export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }:
   useEffect(() => {
     if (phase !== 'shown') return
     const timer = window.setTimeout(() => onCoverChange(true), FADE_IN_MS)
-    return () => {
-      window.clearTimeout(timer)
-      onCoverChange(false)
-    }
+    return () => window.clearTimeout(timer)
   }, [phase, onCoverChange])
+  useEffect(() => () => onCoverChange(false), [onCoverChange])
 
   useEffect(() => {
     if (phase !== 'shown') return
@@ -255,9 +258,18 @@ export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }:
 
   useEffect(() => {
     if (phase !== 'greeting') return
-    const timer = window.setTimeout(() => setPhase('leaving'), reduced ? GREETING_REDUCED_MS : GREETING_MS)
-    return () => window.clearTimeout(timer)
-  }, [phase, reduced])
+    let cancelled = false
+    // 笑顔を画面に出してから、後ろのトップページを起こす（先に起こすと、そのぶん笑顔が遅れる）
+    const timer = window.setTimeout(() => {
+      onCoverChange(false)
+      void Promise.all([wait(GREETING_MS), Promise.race([wait(TOP_PAGE_WAIT_MS), wait(0).then(topPageReady)])])
+        .then(() => { if (!cancelled) setPhase('leaving') })
+    }, 50)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [phase, onCoverChange])
 
   useEffect(() => {
     if (phase !== 'leaving') return
@@ -268,9 +280,9 @@ export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }:
   const leave = useCallback(() => {
     if (phase === 'loading') onClose()
     if (phase !== 'shown') return
-    playWorkScreenReturnSound(soundOn, reduced ? 0.05 : SMILE_AT_MS / 1000)
+    playWorkScreenReturnSound(soundOn, 0.05)
     setPhase('greeting')
-  }, [phase, soundOn, reduced, onClose])
+  }, [phase, soundOn, onClose])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') leave() }
     window.addEventListener('keydown', onKey)
@@ -280,7 +292,7 @@ export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }:
   return (
     <div
       className={`work-screen is-${phase}${reduced ? ' is-still' : ''}`}
-      style={{ '--dot': `${dot}px`, '--fade-in': `${FADE_IN_MS}ms`, '--dissolve': `${DISSOLVE_MS}ms`, '--greeting': `${GREETING_MS + DISSOLVE_MS}ms`, '--smile-at': `${SMILE_AT_MS}ms`, '--sky-top': sky.top, '--sky-floor': sky.floor } as CSSProperties}
+      style={{ '--dot': `${dot}px`, '--fade-in': `${FADE_IN_MS}ms`, '--dissolve': `${DISSOLVE_MS}ms`, '--sky-top': sky.top, '--sky-floor': sky.floor } as CSSProperties}
       role="dialog"
       aria-modal="true"
       aria-label="作業用画面"

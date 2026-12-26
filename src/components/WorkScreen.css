@@ -137,7 +137,7 @@
   animation: ws-walk var(--step-time) steps(8) infinite, ws-blink 5.4s step-end infinite;
 }
 
-/* 戻るとき：立ち止まってこちらを振り向き、笑顔でぴょこんと跳ねる */
+/* 戻るとき：タップした瞬間に笑顔でこちらを向き、ぴょこんと跳ねる */
 .work-screen:is(.is-greeting, .is-leaving) :is(.ws-strip, .ws-stars) { animation-play-state: paused; }
 .ws-echo img:is(.is-turn, .is-turn-shadow) {
   top: 0;
@@ -149,7 +149,7 @@
 .ws-echo img.is-turn-shadow { transform: translate3d(calc(-352 * var(--dot)), 0, 0); }
 .work-screen:is(.is-greeting, .is-leaving) .ws-echo img { visibility: hidden; }
 .work-screen:is(.is-greeting, .is-leaving) .ws-echo img:is(.is-turn, .is-turn-shadow) { visibility: visible; }
-.work-screen:is(.is-greeting, .is-leaving) .ws-echo img.is-turn { animation: ws-turn var(--greeting) step-end forwards, ws-hop .44s var(--smile-at) 2; }
+.work-screen:is(.is-greeting, .is-leaving) .ws-echo img.is-turn { animation: ws-smile .34s step-end infinite, ws-hop .44s 2; }
 
 .ws-hearts {
   position: absolute;
@@ -172,9 +172,9 @@
 .ws-hearts img:nth-child(1) { left: calc(34 * var(--dot)); top: calc(8 * var(--dot)); }
 .ws-hearts img:nth-child(2) { left: calc(84 * var(--dot)); top: calc(12 * var(--dot)); }
 .ws-hearts img:nth-child(3) { left: calc(60 * var(--dot)); top: calc(3 * var(--dot)); }
-.work-screen:is(.is-greeting, .is-leaving) .ws-hearts img { animation: ws-heart 1.15s steps(9) var(--smile-at) both; }
-.work-screen:is(.is-greeting, .is-leaving) .ws-hearts img:nth-child(2) { animation-delay: calc(var(--smile-at) + .13s); }
-.work-screen:is(.is-greeting, .is-leaving) .ws-hearts img:nth-child(3) { animation-delay: calc(var(--smile-at) + .26s); }
+.work-screen:is(.is-greeting, .is-leaving) .ws-hearts img { animation: ws-heart .95s steps(9) both; }
+.work-screen:is(.is-greeting, .is-leaving) .ws-hearts img:nth-child(2) { animation-delay: .08s; }
+.work-screen:is(.is-greeting, .is-leaving) .ws-hearts img:nth-child(3) { animation-delay: .16s; }
 
 /* エコーの吹き出し。ふちもしっぽも、ドット絵と同じ大きさの点で描く */
 .ws-bubble {
@@ -285,6 +285,7 @@
   letter-spacing: .1em;
   transform: none;
   cursor: pointer;
+  touch-action: manipulation; /* ダブルタップの拡大を待たずに、すぐ反応する */
 }
 .ws-open span { white-space: nowrap; text-shadow: 0 1px 0 #071625, 0 0 10px #071625; transform: translateY(50%); transition: opacity .2s ease; animation: ws-label 4.6s ease-in-out infinite; }
 /* 押せるのは画面全体のこのボタンだけなので、選択中の枠は出さない（文字だけにする） */
@@ -293,11 +294,9 @@
 
 @keyframes ws-flow { to { transform: translate3d(calc(-320 * var(--dot)), 0, 0); } }
 @keyframes ws-walk { to { transform: translate3d(calc(-704 * var(--dot)), 0, 0); } }
-@keyframes ws-turn {
-  0% { transform: translate3d(0, 0, 0); }
-  7% { transform: translate3d(calc(-88 * var(--dot)), 0, 0); }
-  16%, 32%, 48%, 64%, 80%, 96%, 100% { transform: translate3d(calc(-176 * var(--dot)), 0, 0); }
-  24%, 40%, 56%, 72%, 88% { transform: translate3d(calc(-264 * var(--dot)), 0, 0); }
+@keyframes ws-smile {
+  0%, 100% { transform: translate3d(calc(-176 * var(--dot)), 0, 0); }
+  50% { transform: translate3d(calc(-264 * var(--dot)), 0, 0); }
 }
 @keyframes ws-hop {
   0%, 100% { top: 0; animation-timing-function: steps(3, end); }
