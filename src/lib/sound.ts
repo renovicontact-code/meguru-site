@@ -945,23 +945,56 @@ function playEchoTouchSound(ctx: AudioContext, now: number, step: number, vitali
   }, 3600)
 }
 
-// 作業用画面をタップして戻るとき：ドット絵のエコーが「きゅっ」と振り向き、笑顔で「ポロロン♪」と跳ねる（smileAt 秒後）
+// 作業用画面から戻るときの、丸くやわらかい一音（木琴を毛糸のばちでたたいたような音）。
+// 立ち上がりをゆるめ、倍音はうすく先に消えるようにして、耳に刺さる高い成分を出さない
+function softMallet(ctx: AudioContext, destination: AudioNode, frequency: number, at: number, duration: number, volume: number) {
+  for (const [ratio, level, length] of [[1, 1, duration], [2, 0.1, duration * 0.4]]) {
+    const tone = ctx.createOscillator()
+    const gain = ctx.createGain()
+    tone.type = 'sine'
+    tone.frequency.value = frequency * ratio
+    gain.gain.setValueAtTime(0, at)
+    gain.gain.linearRampToValueAtTime(volume * level, at + 0.03)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
+    tone.connect(gain)
+    gain.connect(destination)
+    tone.start(at)
+    tone.stop(at + length + 0.05)
+  }
+}
+
+// 作業用画面をタップして戻るとき：ドット絵のエコーが振り向いて笑顔になるのに合わせて、「ぽろろん…」とやさしく鳴る（smileAt 秒後）。
+// 2026年12月：前の音（1046〜2093Hz の鈴）は高くて耳に痛いとのことで、1オクターブ以上低い音に作り直した
 export function playWorkScreenReturnSound(enabled: boolean, smileAt: number) {
   if (!enabled) return
   let ctx: AudioContext
   try { ctx = context() } catch { return }
   const now = ctx.currentTime + 0.01
   const master = ctx.createGain()
-  master.gain.value = 1.35
-  master.connect(ctx.destination)
-  softPop(ctx, master, now, 480, 860, 0.13, 0.09)
-  const smile = now + smileAt
-  softPop(ctx, master, smile, 760, 1380, 0.12, 0.07)
-  ;[1046.5, 1318.51, 1567.98, 2093].forEach((frequency, index) => {
-    bell(ctx, master, frequency, smile + 0.03 + index * 0.085, 0.55 + index * 0.12, 0.05 - index * 0.006)
+  master.gain.value = 1.2
+  // 高い成分を削って丸くし、うすい響きを一つだけ重ねる
+  const tone = ctx.createBiquadFilter()
+  tone.type = 'lowpass'
+  tone.frequency.value = 1500
+  tone.Q.value = 0.3
+  const echo = ctx.createDelay(0.5)
+  echo.delayTime.value = 0.19
+  const echoGain = ctx.createGain()
+  echoGain.gain.value = 0.18
+  master.connect(tone)
+  tone.connect(ctx.destination)
+  tone.connect(echo)
+  echo.connect(echoGain)
+  echoGain.connect(ctx.destination)
+  // ソ・ド・ミ（スマホの小さなスピーカーでも聞こえる、いちばん低めの高さ）
+  ;[392, 523.25, 659.25].forEach((frequency, index) => {
+    softMallet(ctx, master, frequency, now + smileAt + index * 0.12, 0.9 + index * 0.25, 0.085 - index * 0.015)
   })
-  softPop(ctx, master, smile + 0.42, 980, 1560, 0.1, 0.045)
-  window.setTimeout(() => master.disconnect(), 2600)
+  window.setTimeout(() => {
+    master.disconnect()
+    tone.disconnect()
+    echoGain.disconnect()
+  }, 2600)
 }
 
 export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSound, vitality?: number) {
