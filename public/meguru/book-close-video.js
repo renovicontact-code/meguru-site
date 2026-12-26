@@ -4,6 +4,7 @@
 // 生命力は、孵化する前はドラゴンのエコー（dragonVitality）、孵化したあとは今のエコー（financialEchoVitality）。
 // どちらの映像も真っ黒な画面から始まる。読み込み中に絵（ポスター）を出さず、黒い画面のまま始めて、
 // スマホで映像の上下に出す背景（ぼかした絵）も、映像が明るくなるのに合わせて出し、終わりの暗転に合わせて消す。
+// シーン8で本の姿（12種）を選んだあとは、生命力にかかわらず、選んだ本の映像（echo-books/binding/<本の id>.mp4）を流す。
 (() => {
   'use strict'
   if (window.MeguruBookClose) return
@@ -85,7 +86,8 @@
 
   // ── 選んだ本の綴じる演出 ─────────────────────────────────────────
   // シーン8で卵から生まれたエコーの本の姿を選んだあとは、ドラゴンの本が映る映像の代わりに、
-  // 選んだ本の絵でページを綴じる演出を流す（音は同じ映像の音。src/lib/echo-book.ts と同じ選び方）。
+  // 選んだ本の映像（12種。tools/learning-book/binding-videos.sh で書き出したもの）を流す（src/lib/echo-book.ts と同じ選び方）。
+  // 映像を流せないとき（読み込めない・再生が始まらない）だけ、選んだ本の絵で描く演出で代わりに見せる。
   const SITE_ROOT = (() => {
     try { return new URL('../../../', ASSET_ROOT).href } catch { return window.__SITE_ROOT__ || '/' }
   })()
@@ -119,6 +121,9 @@
       id, name, rgb,
       cover: `${SITE_ROOT}echo-books/${id}.webp`,
       wornCover: `${SITE_ROOT}echo-books/${id}-worn.webp`,
+      video: `${SITE_ROOT}echo-books/binding/${id}.mp4`,
+      audio: `${SITE_ROOT}echo-books/binding/${id}.mp3`,
+      backdrop: `${SITE_ROOT}echo-books/binding/${id}.webp?v=1`,
     }
   }
 
@@ -152,6 +157,10 @@
 .mcb-flash { inset: 0; opacity: 0; mix-blend-mode: screen; background: radial-gradient(circle at 50% 55%, rgba(255,255,255,.95) 0, rgba(var(--mcb-rgb),.55) 24%, rgba(var(--mcb-rgb),0) 62%); }
 .meguru-chosen-binding.is-worn .mcb-flash { background: radial-gradient(circle at 50% 55%, rgba(255,250,236,.6) 0, rgba(var(--mcb-rgb),.3) 22%, rgba(var(--mcb-rgb),0) 56%); }
 .mcb-dark { inset: 0; background: #000; }
+.mcb-backdrop { inset: -30px; background: var(--mcb-backdrop) 50% / cover no-repeat; filter: blur(26px) brightness(.6); opacity: 0; transition: opacity 700ms ease-in-out; }
+.meguru-chosen-binding.is-lit .mcb-backdrop { opacity: 1; transition-duration: 800ms; }
+html.motion-reduced .mcb-backdrop { transition: none; }
+.meguru-chosen-binding .mcb-video { position: absolute; z-index: 1; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 50%; opacity: 1; background: transparent; }
 `
     document.head.appendChild(style)
   }
@@ -177,11 +186,157 @@
   const GOLD = '255,214,120'
   const active = new WeakMap()
 
-  // container の中に演出を重ねて流す。返り値の unmute() で、途中から音を出せる（画面にふれたときなど）。
-  //   音は映像と同じ音（いったん無音で始めた場合も、経過時間に合わせて途中から鳴らす）。
+  // ── 選んだ本の映像 ──
+  // 先に読み込んでおいた映像（本の id → <video>）。流すときに一度だけ使う
+  const prepared = new Map()
+  // 映像がこの時間で始まらなければ、絵で描く演出に切り替える。途中で止まったままなら、先へ進む
+  const START_LIMIT_MS = 8000
+  const STALL_LIMIT_MS = 10000
+  const WATCH_MS = 100
+  // 12本の映像は、始めの約0.8秒で明るくなり、終わりの約0.85秒で暗くなる。上下のぼかした背景も同じ速さで変える
+  const CHOSEN_LIGHT_AFTER = 0.05
+  const CHOSEN_DARK_BEFORE_END = 1
+
+  function createChosenVideo(book) {
+    const video = document.createElement('video')
+    for (const name of ['playsinline', 'webkit-playsinline', 'disablepictureinpicture', 'disableremoteplayback']) video.setAttribute(name, '')
+    video.className = 'mcb-video'
+    video.preload = 'auto'
+    video.tabIndex = -1
+    video.setAttribute('aria-label', '学びのページを本に綴じて閉じる動画')
+    video.setAttribute('data-inline-story-video', 'true')
+    // アプリの中のブラウザでは、映像の音を消して、この音声を別に鳴らす（inline-video.js）
+    video.setAttribute('data-inline-audio', book.audio)
+    video.src = book.video
+    return video
+  }
+
+  // まもなく流す映像を、先に読み込んでおく（「与える」ボタンが出たときや、本の姿を選んだとき）
+  function prepareChosen(book = chosenBook()) {
+    if (!book || prepared.has(book.id)) return
+    for (const video of prepared.values()) release(video)
+    prepared.clear()
+    const video = createChosenVideo(book)
+    try { video.load() } catch { /* 流すときに読み込む */ }
+    prepared.set(book.id, video)
+    new Image().src = book.backdrop
+  }
+
+  // container の中に、選んだ本の映像を重ねて流す。返り値の unmute() で、途中から音を出せる（画面にふれたときなど）。
+  //   押した操作の中で呼ぶこと（iPhone で音を出すため）。映像を流せないときは、絵で描く演出（playDrawn）に替わる。
   function playChosen({ container, book = chosenBook(), clean = isClean(), muted = false, onEnd = () => {} } = {}) {
     if (!container || !book) return null
     active.get(container)?.stop()
+    injectStyles()
+    const ready = prepared.get(book.id)
+    prepared.delete(book.id)
+    const video = ready && !ready.error ? ready : createChosenVideo(book)
+    const layer = document.createElement('div')
+    layer.className = 'meguru-chosen-binding is-video'
+    layer.dataset.book = book.id
+    layer.style.setProperty('--mcb-backdrop', `url("${book.backdrop}")`)
+    layer.innerHTML = '<span class="mcb-backdrop" aria-hidden="true"></span>'
+    layer.append(video)
+    container.appendChild(layer)
+
+    let drawn = null
+    let finished = false
+    let mutedBySystem = false
+    let lastTime = 0
+    let waited = 0
+    let watchTimer = 0
+
+    function closeVideo() {
+      window.clearInterval(watchTimer)
+      document.removeEventListener('visibilitychange', resumeOnReturn)
+      video.removeEventListener('ended', finish)
+      video.removeEventListener('error', fail)
+      try { video.pause() } catch { /* 止まっていれば何もしない */ }
+    }
+    function finish() {
+      if (finished) return
+      finished = true
+      closeVideo()
+      try { onEnd() } catch (error) { console.error(error) }
+    }
+    // 始まる前に止まったら絵で描く演出へ、途中で止まったらそのまま先へ進む
+    function fail() {
+      if (finished || drawn) return
+      if (video.currentTime > 0.5) { finish(); return }
+      closeVideo()
+      release(video)
+      layer.remove()
+      drawn = playDrawn({ container, book, clean, muted, onEnd: finish })
+      if (!drawn) finish()
+    }
+    function start() {
+      const attempt = video.play()
+      if (!attempt?.catch) return
+      attempt.catch(() => {
+        if (finished || drawn || !layer.isConnected) return
+        if (video.error || video.muted) { fail(); return }
+        // 音つきで始められない環境では、音を消して映像だけ流す（画面にふれると音が出る）
+        video.muted = true
+        mutedBySystem = true
+        const quiet = video.play()
+        if (quiet?.catch) quiet.catch(() => { if (layer.isConnected) fail() })
+      })
+    }
+    // 別のアプリやタブへ移って映像が止められたときは、戻ってきたら続きから流す
+    function resumeOnReturn() {
+      if (!document.hidden && !finished && !drawn && video.paused && !video.ended) start()
+    }
+    function watch() {
+      // 画面を見ていない間と、読み込み画面が出ている間は数えない
+      if (document.hidden || document.documentElement.classList.contains('meguru-content-waiting')) return
+      const time = Number(video.currentTime) || 0
+      const duration = Number(video.duration) || 0
+      layer.classList.toggle('is-lit', time >= CHOSEN_LIGHT_AFTER && !(duration > 0 && (video.ended || duration - time < CHOSEN_DARK_BEFORE_END)))
+      waited = time > lastTime ? 0 : waited + WATCH_MS
+      lastTime = time
+      if (waited >= (time > 0 ? STALL_LIMIT_MS : START_LIMIT_MS)) fail()
+    }
+
+    video.muted = Boolean(muted)
+    video.addEventListener('ended', finish)
+    video.addEventListener('error', fail)
+    document.addEventListener('visibilitychange', resumeOnReturn)
+    watchTimer = window.setInterval(watch, WATCH_MS)
+    if (video.currentTime > 0) { try { video.currentTime = 0 } catch { /* 最初から始まる */ } }
+
+    const controller = {
+      get layer() { return drawn ? drawn.layer : layer },
+      book,
+      get mutedBySystem() { return drawn ? drawn.mutedBySystem : mutedBySystem },
+      unmute() {
+        if (drawn) { drawn.unmute(); return }
+        if (finished) return
+        mutedBySystem = false
+        video.muted = false
+        const attempt = video.play()
+        if (attempt?.catch) attempt.catch(() => {
+          if (finished || drawn || !layer.isConnected) return
+          video.muted = true
+          video.play().catch(() => {})
+        })
+      },
+      stop() {
+        finished = true
+        closeVideo()
+        drawn?.stop()
+        release(video)
+        layer.remove()
+        if (active.get(container) === controller) active.delete(container)
+      },
+    }
+    active.set(container, controller)
+    start()
+    return controller
+  }
+
+  // 映像を流せないときの代わり：選んだ本の絵で、ページを綴じる演出を描く。
+  //   音はドラゴンの本の映像と同じ音（いったん無音で始めた場合も、経過時間に合わせて途中から鳴らす）。
+  function playDrawn({ container, book, clean, muted, onEnd }) {
     injectStyles()
     const reduced = document.documentElement.classList.contains('motion-reduced')
     const cover = clean ? book.cover : book.wornCover
@@ -310,9 +465,8 @@
       try { audio.pause() } catch { /* 止まっていれば何もしない */ }
       try { onEnd() } catch (error) { console.error(error) }
     }
-    const controller = {
+    return {
       layer,
-      book,
       get mutedBySystem() { return mutedBySystem },
       unmute() {
         if (finished) return
@@ -329,12 +483,9 @@
         try { audio.pause() } catch { /* 止まっていれば何もしない */ }
         animations.forEach((animation) => { try { animation.cancel() } catch { /* 何もしない */ } })
         layer.remove()
-        if (active.get(container) === controller) active.delete(container)
       },
     }
-    active.set(container, controller)
-    return controller
   }
 
-  window.MeguruBookClose = Object.freeze({ CLEAN_MIN, vitality, isClean, media, apply, release, chosenBook, bookById, playChosen })
+  window.MeguruBookClose = Object.freeze({ CLEAN_MIN, vitality, isClean, media, apply, release, chosenBook, bookById, prepareChosen, playChosen })
 })()

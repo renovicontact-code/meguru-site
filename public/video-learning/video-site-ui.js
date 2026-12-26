@@ -1413,7 +1413,7 @@
   // エコーにページを与えたら、本にページを挟む映像を、押したこの画面のまま音つきで再生する。
   // 別の画面へ移ってから再生すると、iPhone では音を出せない（画面の操作が必要になる）ため。
   // 映像のあとは、学びの循環の画面で生命力と記録を保存し（映像は省く）、すみかへ戻る。
-  // 映像はエコーの生命力で選ぶ（51以上はきれいな本の映像。../meguru/book-close-video.js）。
+  // 本の姿を選んだあとは選んだ本の映像、選ぶ前はエコーの生命力で選ぶ（51以上はきれいな本の映像。../meguru/book-close-video.js）。
   // 画面はまず真っ黒にして、映像の黒い始まりからそのまま明るくする（読み込み中の絵や効果音は出さない）。
   function playGiftBinding(bookId, stage = 1) {
     if (document.querySelector('.vs-gift-binding')) return
@@ -1430,7 +1430,7 @@
     overlay.setAttribute('aria-modal', 'true')
     overlay.setAttribute('aria-label', '学びのページを本に綴じる映像')
     const bookClose = window.MeguruBookClose
-    // 卵から生まれたエコーの本の姿を選んだあとは、ドラゴンの本の映像ではなく、選んだ本でページを綴じる演出を流す
+    // 卵から生まれたエコーの本の姿を選んだあとは、ドラゴンの本の映像ではなく、選んだ本の映像を流す
     const chosenBook = bookClose?.chosenBook?.()
     if (chosenBook && bookClose.playChosen) {
       document.body.appendChild(overlay)
@@ -1606,6 +1606,7 @@
         state.next = toNextQuiz
         stay.innerHTML = '先にエコーに<span class="learning-page-term">「学びのページ」</span>を与える'
         state.stay = () => playGiftBinding(state.bookId, tier)
+        window.MeguruBookClose?.prepareChosen?.()
       } else {
         next.textContent = label
         note.textContent = '残りのクイズは、あとで動画の一覧から答えることもできます。'
@@ -1625,6 +1626,7 @@
       next.innerHTML = 'エコーに<span class="learning-page-term">「学びのページ」</span>を与える'
       note.textContent = ''
       state.next = () => playGiftBinding(state.bookId, tier)
+      window.MeguruBookClose?.prepareChosen?.()
     } else {
       next.textContent = '学びの書で読む'
       note.textContent = 'いつでも読み返せます。'

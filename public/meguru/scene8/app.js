@@ -163,7 +163,7 @@
   let desireSecondary = ''
   let bindingFinished = false
   let bindingMutedBySystem = false
-  // 選んだ本でページを綴じる演出（../book-close-video.js の playChosen）
+  // 選んだ本でページを綴じる映像（../book-close-video.js の playChosen）
   let bindingEffect = null
   let farewellVideoRequested = false
   let farewellVideoStarting = false
@@ -889,6 +889,8 @@
       } catch { /* シーン8の進み具合に残っている選択で代わりに表示する */ }
     }
     actionError.textContent = ''
+    // このあとすぐに流す「ページを綴じる映像」を、選んだ本のものに決めて、先に読み込んでおく
+    window.MeguruBookClose?.prepareChosen?.(window.MeguruBookClose.bookById(id))
     startBookTransform(book)
   }
 
@@ -1002,7 +1004,7 @@
     if (bindingFinished || bindingOverlay.hidden) return
     bindingError.hidden = true
     bindingVideo.muted = mainState().soundOn === false
-    // 選んだ本の姿で、ページを綴じる演出を流す（ドラゴンの本の映像の代わり。../book-close-video.js）
+    // 選んだ本の姿で、ページを綴じる映像を流す（ドラゴンの本の映像の代わり。../book-close-video.js）
     const bookClose = window.MeguruBookClose
     const chosenBook = bookClose?.bookById?.(progress.bookForm)
     if (chosenBook && bookClose.playChosen) {

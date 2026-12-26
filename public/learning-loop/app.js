@@ -46,7 +46,7 @@
   let activeVideoKey = ''
   let videoSetupToken = 0
   let bindingStarted = false
-  // 選んだ本でページを綴じる演出（../meguru/book-close-video.js の playChosen）
+  // 選んだ本でページを綴じる映像（../meguru/book-close-video.js の playChosen）
   let bindingEffect = null
   let videoCompletionFallback = false
   let previewVitality = 25
@@ -492,7 +492,7 @@
     bindingVideo.muted = mainState().soundOn === false
     // 映像は、ページを与える前の生命力で選ぶ（51以上はきれいな本の映像）。真っ黒な画面から始める
     const before = Number.isFinite(progress.resultBefore) ? progress.resultBefore : currentVitality()
-    // 卵から生まれたエコーの本の姿を選んだあとは、選んだ本でページを綴じる演出を流す（../meguru/book-close-video.js）
+    // 卵から生まれたエコーの本の姿を選んだあとは、選んだ本の映像を流す（../meguru/book-close-video.js）
     const bookClose = window.MeguruBookClose
     const chosenBook = bookClose?.chosenBook?.(mainState())
     if (chosenBook && bookClose.playChosen) {
@@ -567,6 +567,15 @@
       giftVitality.textContent = `現在の生命力 ${before}％`
       // 動画会員サイトで獲得を知らせたあとなので、ここでは「与える」ことを見出しにする
       if (progress.fromVideoSite) document.getElementById('loop-reward-title').innerHTML = 'エコーに<span class="learning-page-term">「学びのページ」</span>を与えよう'
+      // 「与える」を押したらすぐに流せるよう、選んだ本の映像を先に読み込む（使わないドラゴンの本の映像は読み込まない）
+      const bookClose = window.MeguruBookClose
+      const chosenBook = bookClose?.chosenBook?.(mainState())
+      if (chosenBook) {
+        bookClose.release?.(bindingVideo)
+        bookClose.prepareChosen?.(chosenBook)
+      } else {
+        bindingVideo.preload = 'auto'
+      }
       showScreen('loop-reward')
       return
     }
