@@ -3,12 +3,13 @@
 // このファイルを書き換えるまで、ほかの会員の画面には反映されない。
 // 形は既存の動画会員サイトと同じ「カテゴリ（分野）→ トピック → タスク（動画）」。
 // カテゴリの asset は、学びの庭で選ぶ四つの資産（financial / human / relationship / experience）のどれに属するか。
-// 内容は既存の動画会員サイトの動画一覧（2026-12-07 取得、178本）から作成した。
+// 内容は既存の動画会員サイトの動画一覧（2026-12-07 取得、178本）から作成し、
+// 学びのページがあるのに一覧になかった7本を 2026-12-26 に加えた（計185本）。
 // durations は Vimeo の再生時間（秒）。目安所要時間（再生時間×1.2倍）を、通信を待たずに表示するための控え。
 window.MEGURU_VIDEO_SITE_DATA = {
   "format": "meguru-video-site",
   "version": 1,
-  "updatedAt": "2026-12-07T06:45:12.000Z",
+  "updatedAt": "2026-12-26T00:00:00.000Z",
   "categories": [
     {
       "id": 1,
@@ -90,6 +91,15 @@ window.MEGURU_VIDEO_SITE_DATA = {
       "headerText": "",
       "iconColor": "#8bddbb",
       "sortOrder": 70
+    },
+    {
+      "id": 120004,
+      "name": "🌱明日から成果が出る習慣形成【人的資産】",
+      "asset": "human",
+      "description": "",
+      "headerText": "",
+      "iconColor": "#dfc58b",
+      "sortOrder": 80
     }
   ],
   "topics": [
@@ -384,6 +394,13 @@ window.MEGURU_VIDEO_SITE_DATA = {
       "id": 300001,
       "categoryId": 120003,
       "name": "⏳時間・健康・効率化投資",
+      "description": "",
+      "sortOrder": 0
+    },
+    {
+      "id": 360002,
+      "categoryId": 120004,
+      "name": "🌱明日から成果が出る習慣形成",
       "description": "",
       "sortOrder": 0
     }
@@ -4482,6 +4499,167 @@ window.MEGURU_VIDEO_SITE_DATA = {
       "showCompletionBadge": false,
       "learningBookId": "",
       "sortOrder": 1780
+    },
+    {
+      "id": 5580002,
+      "categoryId": 1,
+      "topicId": 1,
+      "title": "初期設定をしましょう",
+      "description": "",
+      "vimeoEmbedCode": "<iframe src=\"https://player.vimeo.com/video/1204993933?h=d67e0f1951\" width=\"640\" height=\"360\" frameborder=\"0\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen></iframe>",
+      "estimatedTimeLabel": "",
+      "googleFormEmbedCode": "",
+      "planningTitle": "",
+      "planningSubtitle": "",
+      "planningButtonLabel": "",
+      "showPlanningTitle": false,
+      "showPlanningSubtitle": false,
+      "showPlanningButton": false,
+      "showNextGuide": false,
+      "nextGuideText": "",
+      "showVideoBadge": false,
+      "showPlanningBadge": false,
+      "showCompletionBadge": false,
+      "learningBookId": "",
+      "sortOrder": 12
+    },
+    {
+      "id": 5580003,
+      "categoryId": 1,
+      "topicId": 1,
+      "title": "タスク管理表にアクセスしよう",
+      "description": "",
+      "vimeoEmbedCode": "<iframe src=\"https://player.vimeo.com/video/1204994263?h=8805f035cf\" width=\"640\" height=\"360\" frameborder=\"0\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen></iframe>",
+      "estimatedTimeLabel": "",
+      "googleFormEmbedCode": "",
+      "planningTitle": "",
+      "planningSubtitle": "",
+      "planningButtonLabel": "",
+      "showPlanningTitle": false,
+      "showPlanningSubtitle": false,
+      "showPlanningButton": false,
+      "showNextGuide": false,
+      "nextGuideText": "",
+      "showVideoBadge": false,
+      "showPlanningBadge": false,
+      "showCompletionBadge": false,
+      "learningBookId": "",
+      "sortOrder": 14
+    },
+    {
+      "id": 5580004,
+      "categoryId": 1,
+      "topicId": 1,
+      "title": "「意気込み投稿ルーム」の場所はこちら",
+      "description": "",
+      "vimeoEmbedCode": "<iframe src=\"https://player.vimeo.com/video/1203843815?h=8ba2042712\" width=\"640\" height=\"360\" frameborder=\"0\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen></iframe>",
+      "estimatedTimeLabel": "",
+      "googleFormEmbedCode": "",
+      "planningTitle": "",
+      "planningSubtitle": "",
+      "planningButtonLabel": "",
+      "showPlanningTitle": false,
+      "showPlanningSubtitle": false,
+      "showPlanningButton": false,
+      "showNextGuide": false,
+      "nextGuideText": "",
+      "showVideoBadge": false,
+      "showPlanningBadge": false,
+      "showCompletionBadge": false,
+      "learningBookId": "",
+      "sortOrder": 35
+    },
+    {
+      "id": 5580005,
+      "categoryId": 1,
+      "topicId": 30001,
+      "title": "初心者タスクお疲れ様でした。",
+      "description": "",
+      "vimeoEmbedCode": "<iframe src=\"https://player.vimeo.com/video/1203366954?h=fccb5b3368\" width=\"640\" height=\"360\" frameborder=\"0\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen></iframe>",
+      "estimatedTimeLabel": "",
+      "googleFormEmbedCode": "",
+      "planningTitle": "",
+      "planningSubtitle": "",
+      "planningButtonLabel": "",
+      "showPlanningTitle": false,
+      "showPlanningSubtitle": false,
+      "showPlanningButton": false,
+      "showNextGuide": false,
+      "nextGuideText": "",
+      "showVideoBadge": false,
+      "showPlanningBadge": false,
+      "showCompletionBadge": false,
+      "learningBookId": "",
+      "sortOrder": 205
+    },
+    {
+      "id": 5580006,
+      "categoryId": 90001,
+      "topicId": 180003,
+      "title": "決算発表とは？②",
+      "description": "",
+      "vimeoEmbedCode": "<iframe src=\"https://player.vimeo.com/video/1247149075?h=c3a5582d0a\" width=\"640\" height=\"360\" frameborder=\"0\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen></iframe>",
+      "estimatedTimeLabel": "",
+      "googleFormEmbedCode": "",
+      "planningTitle": "",
+      "planningSubtitle": "",
+      "planningButtonLabel": "",
+      "showPlanningTitle": false,
+      "showPlanningSubtitle": false,
+      "showPlanningButton": false,
+      "showNextGuide": false,
+      "nextGuideText": "",
+      "showVideoBadge": false,
+      "showPlanningBadge": false,
+      "showCompletionBadge": false,
+      "learningBookId": "",
+      "sortOrder": 1495
+    },
+    {
+      "id": 5580007,
+      "categoryId": 120002,
+      "topicId": 270002,
+      "title": "【番外編】Cosenseのリンク化を一瞬で終わらせる裏技",
+      "description": "",
+      "vimeoEmbedCode": "<iframe src=\"https://player.vimeo.com/video/1204402091?h=40657066c4\" width=\"640\" height=\"360\" frameborder=\"0\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen></iframe>",
+      "estimatedTimeLabel": "",
+      "googleFormEmbedCode": "",
+      "planningTitle": "",
+      "planningSubtitle": "",
+      "planningButtonLabel": "",
+      "showPlanningTitle": false,
+      "showPlanningSubtitle": false,
+      "showPlanningButton": false,
+      "showNextGuide": false,
+      "nextGuideText": "",
+      "showVideoBadge": false,
+      "showPlanningBadge": false,
+      "showCompletionBadge": false,
+      "learningBookId": "",
+      "sortOrder": 1775
+    },
+    {
+      "id": 5580008,
+      "categoryId": 120004,
+      "topicId": 360002,
+      "title": "『事実と解釈』を分けると行動が変わる①",
+      "description": "",
+      "vimeoEmbedCode": "<iframe src=\"https://player.vimeo.com/video/1247914325?h=73d45c9994\" width=\"640\" height=\"360\" frameborder=\"0\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen></iframe>",
+      "estimatedTimeLabel": "",
+      "googleFormEmbedCode": "",
+      "planningTitle": "",
+      "planningSubtitle": "",
+      "planningButtonLabel": "",
+      "showPlanningTitle": false,
+      "showPlanningSubtitle": false,
+      "showPlanningButton": false,
+      "showNextGuide": false,
+      "nextGuideText": "",
+      "showVideoBadge": false,
+      "showPlanningBadge": false,
+      "showCompletionBadge": false,
+      "learningBookId": "",
+      "sortOrder": 1790
     }
   ],
   "durations": {
@@ -4662,6 +4840,13 @@ window.MEGURU_VIDEO_SITE_DATA = {
     "1204402659": 2353,
     "1204402087": 3135,
     "1204402089": 1612,
-    "1204402088": 1589
+    "1204402088": 1589,
+    "1204993933": 135,
+    "1204994263": 129,
+    "1203843815": 17,
+    "1203366954": 507,
+    "1247149075": 542,
+    "1204402091": 228,
+    "1247914325": 283
   }
 }

@@ -54,6 +54,9 @@ body.is-video-player-open .video-breadcrumb-band { display: none; }
   background: #050c12;
   box-shadow: 0 22px 58px rgba(0, 0, 0, .26);
 }
+/* 画面は暗い配色（color-scheme: dark）なので、そのままだと Vimeo の枠の下地が白く塗られ、
+   縦長の動画の左右が真っ白になる。枠だけ標準の配色にして、下の暗い色を見せる */
+.video-learning-frame iframe { color-scheme: normal; }
 .video-learning-frame iframe {
   position: absolute;
   z-index: 1;
