@@ -28,16 +28,16 @@
     'meguru-self-analysis-v1', 'meguru-echo-inheritance-v1', 'meguru-echo-inheritance-applied-v1',
     'meguru-learning-loop-v1', 'meguru-learning-quiz-v1',
     'meguru-video-playback-v1', 'meguru-video-site-progress-v1', 'meguru-video-seen-v1', 'meguru-video-story-guide-seen-v1',
-    'meguru-salon-chat-seen-v1', 'meguru-quadrant2-v1',
+    'meguru-salon-chat-seen-v1', 'meguru-quadrant2-v1', 'meguru-work-treasure-v1',
   ])
   const SCENE_KEY = /^meguru-scene\d+-progress-v1$/
   // 同期しないが、会員ごとの内容なので、別の会員の記録を消すときに一緒に消す鍵（チャットの未読のまとめ・通知を出した印）
   const LOCAL_MEMBER_KEYS = new Set(['meguru-salon-chat-summary-v1', 'meguru-salon-chat-toasted-v1'])
-  // ほかの端末で変わっても、この画面を読み込み直さなくてよい鍵（再生位置・既読の印など。画面が古くても困らない）
-  const QUIET = new Set(['meguru-video-playback-v1', 'meguru-video-seen-v1', 'meguru-salon-chat-seen-v1'])
-  // 急いで送らなくてよい鍵（動画の再生中に数秒ごとに変わる）。ほかの変更と一緒に送るか、ページを離れるとき・3分おきに送る
+  // ほかの端末で変わっても、この画面を読み込み直さなくてよい鍵（再生位置・既読の印・スリープモードの宝箱など。画面が古くても困らない）
+  const QUIET = new Set(['meguru-video-playback-v1', 'meguru-video-seen-v1', 'meguru-salon-chat-seen-v1', 'meguru-work-treasure-v1'])
+  // 急いで送らなくてよい鍵（動画の再生中は数秒ごと、スリープモードの時間は 5 分ごとに変わる）。ほかの変更と一緒に送るか、ページを離れるとき・3分おきに送る
   // （無料プランの書き込みの回数を守る）
-  const LAZY = new Set(['meguru-video-playback-v1', 'meguru-video-seen-v1', 'meguru-salon-chat-seen-v1', 'meguru-video-site-progress-v1'])
+  const LAZY = new Set(['meguru-video-playback-v1', 'meguru-video-seen-v1', 'meguru-salon-chat-seen-v1', 'meguru-video-site-progress-v1', 'meguru-work-treasure-v1'])
   const LAZY_DELAY = 180000
   const ALONE = 256000 // これより大きい値（文字数）は、ほかの鍵と一緒にせず単独で送る（大きな値のせいで、ほかの記録が送れなくならないように）
   const BODY_MAX = 3000000 // 1回の送信の上限（UTF-8 のバイト数）。超える分は次の送信に回す。1件でも超える値は送らず、この端末に残す

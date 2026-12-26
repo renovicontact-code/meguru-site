@@ -223,10 +223,11 @@ def open_eye(c, ex, ey, side):
 
 
 def draw_front_head(c, hx, hy, face, look=0):
-    """こちらを向いた顔。look は振り向く途中のずれ（0 で真正面）"""
+    """こちらを向いた顔。look は振り向く途中のずれ（0 で真正面）
+    face：open・closed・smile（振り向くとき）、down・down-shut（手もとを見る）、effort（力をこめる）、happy（目をあけて笑う）"""
     both_sides = lambda f: [f(-1), f(1)]
     mirror = lambda a, s: a if s > 0 else math.pi - a
-    hx, hy = 63, hy + 1
+    hy += 1
     # うしろのたてがみ（下から上へ）
     for dx, dy, ln, wd, ang, pals, curl in [
         (3, 11, 12, 3.3, 1.35, (YEL, MINT), 1.5), (7, 10, 13, 3.7, 1.02, (MINT, LAV), 1.5), (9, 7, 14, 4.0, 0.68, (LAV, SKY), 1.5),
@@ -248,19 +249,37 @@ def draw_front_head(c, hx, hy, face, look=0):
         c.part(leaf(hx + mx, hy + my, ln, wd, ang, curl), pal)
     # 顔のつくり
     cx, ey = hx + look, round(hy + 2)
-    if face == 'open':
+    if face in ('open', 'happy'):
         open_eye(c, cx - 7, ey, -1)
         open_eye(c, cx + 7, ey, 1)
     elif face == 'closed':
         for ex in (cx - 7, cx + 6):
             c.dots([(ex - 3, ey), (ex - 2, ey + 1), (ex - 1, ey + 2), (ex, ey + 2), (ex + 1, ey + 2), (ex + 2, ey + 1), (ex + 3, ey)], LASH)
+    elif face == 'down':  # まぶたを半分おろして、手もとを見る
+        for ex, side in ((cx - 7, -1), (cx + 7, 1)):
+            c.dots([(ex - 3, ey + 1), (ex - 2, ey), (ex - 1, ey - 1), (ex, ey - 1), (ex + 1, ey - 1), (ex + 2, ey), (ex + 3, ey + 1), (ex + 4 * side, ey)], LASH)
+            c.dots([(ex + i, ey + j) for i in R(-2, 3) for j in (1, 2, 3) if not (abs(i) == 2 and j == 3)] + [(ex + i, ey) for i in R(-1, 2)], AMBER)
+            c.dots([(ex + i, ey + j) for i in R(-1, 2) for j in (1, 2)], DEEP)
+            c.dots([(ex, ey + 1), (ex, ey + 2)], LASH)
+            c.dots([(ex - 1, ey + 3), (ex, ey + 3), (ex + 1, ey + 3)], GLOW)
+            c.dots([(ex - 1, ey), (ex - 1, ey + 1)], '#ffffff')
+    elif face == 'down-shut':
+        for ex in (cx - 7, cx + 7):
+            c.dots([(ex - 3, ey + 1), (ex - 2, ey + 2), (ex - 1, ey + 3), (ex, ey + 3), (ex + 1, ey + 3), (ex + 2, ey + 2), (ex + 3, ey + 1)], LASH)
+    elif face == 'effort':  # ぎゅっと力をこめた目（＞＜）
+        for ex, side in ((cx - 7, 1), (cx + 7, -1)):
+            for t in (0, 1):
+                c.dots([(ex - 2 * side, ey - 3 + t), (ex - side, ey - 2 + t), (ex, ey - 1 + t), (ex + side, ey + t), (ex, ey + 1 + t), (ex - side, ey + 2 + t), (ex - 2 * side, ey + 3 + t)], LASH)
     else:  # にっこり
         for ex in (cx - 7, cx + 7):
             arch = [(-3, 1), (-2, 0), (-1, -1), (0, -1), (1, -1), (2, 0), (3, 1)]
             c.dots([(ex + i, ey + j) for i, j in arch] + [(ex + i, ey + j - 1) for i, j in arch[1:-1]], LASH)
     my = round(hy + 8)
     c.dots([(cx - 1, my - 2), (cx + 1, my - 2)], BODY[3])
-    if face == 'smile':
+    if face == 'effort':
+        c.dots([(cx + i, my + j) for i in R(-2, 3) for j in (0, 1, 2) if not (abs(i) == 2 and j != 1)], '#8c5a78')
+        c.dots([(cx + i, my + 1) for i in R(-1, 2)], '#fff6f0')
+    elif face in ('smile', 'happy'):
         c.dots([(cx + i, my) for i in R(-3, 4)] + [(cx - 3, my - 1), (cx + 3, my - 1)], '#8c5a78')
         c.dots([(cx + i, my + 1) for i in R(-2, 3)], '#a8455f')
         c.dots([(cx + i, my + 2) for i in R(-1, 2)], '#ff8fa3')
@@ -274,7 +293,7 @@ def draw_turn():
     cells = []
     for face, look, sway in [('closed', 4, 0), ('open', 0, 0.2), ('smile', 0, -1), ('smile', 0, 1.2)]:
         c, hx, hy, _ = draw_body(0, stand=True, sway=sway)
-        draw_front_head(c, hx, hy, face, look)
+        draw_front_head(c, 63, hy, face, look)
         cells.append(Image.fromarray(c.px))
     # 跳ねても影は地面に残るよう、影だけを最後のコマに分ける
     c = Canvas()

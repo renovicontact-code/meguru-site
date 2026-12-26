@@ -1,30 +1,60 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { siteUrl } from '@/lib/site-root'
-import { playWorkScreenReturnSound } from '@/lib/sound'
+import { useWorkTreasure } from '@/hooks/use-work-treasure'
+import { playWorkScreenReturnSound, playWorkTreasureSound } from '@/lib/sound'
 import { shuffledWorkLines } from '@/lib/work-lines'
 import type { WorkLine } from '@/lib/work-lines'
-import { SKY_TONES, skyAt } from '@/lib/work-sky'
+import { WORK_SCENES, readWorkScene, saveWorkScene } from '@/lib/work-scenes'
+import type { WorkScene } from '@/lib/work-scenes'
+import { SKY_TONES, lampAt, mixColor, skyAt } from '@/lib/work-sky'
 import type { SkyTone } from '@/lib/work-sky'
+import { TREASURE_GOAL_MS, TREASURE_TIERS, durationLabel } from '@/lib/work-treasure'
+import type { TreasureTier, WorkTreasure } from '@/lib/work-treasure'
 import './WorkScreen.css'
 
 // 作業用画面：トップページを開いたまま放置すると、BGM はそのままで、この画面に切り替わる。
-// 庭を歩くドット絵のエコー（ドラゴン）と、いまの時刻。庭の空は、早朝・朝・昼・夕方・夜と、時刻に合わせて少しずつ変わる。エコーは 1 分ごとに、励ましの言葉をかける。
-// タップすると、エコーがその場ですぐ笑顔になり、そのままディゾルブでトップページに戻る。
+// ドット絵のエコー（ドラゴン）と、いまの時刻。空は、早朝・朝・昼・夕方・夜と、時刻に合わせて少しずつ変わる。エコーは 1 分ごとに、励ましの言葉をかける。
+// 「場面を変える」で、おさんぽ・筋トレ・トレーニング・ランニング・読書・勉強の画面に切り替わる（lib/work-scenes.ts）。
+// 1 日に出していた時間の合計が 1 時間・3 時間になると、宝箱をもらえる（lib/work-treasure.ts）。
+// 「トップページに戻る」を押すと、エコーがその場ですぐ笑顔になり、そのままディゾルブで戻る（ほかの場所をタップしても戻らない）。
 // 絵は tools/work-screen/ の Python で描いて public/work-screen/ に置いている。
 
 const art = (name: string) => siteUrl(`work-screen/${name}.png`)
-const ART = ['echo-walk', 'echo-turn', 'heart', 'garden-stars-1', 'garden-stars-2', 'garden-sun', 'garden-moon'].map(art)
-const LAYERS = ['sky', 'cloud', 'far', 'mid', 'ground'] as const
-type Layer = typeof LAYERS[number]
-const layerArt = (layer: Layer, tone: SkyTone) => layer === 'cloud' && !tone.cloud ? null : art(`garden-${layer}-${tone.name}`)
-const toneArt = (tone: SkyTone) => LAYERS.flatMap((layer) => layerArt(layer, tone) ?? [])
+type Layer = 'sky' | 'cloud' | 'far' | 'mid' | 'ground' | 'course'
+const layerArt = (layer: Layer, tone: SkyTone) => (
+  layer === 'cloud' && !tone.cloud ? null : art(layer === 'course' ? `course-${tone.name}` : `garden-${layer}-${tone.name}`)
+)
+// 時刻で色が変わる絵（ステージには空がない。部屋の空は、窓から見える）
+const toneLayers = (scene: WorkScene): Layer[] => {
+  if (scene.place === 'stage') return []
+  const sky: Layer[] = ['sky', 'cloud', 'far', 'mid']
+  return scene.place === 'room' ? sky : [...sky, scene.id === 'running' ? 'course' : 'ground']
+}
+const toneArt = (scene: WorkScene, tone: SkyTone) => toneLayers(scene).flatMap((layer) => layerArt(layer, tone) ?? [])
+// 時刻で変わらない絵
+const sceneArt = (scene: WorkScene) => [
+  'heart',
+  ...(scene.act ? [`scene-${scene.id}-echo`, `scene-${scene.id}-smile`] : ['echo-walk', 'echo-turn']),
+  ...(scene.place === 'stage' ? ['stage-back', 'stage-eq', 'stage-floor-1', 'stage-floor-2', 'stage-beam-1', 'stage-beam-2'] : ['garden-stars-1', 'garden-stars-2', 'garden-sun', 'garden-moon']),
+  ...(scene.place === 'room' ? [`room-${scene.id}-day`, `room-${scene.id}-night`] : []),
+  ...(scene.id === 'reading' ? ['fire'] : []),
+].map(art)
 const loadImage = (src: string) => {
   const image = new Image()
   image.src = src
   return image.decode()
 }
+// その場面をすぐに見せるのに要る絵を読みこむ
+const loadScene = (scene: WorkScene) => {
+  const { from, to } = skyAt(new Date())
+  return Promise.allSettled([...sceneArt(scene), ...toneArt(scene, from), ...toneArt(scene, to)].map(loadImage))
+}
 const FADE_IN_MS = 1600
+// 場面の切り替え：いったん暗くして、絵を入れ替えてから明るくする
+const CURTAIN_MS = 280
+// 宝箱をもらったお祝いを出しておく長さ
+const WON_MS = 12 * 1000
 // 次の言葉に変わるまで
 const LINE_MS = 60 * 1000
 // 戻るとき：タップした瞬間に笑顔 → すぐディゾルブ
@@ -151,7 +181,7 @@ function useNow() {
 }
 
 // 時刻に合わせた空。次の時間帯の絵を読みこめてから切り替える（読みこみ中に庭が消えないように）
-function useSky(now: Date) {
+function useSky(now: Date, scene: WorkScene) {
   const target = skyAt(now)
   const [ready, setReady] = useState(target)
   const pair = `${target.from.name}-${target.to.name}`
@@ -160,9 +190,9 @@ function useSky(now: Date) {
     if (pair === readyPair) return
     let cancelled = false
     const next = skyAt(new Date())
-    void Promise.allSettled([next.from, next.to].flatMap(toneArt).map(loadImage)).then(() => { if (!cancelled) setReady(next) })
+    void Promise.allSettled([next.from, next.to].flatMap((tone) => toneArt(scene, tone)).map(loadImage)).then(() => { if (!cancelled) setReady(next) })
     return () => { cancelled = true }
-  }, [pair, readyPair])
+  }, [pair, readyPair, scene])
   // 待っているあいだは、前の組の「次の絵」になりきったところで止めておく（次の組のはじまりと同じ見た目）
   return pair === readyPair ? target : { ...target, from: ready.from, to: ready.to, mix: 1 }
 }
@@ -175,6 +205,111 @@ function Tones({ layer, sky }: { layer: Layer; sky: ReturnType<typeof skyAt> }) 
     const alone = layer === 'cloud' && !(sky.from.cloud && sky.to.cloud)
     return src && <i key={tone.name} className="ws-tone" style={{ backgroundImage: `url("${src}")`, opacity: index ? sky.mix : alone ? 1 - sky.mix : 1 }} />
   })
+}
+
+// 場面ごとのエコーの動き。コマの順番と長さは lib/work-scenes.ts
+function Act({ scene, reduced }: { scene: WorkScene; reduced: boolean }) {
+  const image = useRef<HTMLImageElement>(null)
+  const { act } = scene
+  useEffect(() => {
+    if (!act || reduced || !image.current) return
+    const total = act.steps.reduce((sum, [, ms]) => sum + ms, 0)
+    let passed = 0
+    const at = (cell: number) => `translate3d(${(-100 * cell) / act.cells}%, 0, 0)`
+    const frames: Keyframe[] = act.steps.map(([cell, ms]) => {
+      const frame = { transform: at(cell), offset: passed / total, easing: 'steps(1, end)' }
+      passed += ms
+      return frame
+    })
+    frames.push({ transform: at(act.steps[0][0]), offset: 1 })
+    const motion = image.current.animate(frames, { duration: total, iterations: Infinity })
+    return () => motion.cancel()
+  }, [act, reduced])
+  if (!act) return null
+  return (
+    <div className="ws-act" aria-hidden="true">
+      <img ref={image} className="is-act" src={art(`scene-${scene.id}-echo`)} alt="" draggable={false} style={{ '--cells': act.cells } as CSSProperties} />
+      <img className="is-smile" src={art(`scene-${scene.id}-smile`)} alt="" draggable={false} style={{ '--cells': 4 } as CSSProperties} />
+    </div>
+  )
+}
+
+// 今日のスリープ時間と、宝箱までの進み具合
+function TreasureBar({ treasure }: { treasure: WorkTreasure }) {
+  const next = TREASURE_TIERS.find((tier) => !treasure.earned.includes(tier.id))
+  const minutes = Math.floor(treasure.ms / 60000)
+  return (
+    <div className="ws-treasure">
+      <p className="ws-treasure-text">
+        <span>今日 {durationLabel(treasure.ms)}</span>
+        {/* 残りは切り上げる（「あと0分」にしない） */}
+        <span>{next ? `次の宝箱まで ${durationLabel(Math.max(1, Math.ceil((next.ms - treasure.ms) / 60000)) * 60000)}` : '今日の宝箱は、ぜんぶ獲得！'}</span>
+      </p>
+      <div
+        className="ws-treasure-track"
+        role="progressbar"
+        aria-label="今日のスリープモードの時間"
+        aria-valuemin={0}
+        aria-valuemax={TREASURE_GOAL_MS / 60000}
+        aria-valuenow={Math.min(TREASURE_GOAL_MS / 60000, minutes)}
+        aria-valuetext={`${durationLabel(treasure.ms)}。3時間で2つ目の宝箱`}
+      >
+        <i className="ws-treasure-fill" style={{ clipPath: `inset(0 ${100 - Math.min(100, (treasure.ms / TREASURE_GOAL_MS) * 100)}% 0 0)` }} />
+        {TREASURE_TIERS.map((tier) => {
+          const earned = treasure.earned.includes(tier.id)
+          return (
+            <span key={tier.id} className={`ws-treasure-goal${earned ? ' is-earned' : ''}`} style={{ left: `${(tier.ms / TREASURE_GOAL_MS) * 100}%` }}>
+              <img src={art(`chest-${tier.id}`)} alt="" draggable={false} />
+              {earned && [0, 1].map((spark) => <img key={spark} className="ws-spark" src={art('spark')} alt="" draggable={false} />)}
+              <b>{earned ? '獲得済み' : tier.label}</b>
+            </span>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+// 宝箱をもらった瞬間のお祝い
+function TreasureWon({ tier }: { tier: TreasureTier }) {
+  return (
+    <div className="ws-won" role="status">
+      <div className="ws-won-card">
+        <div className="ws-won-chest" aria-hidden="true">
+          <img src={art(`chest-${tier}`)} alt="" draggable={false} />
+          {[0, 1, 2, 3, 4, 5].map((spark) => <img key={spark} className="ws-spark" src={art('spark')} alt="" draggable={false} />)}
+        </div>
+        <p><strong>宝箱を獲得！</strong><span>今日 {TREASURE_TIERS.find((item) => item.id === tier)?.label}達成</span></p>
+      </div>
+    </div>
+  )
+}
+
+// 場面をえらぶ小さな窓
+function ScenePicker({ current, onPick, onClose }: { current: WorkScene; onPick: (scene: WorkScene) => void; onClose: () => void }) {
+  const chosen = useRef<HTMLButtonElement>(null)
+  useEffect(() => { chosen.current?.focus({ preventScroll: true }) }, [])
+  return (
+    <div className="ws-picker" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div className="ws-picker-card" role="dialog" aria-modal="true" aria-label="場面をえらぶ">
+        <div className="ws-picker-head">
+          <h2>場面をえらぶ</h2>
+          <button type="button" onClick={onClose}>とじる</button>
+        </div>
+        <div className="ws-picker-list">
+          {WORK_SCENES.map((scene) => {
+            const picked = scene.id === current.id
+            return (
+              <button key={scene.id} ref={picked ? chosen : undefined} type="button" aria-pressed={picked} onClick={() => onPick(scene)}>
+                <img src={art(`thumb-${scene.id}`)} alt="" draggable={false} />
+                <span>{scene.name}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
 }
 
 // エコーの吹き出し。1 文字ずつ出てくる
@@ -218,30 +353,71 @@ export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }:
   onClose: () => void
 }) {
   const now = useNow()
-  const sky = useSky(now)
+  const [scene, setScene] = useState(readWorkScene)
+  const sky = useSky(now, scene)
+  const lamp = lampAt(now)
   const dot = useDotSize()
   const [phase, setPhase] = useState<'loading' | 'shown' | 'greeting' | 'leaving'>('loading')
   const [lines] = useState(shuffledWorkLines)
   const [spoken, setSpoken] = useState(0)
-  const button = useRef<HTMLButtonElement>(null)
+  const [picking, setPicking] = useState(false)
+  // 切り替え先の場面（暗くしているあいだだけ入っている）
+  const [nextScene, setNextScene] = useState<WorkScene | null>(null)
+  const { treasure, won, clearWon } = useWorkTreasure(phase === 'shown')
+  const screen = useRef<HTMLDivElement>(null)
+  const sceneButton = useRef<HTMLButtonElement>(null)
 
   // 絵がそろってから、ゆっくり切り替える
   useEffect(() => {
     let cancelled = false
     const show = () => { if (!cancelled) setPhase((current) => current === 'loading' ? 'shown' : current) }
-    const { from, to } = skyAt(new Date())
-    void Promise.allSettled([...ART, ...toneArt(from), ...toneArt(to)].map(loadImage)).then(() => {
-      show()
-      // ほかの時間帯の絵も先に読んでおく（つけたままにして、途中で通信が切れても変わり続けるように）
-      if (!cancelled) for (const src of SKY_TONES.flatMap(toneArt)) void loadImage(src).catch(() => undefined)
-    })
+    void loadScene(readWorkScene()).then(show)
     const timer = window.setTimeout(show, 5000)
-    button.current?.focus({ preventScroll: true })
+    // 読み上げやキーボードの操作が、後ろのトップページに残らないようにする（ボタンは選ばない：キーに触れただけで戻らないように）
+    screen.current?.focus({ preventScroll: true })
     return () => {
       cancelled = true
       window.clearTimeout(timer)
     }
   }, [])
+
+  // ほかの時間帯の絵と宝箱の絵も先に読んでおく（つけたままにして、途中で通信が切れても変わり続けるように）
+  useEffect(() => {
+    if (phase !== 'shown') return
+    for (const src of [...SKY_TONES.flatMap((tone) => toneArt(scene, tone)), ...['chest-1h', 'chest-3h', 'spark'].map(art)]) void loadImage(src).catch(() => undefined)
+  }, [phase, scene])
+
+  // 場面の切り替え：暗くなりきって、次の絵がそろったら入れ替える
+  useEffect(() => {
+    if (!nextScene) return
+    let cancelled = false
+    void Promise.all([wait(reduced ? 0 : CURTAIN_MS), Promise.race([loadScene(nextScene), wait(5000)])]).then(() => {
+      if (cancelled) return
+      setScene(nextScene)
+      saveWorkScene(nextScene.id)
+      setNextScene(null)
+    })
+    return () => { cancelled = true }
+  }, [nextScene, reduced])
+
+  const closePicker = useCallback(() => {
+    setPicking(false)
+    sceneButton.current?.focus({ preventScroll: true })
+  }, [])
+  const pickScene = useCallback((picked: WorkScene) => {
+    closePicker()
+    if (picked.id !== scene.id) setNextScene(picked)
+  }, [closePicker, scene])
+
+  // 宝箱をもらったら、音とお祝いの表示
+  useEffect(() => {
+    if (!won) return
+    playWorkTreasureSound(soundOn)
+    const timer = window.setTimeout(clearWon, WON_MS)
+    return () => window.clearTimeout(timer)
+    // soundOn が途中で変わっても、鳴らし直さない
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [won, clearWon])
 
   useEffect(() => {
     if (phase !== 'shown') return
@@ -284,44 +460,78 @@ export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }:
     setPhase('greeting')
   }, [phase, soundOn, onClose])
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') leave() }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (picking) closePicker()
+      else leave()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [leave])
+  }, [leave, picking, closePicker])
 
+  const garden = scene.place === 'garden'
+  const floor = scene.floor ? mixColor(scene.floor[0], scene.floor[1], lamp) : sky.floor
   return (
     <div
-      className={`work-screen is-${phase}${reduced ? ' is-still' : ''}`}
-      style={{ '--dot': `${dot}px`, '--fade-in': `${FADE_IN_MS}ms`, '--dissolve': `${DISSOLVE_MS}ms`, '--sky-top': sky.top, '--sky-floor': sky.floor } as CSSProperties}
+      ref={screen}
+      tabIndex={-1}
+      className={`work-screen is-${phase} is-${scene.place}${nextScene ? ' is-changing' : ''}${won ? ' is-won' : ''}${reduced ? ' is-still' : ''}`}
+      data-scene={scene.id}
+      style={{ '--dot': `${dot}px`, '--fade-in': `${FADE_IN_MS}ms`, '--dissolve': `${DISSOLVE_MS}ms`, '--curtain': `${CURTAIN_MS}ms`, '--sky-top': scene.place === 'stage' ? '#120a28' : sky.top, '--sky-floor': floor } as CSSProperties}
       role="dialog"
       aria-modal="true"
-      aria-label="作業用画面"
+      aria-label="スリープモード"
     >
-      <div className="ws-sky"><Tones layer="sky" sky={sky} /></div>
-      <div className="ws-night" style={{ opacity: sky.stars }}>
-        <div className="ws-stars" style={{ backgroundImage: `url("${art('garden-stars-1')}")` }} />
-        <div className="ws-stars is-second" style={{ backgroundImage: `url("${art('garden-stars-2')}")` }} />
-      </div>
-      {sky.sun && <img className="ws-orb is-sun" src={art('garden-sun')} alt="" draggable={false} style={{ '--x': sky.sun.x, '--lift': sky.sun.lift } as CSSProperties} />}
-      {sky.moon && <img className="ws-orb is-moon" src={art('garden-moon')} alt="" draggable={false} style={{ '--x': sky.moon.x, '--lift': sky.moon.lift } as CSSProperties} />}
-      <div className="ws-strip is-cloud"><Tones layer="cloud" sky={sky} /></div>
-      <div className="ws-strip is-far"><Tones layer="far" sky={sky} /></div>
-      <div className="ws-strip is-mid"><Tones layer="mid" sky={sky} /></div>
-      <div className="ws-strip is-ground"><Tones layer="ground" sky={sky} /></div>
+      {scene.place === 'stage' ? (
+        <>
+          <div className="ws-room" style={{ backgroundImage: `url("${art('stage-back')}")` }} />
+          <div className="ws-stage-eq"><i style={{ backgroundImage: `url("${art('stage-eq')}")` }} /></div>
+          {[1, 2].map((index) => <div key={index} className="ws-stage-floor" style={{ backgroundImage: `url("${art(`stage-floor-${index}`)}")` }} />)}
+          {[1, 2].map((index) => <div key={index} className="ws-stage-beam" style={{ backgroundImage: `url("${art(`stage-beam-${index}`)}")` }} />)}
+        </>
+      ) : (
+        <>
+          <div className="ws-sky"><Tones layer="sky" sky={sky} /></div>
+          <div className="ws-night" style={{ opacity: sky.stars }}>
+            <div className="ws-stars" style={{ backgroundImage: `url("${art('garden-stars-1')}")` }} />
+            <div className="ws-stars is-second" style={{ backgroundImage: `url("${art('garden-stars-2')}")` }} />
+          </div>
+          {sky.sun && <img className="ws-orb is-sun" src={art('garden-sun')} alt="" draggable={false} style={{ '--x': sky.sun.x, '--lift': sky.sun.lift } as CSSProperties} />}
+          {sky.moon && <img className="ws-orb is-moon" src={art('garden-moon')} alt="" draggable={false} style={{ '--x': sky.moon.x, '--lift': sky.moon.lift } as CSSProperties} />}
+          <div className="ws-strip is-cloud"><Tones layer="cloud" sky={sky} /></div>
+          <div className="ws-strip is-far"><Tones layer="far" sky={sky} /></div>
+          <div className="ws-strip is-mid"><Tones layer="mid" sky={sky} /></div>
+          {garden && <div className={`ws-strip ${scene.id === 'running' ? 'is-course' : 'is-ground'}`}><Tones layer={scene.id === 'running' ? 'course' : 'ground'} sky={sky} /></div>}
+          {scene.place === 'room' && (
+            <>
+              <div className="ws-room" style={{ backgroundImage: `url("${art(`room-${scene.id}-day`)}")` }} />
+              <div className="ws-room" style={{ backgroundImage: `url("${art(`room-${scene.id}-night`)}")`, opacity: lamp }} />
+            </>
+          )}
+          {scene.id === 'reading' && <div className="ws-fire"><i style={{ backgroundImage: `url("${art('fire')}")` }} /></div>}
+        </>
+      )}
       <div className="ws-clock"><Clock now={now} /></div>
-      <div className="ws-echo" aria-hidden="true">
-        <img src={art('echo-walk')} alt="" draggable={false} />
-        <img className="is-blink" src={art('echo-walk')} alt="" draggable={false} />
-        <img className="is-turn-shadow" src={art('echo-turn')} alt="" draggable={false} />
-        <img className="is-turn" src={art('echo-turn')} alt="" draggable={false} />
-      </div>
+      {scene.act ? <Act key={scene.id} scene={scene} reduced={reduced} /> : (
+        <div className="ws-echo" aria-hidden="true">
+          <img src={art('echo-walk')} alt="" draggable={false} />
+          <img className="is-blink" src={art('echo-walk')} alt="" draggable={false} />
+          <img className="is-turn-shadow" src={art('echo-turn')} alt="" draggable={false} />
+          <img className="is-turn" src={art('echo-turn')} alt="" draggable={false} />
+        </div>
+      )}
       <div className="ws-hearts" aria-hidden="true">
         {[0, 1, 2].map((heart) => <img key={heart} src={art('heart')} alt="" draggable={false} />)}
       </div>
       <Bubble key={spoken} line={lines[spoken % lines.length]} lead={spoken ? 250 : FADE_IN_MS} />
-      <button ref={button} type="button" className="ws-open" onClick={leave}>
-        <span>タップでトップページを開く</span>
-      </button>
+      <TreasureBar treasure={treasure} />
+      <div className="ws-curtain" />
+      {won && <TreasureWon tier={won} />}
+      <div className="ws-buttons">
+        <button ref={sceneButton} type="button" className="ws-button is-scene" aria-haspopup="dialog" aria-expanded={picking} onClick={() => setPicking(true)}><i aria-hidden="true">♪</i>場面を変える</button>
+        <button type="button" className="ws-button is-return" onClick={leave}><i aria-hidden="true">←</i>トップページに戻る</button>
+      </div>
+      {picking && phase === 'shown' && <ScenePicker current={nextScene ?? scene} onPick={pickScene} onClose={closePicker} />}
     </div>
   )
 }

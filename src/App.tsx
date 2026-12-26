@@ -141,6 +141,8 @@ const PROGRESS_STORAGE_KEYS = [
   'meguru-learning-quiz-v1',
   // 動画サイトのAIアシスタントの案内（最初の動画・中級と上級の獲得）を読んだ記録。最初からやり直すと、案内も最初から出す
   'meguru-video-story-guide-seen-v1',
+  // スリープモードの時間と宝箱（lib/work-treasure.ts）
+  'meguru-work-treasure-v1',
 ] as const
 
 const VITALITY_RISE_KEY = 'meguru-vitality-rise-v1'

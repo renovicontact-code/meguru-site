@@ -40,7 +40,7 @@ const SUN = { rise: 5.6, set: 18.2 }
 const MOON = { rise: 18.6, set: 5.2 }
 
 const channel = (color: string, index: number) => parseInt(color.slice(1 + index * 2, 3 + index * 2), 16)
-const mixColor = (a: string, b: string, t: number) =>
+export const mixColor = (a: string, b: string, t: number) =>
   `rgb(${[0, 1, 2].map((index) => Math.round(channel(a, index) + (channel(b, index) - channel(a, index)) * t)).join(', ')})`
 
 // 空を横切るもの。左の山から昇って、右の山へ沈む（x は画面の幅に対する割合、lift は 0〜1）
@@ -50,6 +50,12 @@ function crossing(hours: number, { rise, set }: { rise: number; set: number }) {
   if (passed > span) return null
   const t = passed / span
   return { x: 0.06 + t * 0.88, lift: Math.sin(Math.PI * t) }
+}
+
+// 部屋の場面で、明かりをつけた夜の絵をどれだけ重ねるか（0〜1）。夕方 16 時半から 18 時半にかけてともり、朝 5 時から 7 時にかけて消える
+export function lampAt(now: Date) {
+  const hours = now.getHours() + now.getMinutes() / 60
+  return hours < 12 ? Math.min(1, Math.max(0, (7 - hours) / 2)) : Math.min(1, Math.max(0, (hours - 16.5) / 2))
 }
 
 export function skyAt(now: Date) {

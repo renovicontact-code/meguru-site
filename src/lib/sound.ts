@@ -963,7 +963,7 @@ function softMallet(ctx: AudioContext, destination: AudioNode, frequency: number
   }
 }
 
-// 作業用画面をタップして戻るとき：ドット絵のエコーが振り向いて笑顔になるのに合わせて、「ぽろろん…」とやさしく鳴る（smileAt 秒後）。
+// 作業用画面から戻るとき：ドット絵のエコーが振り向いて笑顔になるのに合わせて、「ぽろろん…」とやさしく鳴る（smileAt 秒後）。
 // 2026年12月：前の音（1046〜2093Hz の鈴）は高くて耳に痛いとのことで、1オクターブ以上低い音に作り直した
 export function playWorkScreenReturnSound(enabled: boolean, smileAt: number) {
   if (!enabled) return
@@ -995,6 +995,30 @@ export function playWorkScreenReturnSound(enabled: boolean, smileAt: number) {
     tone.disconnect()
     echoGain.disconnect()
   }, 2600)
+}
+
+// スリープモードの宝箱をもらったとき：作業のじゃまをしない、低めでやわらかい「ぽろろろん」（作業用画面から戻る音と同じ音色）
+export function playWorkTreasureSound(enabled: boolean) {
+  if (!enabled) return
+  let ctx: AudioContext
+  try { ctx = context() } catch { return }
+  const now = ctx.currentTime + 0.05
+  const master = ctx.createGain()
+  master.gain.value = 1.2
+  const tone = ctx.createBiquadFilter()
+  tone.type = 'lowpass'
+  tone.frequency.value = 1500
+  tone.Q.value = 0.3
+  master.connect(tone)
+  tone.connect(ctx.destination)
+  // ド・ミ・ソ・ド、少しおいて、ミとソを重ねる
+  ;[[261.63, 0], [329.63, 0.13], [392, 0.26], [523.25, 0.39], [659.25, 0.78], [392, 0.78]].forEach(([frequency, at]) => {
+    softMallet(ctx, master, frequency, now + at, at < 0.7 ? 0.8 : 1.6, 0.07)
+  })
+  window.setTimeout(() => {
+    master.disconnect()
+    tone.disconnect()
+  }, 3400)
 }
 
 export function playCompanionTouchSound(enabled: boolean, kind: CompanionTouchSound, vitality?: number) {

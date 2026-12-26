@@ -1,7 +1,7 @@
 """作業用画面で使う字だけを DotGothic16（SIL Open Font License 1.1）から取り出す。
   python3 tools/work-screen/dot_font.py <dotgothic16-japanese-400-normal.woff2> <dotgothic16-latin-400-normal.woff2>
 （どちらも npm の @fontsource/dotgothic16 に入っている）
-src/lib/work-lines.ts の言葉を変えたら作り直す。要：fonttools と brotli
+src/lib/work-lines.ts の言葉・src/lib/work-scenes.ts の場面の名前・下の LABEL（components/WorkScreen.tsx の文字）を変えたら作り直す。要：fonttools と brotli
 """
 import re
 import sys
@@ -13,13 +13,15 @@ from fontTools.merge import Merger
 from fontTools.ttLib import TTFont
 
 APP = Path(__file__).resolve().parents[2]
-LABEL = 'タップでトップページを開く'
+LABEL = '←トップページに戻る♪場面を変える場面をえらぶとじる今日次の宝箱まで今日の宝箱は、ぜんぶ獲得！宝箱を獲得！達成獲得済み0123456789時間分'
 OUT = APP / 'public/work-screen/dotgothic16-work.woff2'
 
 lines = re.findall(r"\['([^']+)', '([^']+)'\]", (APP / 'src/lib/work-lines.ts').read_text(encoding='utf-8'))
 assert all(len(part) <= 13 for line in lines for part in line), [l for l in lines if max(map(len, l)) > 13]
 assert len(set(lines)) == len(lines), '同じ言葉がある'
-text = ''.join(sorted(set(LABEL + ''.join(part for line in lines for part in line))))
+scenes = re.findall(r"name: '([^']+)'", (APP / 'src/lib/work-scenes.ts').read_text(encoding='utf-8'))
+assert len(scenes) == 6, scenes
+text = ''.join(sorted(set(LABEL + ''.join(scenes) + ''.join(part for line in lines for part in line))))
 
 
 
