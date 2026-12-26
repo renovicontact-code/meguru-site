@@ -5,6 +5,8 @@ import type { RefObject } from 'react'
 const START_PX = 10
 const COMMIT_PX = 96
 const OUT_MS = 240
+// 閉じるボタンで閉じるとき（画面の左はしから動くので、少し長め）
+const BUTTON_OUT_MS = 320
 const BACK_MS = 220
 
 type SwipeCloseOptions = {
@@ -33,6 +35,7 @@ export function salonRoomListShown(root: HTMLElement | null) {
 // 指で右へスライドすると、画面ごと右へ動いて閉じる。途中で離すと元の位置へ戻る。
 // 指の動きのたびに画面全体を描き直さないよう、位置は要素の style に直接入れる。
 // 返す reset は、外で閉じ終わったとき（次に開くとき、元の位置から始まるように）に呼ぶ。
+// slideOut は、閉じるボタンで閉じるとき（スライドと同じように右へ抜けてから onClose）に呼ぶ。
 export function useSwipeClose({ ref, enabled, reduced, canStart, onSlide, onCommit, onClose }: SwipeCloseOptions) {
   const latest = useRef({ reduced, canStart, onSlide, onCommit, onClose })
   useEffect(() => {
@@ -56,6 +59,35 @@ export function useSwipeClose({ ref, enabled, reduced, canStart, onSlide, onComm
       latest.current.onSlide(false)
     }
   }, [ref])
+
+  // 閉じると決まったあと：いまの位置から右へ抜けて、抜け終わったら onClose
+  const leave = useCallback((duration: number) => {
+    const element = ref.current
+    if (!element) { latest.current.onClose(); return }
+    window.clearTimeout(timer.current)
+    closing.current = true
+    element.style.transition = latest.current.reduced ? 'none' : `transform ${duration}ms cubic-bezier(.2, 0, 0, 1)`
+    element.style.transform = 'translateX(100%)'
+    timer.current = window.setTimeout(() => {
+      latest.current.onClose()
+      // 外から「閉じた」の知らせ（reset）が来なかったときも、空の画面のままにしない
+      timer.current = window.setTimeout(reset, 800)
+    }, latest.current.reduced ? 0 : duration)
+  }, [ref, reset])
+
+  const slideOut = useCallback(() => {
+    if (closing.current) return
+    const element = ref.current
+    if (!element || latest.current.reduced) { latest.current.onClose(); return }
+    if (!sliding.current) {
+      sliding.current = true
+      element.classList.add('is-sliding')
+      latest.current.onSlide(true)
+    }
+    if (!element.style.transform) element.style.transform = 'translateX(0px)'
+    void element.offsetWidth
+    leave(BUTTON_OUT_MS)
+  }, [ref, leave])
 
   useEffect(() => {
     const element = ref.current
@@ -111,14 +143,8 @@ export function useSwipeClose({ ref, enabled, reduced, canStart, onSlide, onComm
       if (!touch) return
       if (!dragging || touch.clientX - x <= COMMIT_PX) { backToPlace(); return }
       start = null
-      closing.current = true
       latest.current.onCommit()
-      moveTo('translateX(100%)', OUT_MS)
-      timer.current = window.setTimeout(() => {
-        latest.current.onClose()
-        // 外から「閉じた」の知らせ（reset）が来なかったときも、空の画面のままにしない
-        timer.current = window.setTimeout(reset, 800)
-      }, latest.current.reduced ? 0 : OUT_MS)
+      leave(OUT_MS)
     }
 
     element.addEventListener('touchstart', touchStart, { passive: true })
@@ -132,7 +158,7 @@ export function useSwipeClose({ ref, enabled, reduced, canStart, onSlide, onComm
       element.removeEventListener('touchcancel', backToPlace)
       reset()
     }
-  }, [enabled, ref, reset])
+  }, [enabled, ref, reset, leave])
 
-  return reset
+  return { reset, slideOut }
 }

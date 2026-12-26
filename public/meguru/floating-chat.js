@@ -8,6 +8,7 @@
 //   アプリのない画面（動画の画面など）は、まとめの enabled（チャットルームが開いているか）にしたがう。
 // - パソコンでは、小窓の右上の「全画面」で画面いっぱいに広げられる（「元のサイズ」で戻す）。選んだ大きさは、この端末で覚えておく。
 //   全画面のあいだは、右下のボタンを隠し、後ろの画面は操作できないようにする（閉じるのは右上の「閉じる」か Esc）。
+// - 小窓は、右から左へすべり込んで開き、右へ抜けて閉じる（右へスライドして消す動きと、向きをそろえる）。
 // - スマホでは、小窓のルーム一覧で右へスライドしても閉じる。右へ抜ける動きは小窓の中でするので、ここでは後ろの画面を見せて、すぐ片づけるだけ。
 // - 小窓の中（iframe）では動かない。
 (() => {
@@ -162,10 +163,17 @@
       panel.classList.remove('is-sliding')
       fab.setAttribute('aria-expanded', 'false')
       updateBadge()
-      if (slid) panel.classList.remove('is-visible') // もう右へ抜けているので、下へ下がる動きはしない
+      if (slid) panel.classList.remove('is-visible') // もう右へ抜けているので、閉じる動きはくり返さない
       else closeTimer = window.setTimeout(() => panel.classList.remove('is-visible'), reducedMotion() ? 140 : 360)
       sendToFrame({ type: 'meguru-chat:hide' })
-      if (panel.contains(document.activeElement) || document.activeElement === frame) fab.focus({ preventScroll: true })
+      if (panel.contains(document.activeElement) || document.activeElement === frame) {
+        fab.focus({ preventScroll: true })
+        // 隠れていたボタンは、出てくる動きが始まるまで選べないので、少しあとでもう一度
+        window.setTimeout(() => {
+          const now = document.activeElement
+          if (!open && (now === document.body || now === frame || panel.contains(now))) fab.focus({ preventScroll: true })
+        }, 90)
+      }
     }
   }
 

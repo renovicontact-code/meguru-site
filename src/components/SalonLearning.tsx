@@ -336,7 +336,8 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
   const [dragOffset, setDragOffset] = useState(0)
   const [isSwipeDragging, setIsSwipeDragging] = useState(false)
   const [isSwipeOut, setIsSwipeOut] = useState(false)
-  const [chatEntered, setChatEntered] = useState(false)
+  // スマホの幅で、一覧から会話が右から左へすべり込んでいる途中か
+  const [roomEntering, setRoomEntering] = useState(false)
   const swipeOutTimer = useRef<number | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const messageScrollRef = useRef<HTMLDivElement>(null)
@@ -729,7 +730,9 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     })
   }
 
-  const openRoom = (roomId: RoomId) => {
+  const slidesRooms = () => !reduced && window.matchMedia('(max-width: 700px)').matches
+
+  const openRoom = (roomId: RoomId, slide = true) => {
     // 同じルームをもう一度押しただけのとき（PC）は鳴らさない
     if (roomId !== selectedRoomId || mobileViewRef.current !== 'chat') playSound('open')
     if (swipeOutTimer.current) {
@@ -740,7 +743,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     setDragOffset(0)
     setIsSwipeDragging(false)
     setIsSwipeOut(false)
-    setChatEntered(false)
+    setRoomEntering(slide && mobileViewRef.current === 'rooms' && slidesRooms())
     setReactionPickerFor(null)
     setMessageMenu(null)
     setReplyTarget(null)
@@ -750,13 +753,13 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     setMobileView('chat')
   }
 
-  // 小窓の外の通知から開いたとき：そのルームを開く
+  // 小窓の外の通知から開いたとき：そのルームを開く（小窓ごと右から出てくるので、ルームは重ねて動かさない）
   const openRoomRef = useRef(openRoom)
   openRoomRef.current = openRoom
   useEffect(() => {
     if (!requestedRoom || !ROOMS.some((room) => room.id === requestedRoom.id)) return
     setLearningMode(false)
-    openRoomRef.current(requestedRoom.id)
+    openRoomRef.current(requestedRoom.id, false)
   }, [requestedRoom])
 
   const closeMobileRoom = () => {
@@ -765,6 +768,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
       window.clearTimeout(swipeOutTimer.current)
       swipeOutTimer.current = null
     }
+    setRoomEntering(false)
     setDragOffset(0)
     setIsSwipeDragging(false)
     setIsSwipeOut(false)
@@ -774,7 +778,20 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     setEditingMessage(null)
     setEditDraft('')
     setEditError('')
-    setMobileView('rooms')
+    if (slidesRooms()) slideRoomOut()
+    else setMobileView('rooms')
+  }
+
+  // 会話が右へ抜けて、一覧へ戻る（戻るボタンと、右へのスライドで同じ動き）
+  const slideRoomOut = () => {
+    setIsSwipeOut(true)
+    if (swipeOutTimer.current) window.clearTimeout(swipeOutTimer.current)
+    swipeOutTimer.current = window.setTimeout(() => {
+      setMobileView('rooms')
+      setIsSwipeOut(false)
+      setDragOffset(0)
+      swipeOutTimer.current = null
+    }, 260)
   }
 
   const SWIPE_COMMIT_PX = 96
@@ -792,6 +809,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     const dx = clientX - start.x
     const dy = clientY - start.y
     if (dx > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      setRoomEntering(false)
       setIsSwipeDragging(true)
       setDragOffset(Math.min(dx, window.innerWidth))
       return true
@@ -814,14 +832,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     if (committed && mobileViewRef.current === 'chat') {
       // コミット: 右へスライドアウトしてからルーム一覧に戻る
       playSound('back')
-      setIsSwipeOut(true)
-      if (swipeOutTimer.current) window.clearTimeout(swipeOutTimer.current)
-      swipeOutTimer.current = window.setTimeout(() => {
-        setMobileView('rooms')
-        setIsSwipeOut(false)
-        setDragOffset(0)
-        swipeOutTimer.current = null
-      }, 260)
+      slideRoomOut()
     } else {
       // コミットしない: CSS遷移で元の位置に滑らかに戻る
       setDragOffset(0)
@@ -991,7 +1002,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
         <div
           className="discord-salon-shell"
           data-mobile-view={mobileView}
-          data-room-reveal={isSwipeDragging || isSwipeOut ? 'true' : 'false'}
+          data-room-reveal={isSwipeDragging || isSwipeOut || roomEntering ? 'true' : 'false'}
         >
           <aside className="discord-channel-sidebar">
             <nav className="discord-channel-nav" aria-label="サロンのルーム一覧">
@@ -1043,10 +1054,8 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
           </aside>
 
           <section
-            className={`discord-chat${isSwipeDragging ? ' is-dragging' : ''}${isSwipeOut ? ' is-dragging-out' : ''}${chatEntered ? ' chat-entered' : ''}`}
-      onAnimationEnd={(event) => {
-        if (event.animationName === 'mobileChatEnter') setChatEntered(true)
-      }}
+            className={`discord-chat${isSwipeDragging ? ' is-dragging' : ''}${isSwipeOut ? ' is-dragging-out' : ''}${roomEntering ? ' is-room-entering' : ''}`}
+            onAnimationEnd={(event) => { if (event.animationName === 'mobileChatEnter') setRoomEntering(false) }}
             ref={chatSectionRef}
             aria-label={`${selectedRoom.name}のチャット`}
             aria-busy={sendPhase === 'sending'}

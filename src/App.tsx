@@ -623,6 +623,8 @@ export default function App() {
   const [showSalonLearning, setShowSalonLearning] = useState(() => (
     sitePathname() === '/' && new URLSearchParams(window.location.search).get('learning') === 'library'
   ))
+  // チャットルームが右からすべり込むか（アドレスから直接開いたときだけ、はじめから出しておく）
+  const [salonSlidesIn, setSalonSlidesIn] = useState(false)
   const [learningDraft, setLearningDraft] = useState<SalonLearningDraft | null>(null)
   const [dragonGiftBook, setDragonGiftBook] = useState<Book | null>(null)
   const [echoCustomName, setEchoCustomName] = useState<string | null>(initial.echoCustomName)
@@ -1009,6 +1011,7 @@ export default function App() {
     setShowSettings(false)
     if (weakDragonCompanion) {
       setLearningDraft(null)
+      setSalonSlidesIn(true)
       setShowSalonLearning(true)
       return
     }
@@ -1035,11 +1038,17 @@ export default function App() {
   const openSalonLearning = useCallback(() => {
     setLearningDraft(null)
     setDragonGiftBook(null)
+    setSalonSlidesIn(true)
     setShowSalonLearning(true)
   }, [])
 
-  // チャットルームを右へスライドして閉じるとき：戻り先のすみかを、先に後ろへ出しておく（本の一覧などから開いていたとき）
-  const showHomeBehind = useCallback(() => setView('home'), [])
+  // チャットルームが右へ抜けて閉じるとき：戻り先のすみかを、先に後ろへ出しておく（本の一覧などから開いていたとき）
+  const showHomeBehind = useCallback(() => {
+    setSceneJourney(null)
+    setView('home')
+  }, [])
+  // チャットルームが右からすべり込み終わったら、後ろに残しておいたズームの絵（あずまや）を片づける
+  const finishSalonEntrance = useCallback(() => setSceneJourney(null), [])
 
   const startSalonJourney = useCallback(() => {
     playSceneJourneySound(soundOn)
@@ -1064,12 +1073,16 @@ export default function App() {
     setSceneJourney('quadrant2')
   }, [soundOn])
   const completeSceneJourney = useCallback(() => {
+    // チャットルームは、着いたあずまやの絵の上に、右から左へすべり込む（SalonLearningPage）。ズームの絵は、それが終わってから片づける
+    if (sceneJourney === 'salon') {
+      openSalonLearning()
+      return
+    }
     document.documentElement.classList.add('is-scene-journey-arrival')
     if (sceneJourney === 'video') {
       window.location.assign(videoLearningHref)
       return
     }
-    if (sceneJourney === 'salon') openSalonLearning()
     if (sceneJourney === 'quadrant2') setView('quadrant2')
 
     // 遷移先の画像が読み込まれ、デコードされ、描画されるまでは、
@@ -1077,10 +1090,7 @@ export default function App() {
     void (async () => {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-      const selector = sceneJourney === 'salon'
-        ? '.dragon-salon .dragon-salon-backdrop img'
-        : '.quadrant2-screen .dragon-salon-backdrop img'
-      const images = Array.from(document.querySelectorAll<HTMLImageElement>(selector))
+      const images = Array.from(document.querySelectorAll<HTMLImageElement>('.quadrant2-screen .dragon-salon-backdrop img'))
       await Promise.all(images.map(async (image) => {
         if (!image.complete || image.naturalWidth === 0) {
           await new Promise<void>((resolve) => {
@@ -1094,8 +1104,7 @@ export default function App() {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
       // 到着先の要素が残る間は入場アニメーションを再開しない。
       // html側の一時クラスを外しても、画面が再び透明から始まらないようにする。
-      const destinationScreen = document.querySelector<HTMLElement>(sceneJourney === 'salon' ? '.dragon-salon' : '.quadrant2-screen')
-      destinationScreen?.classList.add('is-scene-journey-arrived')
+      document.querySelector<HTMLElement>('.quadrant2-screen')?.classList.add('is-scene-journey-arrived')
       setSceneJourney(null)
       window.setTimeout(() => document.documentElement.classList.remove('is-scene-journey-arrival'), 500)
     })()
@@ -1612,6 +1621,8 @@ export default function App() {
           onSalonProfileChange={setSalonProfile}
           onOpenSettings={() => setShowSettings(true)}
           onClose={goHome}
+          enter={salonSlidesIn}
+          onEntered={finishSalonEntrance}
           onSlideStart={showHomeBehind}
           onComplete={completeSalonContent}
         />

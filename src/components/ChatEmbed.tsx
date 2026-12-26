@@ -77,7 +77,7 @@ export default function ChatEmbed() {
   }, [])
 
   const slideRef = useRef<HTMLDivElement>(null)
-  const resetSlide = useSwipeClose({
+  const { reset: resetSlide } = useSwipeClose({
     ref: slideRef,
     enabled: !layout.canFull,
     reduced: settings.reduced,

@@ -16130,7 +16130,6 @@ html.motion-reduced .discord-channel-nav button {
   animation: uiViewEnter 400ms cubic-bezier(0.76, 0, 0.24, 1) backwards;
 }
 
-.dragon-salon,
 .dragon-gift {
   animation: uiOverlayEnter 180ms cubic-bezier(0.76, 0, 0.24, 1) backwards;
 }
@@ -17280,8 +17279,7 @@ html.motion-reduced .admin-dashboard *::after { animation: none !important;
 }
 
 @keyframes mobileChatEnter {
-  from { opacity: 0; transform: translateX(28px); }
-  to { opacity: 1; transform: translateX(0); }
+  from { transform: translateX(100%); }
 }
 
 @media (max-width: 700px) {
@@ -17313,6 +17311,7 @@ html.motion-reduced .admin-dashboard *::after { animation: none !important;
     visibility: hidden;
     opacity: 0;
     pointer-events: none;
+    transition: opacity 180ms ease-out, visibility 0s 180ms;
   }
 
   .discord-salon-shell[data-mobile-view="chat"] .discord-channel-sidebar {
@@ -17325,13 +17324,12 @@ html.motion-reduced .admin-dashboard *::after { animation: none !important;
     width: 100%;
     touch-action: pan-y;
     transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
-    animation: mobileChatEnter 260ms cubic-bezier(0.76, 0, 0.24, 1) backwards;
   }
 
-  /* 入場アニメーションが一度終わったら外す。ドラッグでクラスが切り替わっても
-     アニメーションが再始動せず、指を離した瞬間のフラッシュを防ぐ。 */
-  .discord-salon-shell[data-mobile-view="chat"] .discord-chat.chat-entered {
-    animation: none;
+  /* 一覧でルームを選ぶと、会話が右から左へすべり込む（右へスライドすると一覧へ戻るのと、向きをそろえる）。
+     動いているあいだだけ付くクラスなので、窓の大きさを変えても始めなおさない。 */
+  .dragon-salon .discord-salon-shell[data-mobile-view="chat"] .discord-chat.is-room-entering {
+    animation: mobileChatEnter 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   /* ドラッグ中は入場アニメーションを止め、指の動きに追従させる。 */
@@ -18111,7 +18109,7 @@ html.motion-reduced .habitat-learning-signifier::before {
 }
 
 
-/* 到着後は背景を保ったまま、サロンの入口とルームを順に現す。 */
+/* 第2象限リストに着いたら、背景を保ったまま、見出しとリストを順に現す。 */
 @keyframes salonListArrive {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
@@ -18121,33 +18119,6 @@ html.motion-reduced .habitat-learning-signifier::before {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-
-.is-discord-salon .dragon-salon-header {
-  animation: salonSoftArrive 280ms 160ms backwards;
-}
-
-.is-discord-salon .discord-channel-sidebar {
-  animation: salonSoftArrive 280ms 210ms backwards;
-}
-
-.is-discord-salon .discord-channel-caption {
-  animation: salonSoftArrive 260ms 330ms backwards;
-}
-
-.is-discord-salon .discord-channel-nav button {
-  animation: salonListArrive 300ms calc(370ms + var(--channel-index) * 48ms) backwards;
-}
-
-.is-discord-salon .discord-local-user {
-  animation: salonSoftArrive 280ms 650ms backwards;
-}
-
-@media (min-width: 701px) {
-  .is-discord-salon .discord-chat {
-    animation: salonSoftArrive 340ms 390ms backwards;
-  }
-}
-
 
 /* 第2象限は、添付の花壇クローズアップを到着先の背景にする。
    明るい画面なので暗くも白くもせず、移動の最後に見える絵（移動の暗い影は最後に消える）とまったく同じ見え方のまま切りかえる。 */
@@ -19951,8 +19922,7 @@ html.motion-reduced .scene-playback-menu {
 
 /* ズーム遷移からの到着時は、画面全体の透明化アニメーションを繰り返さない。
    遷移中に表示した背景を、そのまま遷移先へ引き継ぐ。 */
-html.is-scene-journey-arrival .app-view > *,
-html.is-scene-journey-arrival .dragon-salon {
+html.is-scene-journey-arrival .app-view > * {
   opacity: 1 !important;
   transform: none !important;
   animation: none !important;
@@ -19960,42 +19930,11 @@ html.is-scene-journey-arrival .dragon-salon {
 
 /* 到着先が残る間も入場アニメーションを再開しない。
    一時的なhtml側のクラスが外れたあとの暗転を防ぐ。 */
-.dragon-salon.is-scene-journey-arrived,
 .quadrant2-screen.is-scene-journey-arrived {
   opacity: 1 !important;
   transform: none !important;
   animation: none !important;
 }
-
-/* ズームであずまやへ着いたときは、あずまやの絵をそのまま見せておき、チャットルームの窓が出てくるのに合わせて、
-   背景を読みやすい明るさへ少しだけ落ちつかせる（ズームの最後の絵 → この背景の始まりが、同じ見え方になるように）。
-   チャットルームが最初に描かれる時点（html 側の到着クラスはその前に付く）から同じアニメーションを始め、
-   あとで .is-scene-journey-arrived が付いても同じ値なので、始めなおさずにそのまま続く（暗い → 明るい → 暗いのちらつきを出さない） */
-html.is-scene-journey-arrival .dragon-salon.is-discord-salon .dragon-salon-backdrop img,
-.dragon-salon.is-discord-salon.is-scene-journey-arrived .dragon-salon-backdrop img {
-  animation: chatBackdropImageSettle 900ms 160ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
-}
-
-html.is-scene-journey-arrival .dragon-salon.is-discord-salon .dragon-salon-backdrop::after,
-.dragon-salon.is-discord-salon.is-scene-journey-arrived .dragon-salon-backdrop::after {
-  animation: chatBackdropVeilIn 900ms 160ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
-}
-
-@keyframes chatBackdropImageSettle {
-  from { filter: none; }
-}
-
-@keyframes chatBackdropVeilIn {
-  from { opacity: 0; }
-}
-
-html.motion-reduced .dragon-salon.is-scene-journey-arrived .dragon-salon-backdrop img,
-html.motion-reduced .dragon-salon.is-scene-journey-arrived .dragon-salon-backdrop::after,
-html.motion-reduced.is-scene-journey-arrival .dragon-salon .dragon-salon-backdrop img,
-html.motion-reduced.is-scene-journey-arrival .dragon-salon .dragon-salon-backdrop::after {
-  animation: none;
-}
-
 
 /* 弱ったドラゴンへのタッチセリフは、配置領域の高さに関係なく画面内に表示する。 */
 html .habitat-weak-dragon-whisper {
@@ -22209,12 +22148,8 @@ html.motion-reduced .habitat-place-trigger-alert { animation: none; }
   color: #fff;
 }
 .dragon-salon-window-button.is-window-close:hover svg { color: #fff; }
-/* 小窓の中では、最初に入るときの動き（ルーム一覧や会話がふわっと出る）をしない。
-   小窓は読み込み終わってから開くので見えず、全画面と元のサイズを切りかえて幅が変わったときに、会話が一度消えてしまうため */
-.dragon-salon.is-embedded :is(.dragon-salon-header, .discord-channel-sidebar, .discord-channel-caption, .discord-channel-nav button, .discord-local-user, .discord-chat) {
-  animation: none;
-}
-/* スマホのチャットルーム：ルーム一覧で右へスライドすると、画面ごと右へ動いて閉じる（src/hooks/use-swipe-close.ts）。
+/* チャットルームは、右から左へすべり込んで開き、右へ抜けて閉じる（SalonLearningPage.tsx）。
+   スマホでは、ルーム一覧で右へスライドすると、画面ごと右へ動いて閉じる（src/hooks/use-swipe-close.ts）。
    右下のボタンの小窓と、＋のメニューから開くチャットルームで使う */
 .swipe-close-frame {
   position: fixed;
@@ -22225,6 +22160,8 @@ html.motion-reduced .habitat-place-trigger-alert { animation: none; }
   will-change: transform;
   box-shadow: -14px 0 36px rgba(4, 2, 20, .5);
 }
+/* 動いているあいだは、パネルの後ろをぼかす処理を休む（後ろのあずまやの絵は、もともとぼかしてあるので見え方は変わらない） */
+.swipe-close-frame.is-sliding :is(.discord-channel-sidebar, .discord-chat, .dragon-salon-header) { backdrop-filter: none !important; }
 @media (max-width: 700px) {
   .swipe-close-frame { touch-action: pan-y pinch-zoom; }
 }
@@ -22236,7 +22173,7 @@ html.is-chat-sliding #root { background: transparent !important; }
 /* チャット：文字の読みやすさを優先する。
    あずまやの絵は、強くぼかして暗く沈め、色の雰囲気だけ残す（葉や木目の模様が文字の後ろに出ないように）。
    ルーム一覧と会話の欄は、ほぼ不透明な紺にする。本文は明るい色・少し大きめ・行間を広めに。
-   （トップページからズームで入ったときは、くっきりした絵から、このぼかしへ 0.9 秒でなめらかに変わる） */
+ */
 .is-discord-salon .dragon-salon-backdrop img {
   filter: saturate(0.9) brightness(0.74) blur(20px);
 }
