@@ -1,0 +1,73 @@
+/* 全体管理の「エコーの進化（テスト用）」 */
+.echo-tester-now {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border: 1px solid rgba(175, 210, 235, .2);
+  border-radius: 8px;
+  background: rgba(115, 149, 215, .07);
+}
+.echo-tester-now > img { width: 56px; height: 56px; object-fit: contain; }
+.echo-tester-now > img.is-hidden { display: none; }
+.echo-tester-now p { display: grid; gap: 2px; min-width: 0; margin: 0; }
+.echo-tester-now small { color: var(--settings-text-muted, #a9b0b5); font-size: 11px; }
+.echo-tester-now strong { color: #fff3d6; font-size: 14px; font-weight: 600; line-height: 1.5; }
+.echo-tester-now .overall-management-book-open { margin-left: auto; }
+
+.echo-tester-choose {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 16px;
+}
+.echo-tester-choose figure {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 8px;
+  border: 1px solid rgba(242, 210, 138, .32);
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 42%, rgba(242, 210, 138, .16), rgba(10, 26, 48, .5) 72%);
+}
+.echo-tester-choose figure img { width: 100%; max-width: 170px; height: 170px; object-fit: contain; }
+.echo-tester-choose figcaption { color: #f2d28a; font-size: 13px; line-height: 1.5; text-align: center; }
+.echo-tester-options { display: grid; align-content: start; gap: 14px; min-width: 0; }
+.echo-tester-options fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.echo-tester-options legend { margin-bottom: 6px; padding: 0; color: var(--settings-text-muted, #a9b0b5); font-size: 12px; }
+.echo-tester-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.echo-tester-row button {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid rgba(175, 210, 235, .26);
+  border-radius: 8px;
+  background: rgba(115, 149, 215, .08);
+  color: var(--light);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+.echo-tester-row.has-art button { display: grid; flex: 1 1 96px; justify-items: center; gap: 4px; max-width: 132px; padding: 8px 6px; font-size: 12px; line-height: 1.4; }
+.echo-tester-row.has-art img { width: 54px; height: 54px; object-fit: contain; }
+.echo-tester-row button:hover:not(:disabled) { border-color: rgba(237, 220, 207, .5); background: rgba(115, 149, 215, .18); }
+.echo-tester-row button:focus-visible { outline: 2px solid #f2d28a; outline-offset: 2px; }
+.echo-tester-row button[aria-pressed="true"] { border-color: #f2d28a; background: rgba(242, 210, 138, .2); color: #fff3d6; font-weight: 600; }
+.echo-tester button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+.echo-tester-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.echo-tester-message { min-height: 1.6em; margin: 8px 0 0; color: #f2d28a; font-size: 13px; line-height: 1.6; text-align: right; }
+.echo-tester .echo-tester-caution { margin-top: 14px; color: #ffd9a8; }
+
+@media (max-width: 600px) {
+  .echo-tester-now { flex-wrap: wrap; }
+  .echo-tester-now .overall-management-book-open { width: 100%; margin-left: 0; }
+  .echo-tester-choose { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .echo-tester-choose figure img { height: 150px; }
+  .echo-tester-row.has-art button { flex-basis: 72px; max-width: none; }
+  .echo-tester-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .echo-tester-actions .is-create { order: -1; }
+}

@@ -5,6 +5,8 @@ import { ArrowRight, BookOpen, ExternalLink, ListVideo, Plus, ShieldCheck, Users
 import type { SalonProfile } from '../lib/salon-profile'
 import SalonProfileSettings from './SalonProfileSettings'
 import type { EchoAvatar } from '../lib/echo'
+import type { EchoLook } from './EchoStageTester'
+import EchoStageTester from './EchoStageTester'
 import VideoLearningSettings from './VideoLearningSettings'
 import { accountsEnabled } from '../lib/account'
 
@@ -18,6 +20,10 @@ type OverallManagementDialogProps = {
   onOpenBookManager: () => void
   onOpenVideoManager: () => void
   onCreateBook: () => void
+  echoLook: EchoLook
+  eggReceived: boolean
+  onApplyEchoLook: (look: EchoLook) => void
+  onEvolveEchoLook: (look: EchoLook) => void
   onResetProgress: () => void
   resetProgressError: string
   onClose: () => void
@@ -33,6 +39,10 @@ export default function OverallManagementDialog({
   onOpenBookManager,
   onOpenVideoManager,
   onCreateBook,
+  echoLook,
+  eggReceived,
+  onApplyEchoLook,
+  onEvolveEchoLook,
   onResetProgress,
   resetProgressError,
   onClose,
@@ -51,7 +61,7 @@ export default function OverallManagementDialog({
               <span className="settings-kicker">OVERALL MANAGEMENT</span>
               <Dialog.Title>全体管理</Dialog.Title>
               <Dialog.Description id="overall-management-description">
-                {shared ? '会員、' : ''}ユーザーの名前とアイコン、動画、管理者表示、学びの書をまとめて管理できます。
+                {shared ? '会員、' : ''}ユーザーの名前とアイコン、動画、管理者表示、学びの書、エコーの進化をまとめて管理できます。
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -133,6 +143,8 @@ export default function OverallManagementDialog({
               </div>
               <p className="settings-admin-note">「新しい学びを登録」では、動画URL・初級／中級／上級・質問・付箋の言葉をまとめて設定できます。{shared ? '公開して保存すると、全員の画面に反映されます（下書きは管理者だけに見えます）。' : '内容はこのブラウザに保存されます。'}</p>
             </section>
+
+            <EchoStageTester current={echoLook} eggReceived={eggReceived} onApply={onApplyEchoLook} onEvolve={onEvolveEchoLook} />
 
             <section className="settings-reset-section" aria-labelledby="overall-reset-title">
               <div className="settings-section-heading">

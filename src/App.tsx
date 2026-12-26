@@ -17,6 +17,7 @@ import type { SalonLearningDraft } from './components/SalonLearning'
 import DragonGift from './components/DragonGift'
 import AdminDashboard from './components/AdminDashboard'
 import OverallManagementDialog from './components/OverallManagementDialog'
+import type { EchoLook } from './components/EchoStageTester'
 import PlayerNameRegistration from './components/PlayerNameRegistration'
 import NotificationPrompt from './components/NotificationPrompt'
 import WorkScreen from './components/WorkScreen'
@@ -445,9 +446,10 @@ export default function App() {
   const [evolutionStage, setEvolutionStage] = useState<EchoStage>(initial.evolutionStage)
   const [evolutionForm, setEvolutionForm] = useState<GenreId | null>(initial.evolutionForm)
   const [echoRebelType, setEchoRebelType] = useState<EchoRebelTypeId | null>(initial.echoRebelType)
-  const [echoAdolescentAsset] = useState<GenreId | null>(initial.echoAdolescentAsset)
+  const [evolutionVisit, setEvolutionVisit] = useState<{ url: string } | null>(null)
+  const [echoAdolescentAsset, setEchoAdolescentAsset] = useState<GenreId | null>(initial.echoAdolescentAsset)
   const [echoVitalityAllFormsSince] = useState(initial.echoVitalityAllFormsSince)
-  const [eggReceived] = useState(initial.eggReceived)
+  const [eggReceived, setEggReceived] = useState(initial.eggReceived)
   const [dragonCompanion] = useState(initial.dragonCompanion)
   const [dragonAct2Stage, setDragonAct2Stage] = useState<DragonAct2Stage>(initial.dragonAct2Stage)
   const [dragonPendingBookId, setDragonPendingBookId] = useState<string | null>(initial.dragonPendingBookId)
@@ -609,14 +611,15 @@ export default function App() {
       return false
     }
   })
-  const [scene10Available] = useState(() => {
+  // 全体管理でエコーの段階を変えたときも、すぐに合わせる
+  const scene10Available = useMemo(() => {
     try {
       const current = JSON.parse(localStorage.getItem('meguru-scene10-progress-v1') || '{}')
-      return current.completed !== true && (JSON.parse(localStorage.getItem('meguru-echo-prototype-v1') || '{}').evolutionStage === 1 || Boolean(current.stage))
+      return current.completed !== true && (evolutionStage === 1 || Boolean(current.stage))
     } catch {
       return false
     }
-  })
+  }, [evolutionStage])
   const [showSalonLearning, setShowSalonLearning] = useState(() => (
     sitePathname() === '/' && new URLSearchParams(window.location.search).get('learning') === 'library'
   ))
@@ -913,6 +916,10 @@ export default function App() {
       // The experience remains fully usable for this visit when storage is unavailable.
     }
   }, [books, memories, stats, evolutionStage, evolutionForm, eggReceived, dragonCompanion, dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds, motionPreference, soundOn, bgmVolume, sanctuaryBgmChoice, sanctuaryTheme, adminMode, echoCustomName, financialEchoVitality, financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayHours, echoRebelType, echoAdolescentAsset, echoVitalityAllFormsSince])
+  // 全体管理で選んだ進化の演出へ移る（上の保存が終わってから移るよう、保存の後ろに置く）
+  useEffect(() => {
+    if (evolutionVisit) window.location.assign(evolutionVisit.url)
+  }, [evolutionVisit])
 
   useEffect(() => {
     // 名前を確定するまでは初期プロフィールを保存せず、未登録状態を上書きしない。
@@ -1363,6 +1370,29 @@ export default function App() {
     if (toStage === 3) query.set('asset', randomEchoAsset())
     window.location.assign(siteUrl(`evolution/?${query.toString()}`))
   }, [evolutionStage, evolutionForm, stats, echoRebelType])
+  // 全体管理（管理者だけ）の「エコーの進化（テスト用）」：選んだ姿にする。前の段階へ戻す（退化）こともできる。
+  const applyEchoLook = useCallback((look: EchoLook) => {
+    if (!isAdmin()) return
+    // 孵化していなかったエコーは、いま孵化したものとして生命力の減り方を数え始める
+    if (look.stage > 0 && evolutionStage === 0) {
+      setFinancialEchoLastLearningAt(new Date().toISOString())
+      setFinancialEchoAppliedDecayHours(0)
+    }
+    setEggReceived(true)
+    setEvolutionStage(look.stage)
+    setEvolutionForm(look.stage > 0 ? look.form : null)
+    setEchoRebelType(look.stage >= 2 ? look.rebelType : null)
+    setEchoAdolescentAsset(look.stage === 3 ? look.asset : null)
+    setFinancialVitalityReaction(null)
+  }, [evolutionStage])
+  // 選んだ姿への進化の演出を見る。1つ前の段階にしてから演出へ進み、演出の中で「進化する」を押すと、選んだ姿が保存される。
+  const evolveEchoLook = useCallback((look: EchoLook) => {
+    if (!isAdmin() || look.stage < 2 || !look.rebelType) return
+    applyEchoLook({ ...look, stage: (look.stage - 1) as EchoStage })
+    const query = new URLSearchParams({ from: 'home', form: look.form, type: look.rebelType, stage: String(look.stage) })
+    if (look.stage === 3 && look.asset) query.set('asset', look.asset)
+    setEvolutionVisit({ url: siteUrl(`evolution/?${query.toString()}`) })
+  }, [applyEchoLook])
   const startEvolution = useCallback(() => {
     setShowLearningPrelude(false)
     setShowEvolution(false)
@@ -1637,6 +1667,10 @@ export default function App() {
           onOpenBookManager={openBookManager}
           onOpenVideoManager={openVideoManager}
           onCreateBook={openBookCreator}
+          echoLook={{ stage: evolutionStage, form: evolutionForm ?? dominantGenre(stats), rebelType: echoRebelType, asset: echoAdolescentAsset }}
+          eggReceived={eggReceived}
+          onApplyEchoLook={applyEchoLook}
+          onEvolveEchoLook={evolveEchoLook}
           onResetProgress={resetProgress}
           resetProgressError={resetProgressError}
           onClose={() => setShowOverallManagement(false)}
