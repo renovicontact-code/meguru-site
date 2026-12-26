@@ -60,7 +60,10 @@ ALL_LABELS = set(VOLUME_LABELS) | set(QUESTION_LABELS)
 # 学びのページ獲得前クイズ
 QUIZ_HEADING = '学びのページ獲得前クイズ'
 QUIZ_ANSWERS_HEADING = '正解と解説、記述式の回答例（回答後に表示）'
-QUIZ_INTRO_START = '動画を見たら'
+# クイズの説明文の書き出し。「初級は学びの直後」の書式は、クイズが開く時期（1週間後・1か月後）も書いてある。
+# サイトの解放条件（初級＝動画の再生、中級・上級＝前の級のクリア）には日数がないので、時期は取り込まず、報告の notes に書く
+QUIZ_TIMED_INTRO_START = '初級は学びの直後'
+QUIZ_INTRO_STARTS = ('動画を見たら', QUIZ_TIMED_INTRO_START)
 QUIZ_LINK_TEXT = '対象動画を開く'
 QUIZ_LETTERS = ('A', 'B', 'C')
 QUIZ_CHOICES = 3
@@ -213,7 +216,7 @@ def quiz_line(line, quiz, state):
     stage_name = STAGES_BY_NUMBER.get(state['stage'], '')
     if line == QUIZ_LINK_TEXT:
         return
-    if line.startswith(QUIZ_INTRO_START) and state['part'] == 'intro':
+    if line.startswith(QUIZ_INTRO_STARTS) and state['part'] == 'intro':
         quiz['intro'].append(line)
         return
     if line in STAGES and state['part'] in ('intro', 'questions'):
@@ -526,6 +529,8 @@ def main():
         entry['notes'] = []
         quiz_stages = build_quiz(quiz, entry)
         QUIZ_INTROS.update(quiz['intro'])
+        if any(text.startswith(QUIZ_TIMED_INTRO_START) for text in quiz['intro']):
+            entry['notes'].append('クイズが開く時期（中級は1週間後、上級は1か月後）が書いてありますが、サイトの解放条件には入っていません')
         link = quiz_video_link(path)
         if not link:
             entry['issues'].append('クイズの「対象動画を開く」のリンクがありません')
