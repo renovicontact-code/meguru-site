@@ -106,7 +106,7 @@ export default function EchoGiftSection({ ownedBooks, gifts, onGive, onGoHome, r
             <CheckCircle2 size={20} aria-hidden="true" />
             <div>
               <b>{result.count}枚のページをエコーに与えました</b>
-              <span>{result.after > result.before ? `生命力 ${result.before}％ → ${result.after}％` : '生命力はすでに最大です。与えたページは記録に残りました。'}</span>
+              <span>{result.after > result.before ? `生命力 ${result.before}％ → ${result.after}％` : '生命力は100％のままです。すみかで、力が満ちていくエコーを見られます。'}</span>
             </div>
             <button type="button" className="primary-button" onClick={onGoHome}>すみかでエコーを見る<ArrowRight size={16} aria-hidden="true" /></button>
           </div>

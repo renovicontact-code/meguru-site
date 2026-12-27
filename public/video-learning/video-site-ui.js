@@ -1537,6 +1537,7 @@
         <div class="vs-celebrate-actions">
           <button type="button" class="primary" data-celebrate-next></button>
           <button type="button" class="secondary" data-celebrate-stay>この動画の画面へ戻る</button>
+          <button type="button" class="vs-celebrate-back" data-celebrate-back hidden>この動画の画面へ戻る</button>
         </div>
       </div>
       <button type="button" class="vs-celebrate-skip" data-celebrate-skip>演出をスキップ</button>`
@@ -1549,6 +1550,7 @@
       else closeCelebration()
     })
     root.querySelector('[data-celebrate-next]').addEventListener('click', () => celebration?.next?.())
+    root.querySelector('[data-celebrate-back]').addEventListener('click', () => closeCelebration())
     root.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || !celebration) return
       event.preventDefault()
@@ -1589,6 +1591,8 @@
     stay.style.display = state.story ? 'none' : ''
     stay.textContent = 'この動画の画面へ戻る'
     state.stay = null
+    const back = root.querySelector('[data-celebrate-back]')
+    back.hidden = true
     if (state.quiz && state.remaining > 0) {
       // 次のページのクイズへ（1ページずつ）。物語の続き（シーン4）へ進む印がついたときは、シーン4を先に案内する
       const label = `次のクイズへ（${state.nextNumber}/${state.total}）`
@@ -1600,13 +1604,8 @@
         stay.textContent = `先に${label}`
         state.stay = toNextQuiz
       } else if (state.step === 'echo') {
-        // 続けて答えるか、先にこのページをエコーに与えるかを選べる（与えたあとも、残りは動画の一覧から答えられる）
-        next.textContent = label
-        note.textContent = '残りのクイズは、あとで動画の一覧から答えることもできます。'
-        state.next = toNextQuiz
-        stay.innerHTML = '先にエコーに<span class="learning-page-term">「学びのページ」</span>を与える'
-        state.stay = () => playGiftBinding(state.bookId, tier)
-        window.MeguruBookClose?.prepareChosen?.()
+        // エコーに与えるか、続けて学習する（次のページのクイズへ進む）かを選べる
+        offerGiftOrContinue({ next, stay, note, state, tier, onContinue: toNextQuiz, continueText: `次のクイズ ${state.nextNumber}/${state.total}` })
       } else {
         next.textContent = label
         note.textContent = '残りのクイズは、あとで動画の一覧から答えることもできます。'
@@ -1623,10 +1622,9 @@
       note.textContent = 'シーン4で、このページを届けましょう。'
       state.next = () => window.location.assign(`${siteRoot()}meguru/scene4/index.html`)
     } else if (state.step === 'echo') {
-      next.innerHTML = 'エコーに<span class="learning-page-term">「学びのページ」</span>を与える'
-      note.textContent = ''
-      state.next = () => playGiftBinding(state.bookId, tier)
-      window.MeguruBookClose?.prepareChosen?.()
+      // エコーに与えるか、続けて学習する（次の動画へ進む）かを選べる。この動画の画面へ戻る道も、小さく残す
+      offerGiftOrContinue({ next, stay, note, state, tier, onContinue: () => continueLearning(state.task) })
+      back.hidden = false
     } else {
       next.textContent = '学びの書で読む'
       note.textContent = 'いつでも読み返せます。'
@@ -1634,6 +1632,35 @@
     }
     // 説明のない場合は、行ごと出さない（余白も残さない）
     note.hidden = !note.textContent
+  }
+
+  // シーン4のあとに「学びのページ」を獲得したとき：「エコーに与える」か「続けて学習する」かの2つのボタンを出す。
+  // 続けて学習するを選んだページは「まだ与えていないページ」として残り、トップページの「次の一歩」からまとめて与えられる（src/components/Sanctuary.tsx）
+  function offerGiftOrContinue({ next, stay, note, state, tier, onContinue, continueText = '' }) {
+    next.innerHTML = '<span>エコーに<span class="learning-page-term">「学びのページ」</span>を与える</span>'
+    state.next = () => playGiftBinding(state.bookId, tier)
+    stay.innerHTML = `続けて学習する${continueText ? `<small>${esc(continueText)}</small>` : ''}`
+    state.stay = onContinue
+    note.innerHTML = '<span>あとからトップページで、</span><span>まとめて与えることもできます。</span>'
+    window.MeguruBookClose?.prepareChosen?.()
+  }
+
+  // 「続けて学習する」：まだ完了していない次の動画へ進む。
+  // 同じカテゴリーのこのあとの動画 → 同じカテゴリーの前の動画 → 同じ資産のほかのカテゴリーの順に探し、なければその資産の動画の一覧を開く
+  function nextToLearn(task) {
+    const asset = site.findCategory(data, task.categoryId)?.asset || currentAsset
+    const own = site.orderedTasks(data, task.categoryId)
+    const at = own.findIndex((item) => site.sameId(item.id, task.id))
+    const others = site.categoriesForAsset(data, asset)
+      .filter((category) => !site.sameId(category.id, task.categoryId) && categoryOpenable(category))
+      .flatMap((category) => site.orderedTasks(data, category.id))
+    const next = [...own.slice(at + 1), ...own.slice(0, Math.max(0, at)), ...others].find((item) => !site.isCompleted(item.id) && isPlayable(item))
+    return { asset, next: next || null }
+  }
+  function continueLearning(task) {
+    const { asset, next } = nextToLearn(task)
+    closeCelebration()
+    window.location.hash = next ? `#task=${encodeURIComponent(next.id)}` : `#asset=${asset}`
   }
 
   // 完了の印を出す動画（物語の動画の画面では、その動画）

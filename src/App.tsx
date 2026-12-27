@@ -24,6 +24,8 @@ import WorkScreen from './components/WorkScreen'
 import { useIdle } from './hooks/use-idle'
 import { useScreenAwake } from './hooks/use-screen-awake'
 import { refreshNotificationSubscription, saveEchoNotifyState, shouldAskForNotifications } from './lib/notify'
+import { pendingGiftIdsIn, readArchiveRaw, vitalityRiseOf, watchArchive, type VitalityRise } from './lib/echo-gifts'
+import { playGiftBinding } from './lib/gift-binding'
 import { createInitialState as createInitialArchiveState } from './archive/data'
 import { cloneInitialLearningBook } from './archive/learningContent'
 import type { AppState as ArchiveAppState } from './archive/types'
@@ -149,7 +151,7 @@ const VITALITY_RISE_KEY = 'meguru-vitality-rise-v1'
 const VITALITY_RISE_MAX_AGE = 10 * 60 * 1000
 
 // 学びのページを与えたあとの記録を読む。古い記録や、いまの生命力と合わない記録は使わない。
-function readVitalityRise(current: number): { before: number; after: number } | null {
+function readVitalityRise(current: number): VitalityRise | null {
   try {
     const saved = JSON.parse(localStorage.getItem(VITALITY_RISE_KEY) || 'null') as { before?: unknown; after?: unknown; at?: unknown } | null
     if (!saved) return null
@@ -157,8 +159,8 @@ function readVitalityRise(current: number): { before: number; after: number } | 
     const after = Number(saved.after)
     const at = typeof saved.at === 'string' ? Date.parse(saved.at) : NaN
     if (!Number.isFinite(before) || !Number.isFinite(after) || !Number.isFinite(at)) return null
-    if (after <= before || after !== current || Date.now() - at > VITALITY_RISE_MAX_AGE || at > Date.now() + 60_000) return null
-    return { before: Math.max(0, Math.min(100, before)), after: Math.max(0, Math.min(100, after)) }
+    if (after !== current || Date.now() - at > VITALITY_RISE_MAX_AGE || at > Date.now() + 60_000) return null
+    return vitalityRiseOf(Math.max(0, Math.min(100, before)), Math.max(0, Math.min(100, after)))
   } catch {
     return null
   }
@@ -485,7 +487,7 @@ export default function App() {
   const scene5Ready = scene4Gift.ready && !scene4Gift.scene5Completed && dragonVitality >= 51
   // 学びのページを与えた直後にすみかへ戻ったときだけ、エコーの生命力が上がる様子を見せる（記録は一度だけ使う）。
   // 孵化したあとは、いまのエコーの生命力で同じ演出をする。
-  const [vitalityRise, setVitalityRise] = useState<{ before: number; after: number } | null>(() => readVitalityRise(initial.evolutionStage > 0 ? initial.financialEchoVitality : initial.dragonVitality))
+  const [vitalityRise, setVitalityRise] = useState<VitalityRise | null>(() => readVitalityRise(initial.evolutionStage > 0 ? initial.financialEchoVitality : initial.dragonVitality))
   const clearVitalityRise = useCallback(() => {
     setVitalityRise(null)
     try { localStorage.removeItem(VITALITY_RISE_KEY) } catch { /* 次に開いたときは期限切れで使わない */ }
@@ -681,6 +683,8 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [showOverallManagement, setShowOverallManagement] = useState(false)
   const [showNotifyPrompt, setShowNotifyPrompt] = useState(false)
+  // まとめて与えたあと、本にページを綴じる映像を流しているあいだ
+  const [giftBinding, setGiftBinding] = useState(false)
   const [archiveSoundOn, setArchiveSoundOn] = useState(true)
   const [motionPreference, setMotionPreference] = useState<MotionPreference>(initial.motionPreference)
   const reduced = motionPreference === 'reduced'
@@ -785,7 +789,7 @@ export default function App() {
   }, [financialEchoActive, financialEchoVitality, financialEchoLastLearningAt, financialEchoAppliedDecayHours])
 
   // すみかの上に重なる画面（物語・設定・チャットなど）が開いているか
-  const overlayOpen = Boolean(sceneJourney || adminMode || teachingBook || showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || showTutorial || showSettings || showOverallManagement || showSalonLearning || dragonGiftBook)
+  const overlayOpen = Boolean(sceneJourney || adminMode || teachingBook || showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || showTutorial || showSettings || showOverallManagement || showSalonLearning || dragonGiftBook || giftBinding)
 
   // 通知：サイトを開くたびに、この端末の送り先をサーバーに知らせなおす
   useEffect(() => {
@@ -865,9 +869,9 @@ export default function App() {
   }, [reduced, archiveOpen])
 
   useEffect(() => {
-    const sanctuaryActive = !openingVisible && view === 'home' && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !showSalonLearning && !dragonGiftBook
+    const sanctuaryActive = !openingVisible && view === 'home' && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !showSalonLearning && !dragonGiftBook && !giftBinding
     syncSanctuaryBgm(archiveOpen || sanctuaryActive, archiveOpen ? soundOn && archiveSoundOn : soundOn, bgmVolume, sanctuaryBgmChoice)
-  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume, sanctuaryBgmChoice])
+  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, giftBinding, soundOn, bgmVolume, sanctuaryBgmChoice])
 
   useEffect(() => {
     const learningBookActive = !openingVisible && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
@@ -887,7 +891,7 @@ export default function App() {
     const resume = () => {
       if (document.visibilityState === 'hidden') return
       resumeBackgroundAudio()
-      const overlayOpen = showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || teachingBook || showTutorial || showSalonLearning || dragonGiftBook
+      const overlayOpen = showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || teachingBook || showTutorial || showSalonLearning || dragonGiftBook || giftBinding
       const learningBookActive = !openingVisible && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
       syncSanctuaryBgm(archiveOpen || (!openingVisible && view === 'home' && !overlayOpen), archiveOpen ? soundOn && archiveSoundOn : soundOn, bgmVolume, sanctuaryBgmChoice)
       syncLearningBookBgm(!archiveOpen && learningBookActive, soundOn, bgmVolume)
@@ -900,7 +904,7 @@ export default function App() {
       window.removeEventListener('pageshow', resume)
       window.removeEventListener('focus', resume)
     }
-  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume, sanctuaryBgmChoice])
+  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, giftBinding, soundOn, bgmVolume, sanctuaryBgmChoice])
 
   useEffect(() => {
     try {
@@ -1166,13 +1170,35 @@ export default function App() {
       setDragonAct2Stage('complete')
       setDragonPendingBookId(null)
     }
-    if (after > before) {
-      setVitalityRise({ before, after })
+    // 生命力がもう100％で増えないときも、上がっていく演出は見せる
+    const rise = vitalityRiseOf(before, after)
+    if (rise) {
+      setVitalityRise(rise)
       try { localStorage.setItem(VITALITY_RISE_KEY, JSON.stringify({ before, after, at: new Date().toISOString(), source: 'archive' })) } catch { /* すみかへ戻ると、画面の記録から演出する */ }
     }
     return { before, after, count: fresh.length }
   }, [scene4Gift.ready, dragonGivenBookIds, dragonVitality, financialEchoActive, financialEchoVitality])
   const archiveEchoGifts = { givenIds: dragonGivenBookIds, vitality: financialEchoActive ? financialEchoVitality : dragonVitality, ready: scene4Gift.ready, scene4BookId: scene4Gift.bookId }
+
+  // 獲得したのに、まだエコーに与えていない学びのページ（「続けて学習する」を選んだ分など）。
+  // トップページの「次の一歩」の中で知らせて、まとめて与えられるようにする。卵のあいだは、受け取る相手がいないので出さない。
+  const giftNoticeOn = !archiveOpen && view === 'home' && scene4Gift.ready && (weakDragonCompanion || evolutionStage > 0)
+  const archiveRaw = useSyncExternalStore(watchArchive, () => giftNoticeOn ? readArchiveRaw() : null)
+  const pendingGifts = useMemo(() => pendingGiftIdsIn(archiveRaw, { givenIds: dragonGivenBookIds, scene4BookId: scene4Gift.bookId }), [archiveRaw, dragonGivenBookIds, scene4Gift.bookId])
+  const latestGive = useRef(giveArchivePagesToEcho)
+  useEffect(() => { latestGive.current = giveArchivePagesToEcho }, [giveArchivePagesToEcho])
+  const givePendingPages = useCallback(() => {
+    if (giftBinding || !pendingGifts.length) return
+    setGiftBinding(true)
+    // 本にページを綴じる映像のあとで与える（途中で画面を閉じても、まだ与えていないページのまま残る）
+    playGiftBinding({
+      soundOn,
+      onEnd: () => {
+        setGiftBinding(false)
+        latestGive.current(pendingGifts)
+      },
+    })
+  }, [giftBinding, pendingGifts, soundOn])
 
   const giveDragonBook = useCallback((book: Book) => {
     if (dragonGivenBookIds.includes(book.id)) return dragonVitality
@@ -1508,6 +1534,8 @@ export default function App() {
           scene6Completed={scene6Completed}
           vitalityRise={vitalityRise}
           onVitalityRiseSeen={clearVitalityRise}
+          pendingGiftCount={pendingGifts.length}
+          onGivePendingPages={givePendingPages}
           scene7Available={scene7Status.available}
           scene7HomeReady={scene7Status.homeReady}
           inheritanceAvailable={scene7Status.inheritance}

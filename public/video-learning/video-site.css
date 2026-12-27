@@ -408,6 +408,7 @@ html.motion-reduced .vs-progress i,html.motion-reduced .vs-mini-progress i,html.
 .vs-celebrate-text::before { content: ""; position: absolute; z-index: -1; inset: -18px -26px -14px; border-radius: 40px; background: radial-gradient(ellipse at 50% 50%, rgba(3, 11, 24, .86) 0%, rgba(3, 11, 24, .74) 58%, rgba(3, 11, 24, 0) 100%); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 62%, transparent 100%); mask-image: radial-gradient(ellipse at 50% 50%, #000 62%, transparent 100%); pointer-events: none; }
 .vs-celebrate h2 > span { display: inline-block; }
 .vs-celebrate-book, .vs-celebrate-note { text-wrap: balance; }
+.vs-celebrate-note > span { display: inline-block; }
 .vs-celebrate-kicker { color: #d3e0b9; font-size: 13px; font-weight: 700; letter-spacing: .14em; text-shadow: 0 1px 10px rgba(0, 0, 0, .7); }
 .vs-celebrate h2 { margin: 0; color: #fff7de; font-family: var(--serif); font-size: clamp(22px, 3.4vw, 30px); font-weight: 600; line-height: 1.45; letter-spacing: .05em; text-shadow: 0 2px 18px rgba(0, 0, 0, .75); outline: none; }
 .vs-celebrate-book { color: #f2d28a; font-family: var(--serif); font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; word-break: auto-phrase; text-shadow: 0 1px 12px rgba(0, 0, 0, .8); }
@@ -415,8 +416,26 @@ html.motion-reduced .vs-progress i,html.motion-reduced .vs-mini-progress i,html.
 .vs-celebrate-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 12px; margin-top: 4px; }
 .vs-celebrate-actions .primary, .vs-celebrate-actions .secondary { min-height: 50px; padding-inline: 22px; }
 .vs-celebrate-actions .secondary { background: rgba(7, 24, 44, .88); }
+/* 「続けて学習する」に添える、行き先（次のクイズ 2/5） */
+.vs-celebrate-actions .secondary > small { margin-left: 2px; padding: 1px 9px; border-radius: 999px; color: #f2d28a; background: rgba(242, 210, 138, .14); font-size: 12px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+/* 「エコーに与える」「続けて学習する」の下に、小さく添える「この動画の画面へ戻る」 */
+.vs-celebrate-back { flex: 0 0 auto; width: 100%; min-height: 40px; padding: 4px 14px; border: 0; color: #dbe3e6; background: none; font-size: 13px; text-decoration: underline; text-decoration-color: rgba(219, 227, 230, .45); text-underline-offset: 4px; text-shadow: 0 1px 10px rgba(0, 0, 0, .9); }
+.vs-celebrate-back:hover { color: #fff7de; text-decoration-color: currentColor; }
+.vs-celebrate-back[hidden] { display: none; }
 .vs-celebrate-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); padding: 8px 15px; border: 1px solid rgba(242, 234, 210, .4); border-radius: 999px; color: #f0ead6; background: rgba(6, 18, 33, .78); font-size: 13px; }
 .vs-celebrate.is-ready .vs-celebrate-skip { display: none; }
+/* スマホの横向きなど、低い画面：ページを左、言葉とボタンを右に並べて、ボタンが切れないようにする */
+@media (max-height: 519px) and (min-width: 560px) {
+  .vs-celebrate-reward { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 30px; width: min(760px, calc(100% - 48px)); }
+  .vs-celebrate-page { grid-row: 1 / span 2; width: clamp(104px, 36vh, 170px); }
+  .vs-celebrate-text { align-self: end; padding: 6px 8px 4px; }
+  .vs-celebrate-actions { align-self: start; }
+  .vs-celebrate h2 { font-size: 21px; }
+  .vs-celebrate-book { font-size: 14px; }
+  .vs-celebrate-note { font-size: 13px; line-height: 1.6; }
+  .vs-celebrate-actions .primary, .vs-celebrate-actions .secondary { min-height: 46px; padding-inline: 18px; }
+  .vs-celebrate-back { min-height: 32px; }
+}
 .vs-celebrate.is-closing .vs-celebrate-veil, .vs-celebrate.is-closing .vs-celebrate-reward, .vs-celebrate.is-closing .vs-celebrate-check, .vs-celebrate.is-closing .vs-celebrate-done { opacity: 0; transition: opacity .26s ease-out; }
 @media (max-width: 700px) {
   .vs-celebrate-reward { gap: 10px; }

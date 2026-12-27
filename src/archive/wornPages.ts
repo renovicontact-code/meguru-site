@@ -1,8 +1,7 @@
 import { createContext, useContext } from 'react'
-import { learningPages } from '../lib/learning-pages'
-import { acquiredStage } from './learning'
+import { pendingGiftIds } from '../lib/echo-gifts'
 import type { EchoGiftState } from './EchoGiftSection'
-import type { Book, VolumeStage } from './types'
+import type { Book } from './types'
 
 // エコー（孵化する前はドラゴン）の生命力が 51％を切ると、学びの書のページがかすれ、ぼろぼろになる。
 // 26〜50％は「かすれ（worn）」、0〜25％は「ぼろぼろ（tattered）」。卵のあいだは、ページは傷まない。
@@ -71,16 +70,7 @@ export function companionVitalityForPages(liveVitality?: number, now = Date.now(
   return null
 }
 
-/** まだエコーに与えていない学びのページの枚数（学びのページ管理の「与える」と同じ数え方） */
+/** まだエコーに与えていない学びのページの枚数（学びのページ管理の「与える」・トップページのお知らせと同じ数え方） */
 export function pendingGiftPages(books: Book[], gifts?: EchoGiftState) {
-  if (!gifts) return 0
-  const api = learningPages()
-  let count = 0
-  books.forEach((book) => {
-    const through = acquiredStage(book)
-    for (let stage = 1; stage <= through; stage += 1) {
-      if (!api.isPageGiven(gifts.givenIds, book.id, stage as VolumeStage, gifts.scene4BookId)) count += 1
-    }
-  })
-  return count
+  return gifts ? pendingGiftIds(books, gifts).length : 0
 }

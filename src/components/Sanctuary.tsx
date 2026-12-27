@@ -2,7 +2,7 @@ import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { ArrowRight, BookMarked, BookOpen, CircleHelp, CirclePlay, Egg, Film, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings, Sparkles, Sprout, X } from 'lucide-react'
+import { ArrowRight, BookMarked, BookOpen, CircleHelp, CirclePlay, Egg, Film, Gift, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings, Sparkles, Sprout, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
 import DragonVitalCard from './DragonVitalCard'
@@ -13,6 +13,8 @@ import { echoAppearance, echoGrowthLabel, echoName as getEchoName, financialEcho
 import type { EchoExpression, EchoRebelTypeId } from '../lib/echo-art'
 import { echoExpressionArt, preloadEchoExpressions } from '../lib/echo-art'
 import { useEchoText } from '../lib/echo-name'
+import type { VitalityRise } from '../lib/echo-gifts'
+import { prepareGiftBinding } from '../lib/gift-binding'
 import type { SanctuaryTheme } from '../lib/sanctuary'
 import { dragonFaceArt, dragonVitalityAppearance, preloadDragonFaces } from '../lib/sanctuary'
 import type { DragonFace, DragonVitalityBand } from '../lib/sanctuary'
@@ -129,8 +131,11 @@ type SanctuaryProps = {
   videoResumeAvailable: boolean
   scene5Ready: boolean
   scene6Available: boolean
-  vitalityRise: { before: number; after: number } | null
+  vitalityRise: VitalityRise | null
   onVitalityRiseSeen: () => void
+  /** 獲得したのに、まだエコーに与えていない学びのページの枚数（0 ならお知らせを出さない） */
+  pendingGiftCount: number
+  onGivePendingPages: () => void
   scene7Available: boolean
   scene7HomeReady: boolean
   inheritanceAvailable: boolean
@@ -852,7 +857,7 @@ function usePlaceAlerts() {
 
 const alertCount = (count: number) => (count > 99 ? '99+' : String(count))
 
-export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, resumeScene, form, rebelType, adolescentAsset, theme, reduced, backgroundPaused = false, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onEvolveEcho, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
+export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, pendingGiftCount, onGivePendingPages, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, resumeScene, form, rebelType, adolescentAsset, theme, reduced, backgroundPaused = false, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onEvolveEcho, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
   const weakDragonCompanion = dragonCompanion && !eggReceived && !evolved
@@ -915,6 +920,22 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   // 孵化したあとのエコーも、ドラゴンと同じ生命力カードと演出で見せる。
   const [risePhase, setRisePhase] = useState<'idle' | 'before' | 'rising' | 'transforming'>(() => vitalityRise && (weakDragonCompanion || evolved) ? 'before' : 'idle')
   const [riseWhisper, setRiseWhisper] = useState<string | null>(null)
+  // トップページを開いたまま「まとめて与える」で与えたときも、同じ演出を最初から見せる
+  const [shownRise, setShownRise] = useState(vitalityRise)
+  if (vitalityRise !== shownRise) {
+    setShownRise(vitalityRise)
+    if (vitalityRise && (weakDragonCompanion || evolved)) {
+      setRisePhase('before')
+      setRiseWhisper(null)
+    }
+  }
+  // まだ与えていない学びのページのお知らせ（生命力が上がる演出のあいだは、エコーを見てもらうため出さない）
+  const giftNotice = pendingGiftCount > 0 && !vitalityRise
+  useEffect(() => {
+    if (!giftNotice) return
+    const timer = window.setTimeout(prepareGiftBinding, 1500)
+    return () => window.clearTimeout(timer)
+  }, [giftNotice])
   // 効果音を鳴らせないまま戻ってきたとき（iPhone など）、ふれてもらうのを待っている間
   const [riseWaiting, setRiseWaiting] = useState(false)
   const dragonButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -1184,7 +1205,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       window.clearTimeout(settle)
       observer.disconnect()
     }
-  }, [echoGrowth, echoBaseSize, echoArtLoaded])
+    // giftNotice：お知らせが出入りすると「次の一歩」の高さが変わるので、測りなおす
+  }, [echoGrowth, echoBaseSize, echoArtLoaded, giftNotice])
 
   // 物語で受け取った学びの書（本の姿）も、孵化したエコーと同じ芝生の上に置く（下の「＋」には重ねない）。
   const storyBookRef = useRef<HTMLImageElement>(null)
@@ -1351,7 +1373,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   // 生命力を見せる相手：孵化する前は弱ったドラゴン、孵化したあとはいまのエコー（カードと演出は同じ）。
   const companionVitality = weakDragonCompanion ? dragonVitality : financialVitality
   // 生命力が上がる演出の前は、与える前の値で見せる（演出が始まると、いまの値へ動く）。
-  const shownVitality = risePhase === 'before' && vitalityRise ? vitalityRise.before : companionVitality
+  // もう100％で増えないときは、数字とメーターだけを少し下（from）から始めて、ぐんぐん上がるように見せる（保存する値は100％のまま）。
+  const shownVitality = risePhase === 'before' && vitalityRise ? vitalityRise.from : companionVitality
   // 姿（絵）は、生命力が上がりきってから変える。上がっている間は、与える前の姿のまま。
   const artVitality = (risePhase === 'before' || risePhase === 'rising') && vitalityRise ? vitalityRise.before : companionVitality
   // 段階（幼児期・反抗期・思春期）× 形態・タイプ・資産 × 生命力4段階の絵を見せる。
@@ -1420,7 +1443,9 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
           })
         })
         setLatchedVitalityText(null)
-        setRiseWhisper(vitalityRise.after >= 100
+        setRiseWhisper(vitalityRise.before >= 100
+          ? '元気いっぱいの体に、もっと力がわいてくる……！学びのページ、ありがとう。'
+          : vitalityRise.after >= 100
           ? '体じゅうに力が戻ってきた……！学びのページ、ありがとう。'
           : vitalityRise.after <= 25
             ? '……少しだけ、温かい。学びのページ、ありがとう。'
@@ -1494,6 +1519,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     return { kind: 'scenes', title: '物語を始めよう', body: '右上の「シーン」を開き、「シーン1」から庭の物語を始めてください。' } as const
   })()
   const nextTaskCue = <span className="habitat-learning-signifier" aria-hidden="true" />
+  const nextTaskHasButton = (nextTask.kind === 'resume' && Boolean(resumeScene)) || Boolean(NEXT_SCENE_HREFS[nextTask.kind])
   const placeAlerts = usePlaceAlerts()
   // 「＋」から回転して出てくる行き先。進行に応じて増え、並び順がそのまま円周上の順番になる。
   const videoPlaceEnabled = salonLearningReady || videoResumeAvailable || scene8HomeReady
@@ -1734,7 +1760,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                     vitality={shownVitality}
                     band={dragonAppearance.band}
                     reduced={reduced}
-                    startValue={vitalityRise ? vitalityRise.before : undefined}
+                    startValue={vitalityRise ? vitalityRise.from : undefined}
                     rising={risePhase === 'rising' || risePhase === 'transforming'}
                   />
                 )}
@@ -1753,7 +1779,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
           band={dragonVitalityAppearance(artVitality).band}
           statusText={financialEcho ? echoVitalStatus : EGG_VITAL_STATUS}
           reduced={reduced}
-          startValue={vitalityRise ? vitalityRise.before : undefined}
+          startValue={vitalityRise ? vitalityRise.from : undefined}
           rising={risePhase === 'rising' || risePhase === 'transforming'}
         />,
         rootRef.current
@@ -1881,7 +1907,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         </div>
       )}
 
-      <section key={nextTask.title} className={`habitat-self-analysis habitat-next-learning-guide habitat-next-step-dock${sceneMenuOpen ? ' is-hidden' : ''}`} aria-label="次にやるべきこと">
+      <section key={nextTask.title} className={`habitat-self-analysis habitat-next-learning-guide habitat-next-step-dock${sceneMenuOpen ? ' is-hidden' : ''}${giftNotice ? ' has-gift' : ''}`} aria-label="次にやるべきこと">
         <span>次の一歩</span>
         <h2>{nextTask.title}</h2>
         <p>{nextTask.body}</p>
@@ -1899,6 +1925,15 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
             <ArrowRight size={15} aria-hidden="true" />
             {nextTaskCue}
           </a>
+        )}
+        {giftNotice && (
+          <div className="habitat-gift-notice" role="group" aria-label="与えていない学びのページ">
+            <p className="habitat-gift-title"><span>与えていない</span><span className="learning-page-term">「学びのページ」</span><span>があります</span><b>{pendingGiftCount}枚</b></p>
+            <button type="button" className={`habitat-gift-button${nextTaskHasButton ? '' : ' is-main'}`} onClick={onGivePendingPages} tabIndex={sceneMenuOpen ? -1 : undefined}>
+              <Gift size={15} aria-hidden="true" />
+              <span>{pendingGiftCount > 1 ? 'まとめてエコーに与える' : 'エコーに与える'}</span>
+            </button>
+          </div>
         )}
       </section>
       {sceneMenuOpen && (

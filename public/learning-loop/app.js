@@ -393,7 +393,7 @@
       main.dragonGivenBookIds = given.includes(eventId) ? given : [...given, eventId]
       localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(main))
 
-      const next = { ...progress, stage: 'reward', currentPageId: ACTIVE_BOOK_ID, learningEventId: eventId, acquiredAt: now, resultBefore: before, resultAfter: after, givenAt: now, updatedAt: now }
+      const next = { ...progress, stage: 'reward', currentPageId: ACTIVE_BOOK_ID, learningEventId: eventId, acquiredAt: now, resultBefore: before, resultAfter: after, alreadyGiven, givenAt: now, updatedAt: now }
       localStorage.setItem(LOOP_STORAGE_KEY, JSON.stringify(next))
       const savedMain = mainState()
       const savedArchive = archiveState()
@@ -443,7 +443,7 @@
       writeVitality(main, after, now)
       main.dragonGivenBookIds = given.includes(eventId) ? given : [...given, eventId]
       localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(main))
-      const next = { ...progress, stage: 'binding', videoEnded: true, currentPageId: ACTIVE_BOOK_ID, learningEventId: eventId, acquiredAt: now, resultBefore: before, resultAfter: after, givenAt: now, fromVideoSite: true, updatedAt: now }
+      const next = { ...progress, stage: 'binding', videoEnded: true, currentPageId: ACTIVE_BOOK_ID, learningEventId: eventId, acquiredAt: now, resultBefore: before, resultAfter: after, alreadyGiven, givenAt: now, fromVideoSite: true, updatedAt: now }
       localStorage.setItem(LOOP_STORAGE_KEY, JSON.stringify(next))
       const savedMain = mainState()
       const savedLoop = readJson(LOOP_STORAGE_KEY)
@@ -477,7 +477,8 @@
     bindingStarted = false
     const after = Number.isFinite(progress.resultAfter) ? progress.resultAfter : currentVitality()
     const before = Number.isFinite(progress.resultBefore) ? progress.resultBefore : after
-    if (!PREVIEW_MODE && after > before) {
+    // 生命力がもう100％で増えないときも、すみかでは上がっていく演出を見せる（前に与えたページを、もう一度流したときは見せない）
+    if (!PREVIEW_MODE && (after > before || (after >= 100 && progress.alreadyGiven !== true))) {
       try { localStorage.setItem(VITALITY_RISE_KEY, JSON.stringify({ before, after, at: now, bookId: ACTIVE_BOOK_ID })) } catch { /* 演出なしでも、すみかへは戻る */ }
     }
     // 動画会員サイトで映像を流し終えてから来たときは、この画面を履歴に残さない（戻るで動画会員サイトへ戻る）
@@ -597,7 +598,7 @@
     const next = progress.sequence + 1
     destroyVimeoPlayer()
     activeVideoKey = ''
-    if (!persistProgress({ sequence: next, stage: 'video', videoEnded: false, currentPageId: null, learningEventId: undefined, resultBefore: undefined, resultAfter: undefined, acquiredAt: undefined, givenAt: undefined, confirmedAt: undefined, reviewSessionId: undefined, reviewDraft: undefined, earnedStage: undefined, fromVideoSite: undefined })) {
+    if (!persistProgress({ sequence: next, stage: 'video', videoEnded: false, currentPageId: null, learningEventId: undefined, resultBefore: undefined, resultAfter: undefined, alreadyGiven: undefined, acquiredAt: undefined, givenAt: undefined, confirmedAt: undefined, reviewSessionId: undefined, reviewDraft: undefined, earnedStage: undefined, fromVideoSite: undefined })) {
       // 保存できなくても、動画の一覧へは進める（次に開いたときに、もう一度保存を試す）
     }
     // 次の動画を開ける状態を保存してから、学びの庭の動画一覧へ戻る。

@@ -97,7 +97,7 @@ export default function DragonVitalCard({ name, growthLabel, vitality, band, sta
       {vitality !== null && <>
         <span className="habitat-dragon-vital-value">
           <span><HeartPulse size={14} aria-hidden="true" />生命力</span>
-          <strong><AnimatedNumber value={vitality} reduced={reduced} start={startValue} duration={startValue === undefined ? 650 : 1500} />％</strong>
+          <strong><AnimatedNumber value={vitality} reduced={reduced} start={startValue} duration={startValue === undefined ? 650 : 1500} steady={startValue !== undefined} />％</strong>
         </span>
         <span className="habitat-dragon-vital-meter" aria-hidden="true"><i style={{ transform: `scaleX(${vitality / 100})` }} /></span>
       </>}

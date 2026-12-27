@@ -20913,6 +20913,113 @@ html.motion-reduced .habitat-next-step-dock .habitat-next-scene-button.is-next-t
   .habitat-next-step-dock .habitat-next-scene-button { margin-top: 6px; }
 }
 
+/* まだエコーに与えていない「学びのページ」のお知らせ（「次の一歩」の中に、区切り線をはさんで出す） */
+.habitat-gift-notice {
+  margin: 10px -12px -10px;
+  padding: 9px 12px 11px;
+  border-top: 1px solid rgba(242, 210, 138, .3);
+  border-radius: 0 0 11px 11px;
+  background: linear-gradient(180deg, rgba(242, 210, 138, .16), rgba(242, 210, 138, .07));
+  animation: habitatNextTaskIn 320ms ease-out backwards;
+}
+.habitat-next-step-dock .habitat-gift-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  color: #fff7de;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.habitat-gift-title > .learning-page-term { color: #f2d28a; }
+.habitat-gift-title > b {
+  margin-left: 7px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: #2a1d02;
+  background: #f2d28a;
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+.habitat-next-step-dock .habitat-gift-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  margin-top: 7px;
+  padding: 0 15px 0 13px;
+  border: 1px solid rgba(242, 210, 138, .8);
+  border-radius: 999px;
+  color: #ffeec2;
+  background: rgba(7, 24, 44, .6);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 160ms ease-out, filter 200ms ease-out, background-color 200ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.habitat-next-step-dock .habitat-gift-button.is-main {
+  border-color: rgba(255, 236, 190, .75);
+  color: #2a1d02;
+  background: linear-gradient(180deg, #f8e2a6, #e8c06a);
+  box-shadow: 0 6px 16px rgba(242, 210, 138, .2), inset 0 1px 0 rgba(255, 255, 255, .55);
+}
+.habitat-next-step-dock .habitat-gift-button:hover { filter: brightness(1.07); }
+.habitat-next-step-dock .habitat-gift-button:active { transform: translateY(1px) scale(.985); }
+.habitat-next-step-dock .habitat-gift-button:focus-visible { outline: 2px solid #f2d28a; outline-offset: 3px; }
+.habitat-next-step-dock.is-hidden .habitat-gift-button { pointer-events: none; }
+html.motion-reduced .habitat-gift-notice { animation: none; }
+html.motion-reduced .habitat-gift-button { transition: none; }
+@media (max-width: 699px) {
+  /* スマホでは、エコーにかからないよう、お知らせが出ているあいだは「次の一歩」の説明文を省く */
+  .habitat-next-step-dock.has-gift > p { display: none; }
+  .habitat-gift-notice { margin: 7px -11px -9px; padding: 7px 11px 9px; }
+}
+@media (max-height: 599px) {
+  .habitat-gift-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px -10px -6px; padding: 6px 10px 7px; }
+  .habitat-next-step-dock .habitat-gift-title { display: flex; }
+  .habitat-next-step-dock .habitat-gift-button { min-height: 34px; margin-top: 0; }
+}
+
+/* トップページで与えたときの、本にページを綴じる映像（動画会員サイトの .vs-gift-binding と同じ見せ方。src/lib/gift-binding.ts） */
+.gift-binding {
+  position: fixed;
+  z-index: 300;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  background: #000;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+.gift-binding.is-open { opacity: 1; }
+.gift-binding.is-leaving { opacity: 0; pointer-events: none; transition: opacity 540ms ease-in-out; }
+.gift-binding::before {
+  content: "";
+  position: absolute;
+  inset: -30px;
+  background: var(--book-close-backdrop, none) 50% / cover no-repeat;
+  filter: blur(26px) brightness(.6);
+  opacity: 0;
+  transition: opacity 900ms ease-in-out;
+}
+.gift-binding.is-lit::before { opacity: 1; }
+.gift-binding-video {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 50%;
+  background: transparent;
+}
+html.motion-reduced .gift-binding,
+html.motion-reduced .gift-binding::before { transition: none; }
+
 /* 学びのページを与えてすみかへ戻ったとき：まず生命力の数字とメーターが上がり（その間、体に光がたまっていく）、
    上がりきってから、エコーの新しい姿が光の中から現れる */
 .habitat-weak-dragon.is-vitality-charging > img {
@@ -20930,6 +21037,7 @@ html.motion-reduced .habitat-next-step-dock .habitat-next-scene-button.is-next-t
 }
 .habitat-dragon-vital-card.is-rising .habitat-dragon-vital-meter > i {
   transition-duration: 1500ms;
+  transition-timing-function: cubic-bezier(.37, 0, .63, 1);
   box-shadow: 0 0 14px rgba(242, 210, 138, .7);
 }
 .habitat-dragon-vital-card.is-rising .habitat-dragon-vital-value strong {
@@ -22038,6 +22146,9 @@ html .sanctuary-habitat.has-evolved .habitat-ground-light::after {
 /* スマホでセリフが「次の一歩」の位置にしか入らないときは、そのあいだだけ「次の一歩」を隠し、
    セリフは数秒で消えて「次の一歩」を戻す（DragonWhisper.tsx）。 */
 html .habitat-next-step-dock.is-yielding { opacity: 0; }
+/* 見えないあいだは、ボタンも押せない */
+html .habitat-next-step-dock.is-yielding .habitat-next-scene-button,
+html .habitat-next-step-dock.is-yielding .habitat-gift-button { pointer-events: none; }
 html .habitat-weak-dragon-whisper.is-placed.is-expired { animation: habitatWhisperOut .6s ease-in forwards; }
 @keyframes habitatWhisperOut {
   from { opacity: 1; }
