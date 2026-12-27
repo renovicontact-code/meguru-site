@@ -15,6 +15,10 @@
   const STAGES_LOCKED_MESSAGE = '中級・上級のクイズは、物語のシーン5で「学びの書」の案内を最後まで終えると解放されます。'
   // 物語の最初の学びのページ（DEFAULT_BOOK）の中身の版。変えると、獲得済みの写しも新しい中身に置き換わる
   const BUILT_IN_REV = '2026-12-26'
+  // サイトに載せる学びのページは、1つの動画に1枚だけ（管理表の「サイト反映」が「反映済み」のページ）。ふつうは、書IDの末尾が 01 のページ。
+  // 01 以外のページを載せる動画だけ、ここに { '動画ID': '書ID' } で書く（tools/learning-pages/import_drive_docs.py が書き直す）
+  const REFLECTED_PAGES = {}
+  const VIDEO_PAGE_ID = /^ECHO-V(\d{6,})-\d{2}$/
   function readSceneProgress(number) {
     try {
       const value = JSON.parse(window.localStorage.getItem(`meguru-scene${number}-progress-v1`) || 'null')
@@ -284,6 +288,65 @@
     }
   }
 
+  // その動画で、サイトに載せているページの書ID（動画のページでなければ ''）
+  function reflectedPageId(bookId) {
+    const match = VIDEO_PAGE_ID.exec(String(bookId || ''))
+    return match ? REFLECTED_PAGES[match[1]] || `ECHO-V${match[1]}-01` : ''
+  }
+
+  // サイトに載せているページか（動画のページでない、管理者が作ったページなども true）
+  function isReflectedPage(bookId) {
+    const id = reflectedPageId(bookId)
+    return !id || id === bookId
+  }
+
+  // 以前は、1つの動画のページを何枚も受け取れた（クイズはどのページも同じ）。載せているページを持っている会員は、
+  // 同じ動画のほかのページを学びの書から外し、setAsideBooks にとっておく。獲得した級は、載せているページに引き継ぐ。
+  // 管理表で載せるページを替えたときは、とっておいたページを学びの書に戻す
+  function keepOnePagePerVideo(archive) {
+    const kept = Array.isArray(archive.setAsideBooks) ? archive.setAsideBooks.filter((book) => book && typeof book.id === 'string') : []
+    if (!kept.length && archive.books.every((book) => isReflectedPage(book.id))) return archive
+    const books = new Map(archive.books.map((book) => [book.id, book]))
+    const aside = new Map(kept.map((book) => [book.id, book]))
+    for (const book of kept) {
+      if (!isReflectedPage(book.id)) continue
+      if (!books.has(book.id)) books.set(book.id, normalizeOwnedBook(book))
+      aside.delete(book.id)
+    }
+    const moved = new Set()
+    for (const book of [...books.values()]) {
+      if (isReflectedPage(book.id)) continue
+      const target = books.get(reflectedPageId(book.id))
+      if (!target) continue
+      books.delete(book.id)
+      aside.set(book.id, book)
+      moved.add(book.id)
+      const stage = acquiredStage(book)
+      if (stage <= acquiredStage(target)) continue
+      const earned = target.pageAcquisitions.map((item) => item.stage)
+      books.set(target.id, normalizeOwnedBook({
+        ...target,
+        acquiredStage: stage,
+        taughtStage: Math.max(Number(target.taughtStage) || 0, stage),
+        updatedAt: book.updatedAt || target.updatedAt,
+        pageAcquisitions: [
+          ...target.pageAcquisitions,
+          ...(book.pageAcquisitions || []).filter((item) => item.stage <= stage && !earned.includes(item.stage)).map((item) => ({ ...item, id: `${target.id}-stage-${item.stage}` })),
+        ],
+      }))
+    }
+    // 外したページの、まだ答えていない日々の問いかけは出題し直す（答えた記録は残す）
+    const answered = new Set(archive.answers.map((answer) => answer.assignmentId))
+    const next = {
+      ...archive,
+      books: [...books.values()],
+      dailyAssignments: archive.dailyAssignments.filter((item) => !moved.has(item.bookId) || answered.has(item.id)),
+      setAsideBooks: [...aside.values()],
+    }
+    if (!aside.size) delete next.setAsideBooks
+    return next
+  }
+
   function migrateArchive(input) {
     const archive = input && typeof input === 'object' ? input : {}
     // 古い最初のページ（旧ID）だけを移す。Googleドライブから取り込んだ同じIDのページ（catalog: 'drive'）は、別のページなので移さない
@@ -326,7 +389,7 @@
         ratingSchema: answer.selfRating === 5 ? 'legacy-5' : answer.ratingSchema,
       }
     }
-    return {
+    return keepOnePagePerVideo({
       ...archive,
       // 学びの書（echo-archive）は version が 1 でない記録を読み捨てる。動画会員サイトで初めて書いた記録にも付けておく
       version: archive.version === undefined ? 1 : archive.version,
@@ -339,7 +402,7 @@
         questionId: mapQuestionId(assignment.questionId),
       })),
       reviewSessions: Array.isArray(archive.reviewSessions) ? archive.reviewSessions.map((session) => ({ ...session, bookId: mapId(session.bookId) })) : [],
-    }
+    })
   }
 
   function currentSlot(now = new Date()) {
@@ -683,6 +746,7 @@
     clone,
     acquiredStage,
     questionsThrough,
+    isReflectedPage,
     migrateArchive,
     currentSlot,
     ensureDailyAssignment,

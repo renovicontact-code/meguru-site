@@ -574,7 +574,8 @@
     }
   }
 
-  // タスクで獲得する「学びのページ」（1つの動画に複数あることもある）。順番は、
+  // タスクで獲得する「学びのページ」。学びのページの一覧には、1つの動画に1枚だけ載せている（管理表の「サイト反映」が「反映済み」のページ）。
+  // 管理画面で別のページを選んだタスクだけ、2枚になる。順番は、
   //   ① 管理画面でタスクに選んだ学びのページ（learningBookId）
   //   ② 学びのページの一覧で、その動画のページ（書IDの順）
   // を並べる。どちらもない動画には、学びのページはない（空の配列）。
@@ -599,7 +600,8 @@
       return [...(state.catalogBooks || []), ...(state.books || [])]
     }
     const linkedId = String(task.learningBookId || '').trim()
-    if (linkedId && api) {
+    // 管理画面で選んだページが、管理表で「未反映」のページなら、渡さない（その動画は、反映済みの1枚だけ）
+    if (linkedId && api && api.isReflectedPage?.(linkedId) !== false) {
       const entry = catalogEntry(linkedId)
       const linked = known().find((book) => book.id === linkedId)
       if (linked && linked.publicationStatus !== 'draft') add({ id: linked.id, book: null, entry: entry && !entry.builtIn && linked.catalog === 'drive' ? entry : null })

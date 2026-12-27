@@ -471,7 +471,7 @@
   }
 
   // 一覧と動画の画面に出すクイズのボタン：いま答えられる級ごとに1つ（初級は、動画を再生したのに受け取っていないページがあるとき）。
-  // 例：物語のあと、1枚目は初級を獲得済み・2〜4枚目は未獲得 → 「初級のクイズに答える 3ページ」と「中級のクイズに答える」
+  // 学びのページは1つの動画に1枚なので、クイズも級ごとに1つ（管理画面で別のページを選んだタスクだけ、級ごとに2つになる）
   function quizOffers(task, archive = readArchive()) {
     if (!window.MeguruLearningPages?.quizAvailable || !isPlayable(task) || opensStory(task)) return []
     const offers = []

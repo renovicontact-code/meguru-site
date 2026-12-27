@@ -63,6 +63,8 @@ export interface LearningPagesApi {
   clone: <T>(value: T) => T
   acquiredStage: (book?: Book) => number
   questionsThrough: (book: Book, stage?: number) => LearningQuestion[]
+  /** サイトに載せている学びのページか（1つの動画に1枚。管理表の「サイト反映」が「反映済み」のページ） */
+  isReflectedPage: (bookId: string) => boolean
   migrateArchive: (state: AppState) => AppState
   currentSlot: (now?: Date) => LearningSlot
   ensureDailyAssignment: (state: AppState, now?: Date, random?: () => number) => DailyResult

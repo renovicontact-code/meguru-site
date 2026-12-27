@@ -123,7 +123,8 @@
     }
     for (const book of archive.catalogBooks || []) {
       const url = typeof book.videoUrl === 'string' ? book.videoUrl.trim() : ''
-      if (book.publicationStatus !== 'published' || !url || usedUrls.has(url)) continue
+      // 管理表で「未反映」のページは出さない（1つの動画に1枚）
+      if (book.publicationStatus !== 'published' || !url || usedUrls.has(url) || api.isReflectedPage?.(book.id) === false) continue
       const owned = (archive.books || []).find((item) => item.id === book.id)
       result.push({
         key: `loop-${book.id}`, flow: 'loop', bookId: book.id, contentId: book.id,

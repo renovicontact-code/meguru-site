@@ -10,6 +10,11 @@
 
 ドキュメントの「学びのページ獲得前クイズ」（初級・中級・上級ごとに選択式3問と記述式1問、正解・解説・回答例）は、
 ページとは別の quizzes/<書ID>.json に書く（会員の学びの書に写すページの中身を大きくしないため）
+
+サイトに載せるページは、1つの動画に1枚だけ。どのページを載せるかは、管理表の「サイト反映」の列で決める：
+  反映済み … サイトに載せる ／ 未反映 … 載せない（books.json には残す）
+同じ動画に「反映済み」が2枚以上あるときや、空欄の行があるときは、報告して、番号の小さいページを載せる。
+サイトに載せたページと管理表の記入が違う行は reflect.json に書くので、管理表の列をそのとおりに直す
 """
 import json
 import re
@@ -27,6 +32,9 @@ OUT.mkdir(parents=True, exist_ok=True)
 # 物語の最初の学びのページ。中身は public/meguru/learning-pages.js の DEFAULT_BOOK（付箋の言葉つき）を使うので、ファイルは作らない
 INITIAL_BOOK_ID = 'ECHO-V1201818908-01'
 IMPORTED_AT = '2026-12-26'
+# 管理表で、サイトに載せるページを決める列
+REFLECT_COLUMN = 'サイト反映'
+REFLECTED, NOT_REFLECTED = '反映済み', '未反映'
 # 付箋を貼る重要な言葉（{"<ページID>#<段階>": ["言葉", ...]}）。ドキュメントには書かれていないので、ここで持つ。
 # 取り込みなおしても残る。本文にない言葉（ドキュメントで本文を書きかえたとき）は外し、報告の notes に書く
 KEY_TERMS_FILE = Path(__file__).with_name('key-terms.json')
@@ -426,6 +434,57 @@ def load_sheet_rows():
     return rows, duplicates
 
 
+def reflected_books(books, sheet_rows, report):
+    """サイトに載せるページ（1つの動画に1枚）を、管理表の「サイト反映」の列で選ぶ"""
+    if not any(REFLECT_COLUMN in row for row in sheet_rows.values()):
+        sys.exit(f'管理表に「{REFLECT_COLUMN}」の列が見つかりません。どのページを載せるか分からないので、取り込みを止めました')
+    entries = {entry['id']: entry for entry in report if entry.get('id')}
+    videos = {}
+    for book in sorted(books, key=lambda b: b['id']):
+        videos.setdefault(book['videoId'], []).append(book)
+    chosen, mismatches = [], []
+    for video, pages in videos.items():
+        status = {}
+        for book in pages:
+            status[book['id']] = sheet_rows.get(book['id'], {}).get(REFLECT_COLUMN, '')
+            if status[book['id']] not in (REFLECTED, NOT_REFLECTED):
+                entries[book['id']]['issues'].append(f'管理表の「{REFLECT_COLUMN}」が「{status[book["id"]]}」です（{REFLECTED}／{NOT_REFLECTED} のどちらかにする）')
+        marked = [book for book in pages if status[book['id']] == REFLECTED]
+        if len(marked) > 1:
+            entries[marked[0]['id']]['issues'].append(f'同じ動画に「{REFLECTED}」のページが{len(marked)}枚あります。1枚目だけを載せました：' + '、'.join(b['id'] for b in marked))
+        # 「反映済み」がなく、まだ記入のないページがあるとき（新しく足した動画など）は、そのうち番号の小さいページを載せる
+        page = (marked or [book for book in pages if status[book['id']] != NOT_REFLECTED] or [None])[0]
+        initial = next((book for book in pages if book['id'] == INITIAL_BOOK_ID), None)
+        if initial and page is not initial:
+            entries[INITIAL_BOOK_ID]['issues'].append('物語の最初の動画は、このページを載せます（物語で使うため、ほかのページには替えられません）')
+            page = initial
+        if page:
+            chosen.append(page)
+        else:
+            entries[pages[0]['id']]['notes'].append('この動画は、管理表ですべて「未反映」なので、サイトに学びのページがありません')
+        for book in pages:
+            want = REFLECTED if book is page else NOT_REFLECTED
+            if status[book['id']] != want:
+                mismatches.append({'id': book['id'], 'sheet': sheet_rows.get(book['id'], {}).get('sheet', ''), 'now': status[book['id']], 'want': want})
+    return chosen, mismatches
+
+
+def write_reflected_exceptions(books):
+    """番号 01 以外のページを載せた動画を、learning-pages.js の REFLECTED_PAGES に書く（会員の学びの書を1つの動画に1枚にまとめるため）"""
+    script = SITE.parent / 'meguru' / 'learning-pages.js'
+    if not script.exists():
+        return
+    exceptions = {book['videoId']: book['id'] for book in books if not book['id'].endswith('-01')}
+    text = script.read_text(encoding='utf-8')
+    literal = '{' + ', '.join(f"'{video}': '{book_id}'" for video, book_id in sorted(exceptions.items())) + '}'
+    updated, count = re.subn(r'(const REFLECTED_PAGES = )\{[^}]*\}', lambda m: m.group(1) + literal, text)
+    if count != 1:
+        raise SystemExit(f'{script} で REFLECTED_PAGES が {count} 件見つかりました（1件のはず）')
+    if updated != text:
+        script.write_text(updated, encoding='utf-8')
+        print('REFLECTED_PAGES を書き直しました。learning-pages.js を読み込む HTML の ?v= も変えてください：', literal)
+
+
 def site_book(book, rev):
     """サイトに置く形。会員の学びの書に写しが入るので、画面で使わない項目は持たせない"""
     questions = []
@@ -484,6 +543,7 @@ def write_site(books):
     lines = ',\n'.join('    ' + json.dumps(entry, ensure_ascii=False, separators=(',', ':')) for entry in entries)
     (SITE / 'index.js').write_text(
         '// 学びのページの一覧（Googleドライブ「学びのページ｜修正版」から取り込み。tools/learning-pages/import_drive_docs.py で作る。手で書き換えない）\n'
+        '// 1つの動画に1枚だけ（管理表の「サイト反映」が「反映済み」のページ）。「未反映」のページは、ここにも pages・quizzes にもない\n'
         '// video … そのページを獲得できる動画（Vimeo の動画ID）。動画会員サイトは、「タスクを完了する」を押したあと、ページごとにクイズに答えて提出すると渡す\n'
         '// rev … ページの中身の版。中身が変わると変わり、獲得済みのページも新しい中身に置き換わる\n'
         '// 中身（初級・中級・上級と5つの質問）は pages/<id>.json にあり、獲得するときに読み込む。builtIn は learning-pages.js に入っている物語の最初のページ\n'
@@ -683,7 +743,12 @@ def main():
         incomplete = [b['id'] for b in books if len(b['volumes']) != 3 or len(b['questions']) != 5]
         if incomplete:
             print('サイトに書き出さないページ（段階か質問が足りない）：', '、'.join(incomplete))
-        write_site([b for b in books if b['id'] not in incomplete])
+        chosen, mismatches = reflected_books([b for b in books if b['id'] not in incomplete], sheet_rows, report)
+        json.dump(mismatches, open(OUT / 'reflect.json', 'w'), ensure_ascii=False, indent=1)
+        json.dump(report, open(OUT / 'report.json', 'w'), ensure_ascii=False, indent=1)
+        write_site(chosen)
+        write_reflected_exceptions(chosen)
+        print(f'サイトに載せたページ {len(chosen)}　管理表の「{REFLECT_COLUMN}」と違う行 {len(mismatches)}')
     with_issues = [r for r in report if r['issues']]
     print('quote-stripped books', len(set(QUOTE_STRIPPED)))
     print('quiz intros', len(QUIZ_INTROS), [text[:60] for text in QUIZ_INTROS][:3])

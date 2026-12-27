@@ -464,7 +464,7 @@ function PageCollection({ books, catalogBooks, selectedId, hold, reduced, onSele
   // 獲得済みの学びに、公開中でまだ学んでいない教材を続けて並べ、全体の進み具合が一覧で分かるようにする。
   const entries: CollectionEntry[] = [
     ...books.map((book) => ({ book, owned: acquiredStage(book) })),
-    ...catalogBooks.filter((book) => book.publicationStatus !== 'draft' && !ownedIds.has(book.id)).map((book) => ({ book, owned: 0 })),
+    ...catalogBooks.filter((book) => book.publicationStatus !== 'draft' && !ownedIds.has(book.id) && learningPages().isReflectedPage(book.id)).map((book) => ({ book, owned: 0 })),
   ]
   const pageCount = entries.reduce((total, entry) => total + entry.owned, 0)
   const ownedCount = entries.filter((entry) => entry.owned > 0).length

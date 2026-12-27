@@ -138,6 +138,8 @@ export interface AppState {
   chestOpenCount: number
   books: Book[]
   catalogBooks: Book[]
+  /** 同じ動画の、サイトに載せていない学びのページ（以前に受け取ったもの）。学びの書には出さず、消さずにとっておく */
+  setAsideBooks?: Book[]
   pendingBookId?: string
   soundOn: boolean
   soundVolume: number
