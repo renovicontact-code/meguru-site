@@ -10,6 +10,7 @@
 //   全画面のあいだは、右下のボタンを隠し、後ろの画面は操作できないようにする（閉じるのは右上の「閉じる」か Esc）。
 // - 小窓は、右から左へすべり込んで開き、右へ抜けて閉じる（右へスライドして消す動きと、向きをそろえる）。
 // - スマホでは、小窓のルーム一覧で右へスライドしても閉じる。右へ抜ける動きは小窓の中でするので、ここでは後ろの画面を見せて、すぐ片づけるだけ。
+// - 右下のボタンを押すと、効果音を鳴らす（音の設定がオフのときは鳴らさない）。通知から開くときは、小窓の中でルームを開く音が鳴る。
 // - 小窓の中（iframe）では動かない。
 (() => {
   'use strict'
@@ -93,6 +94,85 @@
   let fullPref = readJson(FULL_KEY, false) === true
   let resizeTimer = 0
   const fullNow = () => fullPref && !phone()
+
+  // ---------- 効果音 ----------
+  // チャットの中の音と同じもの（src/lib/sound.ts の playSalonRoomSound の open・back。変えるときは両方をそろえる）。
+  // 開くとき … ルームを開く音（open）／閉じるとき … 小窓の「閉じる」と同じ音（back）
+  // 動画の画面など、アプリのない画面でも鳴らせるよう、ここで合成する
+  let audio = null
+  function playSound(kind) {
+    if (readJson(SETTINGS_KEY, {})?.soundOn === false) return
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext
+    if (!AudioContextClass) return
+    try {
+      if (!audio) audio = new AudioContextClass()
+      const ctx = audio
+      // iPhone では、着信などのあとに 'interrupted'（中断）になることがある。止まっていれば再開する
+      if (ctx.state !== 'running') void ctx.resume().catch(() => {})
+      const now = ctx.currentTime + 0.01
+      const master = ctx.createGain()
+      master.gain.value = 1.7
+      master.connect(ctx.destination)
+      const envelope = (at, attack, length, volume) => {
+        const gain = ctx.createGain()
+        gain.gain.setValueAtTime(0.0001, at)
+        gain.gain.exponentialRampToValueAtTime(volume, at + attack)
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
+        gain.connect(master)
+        return gain
+      }
+      // 空気が通る音
+      const air = (at, length, from, to, volume) => {
+        const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate)
+        const samples = buffer.getChannelData(0)
+        for (let index = 0; index < samples.length; index += 1) samples[index] = Math.random() * 2 - 1
+        const noise = ctx.createBufferSource()
+        noise.buffer = buffer
+        const band = ctx.createBiquadFilter()
+        band.type = 'bandpass'
+        band.Q.value = 1.1
+        band.frequency.setValueAtTime(from, at)
+        band.frequency.exponentialRampToValueAtTime(to, at + length * 0.85)
+        noise.connect(band)
+        band.connect(envelope(at, length * 0.25, length, volume))
+        noise.start(at)
+        noise.stop(at + length + 0.02)
+      }
+      // やわらかい「とっ」
+      const pop = (at, from, to, length, volume) => {
+        const tone = ctx.createOscillator()
+        tone.frequency.setValueAtTime(from, at)
+        tone.frequency.exponentialRampToValueAtTime(to, at + length * 0.6)
+        tone.connect(envelope(at, 0.008, length, volume))
+        tone.start(at)
+        tone.stop(at + length + 0.03)
+      }
+      // 小さな鈴
+      const bell = (at, frequency, length, volume) => {
+        const gain = envelope(at, 0.025, length, volume)
+        for (const [type, ratio, level] of [['sine', 1, 1], ['triangle', 2.01, 0.12]]) {
+          const tone = ctx.createOscillator()
+          const part = ctx.createGain()
+          tone.type = type
+          tone.frequency.setValueAtTime(frequency * ratio, at)
+          part.gain.value = level
+          tone.connect(part)
+          part.connect(gain)
+          tone.start(at)
+          tone.stop(at + length + 0.05)
+        }
+      }
+      if (kind === 'open') {
+        air(now, 0.3, 700, 2600, 0.05)
+        pop(now + 0.02, 300, 400, 0.1, 0.07)
+      } else {
+        air(now, 0.26, 2200, 600, 0.045)
+        pop(now + 0.03, 660, 440, 0.13, 0.08)
+        bell(now + 0.1, 587.33, 0.45, 0.026)
+      }
+      window.setTimeout(() => master.disconnect(), 1500)
+    } catch { /* 音を鳴らせなくても、チャットは開く */ }
+  }
 
   // ---------- 小窓 ----------
   // しばらく待っても開けなかったとき（ログインが切れていた・通信が止まったなど）は、もう一度開くボタンを出す
@@ -238,7 +318,10 @@
     }
   })
 
-  fab.addEventListener('click', () => setOpen(!open))
+  fab.addEventListener('click', () => {
+    playSound(open ? 'back' : 'open')
+    setOpen(!open)
+  })
   retry.addEventListener('click', () => {
     const room = pendingRoom || frameRoom
     if (frame) frame.remove()

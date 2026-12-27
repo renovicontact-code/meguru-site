@@ -1221,7 +1221,8 @@ export function playVitalityRiseSound(enabled: boolean, countMs = 1500) {
 }
 
 // チャットルームの効果音。ファイルを使わずに合成する。
-// open：ルームを開く・別のルームへ移る（ルームごとに鈴の高さを変え、どの部屋に入ったか耳でもわかるようにする）
+// open：ルームを開く・別のルームへ移る
+//（open と back は、右下のチャットのボタンでも使う。public/meguru/floating-chat.js の playSound に同じ音があるので、変えるときは両方をそろえる）
 // back：ルーム一覧へ戻る・すみかへ戻る（空気が下がって、小さく収まる）
 // send：メッセージや投票を送る（ふわっと飛んでいく音）
 // react：絵文字リアクション（ごく小さなきらめき）
