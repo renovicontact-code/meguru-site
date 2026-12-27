@@ -17,6 +17,7 @@ import './WorkScreen.css'
 // ドット絵のエコー（ドラゴン）と、いまの時刻。空は、早朝・朝・昼・夕方・夜と、時刻に合わせて少しずつ変わる。エコーは 1 分ごとに、励ましの言葉をかける。
 // 「場面を変える」で、おさんぽ・筋トレ・トレーニング・ランニング・読書・勉強の画面に切り替わる（lib/work-scenes.ts）。
 // 1 日に出していた時間の合計が 1 時間・3 時間になると、宝箱をもらえる（lib/work-treasure.ts）。
+// 「ミュート」で、この画面で流れる音（BGM・宝箱・戻るときの音）だけを消せる。次に出たときは、また音が流れるところから始まる。
 // 「トップページに戻る」を押すと、エコーがその場ですぐ笑顔になり、そのままディゾルブで戻る（ほかの場所をタップしても戻らない）。
 // 絵は tools/work-screen/ の Python で描いて public/work-screen/ に置いている。
 
@@ -234,6 +235,21 @@ function Act({ scene, reduced }: { scene: WorkScene; reduced: boolean }) {
   )
 }
 
+// 音のボタンの絵（横 15 × 縦 11 の点）。鳴っているときは音の波、消しているときは×
+const SPEAKER = {
+  on: '.....##........ ....###......#. ...####.......# #######...#...# #######....#..# #######....#..# #######....#..# #######...#...# ...####.......# ....###......#. .....##........',
+  off: '.....##........ ....###........ ...####........ #######.#...#.. #######..#.#... #######...#.... #######..#.#... #######.#...#.. ...####........ ....###........ .....##........',
+}
+function SpeakerIcon({ on }: { on: boolean }) {
+  return (
+    <svg viewBox="0 0 15 11" shapeRendering="crispEdges" aria-hidden="true">
+      {(on ? SPEAKER.on : SPEAKER.off).split(' ').flatMap((row, y) => Array.from(row.matchAll(/#+/g), (run) => (
+        <rect key={`${y}-${run.index}`} x={run.index} y={y} width={run[0].length} height={1} />
+      )))}
+    </svg>
+  )
+}
+
 // 今日のスリープ時間と、宝箱までの進み具合
 function TreasureBar({ treasure }: { treasure: WorkTreasure }) {
   const next = TREASURE_TIERS.find((tier) => !treasure.earned.includes(tier.id))
@@ -345,9 +361,11 @@ function useDotSize() {
   return size
 }
 
-export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }: {
+export default function WorkScreen({ reduced, soundOn, onSoundChange, onCoverChange, onClose }: {
   reduced: boolean
+  // この画面で鳴らすかどうか（サイトの音の設定とは別。App.tsx）
   soundOn: boolean
+  onSoundChange: (on: boolean) => void
   // 画面をおおいきったら true、戻り始めたら false（後ろのトップページを休ませるため）
   onCoverChange: (covered: boolean) => void
   onClose: () => void
@@ -529,6 +547,10 @@ export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }:
       {won && <TreasureWon key={won} tier={won} />}
       <div className="ws-buttons">
         <button ref={sceneButton} type="button" className="ws-button is-scene" aria-haspopup="dialog" aria-expanded={picking} onClick={() => setPicking(true)}><i aria-hidden="true">♪</i>場面を変える</button>
+        <button type="button" className={`ws-button is-sound${soundOn ? '' : ' is-muted'}`} aria-label={soundOn ? 'ミュート' : 'ミュート解除'} onClick={() => onSoundChange(!soundOn)}>
+          <SpeakerIcon on={soundOn} />
+          <span>{soundOn ? 'ミュート' : 'ミュート解除'}</span>
+        </button>
         <button type="button" className="ws-button is-return" onClick={leave}><i aria-hidden="true">←</i>トップページに戻る</button>
       </div>
       {picking && phase === 'shown' && <ScenePicker current={nextScene ?? scene} onPick={pickScene} onClose={closePicker} />}

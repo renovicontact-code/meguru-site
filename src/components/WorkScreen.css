@@ -2,7 +2,7 @@
 @font-face {
   /* DotGothic16（SIL Open Font License。public/work-screen/dotgothic16-LICENSE.txt）から、使う字だけを取り出したもの */
   font-family: 'Work Screen Dot';
-  src: url('/work-screen/dotgothic16-work.woff2') format('woff2');
+  src: url('/work-screen/dotgothic16-work.woff2?v=2') format('woff2');
   font-display: block;
 }
 
@@ -480,6 +480,9 @@
 }
 .ws-button i { margin-right: .4em; font-style: normal; }
 .ws-button.is-scene { background: #0c1533; color: #fff3d6; box-shadow: 0 -2px #e9cf98, 0 2px #e9cf98, -2px 0 #e9cf98, 2px 0 #e9cf98; }
+.ws-button.is-sound { min-width: 8.6em; background: #0c1533; color: #fff3d6; box-shadow: 0 -2px #e9cf98, 0 2px #e9cf98, -2px 0 #e9cf98, 2px 0 #e9cf98; }
+.ws-button.is-sound svg { flex: none; width: 30px; height: 22px; margin-right: .5em; fill: currentColor; }
+.ws-button.is-sound.is-muted { background: #4a1f3a; color: #ffd9e4; box-shadow: 0 -2px #ff9dbb, 0 2px #ff9dbb, -2px 0 #ff9dbb, 2px 0 #ff9dbb; }
 .ws-button.is-return { background: #f2d28a; color: #2a1a10; box-shadow: inset 0 3px #fff0c0, inset 0 -4px #cf9f52, 0 -2px #2a1a10, 0 2px #2a1a10, -2px 0 #2a1a10, 2px 0 #2a1a10; }
 .ws-button:active { transform: translateY(2px); }
 .work-screen button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
@@ -489,7 +492,25 @@
 }
 /* 横向きのスマホ：エコーの足もとが低いので、左右のすみに分ける */
 @media (max-height: 520px) and (min-aspect-ratio: 5/4) {
-  .ws-buttons { justify-content: space-between; }
+  .ws-buttons { justify-content: flex-start; }
+  .ws-button.is-return { margin-left: auto; }
+}
+/* 小さい画面：音のボタンは絵だけにする。縦長のスマホでは下に 3 つ並ばないので、右上（宝箱のバーの下、時計の横）に置く */
+@media (max-width: 519px), (max-height: 520px) and (min-aspect-ratio: 5/4) {
+  .ws-button.is-sound { min-width: 0; width: 48px; padding: 0; }
+  .ws-button.is-sound svg { margin: 0; }
+  .ws-button.is-sound span { display: none; }
+}
+@media (max-width: 519px) and (max-aspect-ratio: 5/4) {
+  .ws-button.is-sound {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 96px);
+    right: max(14px, env(safe-area-inset-right, 0px));
+  }
+}
+@media (max-width: 350px) {
+  .ws-buttons { gap: 8px; }
+  .ws-button { padding: 0 8px; font-size: 14px; }
 }
 
 /* 場面をえらぶ窓 */
