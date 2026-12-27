@@ -526,7 +526,7 @@ export default function WorkScreen({ reduced, soundOn, onCoverChange, onClose }:
       <Bubble key={spoken} line={lines[spoken % lines.length]} lead={spoken ? 250 : FADE_IN_MS} />
       <TreasureBar treasure={treasure} />
       <div className="ws-curtain" />
-      {won && <TreasureWon tier={won} />}
+      {won && <TreasureWon key={won} tier={won} />}
       <div className="ws-buttons">
         <button ref={sceneButton} type="button" className="ws-button is-scene" aria-haspopup="dialog" aria-expanded={picking} onClick={() => setPicking(true)}><i aria-hidden="true">♪</i>場面を変える</button>
         <button type="button" className="ws-button is-return" onClick={leave}><i aria-hidden="true">←</i>トップページに戻る</button>

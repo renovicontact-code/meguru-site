@@ -1,4 +1,5 @@
 // スリープモード（作業用画面）の宝箱：1 日に作業用画面を出していた時間の合計が 1 時間・3 時間になると、宝箱を 1 つずつもらえる。
+// 時間の数え方（パソコンでは、別のタブを見ているあいだも数える）は hooks/use-work-treasure.ts
 // 合計は毎日 午前 3 時（端末の時刻）に 0 に戻り、また毎日もらえる。もらった宝箱は box に残す（中身はまだない。用意できたら、box を順に開けられるようにする）。
 // 記録は会員ごとに同期する（public/meguru/account-sync.js・worker/accounts.js）
 
@@ -60,12 +61,13 @@ export function readWorkTreasure(at = Date.now()): WorkTreasure {
   }
 }
 
-// from〜to の時間を足す。途中で午前 3 時をまたいだら、またいだあとの分だけを新しい日の合計にする
-export function addWorkTime(treasure: WorkTreasure, from: number, to: number): WorkTreasure {
+// from〜to の時間を足す。途中で午前 3 時をまたいだら、またいだあとの分だけを新しい日の合計にする。
+// maxGap より長くあいていたら、端末が休んでいた（スリープなど）とみなして数えない
+export function addWorkTime(treasure: WorkTreasure, from: number, to: number, maxGap = MAX_GAP_MS): WorkTreasure {
   const elapsed = to - from
   const day = treasureDay(to)
   const base = treasure.day === day ? treasure : { ...treasure, day, ms: 0, earned: [] }
-  if (elapsed <= 0 || elapsed > MAX_GAP_MS) return base
+  if (elapsed <= 0 || elapsed > maxGap) return base
   const ms = Math.min(24 * HOUR, base.ms + to - Math.max(from, dayStart(to)))
   const reached = TREASURE_TIERS.filter((tier) => ms >= tier.ms && !base.earned.includes(tier.id)).map((tier) => tier.id)
   if (!reached.length) return { ...base, ms }
