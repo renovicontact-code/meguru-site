@@ -663,9 +663,12 @@ export default function App() {
   // 作業用画面（トップページを放置すると出る）。?work=preview なら、待たずにすぐ見せる（確認用）
   const [workScreen, setWorkScreen] = useState(false)
   const [workScreenCovered, setWorkScreenCovered] = useState(false)
-  // 作業用画面のミュートボタンで選んだ音の有無。その画面が出ているあいだだけ効く（null なら、サイトの音の設定のまま）
-  const [workScreenSound, setWorkScreenSound] = useState<boolean | null>(null)
-  const homeSoundOn = workScreen && workScreenSound !== null ? workScreenSound : soundOn
+  // 作業用画面で選んだミュートと音量。その画面が出ているあいだだけ効き、トップページに戻ると、サイトの設定の音に戻る（null なら、設定のまま）
+  const [workScreenSound, setWorkScreenSound] = useState<{ on: boolean; volume: number } | null>(null)
+  const homeSoundOn = workScreen && workScreenSound ? workScreenSound.on : soundOn
+  const homeBgmVolume = workScreen && workScreenSound ? workScreenSound.volume : bgmVolume
+  // 作業用画面から戻った直後だけ、音量を急に変えずになめらかに戻す
+  const leftWorkScreen = useRef(false)
   const [workScreenPreview, setWorkScreenPreview] = useState(() => (
     sitePathname() === '/' && new URLSearchParams(window.location.search).get('work') === 'preview'
   ))
@@ -817,9 +820,12 @@ export default function App() {
     setWorkScreenPreview(false)
     // 通知をオンにし終えた案内が残っていたら、戻ってきたときにもう一度お願いしない
     if ('Notification' in window && Notification.permission === 'granted') setShowNotifyPrompt(false)
+    leftWorkScreen.current = false
     setWorkScreen(true)
   }, [])
+  const changeWorkScreenSound = useCallback((on: boolean, volume: number) => setWorkScreenSound({ on, volume: normalizeBgmVolume(volume) }), [])
   const closeWorkScreen = useCallback(() => {
+    leftWorkScreen.current = true
     setWorkScreen(false)
     setWorkScreenSound(null)
   }, [])
@@ -876,8 +882,9 @@ export default function App() {
 
   useEffect(() => {
     const sanctuaryActive = !openingVisible && view === 'home' && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !showSalonLearning && !dragonGiftBook && !giftBinding
-    syncSanctuaryBgm(archiveOpen || sanctuaryActive, archiveOpen ? soundOn && archiveSoundOn : homeSoundOn, bgmVolume, sanctuaryBgmChoice)
-  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, giftBinding, soundOn, homeSoundOn, bgmVolume, sanctuaryBgmChoice])
+    syncSanctuaryBgm(archiveOpen || sanctuaryActive, archiveOpen ? soundOn && archiveSoundOn : homeSoundOn, homeBgmVolume, sanctuaryBgmChoice, leftWorkScreen.current ? 0.4 : undefined)
+    leftWorkScreen.current = false
+  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, giftBinding, soundOn, homeSoundOn, homeBgmVolume, sanctuaryBgmChoice])
 
   useEffect(() => {
     const learningBookActive = !openingVisible && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
@@ -899,7 +906,7 @@ export default function App() {
       resumeBackgroundAudio()
       const overlayOpen = showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || teachingBook || showTutorial || showSalonLearning || dragonGiftBook || giftBinding
       const learningBookActive = !openingVisible && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
-      syncSanctuaryBgm(archiveOpen || (!openingVisible && view === 'home' && !overlayOpen), archiveOpen ? soundOn && archiveSoundOn : homeSoundOn, bgmVolume, sanctuaryBgmChoice)
+      syncSanctuaryBgm(archiveOpen || (!openingVisible && view === 'home' && !overlayOpen), archiveOpen ? soundOn && archiveSoundOn : homeSoundOn, homeBgmVolume, sanctuaryBgmChoice)
       syncLearningBookBgm(!archiveOpen && learningBookActive, soundOn, bgmVolume)
     }
     document.addEventListener('visibilitychange', resume)
@@ -910,7 +917,7 @@ export default function App() {
       window.removeEventListener('pageshow', resume)
       window.removeEventListener('focus', resume)
     }
-  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, giftBinding, soundOn, homeSoundOn, bgmVolume, sanctuaryBgmChoice])
+  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, giftBinding, soundOn, homeSoundOn, bgmVolume, homeBgmVolume, sanctuaryBgmChoice])
 
   useEffect(() => {
     try {
@@ -1515,7 +1522,7 @@ export default function App() {
           preview={openingPreview}
         />
       )}
-      {workScreen && <WorkScreen reduced={reduced} soundOn={homeSoundOn} onSoundChange={setWorkScreenSound} onCoverChange={setWorkScreenCovered} onClose={closeWorkScreen} />}
+      {workScreen && <WorkScreen reduced={reduced} soundOn={homeSoundOn} volume={homeBgmVolume} siteVolume={bgmVolume} onSoundChange={changeWorkScreenSound} onCoverChange={setWorkScreenCovered} onClose={closeWorkScreen} />}
       {showNotifyPrompt && !workScreen && <NotificationPrompt avatarSrc={echoAvatar.src} onClose={() => setShowNotifyPrompt(false)} />}
       <div
         className={`app-view${openingVisible ? ' is-under-opening' : ''}${workScreenCovered ? ' is-under-work' : ''}`}

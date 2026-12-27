@@ -480,34 +480,52 @@
 }
 .ws-button i { margin-right: .4em; font-style: normal; }
 .ws-button.is-scene { background: #0c1533; color: #fff3d6; box-shadow: 0 -2px #e9cf98, 0 2px #e9cf98, -2px 0 #e9cf98, 2px 0 #e9cf98; }
-.ws-button.is-sound { min-width: 8.6em; background: #0c1533; color: #fff3d6; box-shadow: 0 -2px #e9cf98, 0 2px #e9cf98, -2px 0 #e9cf98, 2px 0 #e9cf98; }
-.ws-button.is-sound svg { flex: none; width: 30px; height: 22px; margin-right: .5em; fill: currentColor; }
-.ws-button.is-sound.is-muted { background: #4a1f3a; color: #ffd9e4; box-shadow: 0 -2px #ff9dbb, 0 2px #ff9dbb, -2px 0 #ff9dbb, 2px 0 #ff9dbb; }
+/* 音：ミュートのボタンと、音量のつまみをひとつの枠に */
+.ws-sound { display: flex; background: #0c1533; color: #fff3d6; box-shadow: 0 -2px #e9cf98, 0 2px #e9cf98, -2px 0 #e9cf98, 2px 0 #e9cf98; pointer-events: auto; }
+.ws-sound.is-muted { color: #ffd9e4; box-shadow: 0 -2px #ff9dbb, 0 2px #ff9dbb, -2px 0 #ff9dbb, 2px 0 #ff9dbb; }
+.ws-button.is-sound { flex: none; width: 48px; padding: 0; background: none; color: inherit; }
+.ws-button.is-sound svg { flex: none; width: 30px; height: 22px; fill: currentColor; }
+.ws-button.is-sound span { display: none; }
+.is-muted .ws-button.is-sound { background: #4a1f3a; }
+.ws-volume { --end: 12px; position: relative; flex: 1; width: 104px; cursor: pointer; touch-action: none; }
+.ws-volume i { position: absolute; }
+.ws-volume-track { inset: calc(50% - 5px) var(--end); background: #26325e; box-shadow: 0 0 0 2px #46528a; }
+.ws-volume-fill { inset: 0; background: linear-gradient(90deg, #f9b0d8, #c2acf6 34%, #a2d2fa 67%, #9fe8d2); clip-path: inset(0 calc(100% - 100% * var(--level)) 0 0); }
+.ws-volume-knob { top: calc(50% - 11px); left: calc(var(--end) - 6px + (100% - 2 * var(--end)) * var(--level)); width: 12px; height: 22px; background: #f2d28a; box-shadow: 0 0 0 2px #2a1a10; }
+.is-muted :is(.ws-volume-fill, .ws-volume-knob) { filter: grayscale(1) brightness(.75); }
 .ws-button.is-return { background: #f2d28a; color: #2a1a10; box-shadow: inset 0 3px #fff0c0, inset 0 -4px #cf9f52, 0 -2px #2a1a10, 0 2px #2a1a10, -2px 0 #2a1a10, 2px 0 #2a1a10; }
 .ws-button:active { transform: translateY(2px); }
-.work-screen button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.work-screen :is(button, .ws-volume):focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 @media (min-width: 700px) and (min-height: 600px) {
   .ws-buttons { gap: 18px; bottom: calc(var(--floor) + 12px); }
   .ws-button { min-height: 50px; padding: 0 20px; font-size: 17px; }
 }
-/* 横向きのスマホ：エコーの足もとが低いので、左右のすみに分ける */
+@media (min-width: 900px) and (min-height: 521px) {
+  .ws-button.is-sound { width: 9.6em; padding: 0 0 0 12px; justify-content: flex-start; }
+  .ws-button.is-sound svg { margin-right: .5em; }
+  .ws-button.is-sound span { display: inline; }
+  .ws-volume { width: 128px; }
+}
+/* 横向きのスマホ：エコーの足もとが低いので、左右のすみに分け、音は右上に置く */
 @media (max-height: 520px) and (min-aspect-ratio: 5/4) {
-  .ws-buttons { justify-content: flex-start; }
-  .ws-button.is-return { margin-left: auto; }
+  .ws-buttons { justify-content: space-between; }
+  .ws-sound { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 12px); right: max(12px, env(safe-area-inset-right, 0px)); }
 }
-/* 小さい画面：音のボタンは絵だけにする。縦長のスマホでは下に 3 つ並ばないので、右上（宝箱のバーの下、時計の横）に置く */
-@media (max-width: 519px), (max-height: 520px) and (min-aspect-ratio: 5/4) {
-  .ws-button.is-sound { min-width: 0; width: 48px; padding: 0; }
-  .ws-button.is-sound svg { margin: 0; }
-  .ws-button.is-sound span { display: none; }
+/* 縦長のスマホ：音は右上（宝箱のバーの下、時計の横）に縦に置く。吹き出しにはかからない長さにする */
+.is-upright .ws-sound {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 96px);
+  bottom: calc(var(--floor) + (var(--head) + 9) * var(--dot) + 4.7 * var(--type) + 8px);
+  right: max(14px, env(safe-area-inset-right, 0px));
+  flex-direction: column;
+  width: 48px;
+  max-height: 184px;
 }
-@media (max-width: 519px) and (max-aspect-ratio: 5/4) {
-  .ws-button.is-sound {
-    position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 96px);
-    right: max(14px, env(safe-area-inset-right, 0px));
-  }
-}
+.is-upright .ws-volume { width: auto; }
+.is-upright .ws-volume-track { inset: var(--end) calc(50% - 5px); }
+.is-upright .ws-volume-fill { background: linear-gradient(0deg, #f9b0d8, #c2acf6 34%, #a2d2fa 67%, #9fe8d2); clip-path: inset(calc(100% - 100% * var(--level)) 0 0 0); }
+.is-upright .ws-volume-knob { top: auto; left: calc(50% - 11px); bottom: calc(var(--end) - 6px + (100% - 2 * var(--end)) * var(--level)); width: 22px; height: 12px; }
+.work-screen.is-upright .ws-clock-face { height: min(calc(100% - 16px), calc(100vw - 136px)); }
 @media (max-width: 350px) {
   .ws-buttons { gap: 8px; }
   .ws-button { padding: 0 8px; font-size: 14px; }

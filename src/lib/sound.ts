@@ -448,7 +448,8 @@ function createBgmGain(audio: HTMLAudioElement) {
 // 単一曲のループ、または複数曲のランダム再生を管理するコントローラ。
 // 止めるときは必ずフェードアウトしてからpauseし、鳴らすときは直前のフェードアウトが終わってからフェードインする。
 type HtmlBgmController = {
-  sync: (active: boolean, enabled: boolean, volume?: number) => void
+  // glide：音量が変わるときの、なめらかさ（秒）
+  sync: (active: boolean, enabled: boolean, volume?: number, glide?: number) => void
   applyVolume: (volume: number) => void
   playIfWanted: () => void
   // 曲を1つに決めてくり返す（null：複数曲をかわるがわる流す）。鳴っている曲が変わるときは、フェードアウトしてから切り替える。
@@ -599,7 +600,7 @@ function createHtmlBgm(source: string | string[], base: number | number[]): Html
   htmlBgmEngagedChecks.push(engaged)
 
   return {
-    sync(active, enabled, nextVolume = DEFAULT_BGM_VOLUME) {
+    sync(active, enabled, nextVolume = DEFAULT_BGM_VOLUME, glide = 0.045) {
       volume = normalizeBgmVolume(nextVolume)
       const nextWanted = active && enabled
       if (nextWanted === wanted) {
@@ -608,7 +609,7 @@ function createHtmlBgm(source: string | string[], base: number | number[]): Html
             if (stopTimer === 0) {
               const now = sharedContext.currentTime
               gain.gain.cancelScheduledValues(now)
-              gain.gain.setTargetAtTime(target(), now, 0.045)
+              gain.gain.setTargetAtTime(target(), now, glide)
             }
           } else {
             audio.volume = target()
@@ -674,13 +675,13 @@ function createHtmlBgm(source: string | string[], base: number | number[]): Html
 const sanctuaryTrack = createHtmlBgm(SANCTUARY_TRACK_URLS, SANCTUARY_BGM_BASE_VOLUMES)
 const learningBookTrack = createHtmlBgm(LEARNING_BOOK_TRACK_URLS, LEARNING_BOOK_BGM_BASE_VOLUMES)
 
-export function syncSanctuaryBgm(active: boolean, enabled: boolean, bgmVolume = DEFAULT_BGM_VOLUME, choice?: SanctuaryBgmChoice) {
+export function syncSanctuaryBgm(active: boolean, enabled: boolean, bgmVolume = DEFAULT_BGM_VOLUME, choice?: SanctuaryBgmChoice, glide?: number) {
   // 曲の選択を先に反映し、鳴らし始める曲を選んだ曲にする
   if (choice !== undefined) {
     const index = SANCTUARY_BGM_TRACKS.findIndex((track) => track.id === choice)
     sanctuaryTrack.choose(index >= 0 ? index : null)
   }
-  sanctuaryTrack.sync(active, enabled, bgmVolume)
+  sanctuaryTrack.sync(active, enabled, bgmVolume, glide)
 }
 
 export function syncLearningBookBgm(active: boolean, enabled: boolean, bgmVolume = DEFAULT_BGM_VOLUME) {
@@ -965,13 +966,14 @@ function softMallet(ctx: AudioContext, destination: AudioNode, frequency: number
 
 // 作業用画面から戻るとき：ドット絵のエコーが振り向いて笑顔になるのに合わせて、「ぽろろん…」とやさしく鳴る（smileAt 秒後）。
 // 2026年12月：前の音（1046〜2093Hz の鈴）は高くて耳に痛いとのことで、1オクターブ以上低い音に作り直した
-export function playWorkScreenReturnSound(enabled: boolean, smileAt: number) {
+// level：スリープ画面で音量を下げているときは、そのぶん小さくする（0〜1）
+export function playWorkScreenReturnSound(enabled: boolean, smileAt: number, level = 1) {
   if (!enabled) return
   let ctx: AudioContext
   try { ctx = context() } catch { return }
   const now = ctx.currentTime + 0.01
   const master = ctx.createGain()
-  master.gain.value = 1.2
+  master.gain.value = 1.2 * level
   // 高い成分を削って丸くし、うすい響きを一つだけ重ねる
   const tone = ctx.createBiquadFilter()
   tone.type = 'lowpass'
@@ -998,13 +1000,13 @@ export function playWorkScreenReturnSound(enabled: boolean, smileAt: number) {
 }
 
 // スリープモードの宝箱をもらったとき：作業のじゃまをしない、低めでやわらかい「ぽろろろん」（作業用画面から戻る音と同じ音色）
-export function playWorkTreasureSound(enabled: boolean) {
+export function playWorkTreasureSound(enabled: boolean, level = 1) {
   if (!enabled) return
   let ctx: AudioContext
   try { ctx = context() } catch { return }
   const now = ctx.currentTime + 0.05
   const master = ctx.createGain()
-  master.gain.value = 1.2
+  master.gain.value = 1.2 * level
   const tone = ctx.createBiquadFilter()
   tone.type = 'lowpass'
   tone.frequency.value = 1500

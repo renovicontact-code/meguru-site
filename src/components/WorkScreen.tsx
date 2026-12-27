@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { CSSProperties, PointerEvent } from 'react'
 import { siteUrl } from '@/lib/site-root'
 import { useWorkTreasure } from '@/hooks/use-work-treasure'
-import { playWorkScreenReturnSound, playWorkTreasureSound } from '@/lib/sound'
+import { DEFAULT_BGM_VOLUME, playWorkScreenReturnSound, playWorkTreasureSound } from '@/lib/sound'
 import { shuffledWorkLines } from '@/lib/work-lines'
 import type { WorkLine } from '@/lib/work-lines'
 import { WORK_SCENES, readWorkScene, saveWorkScene } from '@/lib/work-scenes'
@@ -17,7 +17,7 @@ import './WorkScreen.css'
 // ドット絵のエコー（ドラゴン）と、いまの時刻。空は、早朝・朝・昼・夕方・夜と、時刻に合わせて少しずつ変わる。エコーは 1 分ごとに、励ましの言葉をかける。
 // 「場面を変える」で、おさんぽ・筋トレ・トレーニング・ランニング・読書・勉強の画面に切り替わる（lib/work-scenes.ts）。
 // 1 日に出していた時間の合計が 1 時間・3 時間になると、宝箱をもらえる（lib/work-treasure.ts）。
-// 「ミュート」で、この画面で流れる音（BGM・宝箱・戻るときの音）だけを消せる。次に出たときは、また音が流れるところから始まる。
+// 「ミュート」と音量のつまみは、この画面で流れる音（BGM・宝箱・戻るときの音）だけに効く。トップページに戻ると、サイトの設定の音に戻る。
 // 「トップページに戻る」を押すと、エコーがその場ですぐ笑顔になり、そのままディゾルブで戻る（ほかの場所をタップしても戻らない）。
 // 絵は tools/work-screen/ の Python で描いて public/work-screen/ に置いている。
 
@@ -235,18 +235,76 @@ function Act({ scene, reduced }: { scene: WorkScene; reduced: boolean }) {
   )
 }
 
-// 音のボタンの絵（横 15 × 縦 11 の点）。鳴っているときは音の波、消しているときは×
+// 音のボタンの絵（横 15 × 縦 11 の点）。鳴っているときは音の波（小さい音なら 1 本）、消しているときは×
 const SPEAKER = {
+  low: '.....##........ ....###........ ...####........ #######...#.... #######....#... #######....#... #######....#... #######...#.... ...####........ ....###........ .....##........',
   on: '.....##........ ....###......#. ...####.......# #######...#...# #######....#..# #######....#..# #######....#..# #######...#...# ...####.......# ....###......#. .....##........',
   off: '.....##........ ....###........ ...####........ #######.#...#.. #######..#.#... #######...#.... #######..#.#... #######.#...#.. ...####........ ....###........ .....##........',
 }
-function SpeakerIcon({ on }: { on: boolean }) {
+function SpeakerIcon({ look }: { look: keyof typeof SPEAKER }) {
   return (
     <svg viewBox="0 0 15 11" shapeRendering="crispEdges" aria-hidden="true">
-      {(on ? SPEAKER.on : SPEAKER.off).split(' ').flatMap((row, y) => Array.from(row.matchAll(/#+/g), (run) => (
+      {SPEAKER[look].split(' ').flatMap((row, y) => Array.from(row.matchAll(/#+/g), (run) => (
         <rect key={`${y}-${run.index}`} x={run.index} y={y} width={run[0].length} height={1} />
       )))}
     </svg>
+  )
+}
+
+// 縦長のスマホ：下にはボタンが並びきらないので、音の操作を右上に縦に置く（見た目は WorkScreen.css の .is-upright）
+const UPRIGHT = '(max-width: 599px) and (max-aspect-ratio: 5/4)'
+const watchUpright = (update: () => void) => {
+  const query = window.matchMedia(UPRIGHT)
+  query.addEventListener('change', update)
+  return () => query.removeEventListener('change', update)
+}
+const isUpright = () => window.matchMedia(UPRIGHT).matches
+
+// 音量のつまみ。指でなぞる・押す・矢印キーで、5 ずつ動く
+const VOLUME_STEP = 5
+const VOLUME_KEYS: Record<string, number> = { ArrowUp: VOLUME_STEP, ArrowRight: VOLUME_STEP, ArrowDown: -VOLUME_STEP, ArrowLeft: -VOLUME_STEP, PageUp: 20, PageDown: -20, Home: -100, End: 100 }
+// つまみが端で止まる位置（WorkScreen.css の --end と同じ）
+const VOLUME_END = 12
+function VolumeSlider({ volume, muted, upright, onChange }: { volume: number; muted: boolean; upright: boolean; onChange: (volume: number) => void }) {
+  const change = (next: number) => {
+    const value = Math.min(100, Math.max(0, Math.round(next / VOLUME_STEP) * VOLUME_STEP))
+    if (value !== volume || muted) onChange(value)
+  }
+  const follow = (event: PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect()
+    const ratio = upright
+      ? (box.bottom - VOLUME_END - event.clientY) / (box.height - VOLUME_END * 2)
+      : (event.clientX - box.left - VOLUME_END) / (box.width - VOLUME_END * 2)
+    change(ratio * 100)
+  }
+  return (
+    <div
+      className="ws-volume"
+      role="slider"
+      tabIndex={0}
+      aria-label="音量"
+      aria-orientation={upright ? 'vertical' : 'horizontal'}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={volume}
+      aria-valuetext={muted ? `${volume}％（ミュート中）` : `${volume}％`}
+      style={{ '--level': volume / 100 } as CSSProperties}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return
+        event.currentTarget.setPointerCapture(event.pointerId)
+        follow(event)
+      }}
+      onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) follow(event) }}
+      onKeyDown={(event) => {
+        const move = VOLUME_KEYS[event.key]
+        if (!move) return
+        event.preventDefault()
+        change(volume + move)
+      }}
+    >
+      <i className="ws-volume-track"><i className="ws-volume-fill" /></i>
+      <i className="ws-volume-knob" />
+    </div>
   )
 }
 
@@ -361,11 +419,14 @@ function useDotSize() {
   return size
 }
 
-export default function WorkScreen({ reduced, soundOn, onSoundChange, onCoverChange, onClose }: {
+export default function WorkScreen({ reduced, soundOn, volume, siteVolume, onSoundChange, onCoverChange, onClose }: {
   reduced: boolean
-  // この画面で鳴らすかどうか（サイトの音の設定とは別。App.tsx）
+  // この画面で鳴らすかどうかと、その音量（サイトの音の設定とは別。App.tsx）
   soundOn: boolean
-  onSoundChange: (on: boolean) => void
+  volume: number
+  // サイトの設定の BGM 音量。この画面を開いたときと、トップページに戻ったときの音量
+  siteVolume: number
+  onSoundChange: (on: boolean, volume: number) => void
   // 画面をおおいきったら true、戻り始めたら false（後ろのトップページを休ませるため）
   onCoverChange: (covered: boolean) => void
   onClose: () => void
@@ -375,6 +436,10 @@ export default function WorkScreen({ reduced, soundOn, onSoundChange, onCoverCha
   const sky = useSky(now, scene)
   const lamp = lampAt(now)
   const dot = useDotSize()
+  const upright = useSyncExternalStore(watchUpright, isUpright)
+  const muted = !soundOn || volume === 0
+  // 宝箱と、戻るときの音も、下げたぶんだけ小さくする
+  const effectLevel = siteVolume > 0 ? Math.min(1, volume / siteVolume) : 1
   const [phase, setPhase] = useState<'loading' | 'shown' | 'greeting' | 'leaving'>('loading')
   const [lines] = useState(shuffledWorkLines)
   const [spoken, setSpoken] = useState(0)
@@ -430,10 +495,10 @@ export default function WorkScreen({ reduced, soundOn, onSoundChange, onCoverCha
   // 宝箱をもらったら、音とお祝いの表示
   useEffect(() => {
     if (!won) return
-    playWorkTreasureSound(soundOn)
+    playWorkTreasureSound(!muted, effectLevel)
     const timer = window.setTimeout(clearWon, WON_MS)
     return () => window.clearTimeout(timer)
-    // soundOn が途中で変わっても、鳴らし直さない
+    // 音の有無や音量が途中で変わっても、鳴らし直さない
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [won, clearWon])
 
@@ -474,9 +539,9 @@ export default function WorkScreen({ reduced, soundOn, onSoundChange, onCoverCha
   const leave = useCallback(() => {
     if (phase === 'loading') onClose()
     if (phase !== 'shown') return
-    playWorkScreenReturnSound(soundOn, 0.05)
+    playWorkScreenReturnSound(!muted, 0.05, effectLevel)
     setPhase('greeting')
-  }, [phase, soundOn, onClose])
+  }, [phase, muted, effectLevel, onClose])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
@@ -493,7 +558,7 @@ export default function WorkScreen({ reduced, soundOn, onSoundChange, onCoverCha
     <div
       ref={screen}
       tabIndex={-1}
-      className={`work-screen is-${phase} is-${scene.place}${nextScene ? ' is-changing' : ''}${won ? ' is-won' : ''}${reduced ? ' is-still' : ''}`}
+      className={`work-screen is-${phase} is-${scene.place}${nextScene ? ' is-changing' : ''}${won ? ' is-won' : ''}${reduced ? ' is-still' : ''}${upright ? ' is-upright' : ''}`}
       data-scene={scene.id}
       style={{ '--dot': `${dot}px`, '--fade-in': `${FADE_IN_MS}ms`, '--dissolve': `${DISSOLVE_MS}ms`, '--curtain': `${CURTAIN_MS}ms`, '--sky-top': scene.place === 'stage' ? '#120a28' : sky.top, '--sky-floor': floor } as CSSProperties}
       role="dialog"
@@ -547,10 +612,14 @@ export default function WorkScreen({ reduced, soundOn, onSoundChange, onCoverCha
       {won && <TreasureWon key={won} tier={won} />}
       <div className="ws-buttons">
         <button ref={sceneButton} type="button" className="ws-button is-scene" aria-haspopup="dialog" aria-expanded={picking} onClick={() => setPicking(true)}><i aria-hidden="true">♪</i>場面を変える</button>
-        <button type="button" className={`ws-button is-sound${soundOn ? '' : ' is-muted'}`} aria-label={soundOn ? 'ミュート' : 'ミュート解除'} onClick={() => onSoundChange(!soundOn)}>
-          <SpeakerIcon on={soundOn} />
-          <span>{soundOn ? 'ミュート' : 'ミュート解除'}</span>
-        </button>
+        <div className={`ws-sound${muted ? ' is-muted' : ''}`} role="group" aria-label="音">
+          {/* 音量を 0 まで下げてから解除したときは、サイトの設定の音量で鳴らす */}
+          <button type="button" className="ws-button is-sound" aria-label={muted ? 'ミュート解除' : 'ミュート'} onClick={() => onSoundChange(muted, volume || siteVolume || DEFAULT_BGM_VOLUME)}>
+            <SpeakerIcon look={muted ? 'off' : volume < 40 ? 'low' : 'on'} />
+            <span>{muted ? 'ミュート解除' : 'ミュート'}</span>
+          </button>
+          <VolumeSlider volume={volume} muted={muted} upright={upright} onChange={(next) => onSoundChange(next > 0, next)} />
+        </div>
         <button type="button" className="ws-button is-return" onClick={leave}><i aria-hidden="true">←</i>トップページに戻る</button>
       </div>
       {picking && phase === 'shown' && <ScenePicker current={nextScene ?? scene} onPick={pickScene} onClose={closePicker} />}
