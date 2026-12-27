@@ -11,7 +11,7 @@
 // - 1回のオープニングごとに createOpeningAudioSession() を作り、画面を閉じるときに dispose() する
 //   （React の StrictMode で effect が2回走っても、二重に鳴らない・閉じたあとに鳴り続けない）。
 import { siteUrl } from '@/lib/site-root'
-import { bgmOutputGain, normalizeBgmVolume } from '@/lib/sound'
+import { bgmOutputGain, savedBgmVolume } from '@/lib/sound'
 import { OPENING_BOOKPLATE_AT, OPENING_CLOCK_START, OPENING_NAME_LOOP_OVERLAP, OPENING_NAME_LOOP_SECONDS } from '@/lib/opening-storyboard'
 
 /** オープニングの BGM のラウドネス（LUFS）。作曲側で測った値に合わせて、ここだけを書きかえる。 */
@@ -298,10 +298,10 @@ export function openingAudioContextState(): string {
 
 function readSoundSettings() {
   try {
-    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') as { soundOn?: unknown; bgmVolume?: unknown } | null
-    return { soundOn: saved?.soundOn !== false, bgmVolume: normalizeBgmVolume(saved?.bgmVolume) }
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') as { soundOn?: unknown; bgmVolume?: unknown; bgmVolumeSettled?: unknown } | null
+    return { soundOn: saved?.soundOn !== false, bgmVolume: savedBgmVolume(saved) }
   } catch {
-    return { soundOn: true, bgmVolume: normalizeBgmVolume(undefined) }
+    return { soundOn: true, bgmVolume: savedBgmVolume(null) }
   }
 }
 

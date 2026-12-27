@@ -23,9 +23,11 @@
 
   const create = ({ base, loops, cue, effects = {}, toggle, loopLength = LOOP_LEN }) => {
     const settings = readSettings()
-    const volume = typeof settings.bgmVolume === 'number' && Number.isFinite(settings.bgmVolume)
-      ? Math.min(100, Math.max(0, settings.bgmVolume))
+    const savedVolume = typeof settings.bgmVolume === 'number' && Number.isFinite(settings.bgmVolume)
+      ? Math.round(Math.min(100, Math.max(0, settings.bgmVolume)))
       : DEFAULT_BGM_VOLUME
+    // 勝手に上がっていた音量は 57 として流す（src/lib/sound.ts の savedBgmVolume と同じ決まり）
+    const volume = settings.bgmVolumeSettled !== true && (savedVolume === 100 || savedVolume % 5 !== 0) ? DEFAULT_BGM_VOLUME : savedVolume
     let enabled = settings.soundOn !== false
     let unlocked = false
     let ctx = null

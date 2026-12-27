@@ -43,7 +43,7 @@ import type { EchoRebelTypeId } from './lib/echo-art'
 import { isEchoRebelType, normalizeEchoAsset, preloadEchoArt, randomEchoAsset, randomEchoRebelType } from './lib/echo-art'
 import type { FinancialEchoVitalityReaction } from './lib/echo'
 import { EchoNameContext } from './lib/echo-name'
-import { DEFAULT_BGM_VOLUME, DEFAULT_SANCTUARY_BGM_CHOICE, migrateBgmVolume, normalizeBgmVolume, normalizeSanctuaryBgmChoice, playSceneJourneySound, resumeBackgroundAudio, syncLearningBookBgm, syncSanctuaryBgm, updateBgmVolume } from './lib/sound'
+import { DEFAULT_BGM_VOLUME, DEFAULT_SANCTUARY_BGM_CHOICE, normalizeBgmVolume, normalizeSanctuaryBgmChoice, playSceneJourneySound, resumeBackgroundAudio, savedBgmVolume, syncLearningBookBgm, syncSanctuaryBgm, updateBgmVolume } from './lib/sound'
 import type { SanctuaryBgmChoice } from './lib/sound'
 import type { SanctuaryTheme } from './lib/sanctuary'
 
@@ -99,6 +99,8 @@ type SavedPrototype = {
   motionPreference: MotionPreference
   soundOn: boolean
   bgmVolume: number
+  // BGM 音量を初期値にそろえ終えた印（lib/sound.ts の savedBgmVolume）
+  bgmVolumeSettled?: true
   // トップページで流す曲（'auto'：おまかせ）
   sanctuaryBgmChoice: SanctuaryBgmChoice
   sanctuaryTheme: SanctuaryTheme
@@ -388,7 +390,7 @@ function loadPrototype(): SavedPrototype {
           dragonGivenBookIds,
           motionPreference: parsed.motionPreference === 'reduced' ? 'reduced' : 'full',
           soundOn: parsed.soundOn !== false,
-          bgmVolume: migrateBgmVolume(parsed.bgmVolume),
+          bgmVolume: savedBgmVolume(parsed),
           sanctuaryBgmChoice: normalizeSanctuaryBgmChoice(parsed.sanctuaryBgmChoice),
           sanctuaryTheme: isSanctuaryTheme(parsed.sanctuaryTheme) ? parsed.sanctuaryTheme : 'night',
           adminMode: parsed.adminMode === true,
@@ -928,7 +930,7 @@ export default function App() {
         evolved: evolutionStage > 0,
         evolutionStage, evolutionForm, eggReceived, dragonCompanion,
         dragonAct2Stage, dragonPendingBookId, dragonVitality, dragonGivenBookIds,
-        motionPreference, soundOn, bgmVolume, sanctuaryBgmChoice, sanctuaryTheme, adminMode,
+        motionPreference, soundOn, bgmVolume, bgmVolumeSettled: true, sanctuaryBgmChoice, sanctuaryTheme, adminMode,
         echoCustomName, financialEchoVitality,
         financialEchoLastLearningAt, financialEchoRecentGenres, financialEchoAppliedDecayHours,
         echoRebelType, echoAdolescentAsset, echoVitalityAllFormsSince,
@@ -1342,6 +1344,7 @@ export default function App() {
         motionPreference,
         soundOn,
         bgmVolume,
+        bgmVolumeSettled: true,
         sanctuaryBgmChoice,
         sanctuaryTheme,
         adminMode,

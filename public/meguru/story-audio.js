@@ -13,20 +13,14 @@
   let sandstormWanted = false
   // 物語シーンのBGMの基準音量（0.34。2026年12月：30%下げたあと、全体を倍にした）
   const BGM_LEVEL = 0.34 * 1.4
-  const BGM_VOLUME_BOOST_KEY = 'meguru-bgm-volume-boost-v1'
   const EFFECT_VOLUME_LEGACY_KEY = 'meguru-effect-volume-legacy-v1'
   const BGM_FADE_IN_MS = 1100
 
-  function migrateBgmVolume(value, effectVolume, hasSavedVolume) {
-    if (!hasSavedVolume) return value
-    try {
-      if (localStorage.getItem(BGM_VOLUME_BOOST_KEY) === 'true') return value
-      if (!localStorage.getItem(EFFECT_VOLUME_LEGACY_KEY)) localStorage.setItem(EFFECT_VOLUME_LEGACY_KEY, String(Math.round(effectVolume * 100)))
-      localStorage.setItem(BGM_VOLUME_BOOST_KEY, 'true')
-    } catch {
-      return value
-    }
-    return Math.min(1, Math.round(value * 150) / 100)
+  // 保存されている BGM 音量（0〜100）。勝手に上がっていた値を 57 に戻す決まりは、src/lib/sound.ts の savedBgmVolume と同じ
+  function savedBgmVolume(saved) {
+    if (typeof saved.bgmVolume !== 'number' || !Number.isFinite(saved.bgmVolume)) return 57
+    const volume = Math.round(Math.min(100, Math.max(0, saved.bgmVolume)))
+    return saved.bgmVolumeSettled !== true && (volume === 100 || volume % 5 !== 0) ? 57 : volume
   }
 
   function soundSettings() {
@@ -36,15 +30,9 @@
       saved = JSON.parse(localStorage.getItem('meguru-echo-prototype-v1') || '{}')
       effectVolume = Number(localStorage.getItem(EFFECT_VOLUME_LEGACY_KEY)) / 100 || (typeof saved.bgmVolume === 'number' ? Math.max(0, Math.min(1, saved.bgmVolume)) : 0.72)
     } catch { /* 保存できない環境でも、既定の効果音は維持する。 */ }
-    const hasSavedVolume = typeof saved.bgmVolume === 'number' && Number.isFinite(saved.bgmVolume)
-    const volume = hasSavedVolume ? Math.max(0, Math.min(1, saved.bgmVolume / 100)) : 0.57
-    const migratedVolume = migrateBgmVolume(volume, effectVolume, hasSavedVolume)
-    if (migratedVolume !== volume) {
-      try { localStorage.setItem('meguru-echo-prototype-v1', JSON.stringify({ ...saved, bgmVolume: Math.round(migratedVolume * 100) })) } catch { /* 現在の再生には影響しない。 */ }
-    }
     return {
       enabled: saved.soundOn !== false,
-      volume: migratedVolume,
+      volume: savedBgmVolume(saved) / 100,
       effectVolume,
     }
   }

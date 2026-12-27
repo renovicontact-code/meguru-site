@@ -3,28 +3,21 @@ import bookTakeUrl from '../assets/audio/book-take.mp3'
 import bookPageTurnUrl from '../assets/audio/book-page-turn.mp3'
 
 export const DEFAULT_BGM_VOLUME = 57
-const BGM_VOLUME_BOOST_KEY = 'meguru-bgm-volume-boost-v1'
-const EFFECT_VOLUME_LEGACY_KEY = 'meguru-effect-volume-legacy-v1'
 
 export function normalizeBgmVolume(value: unknown) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_BGM_VOLUME
   return Math.round(Math.min(100, Math.max(0, value)))
 }
 
-// 既存のBGM設定だけを一度1.5倍にする。効果音の音量は別キーに保持し、倍率は重ねない。
-export function migrateBgmVolume(value: unknown) {
-  const hasSavedVolume = typeof value === 'number' && Number.isFinite(value)
-  const normalized = normalizeBgmVolume(value)
-  try {
-    if (localStorage.getItem(BGM_VOLUME_BOOST_KEY) === 'true') return normalized
-    if (!localStorage.getItem(EFFECT_VOLUME_LEGACY_KEY)) {
-      localStorage.setItem(EFFECT_VOLUME_LEGACY_KEY, String(hasSavedVolume ? normalized : 72))
-    }
-    localStorage.setItem(BGM_VOLUME_BOOST_KEY, 'true')
-  } catch {
-    return normalized
-  }
-  return hasSavedVolume ? Math.min(100, Math.round(normalized * 1.5)) : normalized
+// 保存されている BGM 音量を読む。
+// 以前の「前からの音量を1.5倍にする」処理は、端末やブラウザごとに1回ずつ働き、57 → 86 → 100 と勝手に上がっていたので、2026年12月になくした。
+// 上がってしまった音量は、一度だけ初期値の 57 に戻す（印：bgmVolumeSettled。App.tsx が保存する）。
+// 設定のつまみは 5 きざみなので、5 の倍数の値は本人が選んだものとしてそのまま使う（100 は、勝手に上がった値と見分けられないので戻す）。
+// 同じ決まり：public/meguru/story-audio.js・public/video-learning/background-bgm.js・public/ceremony/ceremony-audio.js
+export function savedBgmVolume(saved: { bgmVolume?: unknown; bgmVolumeSettled?: unknown } | null | undefined) {
+  const volume = normalizeBgmVolume(saved?.bgmVolume)
+  if (saved?.bgmVolumeSettled === true) return volume
+  return volume === 100 || volume % 5 !== 0 ? DEFAULT_BGM_VOLUME : volume
 }
 
 // サイト全体のBGMの出力倍率。音量設定のスライダーの値はそのままで、実際の音だけを変える。

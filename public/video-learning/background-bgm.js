@@ -50,9 +50,11 @@
     let saved = {}
     try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {} } catch { /* 既定の設定で流す */ }
     const volume = typeof saved.bgmVolume === 'number' && Number.isFinite(saved.bgmVolume)
-      ? Math.min(100, Math.max(0, saved.bgmVolume))
+      ? Math.round(Math.min(100, Math.max(0, saved.bgmVolume)))
       : DEFAULT_VOLUME
-    return { enabled: saved.soundOn !== false, volume: volume / 100 }
+    // 勝手に上がっていた音量は 57 として流す（src/lib/sound.ts の savedBgmVolume と同じ決まり）
+    const raised = saved.bgmVolumeSettled !== true && (volume === 100 || volume % 5 !== 0)
+    return { enabled: saved.soundOn !== false, volume: (raised ? DEFAULT_VOLUME : volume) / 100 }
   }
 
   // iPhone・iPad の Safari は <audio> の volume を変えられないため、Web Audio の音量で調整する。
