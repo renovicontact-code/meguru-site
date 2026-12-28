@@ -476,7 +476,7 @@
 
   function populatePageEditor() {
     if (!learningContent) return
-    pageTitleText.textContent = learningContent.title
+    pageTitleText.textContent = learningContent.displayTitle || learningContent.title
     window.MeguruLearningPages.renderClozeBody(pageBody, learningContent.body, 1, learningContent.clozePhrases)
   }
 

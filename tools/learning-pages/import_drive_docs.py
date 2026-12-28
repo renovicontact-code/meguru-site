@@ -31,7 +31,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 # 物語の最初の学びのページ。中身は public/meguru/learning-pages.js の DEFAULT_BOOK（付箋の言葉つき）を使うので、ファイルは作らない
 INITIAL_BOOK_ID = 'ECHO-V1201818908-01'
-IMPORTED_AT = '2026-12-26'
+IMPORTED_AT = '2026-12-28'
 # 管理表で、サイトに載せるページを決める列
 REFLECT_COLUMN = 'サイト反映'
 REFLECTED, NOT_REFLECTED = '反映済み', '未反映'
