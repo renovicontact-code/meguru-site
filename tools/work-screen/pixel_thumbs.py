@@ -1,7 +1,7 @@
 """作業用画面の「場面を変える」に並べる、小さな見本の絵（横 96 × 縦 68 ドット。エコーに合わせて 1 ドットを 2 × 2 に分ける）を、できあがった絵を重ねて作る。
   python3 tools/work-screen/pixel_thumbs.py <絵のフォルダ（public/work-screen）>
 相棒ごとの絵（絵のフォルダの中の forest・animal・dragon・spirit・egg）の見本も、それぞれのフォルダに作る
-pixel_from_art.py・pixel_garden.py・pixel_rooms.py の絵を作り直したら、これも作り直す
+pixel_echo.py・pixel_garden.py・pixel_rooms.py の絵を作り直したら、これも作り直す
 """
 import sys
 from pathlib import Path

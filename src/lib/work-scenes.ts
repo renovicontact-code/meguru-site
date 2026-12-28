@@ -1,5 +1,5 @@
 // 作業用画面の場面。「場面を変える」ボタンで選ぶと、エコーのしていることと背景が切り替わる（選んだ場面はこの端末に覚えておく）。
-// 絵は tools/work-screen/pixel_from_art.py（エコー）・pixel_rooms.py（背景）・pixel_thumbs.py（見本）で描いて public/work-screen/ に置いている。
+// 絵は tools/work-screen/pixel_echo.py（相棒）・pixel_rooms.py（背景）・pixel_thumbs.py（見本）で描いて public/work-screen/ に置いている。
 // BGM はまだ切り替えない（どの場面でもトップページの曲のまま）。場面ごとの曲が届いたら、ここに曲を足す
 
 export type WorkSceneId = 'walk' | 'muscle' | 'training' | 'running' | 'reading' | 'study'
@@ -23,7 +23,7 @@ export const WORK_SCENES: readonly WorkScene[] = [
   { id: 'walk', name: 'おさんぽ', place: 'garden' },
   {
     id: 'muscle', name: '筋トレ', place: 'room', floor: ['#4a4f6b', '#1a1d3d'],
-    // バーベルをおなかの前でかまえる → 力をこめて引き上げる → あごの下で止める → 下ろす
+    // 床のバーベルをにぎる → 力をこめて持ち上げる → 頭の上で、にっこり → 下ろす
     act: { cells: 14, steps: [[0, 520], [1, 160], [2, 380], [3, 110], [4, 150], [5, 150], [6, 190], [7, 190], [8, 190], [9, 620], [10, 130], [11, 130], [12, 150], [13, 230]] },
   },
   { id: 'training', name: 'トレーニング', place: 'stage', floor: ['#1a1036', '#1a1036'], act: { cells: 10, steps: each(range(0, 9), 62) } },

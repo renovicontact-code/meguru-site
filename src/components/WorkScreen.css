@@ -16,7 +16,7 @@
   --type: clamp(15px, calc(4.4 * var(--dot)), 26px); /* 文字の大きさ */
   --step-time: .96s; /* 8 コマで 1 周。地面はその間に 16 ドット流れる */
   --rise: 0; /* 空と山を持ち上げる高さ（部屋では、窓から地平線が見えるように） */
-  --head: 90; /* 相棒のいちばん上（角・葉っぱ・縄などを含む）の高さ。この上に時計や吹き出しを置く */
+  --head: 80; /* 相棒のいちばん上（角・葉っぱ・縄などを含む）の高さ。この上に時計や吹き出しを置く */
   --side: 47; /* エコーの真ん中から、横の吹き出しまで */
   position: fixed;
   inset: 0;
@@ -30,10 +30,10 @@
 }
 .work-screen:focus { outline: none; }
 .work-screen.is-room { --rise: 58; }
-.work-screen[data-scene='muscle'] { --head: 92; --side: 50; }
-.work-screen[data-scene='training'] { --head: 98; }
-.work-screen[data-scene='running'] { --head: 93; }
-.work-screen[data-scene='reading'] { --head: 94; }
+.work-screen[data-scene='muscle'] { --head: 94; --side: 52; }
+.work-screen[data-scene='training'] { --head: 96; }
+.work-screen[data-scene='running'] { --head: 84; }
+.work-screen[data-scene='reading'] { --head: 88; }
 .work-screen[data-scene='study'] { --head: 102; --side: 62; }
 .work-screen.is-shown { opacity: 1; transition: opacity var(--fade-in) ease; }
 .work-screen.is-greeting { opacity: 1; transition: opacity .3s ease; }
