@@ -31,7 +31,7 @@ export const ECHO_REBEL_TYPES: Record<EchoRebelTypeId, { form: GenreId; name: st
   genjuu: { form: 'human', name: 'げんじゅう獣' },
   marumoko: { form: 'human', name: 'まるもこ獣' },
   ryujin: { form: 'relationship', name: 'りゅうじんドラゴン' },
-  hireshippo: { form: 'relationship', name: 'ひれしっぽドラゴン' },
+  hireshippo: { form: 'relationship', name: 'ワイバーンドラゴン' },
   tsuno: { form: 'relationship', name: 'つのドラゴン' },
   genso: { form: 'experience', name: 'げんそ精霊' },
   kamen: { form: 'experience', name: '仮面精霊' },

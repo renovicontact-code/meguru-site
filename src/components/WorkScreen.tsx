@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
 import { siteUrl } from '@/lib/site-root'
 import { useWorkTreasure } from '@/hooks/use-work-treasure'
@@ -367,26 +367,36 @@ function TreasureWon({ tier }: { tier: TreasureTier }) {
 }
 
 // 場面・キャラをえらぶ小さな窓
-type PickerItem = { id: string; name: string; image: string }
+type PickerItem = { id: string; name: string; image: string; group?: string }
 function Picker({ title, tag, notes, items, current, onPick, onClose }: { title: string; tag?: string; notes?: readonly string[]; items: readonly PickerItem[]; current: string; onPick: (id: string) => void; onClose: () => void }) {
+  const card = useRef<HTMLDivElement>(null)
   const chosen = useRef<HTMLButtonElement>(null)
-  useEffect(() => { chosen.current?.focus({ preventScroll: true }) }, [])
+  useEffect(() => {
+    const [box, button] = [card.current, chosen.current]
+    button?.focus({ preventScroll: true })
+    // 窓の中に入りきらないときは、いま選んでいるものが見えるところまで送る
+    if (box && button) box.scrollTop += button.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - button.offsetHeight) / 2
+  }, [])
   return (
     <div className="ws-picker" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div className="ws-picker-card" role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={card} className="ws-picker-card" role="dialog" aria-modal="true" aria-label={title}>
         <div className="ws-picker-head">
           <h2>{title}{tag && <small>{tag}</small>}</h2>
           <button type="button" onClick={onClose}>とじる</button>
         </div>
         {notes && <p className="ws-picker-note">{notes.map((note) => <span key={note}>{note}</span>)}</p>}
-        <div className="ws-picker-list">
-          {items.map((item) => {
+        <div className={`ws-picker-list${items.length > 6 ? ' is-many' : ''}`}>
+          {items.map((item, index) => {
             const picked = item.id === current
             return (
-              <button key={item.id} ref={picked ? chosen : undefined} type="button" aria-pressed={picked} onClick={() => onPick(item.id)}>
-                <img src={item.image} alt="" draggable={false} />
-                <span>{item.name}</span>
-              </button>
+              <Fragment key={item.id}>
+                {item.group && item.group !== items[index - 1]?.group && <h3>{item.group}</h3>}
+                <button ref={picked ? chosen : undefined} type="button" aria-pressed={picked} onClick={() => onPick(item.id)}>
+                  <img src={item.image} alt="" width={192} height={152} draggable={false} />
+                  {/* 長い名前は「りゅうじん／ドラゴン」のように、区切りのよいところで折り返す */}
+                  <span>{item.name.split(/(?=ドラゴン$)/).map((part, at) => <Fragment key={part}>{at > 0 && <wbr />}{part}</Fragment>)}</span>
+                </button>
+              </Fragment>
             )
           })}
         </div>
@@ -663,7 +673,7 @@ export default function WorkScreen({ companion: ownCompanion, canSwitch, reduced
           title="キャラをえらぶ"
           tag="管理者用"
           notes={['見た目だけが変わり、記録は変わりません。', `いまの相棒：${WORK_COMPANIONS.find(({ id }) => id === ownCompanion)?.name}`]}
-          items={WORK_COMPANIONS.map(({ id, name }) => ({ id, name, image: friendArt(id, 'thumb-walk') }))}
+          items={WORK_COMPANIONS.map(({ id, name, group }) => ({ id, name, group, image: friendArt(id, 'thumb-front') }))}
           current={target.companion}
           onPick={(id) => change({ companion: WORK_COMPANIONS.find((item) => item.id === id)?.id })}
           onClose={closePicker}

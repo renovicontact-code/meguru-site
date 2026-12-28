@@ -1,25 +1,27 @@
 import { siteUrl } from '@/lib/site-root'
 import type { GenreId } from './data'
-import { ECHO_FORM_ART, echoVitalityLevel } from './echo-art'
+import { ECHO_FORM_ART, ECHO_REBEL_TYPES, echoVitalityLevel, isEchoRebelType } from './echo-art'
+import type { EchoRebelTypeId } from './echo-art'
 import { dragonVitalityAppearance } from './sanctuary'
 import type { DragonVitalityBand } from './sanctuary'
 
 // 「ひとりの時間」の絵（Google Drive の「オフの時」のイラスト）。
 // サイトを閉じて、また開いたときに、エコーがひとりで過ごしていた姿を見せる。ふれると、いつもの絵に戻り、その絵に合わせた一言を話す。
 //   public/echo-art/off/<相棒>-<段階>-<番号>.webp（tools/echo-art/off_time.py で変換）
-//   相棒：first＝はじめのドラゴン、forest・animal・dragon・spirit＝幼児期の4種類（反抗期・思春期と卵には、まだ絵がない）
-//   段階：はじめのドラゴンは生命力の範囲（100／76-99／51-75／26-50）、幼児期は 1（76〜100）・2（51〜75）・3（26〜50）
+//   相棒：first＝はじめのドラゴン、forest・animal・dragon・spirit＝幼児期の4種類、kodachi など＝反抗期の12タイプ（思春期と卵には、まだ絵がない）
+//   段階：はじめのドラゴンは生命力の範囲（100／76-99／51-75／26-50）、幼児期と反抗期は 1（76〜100）・2（51〜75）・3（26〜50）
 // 生命力25％以下は、Drive でも「通常と共通」なので、いつもの絵のまま（言葉も「…」のまま）。
 
-const OFF_COMPANIONS = ['first', 'forest', 'animal', 'dragon', 'spirit'] as const
-export type OffCompanion = typeof OFF_COMPANIONS[number]
+const INFANTS = ['forest', 'animal', 'dragon', 'spirit'] as const
+export type OffCompanion = 'first' | typeof INFANTS[number] | EchoRebelTypeId
+const OFF_COMPANIONS: readonly OffCompanion[] = ['first', ...INFANTS, ...Object.keys(ECHO_REBEL_TYPES) as EchoRebelTypeId[]]
 export type OffTime = { who: OffCompanion; pose: number }
 export type OffTimeArt = { src: string; alt: string; lines: readonly string[] }
 
 type Scene = { doing: string; lines: readonly [string, string, string] }
 
-// 幼児期の一言は、4種類で同じ（同じエコーの言葉なので）。体のつくりにはふれず、相手を「君」と呼ぶ（companion-lines.ts と同じ決まり）
-const INFANT_SCENES: Record<1 | 2 | 3, readonly Scene[]> = {
+// 孵化したあとの一言は、幼児期の4種類も反抗期の12タイプも同じ（同じエコーの言葉で、絵の並びも同じなので）。体のつくりにはふれず、相手を「君」と呼ぶ（companion-lines.ts と同じ決まり）
+const ECHO_SCENES: Record<1 | 2 | 3, readonly Scene[]> = {
   // 76〜100：元気いっぱい
   1: [
     { doing: '伸びをしている', lines: [
@@ -324,11 +326,14 @@ const FIRST_SCENES: Record<Exclude<DragonVitalityBand, '0-25'>, readonly Scene[]
   ],
 }
 
-// 「ひとりの時間」の絵がある相棒か（ないときは null：卵、反抗期・思春期、生命力25％以下）
-export function offTimeCompanion({ stage, form, firstDragon, vitality }: { stage: number; form: GenreId; firstDragon: boolean; vitality: number }): OffCompanion | null {
+// 「ひとりの時間」の絵がある相棒か（ないときは null：卵、思春期、生命力25％以下）
+export function offTimeCompanion({ stage, form, rebelType, firstDragon, vitality }: { stage: number; form: GenreId; rebelType?: EchoRebelTypeId | null; firstDragon: boolean; vitality: number }): OffCompanion | null {
   if (!(vitality > 25)) return null
   if (firstDragon) return 'first'
-  return stage === 1 ? (ECHO_FORM_ART[form] ?? ECHO_FORM_ART.financial).infant as OffCompanion : null
+  const art = ECHO_FORM_ART[form] ?? ECHO_FORM_ART.financial
+  if (stage === 1) return art.infant as OffCompanion
+  // タイプが決まっていない古い保存データでは、いつもの絵（echoArt）と同じく、最初の候補にする
+  return stage === 2 ? (isEchoRebelType(rebelType, form) ? rebelType : art.types[0]) : null
 }
 
 // いまの生命力の段階に合う絵と、その絵のセリフ。生命力の段階が変わっていたら、その段階の絵になる
@@ -341,10 +346,10 @@ export function offTimeArt({ who, pose }: OffTime, vitality: number, name = 'エ
     level = band
     scenes = FIRST_SCENES[band]
   } else {
-    const infantLevel = echoVitalityLevel(vitality)
-    if (infantLevel === 4) return null
-    level = String(infantLevel)
-    scenes = INFANT_SCENES[infantLevel]
+    const echoLevel = echoVitalityLevel(vitality)
+    if (echoLevel === 4) return null
+    level = String(echoLevel)
+    scenes = ECHO_SCENES[echoLevel]
   }
   const index = pose % scenes.length
   return {

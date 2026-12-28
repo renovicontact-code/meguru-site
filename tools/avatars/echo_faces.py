@@ -17,8 +17,8 @@ SIZE = 256
 
 INFANT = {'forest': (46, 50, 62), 'animal': (64, 45, 66), 'dragon': (50, 40, 70), 'spirit': (49, 48, 62)}
 REBEL = {
-    'genjuu': (56, 36, 58), 'genso': (57, 39, 62), 'hana': (55, 42, 56), 'hireshippo': (37, 43, 52), 'hoshi': (40, 36, 54), 'kamen': (62, 38, 52),
-    'kodachi': (58, 42, 58), 'marumoko': (56, 36, 62), 'moujuu': (71, 34, 58), 'mushi': (56, 34, 44), 'ryujin': (58, 29, 50), 'tsuno': (41, 37, 56),
+    'genjuu': (56, 36, 58), 'genso': (57, 39, 62), 'hana': (55, 42, 56), 'hireshippo': (81, 38, 46), 'hoshi': (40, 36, 54), 'kamen': (62, 38, 52),
+    'kodachi': (58, 42, 58), 'marumoko': (56, 36, 62), 'moujuu': (71, 34, 58), 'mushi': (56, 34, 44), 'ryujin': (53, 27, 54), 'tsuno': (41, 37, 56),
 }
 ADOLESCENT = {
     'genjuu-experience': (75, 49, 48), 'genjuu-financial': (45, 36, 46), 'genjuu-human': (58, 29, 36), 'genjuu-relationship': (75, 29, 42),

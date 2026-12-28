@@ -2,7 +2,7 @@
 
     python3 tools/work-screen/pixel_echo.py <絵のフォルダ（public）> [相棒の名前 …]
 
-絵は pixel_friends.py。1 マスは、背景のドットの 2 × 2 個分。"""
+絵は pixel_friends.py（はじめのドラゴン・卵・幼児期）と pixel_rebels.py（反抗期）。1 マスは、背景のドットの 2 × 2 個分。"""
 import math
 import os
 import sys
@@ -10,7 +10,11 @@ import sys
 import numpy as np
 from PIL import Image
 
-from pixel_friends import EDGE, EYES, FRIENDS, HEART, HEART_PAL, MOUTHS, Egg, art
+from pixel_friends import EDGE, EYES, HEART, HEART_PAL, MOUTHS, Egg, art
+from pixel_friends import FRIENDS as INFANTS
+from pixel_rebels import REBELS
+
+FRIENDS = {**INFANTS, **REBELS}
 
 CELL = 4                 # 1 マスを、画像の何ピクセルにするか
 WALK = (44, 36, 34)      # 幅・高さ・地面（マス）
@@ -86,6 +90,9 @@ def face(d, me, x, y, look, eye, mouth, band=None):
         near = 1 if look and i else 0           # 横を向くと、奥の目が少し寄る
         wide = 0 if kind in ('open', 'down') else 1
         d.put(EYES[kind], x + ex + go - near - wide, ey, pal, edge=None)
+        if me.brow and eye in ('open', 'down'):  # 眉は、外側が高い
+            for k, up in ((-1, 2), (0, 2), (1, 1)):
+                d.dot(x + ex + go - near + (k if i == 0 else 1 - k), ey - up, me.brow)
     for cx in me.cheeks:
         for i in (0, 1):
             d.dot(x + cx + go - (1 if look and cx > 9 else 0) + i, y + me.cheek_y, me.pal['q'])
@@ -115,6 +122,12 @@ def arm(d, me, s, x, top, hand, wide=0):
     d.cells(cells)
 
 
+def hang(me, swing=0, up=0):
+    """うでを下ろしたときの、左右の手の位置。swing … 前後にふるずれ"""
+    rx, ry = me.rest
+    return (-rx + swing, -ry - up), (rx - 2 + swing, -ry - up)
+
+
 def stand(d, me, x, t=0, look=False, hop=0, low=0, feet=((-4, 0), (1, 0)), hands=None, eye='open', mouth='smile', band=None, over=False, hold=None, nod=0, sit=False, paws=False, bare=False):
     """立っている（すわっている）相棒を描く。
     hop … 地面からの高さ、low … 腰を落とす高さ、feet … 左右の足の (横の位置, 上げる高さ)、hands … 左右の手の位置（体の真ん中・足もとから）
@@ -127,19 +140,19 @@ def stand(d, me, x, t=0, look=False, hop=0, low=0, feet=((-4, 0), (1, 0)), hands
     head_y = top + me.neck - len(me.head) + nod
     me.behind(d, x, top, t, look)
     if ghost:
-        d.put(body, x - 5, base - 8 + low, me)
+        d.put(body, x + me.body_x, base - 8 + low, me)
     else:
         if not sit:
             for fx, up in feet:
                 d.put(FOOT, x + fx, base - 2 - up, me)
-        d.put(body[:len(body) - low] if low else body, x - 5, top, me)
+        d.put(body[:len(body) - low] if low else body, x + me.body_x, top, me)
         if not sit:
             for fx, up in feet:
                 d.put(FOOT, x + fx, base - 2 - up, me)
         else:
             d.put(['HHH', 'HHH'], x - 6, base - 2, me)
             d.put(['HHH', 'HHH'], x + 3, base - 2, me)
-    hands = hands or ((-7, -4), (5, -4))
+    hands = hands or hang(me)
     place = [(x + hx, base + hy) for hx, hy in hands]
 
     def arms():
@@ -183,13 +196,13 @@ def crawl(d, me, x, t=0, hop=0, legs=(0, 0, 0, 0), lift=(0, 0, 0, 0), eye='open'
     base = d.ground - hop
     me.base = base - 1
     top = base - 8
-    d.put(me.tail[t % 2], x - (21 if isinstance(me, FRIENDS['animal']) else 20), base - 13, me, flip=isinstance(me, FRIENDS['first']))
+    d.put(me.tail[t % 2], x + me.trot[0], base - 13, me, flip=me.trot[1])
     if hasattr(me, 'wing'):
         d.put(me.wing[t % 2], x - 13, base - 22, me)
     far = {**me.pal, 'A': me.pal.get('a', me.pal.get('w')), 'W': me.pal.get('a', me.pal.get('w'))}
     for i, at in ((1, -7), (3, 2)):             # 奥の足
         d.put(LEG, x + at + legs[i], base - 3 - lift[i], far)
-    d.put(TRUNK, x - 12, top, me)
+    d.put(me.trunk or TRUNK, x - 12, top, me)
     for i, at in ((0, -11), (2, -2)):           # 手前の足
         d.put(LEG, x + at + legs[i], base - 3 - lift[i], me)
     if hasattr(me, 'wing'):
@@ -197,6 +210,7 @@ def crawl(d, me, x, t=0, hop=0, legs=(0, 0, 0, 0), lift=(0, 0, 0, 0), eye='open'
     head_y = base - 6 - len(me.head) + nod
     me.hat(d, x + 5, head_y, t, True)
     d.put(me.head, x - 5, head_y, me)
+    me.front(d, x + 5, head_y, t, True)
     face(d, me, x - 5, head_y, True, eye, mouth, band)
     return head_y
 
@@ -357,7 +371,7 @@ class Show:
                 else:
                     feet = (((-6, 0), (2, 0)), ((-3, -up), (0, 1)), ((-6, 0), (2, 0)), ((-4, 1), (-1, -up)))[k // 2]
                     swing = (2, 0, -2, 0)[k // 2]
-                    stand(d, self.me, 22, k // 4, True, up, 0, feet, ((-7 + swing, -4), (5 + swing, -4)), eye)
+                    stand(d, self.me, 22, k // 4, True, up, 0, feet, hang(self.me, swing), eye)
                 d.shade(22, 12 - up)
                 out.append(d)
         return out
@@ -389,10 +403,12 @@ class Show:
         """バーベル。棒と手は、いつも体と顔の手前にある（後ろを通すと、首を貫通して見える）。うでは短く見えるように、頭の後ろに隠す。
         at … floor 床（ひざの前）／ face 顔の前を通りすぎるところ ／ brow ひたいの前（目と口は見える）／ top 頭のてっぺん、slip … そこからのずれ（下が +）"""
         me, x = self.me, self.X
+        if at == 'floor':
+            hop -= me.float     # 浮いている相棒も、床のバーベルには下りてきて手を届かせる
         base = d.ground - hop - me.float
         body = base - 8 + low
         head = body + me.neck - len(me.head)
-        y = {'floor': d.ground - 5 - hop, 'face': head + me.eye_y + 3, 'brow': head + me.eye_y - 3, 'top': head + me.crown}[at] + slip
+        y = {'floor': base - 5, 'face': head + me.eye_y + 3, 'brow': head + me.eye_y - 3, 'top': head + me.crown}[at] + slip
         floor = at == 'floor'
         hands = [(x - 9, y), (x + 7, y)] if floor else [(x - 14, y), (x + 12, y)]
 
@@ -465,7 +481,7 @@ class Show:
             else:
                 feet = (((-7, 1), (3, 0)), ((-6, 2), (2, 0)), ((-3, 0), (0, 2)), ((-5, 0), (3, 1)))[step]
                 swing = (3, 1, -3, -1)[step]
-                stand(d, self.me, x, k // 2, True, hop, 0, feet, ((-7 + swing, -5), (5 + swing, -5)), mouth='open', band=k % 2)
+                stand(d, self.me, x, k // 2, True, hop, 0, feet, hang(self.me, swing, 1), mouth='open', band=k % 2)
             if not self.me.float:
                 puff(d, k, x - 13)
             d.shade(x, 13 - hop)
@@ -515,11 +531,11 @@ class Show:
 
         def cell(k, eye='down', mouth='smile', nod=0, bulb=0, hop=0, t=0, write=True, cheer=False):
             d = Dots(SCENE)
-            d.ground -= 12 - me.float
+            d.ground -= 12 - me.float - me.seat
             tip = min(k, 11)
             hands = ((-13, -9), (11, -9)) if cheer else ((-7, -3), (5, -3))
             stand(d, me, self.X, t, hop=hop, hands=hands, eye=eye, mouth=mouth, nod=nod, over=cheer)
-            d.ground += 12 - me.float
+            d.ground += 12 - me.float - me.seat
 
             def paws(at):
                 for px in ([] if cheer else [self.X - 10]) + ([at + 2] if at is not None else []):
@@ -642,7 +658,7 @@ class Roll(Show):
         return cells, [cell(11, lean, 0, hop, False) for lean, hop in ((-2, 0), (0, 2), (2, 0), (0, 2))]
 
 
-NAMES = ('first', 'forest', 'animal', 'dragon', 'spirit', 'egg')
+NAMES = (*FRIENDS, 'egg')
 ACTS = ('muscle', 'training', 'running', 'reading', 'study')
 
 

@@ -934,7 +934,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     }
   }
   // サイトを閉じて、また開いたとき：エコーがひとりで過ごしていた姿（「ひとりの時間」の絵）を見せる。ふれると、いつもの絵に戻る
-  const offCompanion = offTimeCompanion({ stage, form, firstDragon: weakDragonCompanion, vitality: weakDragonCompanion ? dragonVitality : financialVitality })
+  const offCompanion = offTimeCompanion({ stage, form, rebelType, firstDragon: weakDragonCompanion, vitality: weakDragonCompanion ? dragonVitality : financialVitality })
   const [offTime, setOffTime] = useState<OffTime | null>(() => {
     if (offTimePreview !== null && offCompanion) return { who: offCompanion, pose: offTimePreview }
     return openOffTime(vitalityRise ? null : offCompanion)

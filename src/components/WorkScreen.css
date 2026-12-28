@@ -2,7 +2,7 @@
 @font-face {
   /* DotGothic16（SIL Open Font License。public/work-screen/dotgothic16-LICENSE.txt）から、使う字だけを取り出したもの */
   font-family: 'Work Screen Dot';
-  src: url('/work-screen/dotgothic16-work.woff2?v=3') format('woff2');
+  src: url('/work-screen/dotgothic16-work.woff2?v=4') format('woff2');
   font-display: block;
 }
 
@@ -563,7 +563,7 @@
   font: 400 15px / 1.3 'Work Screen Dot', 'Hiragino Sans', sans-serif;
   animation: ws-pop .22s ease both;
 }
-.ws-picker-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; }
+.ws-picker-head { position: sticky; top: -12px; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: -12px 0 0; padding: 12px 0 8px; background: #0c1533; }
 .ws-picker-head h2 { margin: 0; font: inherit; font-size: 17px; }
 .ws-picker-head small { margin-left: .7em; padding: 3px 6px; background: #3b2f6b; color: #e6dcff; font-size: 12px; }
 .ws-picker-note { margin: 0 0 12px; color: #cfd6f5; font-size: .87em; line-height: 1.5; }
@@ -571,17 +571,23 @@
 .ws-picker button { border: 0; border-radius: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
 .ws-picker-head button { min-height: 44px; margin: -6px -4px -6px 0; padding: 0 12px; background: none; color: #f2d28a; }
 .ws-picker-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 3px; }
-.ws-picker-list span { white-space: nowrap; font-size: min(1em, 3.8vw); }
+.ws-picker-list h3 { grid-column: 1 / -1; margin: 6px 0 0; color: #f2d28a; font: inherit; }
+.ws-picker-list h3:first-child { margin-top: 0; }
+.ws-picker-list span { word-break: keep-all; font-size: min(1em, 3.8vw); }
 .ws-picker-list button { display: grid; justify-items: center; gap: 6px; padding: 4px 4px 8px; background: #1b2753; box-shadow: 0 0 0 1px #46528a; }
 .ws-picker-list button[aria-pressed='true'] { background: #f2d28a; color: #2a1a10; box-shadow: 0 0 0 3px #fff0c0; }
 .ws-picker-list img { display: block; width: 96px; max-width: 100%; height: auto; image-rendering: pixelated; }
 @media (hover: hover) { .ws-picker-list button:not([aria-pressed='true']):hover { background: #2a3a74; } }
 @media (min-width: 700px) and (min-height: 600px) {
   .ws-picker-card { padding: 20px; font-size: 18px; }
+  .ws-picker-head { top: -20px; margin-top: -20px; padding-top: 20px; }
   .ws-picker-head h2 { font-size: 21px; }
   .ws-picker-list { gap: 16px; }
   .ws-picker-list img { width: 192px; }
+  .ws-picker-list.is-many img { width: 96px; }
 }
+/* キャラは数が多いので、横に広い画面では 6 つずつ並べる */
+@media (min-width: 640px) { .ws-picker-list.is-many { grid-template-columns: repeat(6, minmax(0, 1fr)); font-size: 14px; } }
 
 @keyframes ws-fade { from { opacity: 0; } }
 @keyframes ws-flow { to { transform: translate3d(calc(-320 * var(--dot)), 0, 0); } }

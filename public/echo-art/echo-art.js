@@ -32,7 +32,7 @@
     genjuu: Object.freeze({ form: 'human', name: 'げんじゅう獣' }),
     marumoko: Object.freeze({ form: 'human', name: 'まるもこ獣' }),
     ryujin: Object.freeze({ form: 'relationship', name: 'りゅうじんドラゴン' }),
-    hireshippo: Object.freeze({ form: 'relationship', name: 'ひれしっぽドラゴン' }),
+    hireshippo: Object.freeze({ form: 'relationship', name: 'ワイバーンドラゴン' }),
     tsuno: Object.freeze({ form: 'relationship', name: 'つのドラゴン' }),
     genso: Object.freeze({ form: 'experience', name: 'げんそ精霊' }),
     kamen: Object.freeze({ form: 'experience', name: '仮面精霊' }),

@@ -92,7 +92,7 @@
 | --- | --- |
 | 森系 | `kodachi` = こだち森、`mushi` = むし森、`hana` = 花森 |
 | 獣系 | `moujuu` = もうじゅう獣、`genjuu` = げんじゅう獣、`marumoko` = まるもこ獣 |
-| ドラゴン系 | `ryujin` = りゅうじんドラゴン、`hireshippo` = ひれしっぽドラゴン、`tsuno` = つのドラゴン |
+| ドラゴン系 | `ryujin` = りゅうじんドラゴン、`hireshippo` = ワイバーンドラゴン、`tsuno` = つのドラゴン |
 | 精霊系 | `genso` = げんそ精霊、`kamen` = 仮面精霊、`hoshi` = 星精霊 |
 
 ## 思春期（絵だけ取り込み済み）
@@ -129,11 +129,12 @@
 | `public/echo-art/adolescent/<タイプ>-<資産>-<段階>.webp` | 思春期 12タイプ × 4資産 × 生命力4段階 |
 | `public/echo-art/<infant・rebel・adolescent>/<上と同じ名前>-smile.webp`・`-think.webp` | 生命力100％の表情（Drive の `05_…_笑顔`・`06_…_考えている表情`）。すみかでエコーにふれたとき、生命力76〜100なら一言に合わせて約3秒この絵になる（問いかけ・考えごとは考えている表情、静かでやさしい一言はいつもの顔のまま、それ以外は笑顔） |
 | `public/meguru/assets/illustrations/dragon-vitality-<51-75・76-99・100-egg>-<表情>.webp` | はじめのドラゴン（孵化する前）にふれたときの表情（Drive「初期ドラゴン」の `めぐるドラゴン_生命力…_<表情>`）。`smile`＝笑顔、`think`＝考えている表情、`open`＝口開け（51〜75％）、`closed`＝口閉じ（76％以上）。いつもの絵と同じ 1351×1164 で、位置もそろえてある。一言との組み合わせは `src/components/Sanctuary.tsx` の `DRAGON_TOUCH_LINES` |
-| `public/echo-art/off/<first・forest・animal・dragon・spirit>-<段階>-<番号>.webp` | 「ひとりの時間」の絵（Drive の「オフの時」。初期ドラゴンと幼児期4種類）。下の「ひとりの時間」を参照 |
-| `public/work-screen/<egg・forest・animal・dragon・spirit>/`（はじめのドラゴンは直下） | スリープモードのドット絵。下の「スリープモードの相棒」を参照 |
+| `public/echo-art/off/<first・幼児期の形態・反抗期のタイプ>-<段階>-<番号>.webp` | 「ひとりの時間」の絵（Drive の「オフの時」。初期ドラゴン・幼児期4種類・反抗期12タイプ）。下の「ひとりの時間」を参照 |
+| `public/work-screen/<egg・幼児期の形態・反抗期のタイプ>/`（はじめのドラゴンは直下） | スリープモードのドット絵。下の「スリープモードの相棒」を参照 |
 | `public/meguru/assets/avatars/echo-art/*.webp` | アバター用の顔の切り抜き（生命力100％の絵から、256px。顔が真ん中にくる位置を `tools/avatars/echo_faces.py` に 1 体ずつ書いてあり、絵を足したときはそこに 1 行足して動かす。一度出会ったエコーは、進化したあとも「アイコン」に選べる：`src/lib/echo-met.ts`、記録はサロンの設定の `met`） |
 
-- Drive の PNG を、長い辺 720px の WebP（品質80）にしてあります。
+- Drive の PNG を、長い辺 720px の WebP にしてあります。反抗期の絵は `tools/echo-art/rebel.py`、「オフの時」の絵は `tools/echo-art/off_time.py` で変換します。
+- 反抗期の絵は 2026-12-28 に Drive の 12 タイプすべて（いつもの絵 72 枚と「オフの時」276 枚）と見比べて、入れ替わっていたドラゴン系 3 タイプの絵を差し替えました。`hireshippo` は、Drive で「ひれしっぽドラゴン」から「ワイバーンドラゴン」に変わりました（保存データで使うので、コード上の名前は元のまま）。
 - 対応表は2つあり、内容をそろえています：
   - React の画面用：`src/lib/echo-art.ts`
   - 静的ページ用：`public/echo-art/echo-art.js`（`window.MeguruEchoArt`）
@@ -144,21 +145,21 @@
 
 - 「また開いた」と数えるとき：タブ・アプリを閉じて開き直した、または 30 分以上離れて戻ってきた（`public/meguru/site-seen.js`）。ふれるまでは、ほかの画面へ行って戻っても同じ絵のまま
 - 絵は開くたびにランダムで、前回と同じ絵は続けて出ない
-- 生命力 25％以下・卵・反抗期・思春期は、専用の絵がないので、いつもの絵のまま
+- 生命力 25％以下・卵・思春期は、専用の絵がないので、いつもの絵のまま
 - 学びのページを与えて生命力が上がるときは、いつもの絵で演出する
-- 一言と絵の対応は `src/lib/echo-off-time.ts`（幼児期の一言は4種類で共通）。絵の変換は `tools/echo-art/off_time.py`
-- 確認用：`/?off=1`〜`?off=10`（`?off=preview` はランダム）に `&companion=first|forest|animal|dragon|spirit&vitality=60` を付けると、その絵で開く（記録は変わらない）
+- 一言と絵の対応は `src/lib/echo-off-time.ts`（孵化したあとの一言は、幼児期4種類と反抗期12タイプで共通）。絵の変換は `tools/echo-art/off_time.py`
+- 確認用：`/?off=1`〜`?off=10`（`?off=preview` はランダム）に `&companion=first|forest|animal|dragon|spirit|kodachi|…|hoshi&vitality=60` を付けると、その絵で開く（記録は変わらない）
 
 ## スリープモードの相棒（ドット絵・2026-12-28 の依頼）
 
-スリープモードには、いまの相棒と同じ姿のドット絵が出ます。卵のときは言葉を出しません。反抗期・思春期のドット絵はまだないので、同じ系統の幼児期の姿で出ます（`src/lib/work-companion.ts`）。
+スリープモードには、何も選ばなければ、いまの相棒と同じキャラクターのドット絵が出ます（はじめのドラゴン・卵・幼児期4種類・反抗期12タイプ）。卵のときは言葉を出しません。思春期のドット絵はまだないので、同じタイプの反抗期の姿で出ます（`src/lib/work-companion.ts`）。
 
 - 絵柄は、たまごっちのような、粒の大きい単純なドット絵（2026-12-28 の訂正の依頼）。細かく描き込まず、見たときに「いまの相棒だ」とわかる特徴（双葉と花・大きな耳・角・とんがり頭と光の輪・虹色の翼）だけを残す
-- 絵は `tools/work-screen/pixel_friends.py` に 1 マス 1 文字で描いてあり、`pixel_echo.py` が部品を 1 マスずつ動かしてコマを作る（まわしたり、縮めたりはしない）。1 マスは背景のドットの 2 × 2 個分
-- 作り直したら `tools/work-screen/pixel_thumbs.py`（「場面を変える」の見本）も実行する
+- 絵は `tools/work-screen/pixel_friends.py`（はじめのドラゴン・卵・幼児期）と `pixel_rebels.py`（反抗期）に 1 マス 1 文字で描いてあり、`pixel_echo.py` が部品を 1 マスずつ動かしてコマを作る（まわしたり、縮めたりはしない）。1 マスは背景のドットの 2 × 2 個分
+- 作り直したら `tools/work-screen/pixel_thumbs.py`（「場面を変える」「キャラを変える」の見本）も実行する
 - 筋トレのバーベルは、いつも体と顔の手前に描く（後ろを通すと、首を貫通して見えるため）。うでは長く見せず、頭の横から手だけがのぞく形にする
-- 管理者には左上に「キャラを変える」が出て、6 種類を切り替えられる。その画面の見た目だけで、エコーの記録は変わらない。トップページに戻ると、いまの相棒に戻る
-- 確認用：`/?work=preview&companion=first|egg|forest|animal|dragon|spirit`
+- 管理者には左上に「キャラを変える」が出て、18 種類を切り替えられる（「最初・卵・幼児期」と「反抗期」に分けて並べる）。その画面の見た目だけで、エコーの記録は変わらない。トップページに戻ると、いまの相棒に戻る
+- 確認用：`/?work=preview&companion=first|egg|forest|animal|dragon|spirit|kodachi|mushi|hana|moujuu|genjuu|marumoko|ryujin|hireshippo|tsuno|genso|kamen|hoshi`
 
 ## 演出
 

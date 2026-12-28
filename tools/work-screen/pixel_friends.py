@@ -71,6 +71,12 @@ class Friend:
     crown = -1          # バーベルを持ち上げきる高さ（顔の絵のいちばん上から）
     float = 0           # 浮いている高さ
     four = False        # 4 本足で歩くか
+    seat = 0            # 机に向かうとき、低くすわるマスの数（角の先が、絵の上へはみ出さないように）
+    body_x = -5         # 体の絵の左はし（体の真ん中から）
+    rest = (7, 4)       # うでを下ろしているときの、手の位置（体の真ん中から横へ・地面から上へ）
+    brow = None         # つり上がった眉の色（なければ、描かない）
+    trunk = None        # 4 本足で歩くときの胴（なければ、共通の形）
+    trot = (-20, False) # 4 本足で歩くときの、しっぽの位置と、左右を返すか
 
     def behind(self, d, x, top, t, look): pass
 
@@ -166,6 +172,7 @@ gg..gg..
 class Animal(Friend):
     pal = {'i': '#e08a24', 'A': '#fbd9a0', 'a': '#f0b46c', 'O': '#f0a052', 'W': '#fffaf0', 'P': '#f8a8a0', 'Y': '#ffc23c', 'H': '#fffaf0', 'c': '#fffaf0', 'q': '#ffa294'}
     four = True
+    trot = (-21, False)
     eye_y = 8
     head = art("""
 ........AAA.........
@@ -383,6 +390,7 @@ Y................Y
 class First(Friend):
     pal = {'i': '#f0a020', 'W': '#fff6f2', 'w': '#ecd8dc', 'A': '#fff6f2', 'H': '#f8a8a4', 'N': '#ecd6b8', 'n': '#c9a98c', 'P': '#ffa6cc', 'B': '#94d0fa', 'V': '#c4a8f6', 'Y': '#ffdf78', 'M': '#9ae6c4', 'c': '#ffeccc', 'q': '#ffaaa8', 'o': '#ffb52c', 'b': '#4a9cf0', 'k': '#ff7a94', 'e': '#4cc08c'}
     four = True
+    trot = (-20, True)
     fang = True
     head = art("""
 ......PPPYYBB.......
