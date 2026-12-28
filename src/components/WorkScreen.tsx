@@ -3,6 +3,7 @@ import type { CSSProperties, PointerEvent } from 'react'
 import { siteUrl } from '@/lib/site-root'
 import { useWorkTreasure } from '@/hooks/use-work-treasure'
 import { DEFAULT_BGM_VOLUME, playWorkScreenReturnSound, playWorkTreasureSound } from '@/lib/sound'
+import { WORK_COMPANIONS } from '@/lib/work-companion'
 import type { WorkCompanion } from '@/lib/work-companion'
 import { shuffledWorkLines } from '@/lib/work-lines'
 import type { WorkLine } from '@/lib/work-lines'
@@ -19,6 +20,7 @@ import './WorkScreen.css'
 // 「場面を変える」で、おさんぽ・筋トレ・トレーニング・ランニング・読書・勉強の画面に切り替わる（lib/work-scenes.ts）。
 // 1 日に出していた時間の合計が 1 時間・3 時間になると、宝箱をもらえる（lib/work-treasure.ts）。
 // 「ミュート」と音量のつまみは、この画面で流れる音（BGM・宝箱・戻るときの音）だけに効く。トップページに戻ると、サイトの設定の音に戻る。
+// 管理者だけに「キャラを変える」が出る。この画面の見た目だけを変えるもので、エコーの記録は変えない（トップページに戻ると、いまの相棒に戻る）。
 // 「トップページに戻る」を押すと、エコーがその場ですぐ笑顔になり、そのままディゾルブで戻る（ほかの場所をタップしても戻らない）。
 // 絵は tools/work-screen/ の Python で描いて public/work-screen/ に置いている。
 
@@ -364,24 +366,26 @@ function TreasureWon({ tier }: { tier: TreasureTier }) {
   )
 }
 
-// 場面をえらぶ小さな窓
-function ScenePicker({ current, companion, onPick, onClose }: { current: WorkScene; companion: WorkCompanion; onPick: (scene: WorkScene) => void; onClose: () => void }) {
+// 場面・キャラをえらぶ小さな窓
+type PickerItem = { id: string; name: string; image: string }
+function Picker({ title, tag, notes, items, current, onPick, onClose }: { title: string; tag?: string; notes?: readonly string[]; items: readonly PickerItem[]; current: string; onPick: (id: string) => void; onClose: () => void }) {
   const chosen = useRef<HTMLButtonElement>(null)
   useEffect(() => { chosen.current?.focus({ preventScroll: true }) }, [])
   return (
     <div className="ws-picker" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div className="ws-picker-card" role="dialog" aria-modal="true" aria-label="場面をえらぶ">
+      <div className="ws-picker-card" role="dialog" aria-modal="true" aria-label={title}>
         <div className="ws-picker-head">
-          <h2>場面をえらぶ</h2>
+          <h2>{title}{tag && <small>{tag}</small>}</h2>
           <button type="button" onClick={onClose}>とじる</button>
         </div>
+        {notes && <p className="ws-picker-note">{notes.map((note) => <span key={note}>{note}</span>)}</p>}
         <div className="ws-picker-list">
-          {WORK_SCENES.map((scene) => {
-            const picked = scene.id === current.id
+          {items.map((item) => {
+            const picked = item.id === current
             return (
-              <button key={scene.id} ref={picked ? chosen : undefined} type="button" aria-pressed={picked} onClick={() => onPick(scene)}>
-                <img src={friendArt(companion, `thumb-${scene.id}`)} alt="" draggable={false} />
-                <span>{scene.name}</span>
+              <button key={item.id} ref={picked ? chosen : undefined} type="button" aria-pressed={picked} onClick={() => onPick(item.id)}>
+                <img src={item.image} alt="" draggable={false} />
+                <span>{item.name}</span>
               </button>
             )
           })}
@@ -424,9 +428,11 @@ function useDotSize() {
   return size
 }
 
-export default function WorkScreen({ companion, reduced, soundOn, volume, siteVolume, onSoundChange, onCoverChange, onClose }: {
+export default function WorkScreen({ companion: ownCompanion, canSwitch, reduced, soundOn, volume, siteVolume, onSoundChange, onCoverChange, onClose }: {
   // いまの相棒（この画面に出てくるドット絵）
   companion: WorkCompanion
+  // 「キャラを変える」を出すか（管理者だけ）
+  canSwitch: boolean
   reduced: boolean
   // この画面で鳴らすかどうかと、その音量（サイトの音の設定とは別。App.tsx）
   soundOn: boolean
@@ -440,6 +446,7 @@ export default function WorkScreen({ companion, reduced, soundOn, volume, siteVo
 }) {
   const now = useNow()
   const [scene, setScene] = useState(readWorkScene)
+  const [companion, setCompanion] = useState(ownCompanion)
   const sky = useSky(now, scene)
   const lamp = lampAt(now)
   const dot = useDotSize()
@@ -450,12 +457,14 @@ export default function WorkScreen({ companion, reduced, soundOn, volume, siteVo
   const [phase, setPhase] = useState<'loading' | 'shown' | 'greeting' | 'leaving'>('loading')
   const [lines] = useState(shuffledWorkLines)
   const [spoken, setSpoken] = useState(0)
-  const [picking, setPicking] = useState(false)
-  // 切り替え先の場面（暗くしているあいだだけ入っている）
-  const [nextScene, setNextScene] = useState<WorkScene | null>(null)
+  const [picking, setPicking] = useState<'scene' | 'companion' | null>(null)
+  // 切り替え先の場面とキャラ（暗くしているあいだだけ入っている）
+  const [next, setNext] = useState<{ scene: WorkScene; companion: WorkCompanion } | null>(null)
+  const target = next ?? { scene, companion }
   const { treasure, won, clearWon } = useWorkTreasure(phase === 'shown')
   const screen = useRef<HTMLDivElement>(null)
   const sceneButton = useRef<HTMLButtonElement>(null)
+  const companionButton = useRef<HTMLButtonElement>(null)
 
   // 絵がそろってから、ゆっくり切り替える
   useEffect(() => {
@@ -469,7 +478,7 @@ export default function WorkScreen({ companion, reduced, soundOn, volume, siteVo
       cancelled = true
       window.clearTimeout(timer)
     }
-    // 出ているあいだに相棒は変わらない
+    // はじめに出すときだけ（途中で場面やキャラを変えたときは、下の切り替えで読む）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -479,27 +488,30 @@ export default function WorkScreen({ companion, reduced, soundOn, volume, siteVo
     for (const src of [...SKY_TONES.flatMap((tone) => toneArt(scene, tone)), ...['chest-1h', 'chest-3h', 'spark'].map(art)]) void loadImage(src).catch(() => undefined)
   }, [phase, scene])
 
-  // 場面の切り替え：暗くなりきって、次の絵がそろったら入れ替える
+  // 場面・キャラの切り替え：暗くなりきって、次の絵がそろったら入れ替える
   useEffect(() => {
-    if (!nextScene) return
+    if (!next) return
     let cancelled = false
-    void Promise.all([wait(reduced ? 0 : CURTAIN_MS), Promise.race([loadScene(nextScene, companion), wait(5000)])]).then(() => {
+    void Promise.all([wait(reduced ? 0 : CURTAIN_MS), Promise.race([loadScene(next.scene, next.companion), wait(5000)])]).then(() => {
       if (cancelled) return
-      setScene(nextScene)
-      saveWorkScene(nextScene.id)
-      setNextScene(null)
+      setScene(next.scene)
+      setCompanion(next.companion)
+      saveWorkScene(next.scene.id)
+      setNext(null)
     })
     return () => { cancelled = true }
-  }, [nextScene, companion, reduced])
+  }, [next, reduced])
 
   const closePicker = useCallback(() => {
-    setPicking(false)
-    sceneButton.current?.focus({ preventScroll: true })
-  }, [])
-  const pickScene = useCallback((picked: WorkScene) => {
+    const opener = picking === 'companion' ? companionButton : sceneButton
+    setPicking(null)
+    opener.current?.focus({ preventScroll: true })
+  }, [picking])
+  const change = (to: Partial<typeof target>) => {
     closePicker()
-    if (picked.id !== scene.id) setNextScene(picked)
-  }, [closePicker, scene])
+    const picked = { ...target, ...to }
+    if (picked.scene.id !== target.scene.id || picked.companion !== target.companion) setNext(picked)
+  }
 
   // 宝箱をもらったら、音とお祝いの表示
   useEffect(() => {
@@ -567,7 +579,7 @@ export default function WorkScreen({ companion, reduced, soundOn, volume, siteVo
     <div
       ref={screen}
       tabIndex={-1}
-      className={`work-screen is-${phase} is-${scene.place}${nextScene ? ' is-changing' : ''}${won ? ' is-won' : ''}${reduced ? ' is-still' : ''}${upright ? ' is-upright' : ''}`}
+      className={`work-screen is-${phase} is-${scene.place}${next ? ' is-changing' : ''}${won ? ' is-won' : ''}${reduced ? ' is-still' : ''}${upright ? ' is-upright' : ''}`}
       data-scene={scene.id}
       data-companion={companion}
       style={{ '--dot': `${dot}px`, '--fade-in': `${FADE_IN_MS}ms`, '--dissolve': `${DISSOLVE_MS}ms`, '--curtain': `${CURTAIN_MS}ms`, '--sky-top': scene.place === 'stage' ? '#120a28' : sky.top, '--sky-floor': floor } as CSSProperties}
@@ -605,7 +617,7 @@ export default function WorkScreen({ companion, reduced, soundOn, volume, siteVo
         </>
       )}
       <div className="ws-clock"><Clock now={now} /></div>
-      {scene.act ? <Act key={scene.id} scene={scene} companion={companion} reduced={reduced} /> : (
+      {scene.act ? <Act key={`${scene.id}-${companion}`} scene={scene} companion={companion} reduced={reduced} /> : (
         <div className="ws-echo" aria-hidden="true">
           <img src={friendArt(companion, 'echo-walk')} alt="" draggable={false} />
           <img className="is-blink" src={friendArt(companion, 'echo-walk')} alt="" draggable={false} />
@@ -620,8 +632,13 @@ export default function WorkScreen({ companion, reduced, soundOn, volume, siteVo
       <TreasureBar treasure={treasure} />
       <div className="ws-curtain" />
       {won && <TreasureWon key={won} tier={won} />}
+      {canSwitch && (
+        <button ref={companionButton} type="button" className="ws-button is-companion" aria-haspopup="dialog" aria-expanded={picking === 'companion'} onClick={() => setPicking('companion')}>
+          <span>キャラ</span><span>を変える</span>
+        </button>
+      )}
       <div className="ws-buttons">
-        <button ref={sceneButton} type="button" className="ws-button is-scene" aria-haspopup="dialog" aria-expanded={picking} onClick={() => setPicking(true)}><i aria-hidden="true">♪</i>場面を変える</button>
+        <button ref={sceneButton} type="button" className="ws-button is-scene" aria-haspopup="dialog" aria-expanded={picking === 'scene'} onClick={() => setPicking('scene')}><i aria-hidden="true">♪</i>場面を変える</button>
         <div className={`ws-sound${muted ? ' is-muted' : ''}`} role="group" aria-label="音">
           {/* 音量を 0 まで下げてから解除したときは、サイトの設定の音量で鳴らす */}
           <button type="button" className="ws-button is-sound" aria-label={muted ? 'ミュート解除' : 'ミュート'} onClick={() => onSoundChange(muted, volume || siteVolume || DEFAULT_BGM_VOLUME)}>
@@ -632,7 +649,26 @@ export default function WorkScreen({ companion, reduced, soundOn, volume, siteVo
         </div>
         <button type="button" className="ws-button is-return" onClick={leave}><i aria-hidden="true">←</i>トップページに戻る</button>
       </div>
-      {picking && phase === 'shown' && <ScenePicker current={nextScene ?? scene} companion={companion} onPick={pickScene} onClose={closePicker} />}
+      {picking === 'scene' && phase === 'shown' && (
+        <Picker
+          title="場面をえらぶ"
+          items={WORK_SCENES.map(({ id, name }) => ({ id, name, image: friendArt(target.companion, `thumb-${id}`) }))}
+          current={target.scene.id}
+          onPick={(id) => change({ scene: WORK_SCENES.find((item) => item.id === id) })}
+          onClose={closePicker}
+        />
+      )}
+      {picking === 'companion' && phase === 'shown' && (
+        <Picker
+          title="キャラをえらぶ"
+          tag="管理者用"
+          notes={['見た目だけが変わり、記録は変わりません。', `いまの相棒：${WORK_COMPANIONS.find(({ id }) => id === ownCompanion)?.name}`]}
+          items={WORK_COMPANIONS.map(({ id, name }) => ({ id, name, image: friendArt(id, 'thumb-walk') }))}
+          current={target.companion}
+          onPick={(id) => change({ companion: WORK_COMPANIONS.find((item) => item.id === id)?.id })}
+          onClose={closePicker}
+        />
+      )}
     </div>
   )
 }

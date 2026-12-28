@@ -2,7 +2,7 @@
 @font-face {
   /* DotGothic16（SIL Open Font License。public/work-screen/dotgothic16-LICENSE.txt）から、使う字だけを取り出したもの */
   font-family: 'Work Screen Dot';
-  src: url('/work-screen/dotgothic16-work.woff2?v=2') format('woff2');
+  src: url('/work-screen/dotgothic16-work.woff2?v=3') format('woff2');
   font-display: block;
 }
 
@@ -22,6 +22,7 @@
   inset: 0;
   z-index: 480;
   overflow: hidden;
+  overflow: clip; /* 横に長い景色へ、画面ごとずれて動かないように */
   background: var(--sky-top);
   opacity: 0;
   user-select: none;
@@ -30,7 +31,7 @@
 }
 .work-screen:focus { outline: none; }
 .work-screen.is-room { --rise: 58; }
-.work-screen[data-scene='muscle'] { --head: 94; --side: 52; }
+.work-screen[data-scene='muscle'] { --head: 96; --side: 60; }
 .work-screen[data-scene='training'] { --head: 96; }
 .work-screen[data-scene='running'] { --head: 84; }
 .work-screen[data-scene='reading'] { --head: 88; }
@@ -303,7 +304,7 @@
   background: var(--fill);
   clip-path: polygon(80% 20%, 80% 40%, 60% 40%, 60% 60%, 40% 60%, 40% 80%, 100% 80%, 100% 20%);
 }
-.work-screen:is(.is-greeting, .is-leaving) :is(.ws-bubble, .ws-buttons, .ws-treasure, .ws-won) { opacity: 0; animation: none; transition: opacity .2s ease; }
+.work-screen:is(.is-greeting, .is-leaving) :is(.ws-bubble, .ws-buttons, .ws-button, .ws-treasure, .ws-won) { opacity: 0; animation: none; transition: opacity .2s ease; }
 
 /* 縦長の画面：吹き出しは頭の上、時計はその上 */
 @media (max-aspect-ratio: 5/4) {
@@ -533,7 +534,22 @@
   .ws-button { padding: 0 8px; font-size: 14px; }
 }
 
-/* 場面をえらぶ窓 */
+/* 管理者だけの「キャラを変える」：左上。幅のせまい縦長の画面では、宝箱のバーの下に 2 行で置く */
+.ws-button.is-companion {
+  position: absolute;
+  z-index: 5;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  left: max(14px, env(safe-area-inset-left, 0px));
+  background: #0c1533;
+  color: #e6dcff;
+  box-shadow: 0 -2px #b9a4f2, 0 2px #b9a4f2, -2px 0 #b9a4f2, 2px 0 #b9a4f2;
+}
+@media (max-width: 767px) and (max-aspect-ratio: 5/4) {
+  .ws-button.is-companion { top: calc(env(safe-area-inset-top, 0px) + 96px); flex-direction: column; gap: 5px; width: 48px; min-height: 52px; padding: 0; font-size: 13px; }
+  .ws-button.is-companion span + span { font-size: 11px; }
+}
+
+/* 場面・キャラをえらぶ窓 */
 .ws-picker { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; padding: 12px; background: rgba(6, 10, 28, .62); animation: ws-fade .18s ease both; }
 .ws-picker-card {
   box-sizing: border-box;
@@ -549,6 +565,9 @@
 }
 .ws-picker-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; }
 .ws-picker-head h2 { margin: 0; font: inherit; font-size: 17px; }
+.ws-picker-head small { margin-left: .7em; padding: 3px 6px; background: #3b2f6b; color: #e6dcff; font-size: 12px; }
+.ws-picker-note { margin: 0 0 12px; color: #cfd6f5; font-size: .87em; line-height: 1.5; }
+.ws-picker-note span { display: block; }
 .ws-picker button { border: 0; border-radius: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
 .ws-picker-head button { min-height: 44px; margin: -6px -4px -6px 0; padding: 0 12px; background: none; color: #f2d28a; }
 .ws-picker-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 3px; }

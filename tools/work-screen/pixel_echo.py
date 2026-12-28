@@ -284,10 +284,10 @@ def star(d, x, y, big=True):
 
 
 def barbell(d, y, x=32):
-    bar = {(x + i, y): TOOL['S'] for i in range(-24, 24)}
+    bar = {(x + i, y): TOOL['S'] for i in range(-27, 27)}
     d.cells(bar)
     for s in (-1, 1):
-        for at, wide, half, c in ((16, 3, 4, 'P'), (19, 2, 3, 'V'), (21, 2, 1, 'T')):
+        for at, wide, half, c in ((20, 3, 4, 'P'), (23, 2, 3, 'V'), (25, 2, 1, 'T')):
             left = x + at if s > 0 else x - at - wide
             d.cells({(left + i, y + j): TOOL[c if j < half - 1 else {'P': 'p', 'V': 'v'}.get(c, c)] for i in range(wide) for j in range(-half, half + 1)})
 
@@ -385,45 +385,45 @@ class Show:
             out.append(d)
         return out
 
-    def lift(self, d, up, k=0, eye='open', mouth='smile', low=0, hop=0):
-        """バーベル。up … 0 床から ／ 1 頭の上。上げるときは、顔の後ろを通る"""
+    def lift(self, d, at, slip=0, k=0, eye='open', mouth='smile', low=0, hop=0):
+        """バーベル。いつも体と顔の手前にある。
+        at … floor 床（ひざの前）／ face 顔の前を通りすぎるところ ／ brow ひたいの前（目と口は見える）／ top 頭の飾りより上、slip … そこからのずれ（下が +）"""
         me, x = self.me, self.X
         base = d.ground - hop - me.float
-        floor = d.ground - 5 - hop
-        high = base - 8 + low + me.neck - len(me.head) - 1 + (6 if me.float else 0)
-        y = round(floor + (high - floor) * up)
-        feet = ((-6, 0), (3, 0))
-        back = me.behind
-
-        def behind(dd, *a):
-            back(dd, *a)
-            if up:
-                barbell(dd, y)
-                for s in (-1, 1):
-                    arm(dd, me, s, x, base - 8 + low, (x + (-14 if s < 0 else 12), y))
-        me.behind = behind
-        stand(d, me, x, k % 2, hop=hop, low=low, feet=feet, hands=((-9, y - base), (7, y - base)), bare=up > 0, eye=eye, mouth=mouth, hold=None if up else lambda dd, place: barbell(dd, y))
-        me.behind = back
-        d.shade(x, 22 if up < .3 else 13)
+        body = base - 8 + low
+        head = body + me.neck - len(me.head)
+        y = {'floor': d.ground - 5 - hop, 'face': head + me.eye_y + 3, 'brow': head + me.eye_y - 3, 'top': head - me.tall - 2}[at] + slip
+        stand(d, me, x, k % 2, hop=hop, low=low, feet=((-6, 0), (3, 0)), bare=True, eye=eye, mouth=mouth)
+        barbell(d, y)
+        for s in (-1, 1):                       # うでも手前。手は、棒を上からにぎる
+            hand = x + (-18 if s < 0 else 16)
+            if at == 'floor':
+                hand = x + (-12 if s < 0 else 10)
+                path = line(x + (-7 if s < 0 else 5), body + 2, hand, y)
+            else:
+                path = line(x + (-7 if s < 0 else 5), body + 2, hand, body - 1) + line(hand, body - 1, hand, y)
+            d.cells({(px + i, py + j): me.pal[me.skin] for px, py in path for i in (0, 1) for j in (0, 1)})
+            d.cells({(hand + i, y + j): me.pal[me.paw] for i in (0, 1) for j in (-1, 0, 1)})
+        d.shade(x, 22 if at == 'floor' else 13)
 
     def muscle(self):
         hard = {'eye': 'grit', 'mouth': 'grit'}
-        plan = ((0, {}), (0, {'low': 1}), (0, {'low': 2, 'eye': 'grit', 'mouth': 'flat'}), (.25, {'low': 1, **hard, 'k': 1}), (.45, hard), (.62, {**hard, 'k': 1}), (.58, {'low': 1, **hard}),
-                (.8, {**hard, 'k': 1}), (1, {'low': 1, **hard}), (1, {'eye': 'happy', 'mouth': 'open', 'hop': 1}), (.85, {}), (.55, {}), (.25, {'low': 1}), (0, {'low': 1}))
+        plan = (('floor', {}), ('floor', {'low': 1}), ('floor', {'low': 2, 'eye': 'grit', 'mouth': 'flat'}), ('floor', {'slip': -2, 'low': 1, **hard, 'k': 1}), ('face', {'low': 1, **hard}), ('brow', {'low': 1, **hard, 'k': 1}), ('brow', {'slip': 1, 'low': 2, **hard}),
+                ('brow', {'slip': -2, 'low': 1, **hard, 'k': 1}), ('top', {'low': 1, **hard}), ('top', {'eye': 'happy', 'mouth': 'open', 'hop': 1}), ('brow', {}), ('face', {}), ('floor', {'slip': -2, 'low': 1}), ('floor', {'low': 1}))
         out = []
-        for i, (up, more) in enumerate(plan):
+        for i, (at, more) in enumerate(plan):
             d = Dots(SCENE)
-            self.lift(d, up, **more)
+            self.lift(d, at, **more)
             if 3 <= i <= 8:
-                drops(d, i % 3, self.X + (0 if up < .5 else 0), d.ground - (24 if up < .5 else 12))
+                drops(d, i % 3, self.X, d.ground - 26) if at in ('floor', 'face') else drops(d, 9 + i % 2, self.X, d.ground - 9)
             if i == 9:
-                star(d, self.X - 24, d.ground - 32)
-                star(d, self.X + 23, d.ground - 32)
+                star(d, self.X - 29, d.ground - 36)
+                star(d, self.X + 28, d.ground - 36)
             out.append(d)
         smile = []
         for i in range(4):
             d = Dots(SCENE)
-            self.lift(d, 1, i, 'happy', 'open', hop=2 * (i % 2))
+            self.lift(d, 'top', 0, i, 'happy', 'open', hop=2 * (i % 2))
             smile.append(d)
         return out, smile
 

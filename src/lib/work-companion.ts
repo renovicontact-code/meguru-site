@@ -8,8 +8,16 @@ import type { GenreId } from './data'
 // 反抗期・思春期のドット絵はまだないので、同じ系統の幼児期の姿で出す。
 // 絵は、たまごっちのような粒の大きいドット絵。tools/work-screen/pixel_friends.py（絵）と pixel_echo.py（動き）で作り、public/work-screen/<相棒>/ に置いている。
 
-const WORK_COMPANIONS = ['first', 'egg', 'forest', 'animal', 'dragon', 'spirit'] as const
-export type WorkCompanion = typeof WORK_COMPANIONS[number]
+// name は、管理者だけに出る「キャラを変える」の窓に並べる名前（変えたら tools/work-screen/dot_font.py で字を作り直す）
+export const WORK_COMPANIONS = [
+  { id: 'first', name: '最初のエコー' },
+  { id: 'egg', name: '卵' },
+  { id: 'forest', name: '森系' },
+  { id: 'animal', name: 'アニマル' },
+  { id: 'dragon', name: 'ドラゴン' },
+  { id: 'spirit', name: '精霊' },
+] as const
+export type WorkCompanion = typeof WORK_COMPANIONS[number]['id']
 
 export function workCompanion({ stage, form, eggReceived }: { stage: number; form: GenreId; eggReceived: boolean }): WorkCompanion {
   if (stage > 0) return (ECHO_FORM_ART[form] ?? ECHO_FORM_ART.financial).infant as WorkCompanion
@@ -20,5 +28,5 @@ export function workCompanion({ stage, form, eggReceived }: { stage: number; for
 export function previewWorkCompanion(search: string): WorkCompanion | null {
   const query = new URLSearchParams(search)
   if (query.get('work') !== 'preview') return null
-  return WORK_COMPANIONS.find((id) => id === query.get('companion')) ?? null
+  return WORK_COMPANIONS.find(({ id }) => id === query.get('companion'))?.id ?? null
 }

@@ -1539,7 +1539,7 @@ export default function App() {
           preview={openingPreview}
         />
       )}
-      {workScreen && <WorkScreen companion={workCompanionPreview ?? workCompanion({ stage: evolutionStage, form: echoAvatarForm, eggReceived })} reduced={reduced} soundOn={homeSoundOn} volume={homeBgmVolume} siteVolume={bgmVolume} onSoundChange={changeWorkScreenSound} onCoverChange={setWorkScreenCovered} onClose={closeWorkScreen} />}
+      {workScreen && <WorkScreen companion={workCompanionPreview ?? workCompanion({ stage: evolutionStage, form: echoAvatarForm, eggReceived })} canSwitch={isAdmin()} reduced={reduced} soundOn={homeSoundOn} volume={homeBgmVolume} siteVolume={bgmVolume} onSoundChange={changeWorkScreenSound} onCoverChange={setWorkScreenCovered} onClose={closeWorkScreen} />}
       {showNotifyPrompt && !workScreen && <NotificationPrompt avatarSrc={echoAvatar.src} onClose={() => setShowNotifyPrompt(false)} />}
       <div
         className={`app-view${openingVisible ? ' is-under-opening' : ''}${workScreenCovered ? ' is-under-work' : ''}`}
