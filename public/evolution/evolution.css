@@ -298,24 +298,6 @@ body.ev {
 [data-phase="done"] .evo-after-float { animation: evoAfterFloat 6s ease-in-out infinite; }
 .evo-after-img { filter: drop-shadow(0 22px 36px rgba(4, 12, 26, .45)) drop-shadow(0 0 24px rgba(255, 190, 140, .4)); }
 
-/* 星座の線（進化したあと、うしろに描かれる） */
-.evo-constellation {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  color: #ffe9be;
-  opacity: 0;
-  transition: opacity 1.2s ease;
-}
-[data-phase="reveal"] .evo-constellation,
-[data-phase="done"] .evo-constellation { opacity: .85; }
-/* 線は pathLength で描くため、vector-effect は使わない（使うと破線の長さがずれる） */
-.evo-constellation line { stroke: currentColor; stroke-width: .3; stroke-linecap: round; opacity: .6; }
-.evo-constellation .is-star { fill: currentColor; filter: drop-shadow(0 0 3px rgba(255, 230, 180, .95)); }
-[data-phase="done"] .evo-constellation .is-star { animation: evoTwinkle 3.2s ease-in-out infinite; animation-delay: var(--delay, 0s); transform-box: fill-box; transform-origin: center; }
-
 /* 画面いっぱいの光 */
 .ev-flash {
   position: fixed;
@@ -417,10 +399,6 @@ body.ev {
   0%, 100% { transform: translateY(0) rotate(-.6deg); }
   50% { transform: translateY(-12px) rotate(.6deg); }
 }
-@keyframes evoTwinkle {
-  0%, 100% { opacity: .55; transform: scale(.8); }
-  50% { opacity: 1; transform: scale(1.25); }
-}
 @keyframes evSheen {
   0%, 55% { transform: translateX(-60%); }
   100% { transform: translateX(60%); }
@@ -457,7 +435,6 @@ body.ev {
 .is-reduced .evo-before-float,
 .is-reduced .ev-button::before,
 .is-reduced.ev[data-phase="done"] .evo-after-float,
-.is-reduced.ev[data-phase="done"] .evo-constellation .is-star { animation: none; }
 
 /* 物語（シーン10）の中に埋め込んだとき：上の帰り道は物語の側にあるので出さない */
 body.is-embed .ev-head { display: none; }

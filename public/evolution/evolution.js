@@ -70,7 +70,6 @@
   const core = $('.evo-core')
   const waves = $$('.evo-wave')
   const rings = $$('.evo-rings i')
-  const constellation = $('.evo-constellation')
   const flash = $('.ev-flash')
   const copy = $('.ev-copy')
   const line = $('.ev-line')
@@ -86,7 +85,8 @@
     dissolve: [`${name}が、光の粒にほどけていく`, ''],
     condense: ['光が、ひとつに集まっていく', ''],
     tease: ['どんな姿に、なるのだろう……', ''],
-    done: [`${name}が、進化しました`, `${afterArt.name}の姿になりました。`],
+    // 進化した段階（幼児期 → 反抗期 → 思春期。src/lib/echo.ts の ECHO_GROWTH_STAGES と同じ呼び名）
+    done: [`${name}が${toStage === 3 ? '思春期' : '反抗期'}に進化した`, ''],
   }
 
   if (formArt) {
@@ -152,24 +152,6 @@
       add(g, 'circle', { cx: 200 + Math.cos(a) * 64, cy: 200 + Math.sin(a) * 64, r: 2.2, 'stroke-width': .8, opacity: .8 })
     }
   })()
-
-  /* ---------- 星座（進化したあと、姿のうしろに描かれる） ---------- */
-  // 座標は姿の枠（横 100 × 縦 150）に対する位置。翼をぐるりと囲む形にする。
-  const STARS = [[-6, 20], [-2, 4], [14, -6], [33, -10], [67, -10], [86, -6], [102, 4], [106, 20], [105, 62], [97, 92], [3, 92], [-5, 62]]
-  const LINKS = [[0, 1], [1, 2], [2, 3], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [11, 0], [10, 11]]
-  const constellationLines = LINKS.map(([a, b]) => add(constellation, 'line', {
-    x1: STARS[a][0], y1: STARS[a][1], x2: STARS[b][0], y2: STARS[b][1], pathLength: 1, 'stroke-dasharray': 1, 'stroke-dashoffset': 1,
-  }))
-  const constellationStars = STARS.map(([x, y], i) => {
-    const r = i % 3 === 0 ? 2.6 : 1.8
-    const star = add(constellation, 'path', {
-      class: 'is-star',
-      d: `M${x} ${y - r} L${x + r * .26} ${y - r * .26} L${x + r} ${y} L${x + r * .26} ${y + r * .26} L${x} ${y + r} L${x - r * .26} ${y + r * .26} L${x - r} ${y} L${x - r * .26} ${y - r * .26} Z`,
-      opacity: 0,
-    })
-    star.style.setProperty('--delay', `${(i * .37) % 3}s`)
-    return star
-  })
 
   /* ---------- 夜空の星 ---------- */
   const starCanvas = $('.evo-stars')
@@ -606,7 +588,6 @@
     copy.classList.remove('is-hushed')
     before.classList.remove('is-gone')
     after.classList.remove('is-shown', 'is-glimpse')
-    constellationStars.forEach((star) => star.setAttribute('opacity', '0'))
     sound.scene('idle')
     evolveButton.hidden = false
     evolveButton.disabled = false
@@ -630,8 +611,6 @@
       await wait(450)
       before.classList.add('is-gone')
       after.classList.add('is-shown')
-      constellationLines.forEach((path) => play(path, [{ strokeDashoffset: 0 }, { strokeDashoffset: 0 }], { duration: 1 }))
-      constellationStars.forEach((star) => star.setAttribute('opacity', '1'))
       setPhase('done')
       play(flash, [{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' })
       sound.scene('born')
@@ -798,12 +777,6 @@
       { opacity: .9, transform: 'translate(-50%, -50%) scale(1.2)', offset: .15 },
       { opacity: 0, transform: 'translate(-50%, -50%) scale(5)' },
     ], { duration: 1800, easing: 'cubic-bezier(.2, .7, .3, 1)' })
-    constellationLines.forEach((path, index) => {
-      play(path, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 800, delay: 600 + index * 110, easing: 'ease-out' })
-    })
-    constellationStars.forEach((star, index) => {
-      window.setTimeout(() => { if (busy) star.setAttribute('opacity', '1') }, 500 + index * 100)
-    })
     await waitUntil(T.done)
 
     setPhase('done')
