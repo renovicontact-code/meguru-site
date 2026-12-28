@@ -284,10 +284,10 @@ def star(d, x, y, big=True):
 
 
 def barbell(d, y, x=32):
-    bar = {(x + i, y): TOOL['S'] for i in range(-27, 27)}
+    bar = {(x + i, y): TOOL['S'] for i in range(-24, 24)}
     d.cells(bar)
     for s in (-1, 1):
-        for at, wide, half, c in ((20, 3, 4, 'P'), (23, 2, 3, 'V'), (25, 2, 1, 'T')):
+        for at, wide, half, c in ((16, 3, 4, 'P'), (19, 2, 3, 'V'), (21, 2, 1, 'T')):
             left = x + at if s > 0 else x - at - wide
             d.cells({(left + i, y + j): TOOL[c if j < half - 1 else {'P': 'p', 'V': 'v'}.get(c, c)] for i in range(wide) for j in range(-half, half + 1)})
 
@@ -386,25 +386,35 @@ class Show:
         return out
 
     def lift(self, d, at, slip=0, k=0, eye='open', mouth='smile', low=0, hop=0):
-        """バーベル。いつも体と顔の手前にある。
-        at … floor 床（ひざの前）／ face 顔の前を通りすぎるところ ／ brow ひたいの前（目と口は見える）／ top 頭の飾りより上、slip … そこからのずれ（下が +）"""
+        """バーベル。棒と手は、いつも体と顔の手前にある（後ろを通すと、首を貫通して見える）。うでは短く見えるように、頭の後ろに隠す。
+        at … floor 床（ひざの前）／ face 顔の前を通りすぎるところ ／ brow ひたいの前（目と口は見える）／ top 頭のてっぺん、slip … そこからのずれ（下が +）"""
         me, x = self.me, self.X
         base = d.ground - hop - me.float
         body = base - 8 + low
         head = body + me.neck - len(me.head)
-        y = {'floor': d.ground - 5 - hop, 'face': head + me.eye_y + 3, 'brow': head + me.eye_y - 3, 'top': head - me.tall - 2}[at] + slip
+        y = {'floor': d.ground - 5 - hop, 'face': head + me.eye_y + 3, 'brow': head + me.eye_y - 3, 'top': head + me.crown}[at] + slip
+        floor = at == 'floor'
+        hands = [(x - 9, y), (x + 7, y)] if floor else [(x - 14, y), (x + 12, y)]
+
+        def arms():
+            for s, hand in zip((-1, 1), hands):
+                arm(d, me, s, x, body, hand)
+        back = me.behind
+
+        def behind(*a):
+            back(*a)
+            if not floor:
+                arms()
+        me.behind = behind
         stand(d, me, x, k % 2, hop=hop, low=low, feet=((-6, 0), (3, 0)), bare=True, eye=eye, mouth=mouth)
+        me.behind = back
         barbell(d, y)
-        for s in (-1, 1):                       # うでも手前。手は、棒を上からにぎる
-            hand = x + (-18 if s < 0 else 16)
-            if at == 'floor':
-                hand = x + (-12 if s < 0 else 10)
-                path = line(x + (-7 if s < 0 else 5), body + 2, hand, y)
-            else:
-                path = line(x + (-7 if s < 0 else 5), body + 2, hand, body - 1) + line(hand, body - 1, hand, y)
-            d.cells({(px + i, py + j): me.pal[me.skin] for px, py in path for i in (0, 1) for j in (0, 1)})
-            d.cells({(hand + i, y + j): me.pal[me.paw] for i in (0, 1) for j in (-1, 0, 1)})
-        d.shade(x, 22 if at == 'floor' else 13)
+        if floor:
+            arms()
+        else:
+            for hx, hy in hands:
+                d.cells({(hx + i, hy + j): me.pal[me.paw] for i in (0, 1) for j in (0, 1)})
+        d.shade(x, 22 if floor else 13)
 
     def muscle(self):
         hard = {'eye': 'grit', 'mouth': 'grit'}
@@ -415,10 +425,10 @@ class Show:
             d = Dots(SCENE)
             self.lift(d, at, **more)
             if 3 <= i <= 8:
-                drops(d, i % 3, self.X, d.ground - 26) if at in ('floor', 'face') else drops(d, 9 + i % 2, self.X, d.ground - 9)
+                drops(d, i % 3, self.X, d.ground - (24 if at in ('floor', 'face') else 11))
             if i == 9:
-                star(d, self.X - 29, d.ground - 36)
-                star(d, self.X + 28, d.ground - 36)
+                star(d, self.X - 24, d.ground - 32)
+                star(d, self.X + 23, d.ground - 32)
             out.append(d)
         smile = []
         for i in range(4):

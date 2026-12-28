@@ -68,7 +68,7 @@ class Friend:
     side = 3            # 横を向いたとき、目と口を右へ寄せるマスの数
     neck = 2            # 顔のいちばん下が、体にかぶさるマスの数
     fang = False
-    tall = 6                 # 頭の上に出ている飾り（双葉・耳・角）の高さ
+    crown = -1          # バーベルを持ち上げきる高さ（顔の絵のいちばん上から）
     float = 0           # 浮いている高さ
     four = False        # 4 本足で歩くか
 
@@ -236,7 +236,7 @@ WOOOOOOOOO
 class Dragon(Friend):
     pal = {'i': '#ffb02e', 'R': '#ee5540', 'r': '#c93a34', 'A': '#ee5540', 'H': '#ffc83e', 'Y': '#ffcf48', 'y': '#e89a2c', 'C': '#ffe8c4', 'c': '#ffe8c4', 'w': '#ffb9a0', 'q': '#ff9a86'}
     fang = True
-    tall = 4
+    crown = 1
     eye_y = 7
     cheek_y = 11
     head = art("""
@@ -321,7 +321,7 @@ RRRRRRR.
 class Spirit(Friend):
     pal = {'i': '#5b7cf0', 'V': '#cdbcf6', 'v': '#a894e4', 'L': '#f3f0ff', 'B': '#c2e4fc', 'A': '#dcd0fb', 'H': '#dcd0fb', 'Y': '#ffcf5a', 'W': '#ffffff', 'c': '#f3f0ff', 'q': '#ffb0d4'}
     float = 3
-    tall = 0
+    crown = 5
     eye_y = 13
     mouth = (8, 16)
     cheek_y = 16

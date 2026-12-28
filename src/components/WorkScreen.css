@@ -31,7 +31,7 @@
 }
 .work-screen:focus { outline: none; }
 .work-screen.is-room { --rise: 58; }
-.work-screen[data-scene='muscle'] { --head: 96; --side: 60; }
+.work-screen[data-scene='muscle'] { --head: 94; --side: 52; }
 .work-screen[data-scene='training'] { --head: 96; }
 .work-screen[data-scene='running'] { --head: 84; }
 .work-screen[data-scene='reading'] { --head: 88; }
