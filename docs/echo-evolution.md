@@ -131,7 +131,7 @@
 | `public/meguru/assets/illustrations/dragon-vitality-<51-75・76-99・100-egg>-<表情>.webp` | はじめのドラゴン（孵化する前）にふれたときの表情（Drive「初期ドラゴン」の `めぐるドラゴン_生命力…_<表情>`）。`smile`＝笑顔、`think`＝考えている表情、`open`＝口開け（51〜75％）、`closed`＝口閉じ（76％以上）。いつもの絵と同じ 1351×1164 で、位置もそろえてある。一言との組み合わせは `src/components/Sanctuary.tsx` の `DRAGON_TOUCH_LINES` |
 | `public/echo-art/off/<first・forest・animal・dragon・spirit>-<段階>-<番号>.webp` | 「ひとりの時間」の絵（Drive の「オフの時」。初期ドラゴンと幼児期4種類）。下の「ひとりの時間」を参照 |
 | `public/work-screen/<egg・forest・animal・dragon・spirit>/`（はじめのドラゴンは直下） | スリープモードのドット絵。下の「スリープモードの相棒」を参照 |
-| `public/meguru/assets/avatars/echo-art/*.webp` | アバター用の顔の切り抜き（生命力100％の絵から、256px。一度出会ったエコーは、進化したあとも「アイコン」に選べる：`src/lib/echo-met.ts`、記録はサロンの設定の `met`） |
+| `public/meguru/assets/avatars/echo-art/*.webp` | アバター用の顔の切り抜き（生命力100％の絵から、256px。顔が真ん中にくる位置を `tools/avatars/echo_faces.py` に 1 体ずつ書いてあり、絵を足したときはそこに 1 行足して動かす。一度出会ったエコーは、進化したあとも「アイコン」に選べる：`src/lib/echo-met.ts`、記録はサロンの設定の `met`） |
 
 - Drive の PNG を、長い辺 720px の WebP（品質80）にしてあります。
 - 対応表は2つあり、内容をそろえています：
