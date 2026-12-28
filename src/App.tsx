@@ -63,7 +63,8 @@ function readResumeScene(): { label: string; path: string } | null {
   }
 }
 import { isSanctuaryTheme } from './lib/sanctuary'
-import { loadSalonProfile, SALON_PROFILE_REGISTRATION_KEY, SALON_PROFILE_STORAGE_KEY } from './lib/salon-profile'
+import { metEchoIds } from './lib/echo-met'
+import { loadSalonProfile, SALON_PROFILE_REGISTRATION_KEY, SALON_PROFILE_STORAGE_KEY, withMetEchoes } from './lib/salon-profile'
 import { storedEchoBookFields } from './lib/echo-book'
 import { hasVideoPlaybackResume } from './lib/video-learning'
 import { previewWorkCompanion, workCompanion } from './lib/work-companion'
@@ -712,6 +713,11 @@ export default function App() {
     () => currentEchoAvatar({ stage: evolutionStage, form: echoAvatarForm, eggReceived, dragonCompanion, dragonVitality, rebelType: echoRebelType, asset: echoAdolescentAsset }),
     [evolutionStage, echoAvatarForm, eggReceived, dragonCompanion, dragonVitality, echoRebelType, echoAdolescentAsset],
   )
+  // 出会ったエコーの姿を残す（進化したあとも、アイコンに選べる）
+  useEffect(() => {
+    const ids = metEchoIds({ stage: evolutionStage, form: evolutionForm, rebelType: echoRebelType, asset: echoAdolescentAsset, eggReceived, dragonCompanion, dragonVitality })
+    setSalonProfile((current) => withMetEchoes(current, ids))
+  }, [evolutionStage, evolutionForm, echoRebelType, echoAdolescentAsset, eggReceived, dragonCompanion, dragonVitality])
   // 孵化したあとのエコーは、どの形態でも生命力をもつ（生命力ごとの絵は docs/echo-evolution.md）。
   const financialEchoActive = evolutionStage > 0
 

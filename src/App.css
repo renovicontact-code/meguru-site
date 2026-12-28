@@ -21187,7 +21187,7 @@ html.motion-reduced .habitat-echo-button.is-vitality-transforming > img { animat
   font-size: 11px;
   font-weight: 600;
   line-height: 1.35;
-  white-space: nowrap;
+  word-break: keep-all;
 }
 
 .salon-avatar-picker .salon-avatar-note {

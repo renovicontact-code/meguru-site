@@ -1478,7 +1478,7 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
                 <span className="discord-avatar is-self discord-avatar-dialog-current"><img src={selfAvatarSrc} alt="" /></span>
                 アバターを変える
               </DialogTitle>
-              <DialogDescription>チャットで名前の横に出るアイコンです。はじめは、いまのエコーの姿になっています。</DialogDescription>
+              <DialogDescription>チャットで名前の横に出るアイコンです。はじめは、いまのエコーの姿です。一度出会ったエコーは、進化したあとも選べます。</DialogDescription>
             </div>
             <button type="button" className="discord-poll-dialog-close" onClick={() => setAvatarPickerOpen(false)} aria-label="アバターの選択を閉じる">
               <X size={19} aria-hidden="true" />

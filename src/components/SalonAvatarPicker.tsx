@@ -1,8 +1,9 @@
-import { useId, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Check, ImagePlus, Trash2 } from 'lucide-react'
 import type { EchoAvatar } from '../lib/echo'
 import { useEchoText } from '../lib/echo-name'
+import { MET_ECHOES } from '../lib/echo-met'
 import type { SalonAvatarChoice, SalonProfile } from '../lib/salon-profile'
 import { assertSalonImagesFit, readSalonImage, SALON_AVATAR_PRESETS, SALON_IMAGE_MAX_BYTES } from '../lib/salon-profile'
 
@@ -11,6 +12,9 @@ type SalonAvatarPickerProps = {
   echoAvatar: EchoAvatar
   onChange: (profile: SalonProfile) => void
 }
+
+// 長い名前を折り返すところ
+const folded = (label: string) => label.split(/(?=ドラゴン|エコー|金融|人的|関係|経験)/).map((part, i) => <Fragment key={part}>{i > 0 && <wbr />}{part}</Fragment>)
 
 const fileSizeLabel = `${Math.round(SALON_IMAGE_MAX_BYTES / 1024)}KB`
 
@@ -46,7 +50,9 @@ export default function SalonAvatarPicker({ profile, echoAvatar, onChange }: Sal
     onChange({ ...profile, avatar: null, avatarChoice: profile.avatarChoice === 'image' ? 'echo' : profile.avatarChoice })
   }
 
-  const option = (choice: SalonAvatarChoice, src: string, label: string, note?: ReactNode) => {
+  const met = MET_ECHOES.filter((echo) => profile.met.includes(echo.id))
+
+  const option = (choice: SalonAvatarChoice, src: string, label: ReactNode, note?: ReactNode) => {
     const selected = profile.avatarChoice === choice
     return (
       <label key={choice} className={`salon-avatar-option${selected ? ' is-selected' : ''}`}>
@@ -55,7 +61,7 @@ export default function SalonAvatarPicker({ profile, echoAvatar, onChange }: Sal
           <img src={src} alt="" draggable="false" />
           {selected && <span className="salon-avatar-check" aria-hidden="true"><Check size={12} strokeWidth={3} /></span>}
         </span>
-        <span className="salon-avatar-label">{echoText(label)}</span>
+        <span className="salon-avatar-label">{label}</span>
         {note && <small className="salon-avatar-note">{note}</small>}
       </label>
     )
@@ -64,8 +70,9 @@ export default function SalonAvatarPicker({ profile, echoAvatar, onChange }: Sal
   return (
     <div className="salon-avatar-picker">
       <div className="salon-avatar-options" role="radiogroup" aria-label="アバター">
-        {option('echo', echoAvatar.src, 'いまのエコー', <>姿に合わせて<wbr />変わる</>)}
-        {SALON_AVATAR_PRESETS.map((preset) => option(preset.id, preset.src, preset.label))}
+        {option('echo', echoAvatar.src, echoText('いまのエコー'), <>姿に合わせて<wbr />変わる</>)}
+        {met.map((echo) => option(`met:${echo.id}`, echo.src, folded(echo.label), folded(echo.stage)))}
+        {SALON_AVATAR_PRESETS.map((preset) => option(preset.id, preset.src, echoText(preset.label)))}
         {profile.avatar && option('image', profile.avatar, '自分の画像')}
         <label className={`salon-avatar-option is-upload${busy ? ' is-busy' : ''}`}>
           <input

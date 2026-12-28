@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { siteUrl } from '@/lib/site-root'
+import { MET_ECHOES, metEcho } from './echo-met'
 
 export const SALON_PROFILE_STORAGE_KEY = 'meguru-salon-profile-v1'
 export const SALON_PROFILE_REGISTRATION_KEY = 'meguru-salon-profile-registered-v1'
@@ -22,7 +23,7 @@ export type SalonRole = {
 }
 
 // アバターは、何も選ばなければ「いまのエコー」（すみかのエコーの姿に合わせて変わる）を使う。
-// 決まった姿のエコーか、自分で選んだ画像にも変えられる。
+// これまでに出会ったエコー（進化したあとも選べる）・決まった姿のエコー・自分で選んだ画像にも変えられる。
 export const SALON_AVATAR_PRESETS = [
   { id: 'echo-dragon-smile', label: '笑顔のエコー', src: siteUrl('meguru/assets/avatars/echo-dragon-smile.webp') },
   { id: 'echo-dragon-wings', label: '目覚めたエコー', src: siteUrl('meguru/assets/avatars/echo-dragon-wings.webp') },
@@ -31,12 +32,15 @@ export const SALON_AVATAR_PRESETS = [
 ] as const
 
 export type SalonAvatarPresetId = (typeof SALON_AVATAR_PRESETS)[number]['id']
-export type SalonAvatarChoice = 'echo' | 'image' | SalonAvatarPresetId
+/** 出会ったエコーの顔を選んだときは、met: のあとに echo-met.ts の id */
+export type SalonAvatarChoice = 'echo' | 'image' | SalonAvatarPresetId | `met:${string}`
 
 export type SalonProfile = {
   displayName: string
   avatar: string | null
   avatarChoice: SalonAvatarChoice
+  /** これまでに出会ったエコー（echo-met.ts の id） */
+  met: string[]
   activeRoleId: string | null
   roles: SalonRole[]
 }
@@ -45,6 +49,7 @@ export const DEFAULT_SALON_PROFILE: SalonProfile = {
   displayName: 'あなた',
   avatar: null,
   avatarChoice: 'echo',
+  met: [],
   activeRoleId: null,
   roles: [],
 }
@@ -56,8 +61,23 @@ const isAvatarPreset = (value: unknown): value is SalonAvatarPresetId => (
 /** 表示に使うアバター画像。「いまのエコー」のときは、渡されたエコーの画像を使う。 */
 export function salonAvatarSrc(profile: SalonProfile, echoAvatarSrc: string): string {
   if (profile.avatarChoice === 'image' && profile.avatar) return profile.avatar
+  if (profile.avatarChoice.startsWith('met:')) return metEcho(profile.avatarChoice.slice(4))?.src ?? echoAvatarSrc
   const preset = SALON_AVATAR_PRESETS.find((item) => item.id === profile.avatarChoice)
   return preset ? preset.src : echoAvatarSrc
+}
+
+const isMetChoice = (value: unknown): value is `met:${string}` => (
+  typeof value === 'string' && value.startsWith('met:') && metEcho(value.slice(4)) !== null
+)
+
+const normalizeMet = (value: unknown): string[] => (
+  Array.isArray(value) ? MET_ECHOES.map((echo) => echo.id).filter((id) => value.includes(id)) : []
+)
+
+/** 出会ったエコーを書き足す（増えないときは、同じものを返す） */
+export function withMetEchoes(profile: SalonProfile, ids: string[]): SalonProfile {
+  const met = normalizeMet([...profile.met, ...ids])
+  return met.length === profile.met.length ? profile : { ...profile, met }
 }
 
 export const SALON_ROLE_COLOR_PRESETS = [
@@ -123,7 +143,7 @@ export function normalizeSalonProfile(value: unknown): SalonProfile {
   // 以前の保存データ（選び方の記録がない）は、画像があればその画像、なければエコーにする。
   const avatarChoice: SalonAvatarChoice = source.avatarChoice === 'image'
     ? (avatar ? 'image' : 'echo')
-    : source.avatarChoice === 'echo' || isAvatarPreset(source.avatarChoice)
+    : source.avatarChoice === 'echo' || isAvatarPreset(source.avatarChoice) || isMetChoice(source.avatarChoice)
       ? source.avatarChoice
       : avatar ? 'image' : 'echo'
   return {
@@ -132,6 +152,7 @@ export function normalizeSalonProfile(value: unknown): SalonProfile {
       : 'あなた',
     avatar,
     avatarChoice,
+    met: normalizeMet(source.met),
     activeRoleId: roles.some((role) => role.id === requestedActiveRoleId) ? requestedActiveRoleId : null,
     roles,
   }
