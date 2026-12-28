@@ -279,7 +279,8 @@ async function servePage(request, env, url, tokenHash) {
   const role = boot.member.role === 'admin' ? 'admin' : 'member'
   const books = Number.isSafeInteger(boot.booksRev) ? `<script src="${SHARED_BOOKS}?v=${boot.booksRev}-${role}"></script>` : ''
   // boot.json・result.body は、DO が <script> に埋め込める形にしてある（大きな記録を、ここで書き換えない）
-  const injected = `<script>window.__MEGURU_BOOT__=${boot.json}</script><script src="/meguru/account-sync.js?v=${SYNC_VERSION}"></script>${books}`
+  // site-seen.js は、サイトを離れて、また開いたかどうかの見分け（トップページの「ひとりの時間」の絵）
+  const injected = `<script>window.__MEGURU_BOOT__=${boot.json}</script><script src="/meguru/account-sync.js?v=${SYNC_VERSION}"></script><script src="/meguru/site-seen.js?v=1"></script>${books}`
   // 会員の記録を埋め込んだページは、ブラウザに残さない（no-store）。no-cache では「戻る」のときに確かめずに使われ、
   // ログアウトや別の会員のログインのあとでも、前の人の画面（と記録）が戻ってきてしまう
   const pageHeaders = {

@@ -3,6 +3,7 @@ import type { CSSProperties, PointerEvent } from 'react'
 import { siteUrl } from '@/lib/site-root'
 import { useWorkTreasure } from '@/hooks/use-work-treasure'
 import { DEFAULT_BGM_VOLUME, playWorkScreenReturnSound, playWorkTreasureSound } from '@/lib/sound'
+import type { WorkCompanion } from '@/lib/work-companion'
 import { shuffledWorkLines } from '@/lib/work-lines'
 import type { WorkLine } from '@/lib/work-lines'
 import { WORK_SCENES, readWorkScene, saveWorkScene } from '@/lib/work-scenes'
@@ -14,7 +15,7 @@ import type { TreasureTier, WorkTreasure } from '@/lib/work-treasure'
 import './WorkScreen.css'
 
 // 作業用画面：トップページを開いたまま放置すると、BGM はそのままで、この画面に切り替わる。
-// ドット絵のエコー（ドラゴン）と、いまの時刻。空は、早朝・朝・昼・夕方・夜と、時刻に合わせて少しずつ変わる。エコーは 1 分ごとに、励ましの言葉をかける。
+// いまの相棒と同じ姿のドット絵（lib/work-companion.ts）と、いまの時刻。空は、早朝・朝・昼・夕方・夜と、時刻に合わせて少しずつ変わる。エコーは 1 分ごとに、励ましの言葉をかける（卵のあいだは、言葉なし）。
 // 「場面を変える」で、おさんぽ・筋トレ・トレーニング・ランニング・読書・勉強の画面に切り替わる（lib/work-scenes.ts）。
 // 1 日に出していた時間の合計が 1 時間・3 時間になると、宝箱をもらえる（lib/work-treasure.ts）。
 // 「ミュート」と音量のつまみは、この画面で流れる音（BGM・宝箱・戻るときの音）だけに効く。トップページに戻ると、サイトの設定の音に戻る。
@@ -22,6 +23,8 @@ import './WorkScreen.css'
 // 絵は tools/work-screen/ の Python で描いて public/work-screen/ に置いている。
 
 const art = (name: string) => siteUrl(`work-screen/${name}.png`)
+// 相棒ごとの絵。はじめのドラゴンの絵は、work-screen/ の直下にある
+const friendArt = (companion: WorkCompanion, name: string) => art(companion === 'first' ? name : `${companion}/${name}`)
 type Layer = 'sky' | 'cloud' | 'far' | 'mid' | 'ground' | 'course'
 const layerArt = (layer: Layer, tone: SkyTone) => (
   layer === 'cloud' && !tone.cloud ? null : art(layer === 'course' ? `course-${tone.name}` : `garden-${layer}-${tone.name}`)
@@ -34,22 +37,24 @@ const toneLayers = (scene: WorkScene): Layer[] => {
 }
 const toneArt = (scene: WorkScene, tone: SkyTone) => toneLayers(scene).flatMap((layer) => layerArt(layer, tone) ?? [])
 // 時刻で変わらない絵
-const sceneArt = (scene: WorkScene) => [
-  'heart',
-  ...(scene.act ? [`scene-${scene.id}-echo`, `scene-${scene.id}-smile`] : ['echo-walk', 'echo-turn']),
-  ...(scene.place === 'stage' ? ['stage-back', 'stage-eq', 'stage-floor-1', 'stage-floor-2', 'stage-beam-1', 'stage-beam-2'] : ['garden-stars-1', 'garden-stars-2', 'garden-sun', 'garden-moon']),
-  ...(scene.place === 'room' ? [`room-${scene.id}-day`, `room-${scene.id}-night`] : []),
-  ...(scene.id === 'reading' ? ['fire'] : []),
-].map(art)
+const sceneArt = (scene: WorkScene, companion: WorkCompanion) => [
+  ...(scene.act ? [`scene-${scene.id}-echo`, `scene-${scene.id}-smile`] : ['echo-walk', 'echo-turn']).map((name) => friendArt(companion, name)),
+  ...[
+    'heart',
+    ...(scene.place === 'stage' ? ['stage-back', 'stage-eq', 'stage-floor-1', 'stage-floor-2', 'stage-beam-1', 'stage-beam-2'] : ['garden-stars-1', 'garden-stars-2', 'garden-sun', 'garden-moon']),
+    ...(scene.place === 'room' ? [`room-${scene.id}-day`, `room-${scene.id}-night`] : []),
+    ...(scene.id === 'reading' ? ['fire'] : []),
+  ].map(art),
+]
 const loadImage = (src: string) => {
   const image = new Image()
   image.src = src
   return image.decode()
 }
 // その場面をすぐに見せるのに要る絵を読みこむ
-const loadScene = (scene: WorkScene) => {
+const loadScene = (scene: WorkScene, companion: WorkCompanion) => {
   const { from, to } = skyAt(new Date())
-  return Promise.allSettled([...sceneArt(scene), ...toneArt(scene, from), ...toneArt(scene, to)].map(loadImage))
+  return Promise.allSettled([...sceneArt(scene, companion), ...toneArt(scene, from), ...toneArt(scene, to)].map(loadImage))
 }
 const FADE_IN_MS = 1600
 // 場面の切り替え：いったん暗くして、絵を入れ替えてから明るくする
@@ -209,7 +214,7 @@ function Tones({ layer, sky }: { layer: Layer; sky: ReturnType<typeof skyAt> }) 
 }
 
 // 場面ごとのエコーの動き。コマの順番と長さは lib/work-scenes.ts
-function Act({ scene, reduced }: { scene: WorkScene; reduced: boolean }) {
+function Act({ scene, companion, reduced }: { scene: WorkScene; companion: WorkCompanion; reduced: boolean }) {
   const image = useRef<HTMLImageElement>(null)
   const { act } = scene
   useEffect(() => {
@@ -229,8 +234,8 @@ function Act({ scene, reduced }: { scene: WorkScene; reduced: boolean }) {
   if (!act) return null
   return (
     <div className="ws-act" aria-hidden="true">
-      <img ref={image} className="is-act" src={art(`scene-${scene.id}-echo`)} alt="" draggable={false} style={{ '--cells': act.cells } as CSSProperties} />
-      <img className="is-smile" src={art(`scene-${scene.id}-smile`)} alt="" draggable={false} style={{ '--cells': 4 } as CSSProperties} />
+      <img ref={image} className="is-act" src={friendArt(companion, `scene-${scene.id}-echo`)} alt="" draggable={false} style={{ '--cells': act.cells } as CSSProperties} />
+      <img className="is-smile" src={friendArt(companion, `scene-${scene.id}-smile`)} alt="" draggable={false} style={{ '--cells': 4 } as CSSProperties} />
     </div>
   )
 }
@@ -360,7 +365,7 @@ function TreasureWon({ tier }: { tier: TreasureTier }) {
 }
 
 // 場面をえらぶ小さな窓
-function ScenePicker({ current, onPick, onClose }: { current: WorkScene; onPick: (scene: WorkScene) => void; onClose: () => void }) {
+function ScenePicker({ current, companion, onPick, onClose }: { current: WorkScene; companion: WorkCompanion; onPick: (scene: WorkScene) => void; onClose: () => void }) {
   const chosen = useRef<HTMLButtonElement>(null)
   useEffect(() => { chosen.current?.focus({ preventScroll: true }) }, [])
   return (
@@ -375,7 +380,7 @@ function ScenePicker({ current, onPick, onClose }: { current: WorkScene; onPick:
             const picked = scene.id === current.id
             return (
               <button key={scene.id} ref={picked ? chosen : undefined} type="button" aria-pressed={picked} onClick={() => onPick(scene)}>
-                <img src={art(`thumb-${scene.id}`)} alt="" draggable={false} />
+                <img src={friendArt(companion, `thumb-${scene.id}`)} alt="" draggable={false} />
                 <span>{scene.name}</span>
               </button>
             )
@@ -419,7 +424,9 @@ function useDotSize() {
   return size
 }
 
-export default function WorkScreen({ reduced, soundOn, volume, siteVolume, onSoundChange, onCoverChange, onClose }: {
+export default function WorkScreen({ companion, reduced, soundOn, volume, siteVolume, onSoundChange, onCoverChange, onClose }: {
+  // いまの相棒（この画面に出てくるドット絵）
+  companion: WorkCompanion
   reduced: boolean
   // この画面で鳴らすかどうかと、その音量（サイトの音の設定とは別。App.tsx）
   soundOn: boolean
@@ -454,7 +461,7 @@ export default function WorkScreen({ reduced, soundOn, volume, siteVolume, onSou
   useEffect(() => {
     let cancelled = false
     const show = () => { if (!cancelled) setPhase((current) => current === 'loading' ? 'shown' : current) }
-    void loadScene(readWorkScene()).then(show)
+    void loadScene(readWorkScene(), companion).then(show)
     const timer = window.setTimeout(show, 5000)
     // 読み上げやキーボードの操作が、後ろのトップページに残らないようにする（ボタンは選ばない：キーに触れただけで戻らないように）
     screen.current?.focus({ preventScroll: true })
@@ -462,6 +469,8 @@ export default function WorkScreen({ reduced, soundOn, volume, siteVolume, onSou
       cancelled = true
       window.clearTimeout(timer)
     }
+    // 出ているあいだに相棒は変わらない
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // ほかの時間帯の絵と宝箱の絵も先に読んでおく（つけたままにして、途中で通信が切れても変わり続けるように）
@@ -474,14 +483,14 @@ export default function WorkScreen({ reduced, soundOn, volume, siteVolume, onSou
   useEffect(() => {
     if (!nextScene) return
     let cancelled = false
-    void Promise.all([wait(reduced ? 0 : CURTAIN_MS), Promise.race([loadScene(nextScene), wait(5000)])]).then(() => {
+    void Promise.all([wait(reduced ? 0 : CURTAIN_MS), Promise.race([loadScene(nextScene, companion), wait(5000)])]).then(() => {
       if (cancelled) return
       setScene(nextScene)
       saveWorkScene(nextScene.id)
       setNextScene(null)
     })
     return () => { cancelled = true }
-  }, [nextScene, reduced])
+  }, [nextScene, companion, reduced])
 
   const closePicker = useCallback(() => {
     setPicking(false)
@@ -560,6 +569,7 @@ export default function WorkScreen({ reduced, soundOn, volume, siteVolume, onSou
       tabIndex={-1}
       className={`work-screen is-${phase} is-${scene.place}${nextScene ? ' is-changing' : ''}${won ? ' is-won' : ''}${reduced ? ' is-still' : ''}${upright ? ' is-upright' : ''}`}
       data-scene={scene.id}
+      data-companion={companion}
       style={{ '--dot': `${dot}px`, '--fade-in': `${FADE_IN_MS}ms`, '--dissolve': `${DISSOLVE_MS}ms`, '--curtain': `${CURTAIN_MS}ms`, '--sky-top': scene.place === 'stage' ? '#120a28' : sky.top, '--sky-floor': floor } as CSSProperties}
       role="dialog"
       aria-modal="true"
@@ -595,18 +605,18 @@ export default function WorkScreen({ reduced, soundOn, volume, siteVolume, onSou
         </>
       )}
       <div className="ws-clock"><Clock now={now} /></div>
-      {scene.act ? <Act key={scene.id} scene={scene} reduced={reduced} /> : (
+      {scene.act ? <Act key={scene.id} scene={scene} companion={companion} reduced={reduced} /> : (
         <div className="ws-echo" aria-hidden="true">
-          <img src={art('echo-walk')} alt="" draggable={false} />
-          <img className="is-blink" src={art('echo-walk')} alt="" draggable={false} />
-          <img className="is-turn-shadow" src={art('echo-turn')} alt="" draggable={false} />
-          <img className="is-turn" src={art('echo-turn')} alt="" draggable={false} />
+          <img src={friendArt(companion, 'echo-walk')} alt="" draggable={false} />
+          <img className="is-blink" src={friendArt(companion, 'echo-walk')} alt="" draggable={false} />
+          <img className="is-turn-shadow" src={friendArt(companion, 'echo-turn')} alt="" draggable={false} />
+          <img className="is-turn" src={friendArt(companion, 'echo-turn')} alt="" draggable={false} />
         </div>
       )}
       <div className="ws-hearts" aria-hidden="true">
         {[0, 1, 2].map((heart) => <img key={heart} src={art('heart')} alt="" draggable={false} />)}
       </div>
-      <Bubble key={spoken} line={lines[spoken % lines.length]} lead={spoken ? 250 : FADE_IN_MS} />
+      {companion !== 'egg' && <Bubble key={spoken} line={lines[spoken % lines.length]} lead={spoken ? 250 : FADE_IN_MS} />}
       <TreasureBar treasure={treasure} />
       <div className="ws-curtain" />
       {won && <TreasureWon key={won} tier={won} />}
@@ -622,7 +632,7 @@ export default function WorkScreen({ reduced, soundOn, volume, siteVolume, onSou
         </div>
         <button type="button" className="ws-button is-return" onClick={leave}><i aria-hidden="true">←</i>トップページに戻る</button>
       </div>
-      {picking && phase === 'shown' && <ScenePicker current={nextScene ?? scene} onPick={pickScene} onClose={closePicker} />}
+      {picking && phase === 'shown' && <ScenePicker current={nextScene ?? scene} companion={companion} onPick={pickScene} onClose={closePicker} />}
     </div>
   )
 }

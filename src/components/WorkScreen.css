@@ -16,7 +16,7 @@
   --type: clamp(15px, calc(4.4 * var(--dot)), 26px); /* 文字の大きさ */
   --step-time: .96s; /* 8 コマで 1 周。地面はその間に 16 ドット流れる */
   --rise: 0; /* 空と山を持ち上げる高さ（部屋では、窓から地平線が見えるように） */
-  --head: 88; /* エコーのいちばん上（持ち上げたバーベルなどを含む）の高さ。この上に時計や吹き出しを置く */
+  --head: 90; /* 相棒のいちばん上（角・葉っぱ・縄などを含む）の高さ。この上に時計や吹き出しを置く */
   --side: 47; /* エコーの真ん中から、横の吹き出しまで */
   position: fixed;
   inset: 0;
@@ -30,9 +30,11 @@
 }
 .work-screen:focus { outline: none; }
 .work-screen.is-room { --rise: 58; }
-.work-screen[data-scene='muscle'] { --head: 97; --side: 50; }
-.work-screen[data-scene='training'] { --head: 95; }
-.work-screen[data-scene='study'] { --head: 93; --side: 62; }
+.work-screen[data-scene='muscle'] { --head: 92; --side: 50; }
+.work-screen[data-scene='training'] { --head: 98; }
+.work-screen[data-scene='running'] { --head: 93; }
+.work-screen[data-scene='reading'] { --head: 94; }
+.work-screen[data-scene='study'] { --head: 102; --side: 62; }
 .work-screen.is-shown { opacity: 1; transition: opacity var(--fade-in) ease; }
 .work-screen.is-greeting { opacity: 1; transition: opacity .3s ease; }
 /* ディゾルブ：後ろのトップページと、ゆっくり重なりながら入れ替わる */
@@ -221,7 +223,7 @@
 }
 .ws-act img.is-smile { visibility: hidden; }
 .work-screen:is(.is-greeting, .is-leaving) .ws-act img.is-act { visibility: hidden; }
-.work-screen:is(.is-greeting, .is-leaving) .ws-act img.is-smile { visibility: visible; animation: ws-cells .44s steps(4) 2; }
+.work-screen:is(.is-greeting, .is-leaving) .ws-act img.is-smile { visibility: visible; animation: ws-smile-cells .44s steps(4, jump-none) 2; }
 
 /* 戻るとき：押した瞬間に笑顔でこちらを向き、ぴょこんと跳ねる */
 .work-screen:is(.is-greeting, .is-leaving) :is(.ws-strip, .ws-stars, .ws-stage-eq i, .ws-stage-floor, .ws-stage-beam) { animation-play-state: paused; }
@@ -579,6 +581,8 @@
   100% { opacity: 0; transform: translate3d(0, calc(-10 * var(--dot)), 0); }
 }
 @keyframes ws-cells { to { transform: translate3d(-100%, 0, 0); } }
+/* 笑顔の 4 コマ。動きが終わった位置も最後のコマなので、画面の更新が遅れても絵が消えない */
+@keyframes ws-smile-cells { to { transform: translate3d(-75%, 0, 0); } }
 @keyframes ws-rows { to { transform: translate3d(0, -100%, 0); } }
 @keyframes ws-swap { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 @keyframes ws-pop { from { opacity: 0; transform: translateY(8px); } }

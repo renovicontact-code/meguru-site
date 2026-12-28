@@ -1,6 +1,7 @@
-"""作業用画面の「場面を変える」に並べる、小さな見本の絵（横 96 × 縦 68 ドット）を、できあがった絵を重ねて作る。
+"""作業用画面の「場面を変える」に並べる、小さな見本の絵（横 96 × 縦 68 ドット。エコーに合わせて 1 ドットを 2 × 2 に分ける）を、できあがった絵を重ねて作る。
   python3 tools/work-screen/pixel_thumbs.py <絵のフォルダ（public/work-screen）>
-pixel_echo.py・pixel_garden.py・pixel_scenes.py・pixel_rooms.py の絵を作り直したら、これも作り直す
+相棒ごとの絵（絵のフォルダの中の forest・animal・dragon・spirit・egg）の見本も、それぞれのフォルダに作る
+pixel_from_art.py・pixel_garden.py・pixel_rooms.py の絵を作り直したら、これも作り直す
 """
 import sys
 from pathlib import Path
@@ -8,10 +9,11 @@ from pathlib import Path
 from PIL import Image
 
 W, H = 96, 68
+D = 2
 TONE = 'noon'
 
 
-def main(folder):
+def main(folder, friend='.'):
     load = lambda name: Image.open(folder / f'{name}.png').convert('RGBA')
     # 場面：見本に使うコマ・空を持ち上げる高さ・地面の下から何ドット目を見本の下のふちにするか
     for scene, cell, rise, low in (('walk', 0, 0, 16), ('muscle', 0, 58, 18), ('training', 5, None, 20), ('running', 0, 0, 16), ('reading', 0, 58, 19), ('study', 3, 58, 28)):
@@ -39,10 +41,13 @@ def main(folder):
         else:
             lay(load(f'room-{scene}-day'), 0)
         w, h, name = (88, 72, 'echo-walk') if scene == 'walk' else (128, 88, f'scene-{scene}-echo')
-        echo = load(name).crop((cell * w, 0, (cell + 1) * w, h))
-        full.alpha_composite(echo.crop((max(0, (w - W) // 2), 0, w - max(0, (w - W) // 2), h)), (max(0, (W - w) // 2), 140 - 18 - h))
-        full.crop((0, 140 - low - H, W, 140 - low)).convert('RGB').save(folder / f'thumb-{scene}.png', optimize=True)
+        full = full.resize((W * D, 140 * D), Image.NEAREST)
+        echo = load(f'{friend}/{name}').crop((cell * w * D, 0, (cell + 1) * w * D, h * D))
+        side = max(0, (w - W) // 2) * D
+        full.alpha_composite(echo.crop((side, 0, w * D - side, h * D)), (max(0, (W - w) // 2) * D, (140 - 18 - h) * D))
+        full.crop((0, (140 - low - H) * D, W * D, (140 - low) * D)).convert('RGB').save(folder / friend / f'thumb-{scene}.png', optimize=True)
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]))
+    for name in ('.', 'forest', 'animal', 'dragon', 'spirit', 'egg'):
+        main(Path(sys.argv[1]), name)

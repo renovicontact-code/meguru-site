@@ -129,12 +129,33 @@
 | `public/echo-art/adolescent/<タイプ>-<資産>-<段階>.webp` | 思春期 12タイプ × 4資産 × 生命力4段階 |
 | `public/echo-art/<infant・rebel・adolescent>/<上と同じ名前>-smile.webp`・`-think.webp` | 生命力100％の表情（Drive の `05_…_笑顔`・`06_…_考えている表情`）。すみかでエコーにふれたとき、生命力76〜100なら一言に合わせて約3秒この絵になる（問いかけ・考えごとは考えている表情、静かでやさしい一言はいつもの顔のまま、それ以外は笑顔） |
 | `public/meguru/assets/illustrations/dragon-vitality-<51-75・76-99・100-egg>-<表情>.webp` | はじめのドラゴン（孵化する前）にふれたときの表情（Drive「初期ドラゴン」の `めぐるドラゴン_生命力…_<表情>`）。`smile`＝笑顔、`think`＝考えている表情、`open`＝口開け（51〜75％）、`closed`＝口閉じ（76％以上）。いつもの絵と同じ 1351×1164 で、位置もそろえてある。一言との組み合わせは `src/components/Sanctuary.tsx` の `DRAGON_TOUCH_LINES` |
+| `public/echo-art/off/<first・forest・animal・dragon・spirit>-<段階>-<番号>.webp` | 「ひとりの時間」の絵（Drive の「オフの時」。初期ドラゴンと幼児期4種類）。下の「ひとりの時間」を参照 |
+| `public/work-screen/<egg・forest・animal・dragon・spirit>/`（はじめのドラゴンは直下） | スリープモードのドット絵。下の「スリープモードの相棒」を参照 |
 | `public/meguru/assets/avatars/echo-art/*.webp` | アバター用の顔の切り抜き（生命力100％の絵から、256px） |
 
 - Drive の PNG を、長い辺 720px の WebP（品質80）にしてあります。
 - 対応表は2つあり、内容をそろえています：
   - React の画面用：`src/lib/echo-art.ts`
   - 静的ページ用：`public/echo-art/echo-art.js`（`window.MeguruEchoArt`）
+
+## 「ひとりの時間」の絵（オフの時の絵・2026-12-28 の依頼）
+
+サイトを閉じて、また開いたとき、トップページのエコーは「ひとりで過ごしていた姿」で出てきます。ふれると、いつもの絵に戻り、その絵に合わせた一言（1枚につき3つ）を話します。
+
+- 「また開いた」と数えるとき：タブ・アプリを閉じて開き直した、または 30 分以上離れて戻ってきた（`public/meguru/site-seen.js`）。ふれるまでは、ほかの画面へ行って戻っても同じ絵のまま
+- 絵は開くたびにランダムで、前回と同じ絵は続けて出ない
+- 生命力 25％以下・卵・反抗期・思春期は、専用の絵がないので、いつもの絵のまま
+- 学びのページを与えて生命力が上がるときは、いつもの絵で演出する
+- 一言と絵の対応は `src/lib/echo-off-time.ts`（幼児期の一言は4種類で共通）。絵の変換は `tools/echo-art/off_time.py`
+- 確認用：`/?off=1`〜`?off=10`（`?off=preview` はランダム）に `&companion=first|forest|animal|dragon|spirit&vitality=60` を付けると、その絵で開く（記録は変わらない）
+
+## スリープモードの相棒（ドット絵・2026-12-28 の依頼）
+
+スリープモードには、いまの相棒と同じ姿のドット絵が出ます。卵のときは言葉を出しません。反抗期・思春期のドット絵はまだないので、同じ系統の幼児期の姿で出ます（`src/lib/work-companion.ts`）。
+
+- 絵は、元のイラストを切り分けて動かし、ドット絵に直して作る（`tools/work-screen/pixel_from_art.py`）。角の長さ・頭と体のバランス・手足の長さを元のイラストと同じにするため、体は手で描かない
+- 作り直したら `tools/work-screen/pixel_thumbs.py`（「場面を変える」の見本）も実行する
+- 確認用：`/?work=preview&companion=first|egg|forest|animal|dragon|spirit`
 
 ## 演出
 

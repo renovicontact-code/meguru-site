@@ -40,7 +40,7 @@ import { INITIAL_BOOKS, INITIAL_MEMORIES, INITIAL_STATS, dominantGenre, todayLab
 import type { EchoStage, EvolvedEchoStage } from './lib/echo'
 import { ECHO_PAGE_VITALITY_GAIN, asEchoStage, currentEchoAvatar, echoName as getEchoName, financialEchoElapsedHours, financialEchoLearningRecovery, financialEchoVitalityDecay, financialEchoVitalityTransition, normalizeEchoName, normalizeFinancialEchoLearningTimestamp, normalizeFinancialEchoRecentGenres, normalizeFinancialEchoVitality } from './lib/echo'
 import type { EchoRebelTypeId } from './lib/echo-art'
-import { isEchoRebelType, normalizeEchoAsset, preloadEchoArt, randomEchoAsset, randomEchoRebelType } from './lib/echo-art'
+import { ECHO_FORM_ART, isEchoRebelType, normalizeEchoAsset, preloadEchoArt, randomEchoAsset, randomEchoRebelType } from './lib/echo-art'
 import type { FinancialEchoVitalityReaction } from './lib/echo'
 import { EchoNameContext } from './lib/echo-name'
 import { DEFAULT_BGM_VOLUME, DEFAULT_SANCTUARY_BGM_CHOICE, normalizeBgmVolume, normalizeSanctuaryBgmChoice, playSceneJourneySound, resumeBackgroundAudio, savedBgmVolume, syncLearningBookBgm, syncSanctuaryBgm, updateBgmVolume } from './lib/sound'
@@ -66,6 +66,8 @@ import { isSanctuaryTheme } from './lib/sanctuary'
 import { loadSalonProfile, SALON_PROFILE_REGISTRATION_KEY, SALON_PROFILE_STORAGE_KEY } from './lib/salon-profile'
 import { storedEchoBookFields } from './lib/echo-book'
 import { hasVideoPlaybackResume } from './lib/video-learning'
+import { previewWorkCompanion, workCompanion } from './lib/work-companion'
+import { previewOffTime } from './lib/echo-off-time'
 import { isAdmin } from './lib/account'
 
 // トップページで何もさわらずに、この時間がたつと作業用画面になる
@@ -674,6 +676,12 @@ export default function App() {
   const [workScreenPreview, setWorkScreenPreview] = useState(() => (
     sitePathname() === '/' && new URLSearchParams(window.location.search).get('work') === 'preview'
   ))
+  // 作業用画面の相棒を、?work=preview&companion=egg のように選んで見る（確認用）
+  const [workCompanionPreview] = useState(() => previewWorkCompanion(window.location.search))
+  // サイトを開いたときの「ひとりの時間」の絵を、?off=preview のように選んで見る（確認用。見せるだけで、記録は変えない）
+  const [offTimePreview] = useState(() => (sitePathname() === '/' ? previewOffTime(window.location.search) : null))
+  const offTimePreviewForm = (Object.keys(ECHO_FORM_ART) as GenreId[]).find((id) => ECHO_FORM_ART[id].infant === offTimePreview?.who) ?? null
+  const offTimePreviewFirst = offTimePreview?.who === 'first'
   const [playerNameError, setPlayerNameError] = useState('')
   const [resetProgressError, setResetProgressError] = useState('')
   // 管理者画面は管理者だけ。保存済みの adminMode が残っていても、一般の会員には出さない
@@ -1525,7 +1533,7 @@ export default function App() {
           preview={openingPreview}
         />
       )}
-      {workScreen && <WorkScreen reduced={reduced} soundOn={homeSoundOn} volume={homeBgmVolume} siteVolume={bgmVolume} onSoundChange={changeWorkScreenSound} onCoverChange={setWorkScreenCovered} onClose={closeWorkScreen} />}
+      {workScreen && <WorkScreen companion={workCompanionPreview ?? workCompanion({ stage: evolutionStage, form: echoAvatarForm, eggReceived })} reduced={reduced} soundOn={homeSoundOn} volume={homeBgmVolume} siteVolume={bgmVolume} onSoundChange={changeWorkScreenSound} onCoverChange={setWorkScreenCovered} onClose={closeWorkScreen} />}
       {showNotifyPrompt && !workScreen && <NotificationPrompt avatarSrc={echoAvatar.src} onClose={() => setShowNotifyPrompt(false)} />}
       <div
         className={`app-view${openingVisible ? ' is-under-opening' : ''}${workScreenCovered ? ' is-under-work' : ''}`}
@@ -1536,11 +1544,12 @@ export default function App() {
         <Sanctuary
           stats={stats}
           memories={memories}
-          stage={evolutionStage}
-          eggReceived={eggReceived}
-          dragonCompanion={dragonCompanion}
+          stage={offTimePreviewFirst ? 0 : offTimePreviewForm ? 1 : evolutionStage}
+          eggReceived={offTimePreviewFirst ? false : offTimePreviewForm ? true : eggReceived}
+          dragonCompanion={offTimePreviewFirst || dragonCompanion}
           dragonAct2Stage={dragonAct2Stage}
-          dragonVitality={dragonVitality}
+          dragonVitality={offTimePreview?.vitality ?? dragonVitality}
+          offTimePreview={offTimePreview?.pose}
           salonLearningReady={salonLearningReady}
           videoLearningCompleted={videoLearningCompleted}
           storyLearningStep={storyLearningStep}
@@ -1562,7 +1571,7 @@ export default function App() {
           scene9Completed={scene9Completed}
           scene10Available={scene10Available}
           resumeScene={resumeScene}
-          form={evolutionForm ?? dominantGenre(stats)}
+          form={offTimePreviewForm ?? evolutionForm ?? dominantGenre(stats)}
           rebelType={echoRebelType}
           adolescentAsset={echoAdolescentAsset}
           theme={sanctuaryTheme}
@@ -1570,7 +1579,7 @@ export default function App() {
           backgroundPaused={openingVisible || workScreenCovered}
           soundOn={soundOn}
           customName={echoCustomName}
-          financialVitality={financialEchoVitality}
+          financialVitality={offTimePreview?.vitality ?? financialEchoVitality}
           financialVitalityReaction={financialVitalityReaction}
           onFinancialVitalityReactionSeen={clearFinancialVitalityReaction}
           onToggleMotion={toggleMotion}
