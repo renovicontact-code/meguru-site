@@ -41,7 +41,8 @@ export type MeguruAccountApi = {
 /** Worker がページに埋め込む起動時の情報（中身は account-sync.js が使う。アプリが読むのは member だけ） */
 export type MeguruBoot = {
   v: number
-  member: MeguruMember
+  /** joinedOn … 入会した日（YYYY-MM-DD）。会員管理で直せる */
+  member: MeguruMember & { joinedOn?: string | null }
   progress?: unknown
   content?: unknown
   syncVersion?: number
@@ -88,6 +89,13 @@ export function currentMember(): MeguruMember | null {
  */
 export function isAdmin(): boolean {
   return !accountsEnabled() || currentMember()?.role === 'admin'
+}
+
+/** ログイン中の会員が入会した日（YYYY-MM-DD）。会員機能がないとき・分からないときは null */
+export function joinedOn(): string | null {
+  if (!accountsEnabled()) return null
+  const value = window.__MEGURU_BOOT__?.member?.joinedOn
+  return typeof value === 'string' ? value : null
 }
 
 export const ROLE_LABELS: Record<MeguruRole, string> = { admin: '管理者', member: '一般' }

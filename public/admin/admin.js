@@ -41,6 +41,7 @@
   const initial = (name) => Array.from(String(name || '').trim())[0] || '?'
   const badge = (text, tone) => el('span', { className: `member-badge${tone ? ` is-${tone}` : ''}` }, text)
   const count = (value) => (Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0)
+  const today = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}` }
   const fold = (value) => String(value || '').normalize('NFKC').toLowerCase()
 
   // ─── 失敗の扱い ───
@@ -236,8 +237,27 @@
     ]))
   }
 
+  const dayText = (value) => {
+    const [year, month, date] = String(value || '').split('-').map(Number)
+    return year && month && date ? `${year}年${month}月${date}日` : '―'
+  }
+
+  // 入会した日。会員登録より前から入会していた会員は、ここで本当の日に直す
+  function joinedField(member) {
+    const input = el('input', { type: 'date', className: 'member-input member-date', value: member.joinedOn || '', min: '2000-01-01', max: today(), 'aria-label': `${member.name}さんの入会日` })
+    const button = el('button', { type: 'button', className: 'member-secondary member-small', 'data-key': `${member.id}:joined`, disabled: true }, el('span', { 'data-label': true }, '保存'))
+    input.addEventListener('input', () => { button.disabled = !input.value || input.value === member.joinedOn })
+    button.addEventListener('click', () => act(button, {
+      busy: '保存しています…',
+      request: () => auth.api(memberPath(member), { method: 'PATCH', body: { joinedOn: input.value } }),
+      success: `${member.name}さんの入会日を${dayText(input.value)}にしました。`,
+    }))
+    return el('span', { className: 'member-joined' }, input, button)
+  }
+
   function accountBlock(member) {
     return block('アカウント', kv([
+      ['入会日', joinedField(member)],
       ['登録日', `${ui.day(member.createdAt, true)}${member.createdBy ? `（${member.createdBy}さんの招待）` : ''}`],
       ['最終ログイン', member.lastLoginAt ? `${ui.dayTime(member.lastLoginAt)}（${ui.relative(member.lastLoginAt)}）` : '―'],
       ['ログイン中の端末', `${count(member.sessionCount)}台`],

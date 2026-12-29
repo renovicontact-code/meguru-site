@@ -2,7 +2,7 @@ import { siteUrl, sitePathname } from '@/lib/site-root'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import './App.css'
-import Sanctuary, { fluidBlend } from './components/Sanctuary'
+import Sanctuary, { SceneOverlay, fluidBlend } from './components/Sanctuary'
 import { sanctuaryArtRect, sanctuaryCoverPositionY } from './lib/sanctuary-cover'
 import { SALON_CHAT_BACKDROP, writeSalonChatSummary } from './lib/salon-chat'
 import Quadrant2List from './components/Quadrant2List'
@@ -43,6 +43,7 @@ import type { EchoRebelTypeId } from './lib/echo-art'
 import { ECHO_FORM_ART, isEchoRebelType, normalizeEchoAsset, preloadEchoArt, randomEchoAsset, randomEchoRebelType } from './lib/echo-art'
 import type { FinancialEchoVitalityReaction } from './lib/echo'
 import { EchoNameContext } from './lib/echo-name'
+import { useGardenDecoration } from './lib/anniversary'
 import { DEFAULT_BGM_VOLUME, DEFAULT_SANCTUARY_BGM_CHOICE, normalizeBgmVolume, normalizeSanctuaryBgmChoice, playSceneJourneySound, resumeBackgroundAudio, savedBgmVolume, syncLearningBookBgm, syncSanctuaryBgm, updateBgmVolume } from './lib/sound'
 import type { SanctuaryBgmChoice } from './lib/sound'
 import type { SanctuaryTheme } from './lib/sanctuary'
@@ -173,7 +174,7 @@ function readVitalityRise(current: number): VitalityRise | null {
 
 // ズーム遷移専用の軽い背景。ぼかし層を持たず、縦横2枚を不透明度で混ぜるだけにして、
 // モバイルでも変換の合成だけで滑らかにズームできるようにする。
-function JourneyArtwork({ landscapeSrc, portraitSrc, className = '', objectPositionX = 50, objectPositionY = 50, style }: { landscapeSrc: string; portraitSrc: string; className?: string; objectPositionX?: number; objectPositionY?: number; style?: CSSProperties }) {
+function JourneyArtwork({ landscapeSrc, portraitSrc, className = '', objectPositionX = 50, objectPositionY = 50, style, overlaySrc = null }: { landscapeSrc: string; portraitSrc: string; className?: string; objectPositionX?: number; objectPositionY?: number; style?: CSSProperties; overlaySrc?: string | null }) {
   const square = landscapeSrc === portraitSrc
   const journeyPositionY = () => square ? sanctuaryCoverPositionY(window.innerWidth, window.innerHeight) : objectPositionY
   const [blend, setBlend] = useState(() => square ? 0 : fluidBlend(window.innerWidth / Math.max(1, window.innerHeight)))
@@ -197,6 +198,7 @@ function JourneyArtwork({ landscapeSrc, portraitSrc, className = '', objectPosit
     <div className={`journey-artwork ${className}`} data-fluid-blend={blend.toFixed(3)} aria-hidden="true" style={style}>
       <img src={portraitSrc} alt="" style={{ opacity: 1 - blend, objectPosition: position }} draggable="false" decoding="async" />
       <img src={landscapeSrc} alt="" style={{ opacity: blend, objectPosition: position }} draggable="false" decoding="async" />
+      {overlaySrc && <SceneOverlay src={overlaySrc} position={position} instant />}
     </div>
   )
 }
@@ -248,7 +250,7 @@ function chatJourneyStyles(width: number, height: number): { origin: CSSProperti
   }
 }
 
-function SceneJourney({ destination, reduced, onComplete }: { destination: SceneJourneyDestination; reduced: boolean; onComplete: () => void }) {
+function SceneJourney({ destination, reduced, gardenDecoration, onComplete }: { destination: SceneJourneyDestination; reduced: boolean; gardenDecoration: string | null; onComplete: () => void }) {
   const completeRef = useRef(onComplete)
   completeRef.current = onComplete
   const chat = destination === 'salon'
@@ -283,6 +285,7 @@ function SceneJourney({ destination, reduced, onComplete }: { destination: Scene
         portraitSrc={siteUrl('meguru/assets/morning-garden.webp')}
         objectPositionY={48}
         style={chatStyles?.origin}
+        overlaySrc={gardenDecoration}
       />
       <JourneyArtwork
         className="scene-journey-destination"
@@ -648,6 +651,8 @@ export default function App() {
   const [sanctuaryBgmChoice, setSanctuaryBgmChoice] = useState<SanctuaryBgmChoice>(initial.sanctuaryBgmChoice)
   // 「すみかの空」の設定はなくした。空は既定の夜で固定する（以前に選んだ空は使わない）。
   const sanctuaryTheme: SanctuaryTheme = 'night'
+  // 入会した日と同じ日付にだけ、庭に飾りが出る
+  const gardenDecoration = useGardenDecoration()
   const [salonProfile, setSalonProfile] = useState(loadSalonProfile)
   const [salonProfileStorageError, setSalonProfileStorageError] = useState('')
   const [needsPlayerName] = useState(() => {
@@ -1577,6 +1582,7 @@ export default function App() {
           scene9Completed={scene9Completed}
           scene10Available={scene10Available}
           resumeScene={resumeScene}
+          gardenDecoration={gardenDecoration}
           form={offTimePreviewForm ?? evolutionForm ?? dominantGenre(stats)}
           rebelType={echoRebelType}
           adolescentAsset={echoAdolescentAsset}
@@ -1647,7 +1653,7 @@ export default function App() {
       </div>
 
       {sceneJourney && (
-        <SceneJourney key={sceneJourney} destination={sceneJourney} reduced={reduced} onComplete={completeSceneJourney} />
+        <SceneJourney key={sceneJourney} destination={sceneJourney} reduced={reduced} gardenDecoration={gardenDecoration} onComplete={completeSceneJourney} />
       )}
 
       {adminMode && isAdmin() && (

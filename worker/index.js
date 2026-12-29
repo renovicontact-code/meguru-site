@@ -773,6 +773,7 @@ async function routeApi(request, env, url) {
       if (body.role !== undefined) changes.role = text(body.role, 20)
       if (body.status !== undefined) changes.status = text(body.status, 20)
       if (body.name !== undefined) changes.name = text(body.name)
+      if (body.joinedOn !== undefined) changes.joinedOn = text(body.joinedOn, 10)
       const result = await stub.adminUpdateMember(tokenHash, memberId, changes, now)
       forgetMember(memberId)
       return json(result)

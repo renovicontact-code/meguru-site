@@ -18255,6 +18255,11 @@ html.motion-reduced .quadrant2-panel {
   transition: filter 900ms ease-out;
 }
 
+/* 記念日だけ庭に重ねる飾り。読み込めたら、そっと現れる */
+.habitat-lakeside .fluid-scene-main > img.scene-overlay {
+  transition: opacity 900ms ease-out, filter 900ms ease-out;
+}
+
 .sanctuary-habitat .habitat-lakeside .fluid-scene-main {
   transform: none;
   transition: none;

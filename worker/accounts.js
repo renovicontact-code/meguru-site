@@ -111,7 +111,8 @@ CREATE TABLE IF NOT EXISTS members (
   last_seen_at INTEGER,
   progress_rev INTEGER NOT NULL DEFAULT 0,
   summary TEXT,
-  summary_at INTEGER
+  summary_at INTEGER,
+  joined_on TEXT
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
@@ -274,6 +275,18 @@ function cleanName(value) {
   return name
 }
 
+// 入会した日（YYYY-MM-DD・日本の日付）。はじめは会員登録をした日。登録より前から入会していた会員は、管理者が直せる
+const japanDay = (ms) => new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)
+
+function cleanJoinedOn(value, now) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof value === 'string' ? value : '')
+  const time = match ? Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : NaN
+  // 2月30日のような、暦にない日も断る
+  if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== value || value < '2000-01-01') throw fail(400, '入会日が正しくありません。')
+  if (value > japanDay(now)) throw fail(400, '入会日には、今日までの日付を選んでください。')
+  return value
+}
+
 function cleanLoginId(value) {
   const loginId = normalizeLoginId(value)
   if (!LOGIN_ID_PATTERN.test(loginId)) throw fail(400, MESSAGES.badLoginId)
@@ -417,6 +430,7 @@ function memberView(row) {
     role: row.role,
     status: row.status,
     createdAt: row.created_at ?? null,
+    joinedOn: row.joined_on ?? null,
     pwChangedAt: row.pw_changed_at ?? null,
     lastLoginAt: row.last_login_at ?? null,
     lastSeenAt: row.last_seen_at ?? null,
@@ -451,7 +465,7 @@ function linkView(row, now) {
 
 const SESSION_QUERY = `
   SELECT s.member_id, s.last_seen_at AS session_seen_at, s.expires_at,
-         m.login_id, m.name, m.role, m.status, m.progress_rev, m.last_seen_at AS member_seen_at
+         m.login_id, m.name, m.role, m.status, m.progress_rev, m.last_seen_at AS member_seen_at, m.joined_on
   FROM sessions s JOIN members m ON m.id = s.member_id
   WHERE s.token_hash = ?`
 
@@ -480,6 +494,13 @@ export class AccountHub extends DurableObject {
     this.hmacKey = null
     ctx.blockConcurrencyWhile(async () => {
       this.sql.exec(SCHEMA)
+      // 入会した日の欄ができる前からの保存先には、欄を足して、会員登録をした日を入れる
+      if (!this.all('PRAGMA table_info(members)').some((column) => column.name === 'joined_on')) {
+        this.sql.exec('ALTER TABLE members ADD COLUMN joined_on TEXT')
+        for (const row of this.all('SELECT id, created_at FROM members WHERE created_at IS NOT NULL')) {
+          this.sql.exec('UPDATE members SET joined_on = ? WHERE id = ?', japanDay(row.created_at), row.id)
+        }
+      }
     })
   }
 
@@ -663,6 +684,7 @@ export class AccountHub extends DurableObject {
       status: row.status,
       progressRev: Number(row.progress_rev),
       seenAt: row.member_seen_at,
+      joinedOn: row.joined_on ?? null,
     }
   }
 
@@ -774,7 +796,7 @@ export class AccountHub extends DurableObject {
       if (video) content.items['video-learning'] = video.body
     }
 
-    const member = { id: me.id, loginId: me.loginId, name: me.name, role: me.role }
+    const member = { id: me.id, loginId: me.loginId, name: me.name, role: me.role, joinedOn: me.joinedOn }
     // <script> にそのまま埋め込める形にしてから返す（大きな記録の書き換えを、CPU の上限が 10 ms の Worker でしないように）
     const json = scriptSafeJson(JSON.stringify({ v: 1, member, progress: { rev: me.progressRev, mode, items, revs }, content, syncVersion: SYNC_VERSION }))
     // booksRev・videoSiteRev … Worker がページに読み込ませるスクリプトの URL に付ける版（まだ保存されていなければ null）
@@ -844,9 +866,9 @@ export class AccountHub extends DurableObject {
       if (this.one('SELECT id FROM members WHERE login_id = ?', id)) throw fail(409, MESSAGES.loginIdTaken)
       const memberId = randomToken(16)
       this.sql.exec(
-        `INSERT INTO members (id, login_id, name, role, status, verifier, created_at, created_by, pw_changed_at, last_login_at, last_seen_at)
-         VALUES (?, ?, ?, 'admin', 'active', ?, ?, NULL, ?, ?, ?)`,
-        memberId, id, cleanedName, verifier, now, now, now, now,
+        `INSERT INTO members (id, login_id, name, role, status, verifier, created_at, created_by, pw_changed_at, last_login_at, last_seen_at, joined_on)
+         VALUES (?, ?, ?, 'admin', 'active', ?, ?, NULL, ?, ?, ?, ?)`,
+        memberId, id, cleanedName, verifier, now, now, now, now, japanDay(now),
       )
       this.insertSession(prepared, memberId, ua, now)
       return this.signedIn(prepared, memberId)
@@ -891,9 +913,9 @@ export class AccountHub extends DurableObject {
       if (this.one('SELECT id FROM members WHERE login_id = ?', id)) throw fail(409, MESSAGES.loginIdTaken)
       const memberId = randomToken(16)
       this.sql.exec(
-        `INSERT INTO members (id, login_id, name, role, status, verifier, created_at, created_by, pw_changed_at, last_login_at, last_seen_at)
-         VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
-        memberId, id, cleanedName, link.role === 'admin' ? 'admin' : 'member', verifier, now, link.created_by, now, now, now,
+        `INSERT INTO members (id, login_id, name, role, status, verifier, created_at, created_by, pw_changed_at, last_login_at, last_seen_at, joined_on)
+         VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`,
+        memberId, id, cleanedName, link.role === 'admin' ? 'admin' : 'member', verifier, now, link.created_by, now, now, now, japanDay(now),
       )
       this.sql.exec('UPDATE links SET used_at = ?, used_by = ? WHERE id = ?', now, memberId, link.id)
       this.insertSession(prepared, memberId, ua, now)
@@ -1151,6 +1173,7 @@ export class AccountHub extends DurableObject {
       status = input.status
     }
     const name = input.name === undefined ? undefined : cleanName(input.name)
+    const joinedOn = input.joinedOn === undefined ? undefined : cleanJoinedOn(input.joinedOn, now)
     return this.ctx.storage.transactionSync(() => {
       const target = this.memberRow(memberId)
       if (!target) throw fail(404, MESSAGES.memberNotFound)
@@ -1169,6 +1192,7 @@ export class AccountHub extends DurableObject {
       // 管理者でなくなった（一般会員にした・利用を止めた）ら、その人が発行してまだ使われていないリンクを無効にする
       if (target.role === 'admin' && (role === 'member' || status === 'disabled')) this.revokeLinksBy(target.id, now)
       if (name) this.sql.exec('UPDATE members SET name = ? WHERE id = ?', name, target.id)
+      if (joinedOn) this.sql.exec('UPDATE members SET joined_on = ? WHERE id = ?', joinedOn, target.id)
       if (this.activeAdminCount() === 0) throw fail(409, '管理者が1人もいなくなるため、変更できません。')
       return { member: memberView(this.memberRow(target.id)) }
     })
