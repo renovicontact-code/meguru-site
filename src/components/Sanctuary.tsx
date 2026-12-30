@@ -41,7 +41,7 @@ type FluidSceneArtworkProps = {
   objectPositionY?: number
   onLayout?: (layout: FluidArtworkLayout) => void
   /** 背景の絵に重ねる、透明な絵（背景と同じ縦横比。背景が1枚の絵のときだけ） */
-  overlaySrc?: string | null
+  overlaySrcs?: readonly string[] | null
 }
 
 export function fluidBlend(aspect: number) {
@@ -57,25 +57,28 @@ function containRect(boxW: number, boxH: number, image: typeof PORTRAIT_SIZE, po
   return { left: (boxW - width) * 0.5, top: (boxH - height) * positionY / 100, width, height }
 }
 
-// 読み込めてから、そっと現れる。読み込めなければ、何も出さない
-export function SceneOverlay({ src, position, instant = false }: { src: string; position: string; instant?: boolean }) {
-  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
-  if (state === 'failed') return null
-  return (
+// 重ねる絵が全部読み込めてから、そろって、そっと現れる。1枚でも読み込めなければ、何も出さない
+export function SceneOverlay({ srcs, position, instant = false }: { srcs: readonly string[]; position: string; instant?: boolean }) {
+  const [loaded, setLoaded] = useState<readonly string[]>([])
+  const [failed, setFailed] = useState(false)
+  if (failed) return null
+  const ready = instant || srcs.every((src) => loaded.includes(src))
+  return srcs.map((src) => (
     <img
+      key={src}
       className="scene-overlay"
       src={src}
       alt=""
-      style={{ opacity: instant || state === 'ready' ? 1 : 0, objectPosition: position }}
+      style={{ opacity: ready ? 1 : 0, objectPosition: position }}
       draggable="false"
       decoding="async"
-      onLoad={() => setState('ready')}
-      onError={() => setState('failed')}
+      onLoad={() => setLoaded((list) => [...list, src])}
+      onError={() => setFailed(true)}
     />
-  )
+  ))
 }
 
-export function FluidSceneArtwork({ landscapeSrc, portraitSrc, className = '', objectPositionX = 50, objectPositionY = 50, onLayout, overlaySrc = null }: FluidSceneArtworkProps) {
+export function FluidSceneArtwork({ landscapeSrc, portraitSrc, className = '', objectPositionX = 50, objectPositionY = 50, onLayout, overlaySrcs = null }: FluidSceneArtworkProps) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const layoutCallbackRef = useRef(onLayout)
   layoutCallbackRef.current = onLayout
@@ -132,7 +135,7 @@ export function FluidSceneArtwork({ landscapeSrc, portraitSrc, className = '', o
       <div className="fluid-scene-main">
         <img src={portraitSrc} alt="" style={{ opacity: 1 - blend, objectPosition: position }} draggable="false" decoding="async" loading="eager" fetchPriority={singleImage ? 'high' : 'auto'} />
         {!singleImage && <img src={landscapeSrc} alt="" style={{ opacity: blend, objectPosition: position }} draggable="false" decoding="async" />}
-        {singleImage && overlaySrc && <SceneOverlay key={overlaySrc} src={overlaySrc} position={position} />}
+        {singleImage && overlaySrcs && <SceneOverlay key={overlaySrcs.join()} srcs={overlaySrcs} position={position} />}
       </div>
     </div>
   )
@@ -178,7 +181,7 @@ type SanctuaryProps = {
   adolescentAsset: GenreId | null
   theme: SanctuaryTheme
   /** 記念日だけ、庭の絵に重ねる飾り（lib/anniversary.ts） */
-  gardenDecoration: string | null
+  gardenDecoration: readonly string[] | null
   reduced: boolean
   // オープニングが前に出ているあいだは、見えない後ろの空と光の動きを止める（オープニングの動きを軽くする）
   backgroundPaused?: boolean
@@ -1731,7 +1734,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         portraitSrc={siteUrl('meguru/assets/morning-garden.webp')}
         objectPositionY={54}
         onLayout={handleArtworkLayout}
-        overlaySrc={gardenDecoration}
+        overlaySrcs={gardenDecoration}
       />
       <SanctuaryLightCanvas reduced={reduced || backgroundPaused} />
       <div className="habitat-desk-layer" ref={deskLayerRef}>

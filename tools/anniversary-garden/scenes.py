@@ -13,6 +13,13 @@ import kit
 POSTS = (172, 350, 520, 684, 850)   # 軒先でひもを留める場所（背景の絵の x）
 EAVE = 696
 LEFT, RIGHT = (252, 1096), (770, 1120)  # 相棒の左右の、開けた芝生
+SIGNS = {'m8': (758, 1142)}  # 案内板は左の芝生。睡蓮の月だけ、池が見えるように右へ
+SIGN = (266, 1092)
+SIGN_FLOWERS = {
+    'm1': ['rose', 'cream'], 'm2': ['sun', 'white'], 'm3': ['coral', 'white'], 'm4': ['sun', 'coral'], 'm5': ['sky', 'lilac'], 'm6': ['lilac', 'white'],
+    'm7': ['sun', 'white'], 'm8': ['rose', 'white'], 'm9': ['rose', 'sky'], 'm10': ['coral', 'white'], 'm11': ['cream', 'white'],
+    'y1': ['rose', 'cream'], 'y2': ['sky', 'white'], 'y3': ['coral', 'sun'], 'y4': ['lilac', 'rose'], 'y5': ['gold', 'rose'],
+}
 
 
 def eaves(drop=0.26, dy=0.0, depth=-0.22, posts=POSTS):
@@ -44,8 +51,8 @@ def m2():  # まるい花の木が2本
     for s in eaves(0.24):
         bunting(s, ['sky', 'cream', 'sun', 'mint'], 8, 0.27)
     bows('cream', 0.17)
-    for x, y in ((240, 1092), (790, 1100)):
-        topiary(G(x, y), 0.80, ['sun', 'cream'], 'sky')
+    for x, y in ((750, 1136), (832, 1098)):  # 庭の芽を隠さない所に
+        topiary(G(x, y), 0.56, ['sun', 'cream'], 'sky')
         tuft(G(x, y), 0.12)
 
 
@@ -62,32 +69,32 @@ def m3():  # 風船が3つ
     for s in eaves(0.28):
         swag(s, 'cream', 0.15)
     bows('coral', 0.24)
-    balloons(G(*RIGHT), [(-0.30, 0.0, 1.42, 'rose'), (0.27, -0.05, 1.56, 'sun'), (-0.02, 0.10, 1.90, 'sky')], 0.235, 'coral')
-    meadow(248, 1090, ['white', 'coral', 'cream'], 16)
+    balloons(G(*RIGHT), [(-0.20, 0.0, 1.02, 'rose'), (0.18, -0.05, 1.12, 'sun'), (-0.01, 0.10, 1.38, 'sky')], 0.165, 'coral')
+    meadow(262, 1140, ['white', 'coral', 'cream'], 16)
 
 
 def m4():  # 提灯が4つ
     for s in eaves(0.12):
         garland(s, ['white'], 0.11, 0.06, 85, 4, 0.035)
-    for x in (261, 435, 602, 767):
-        lantern(P(x, EAVE + 8, -0.34), 0.29, '#f7cf93', 0.05)
-    meadow(248, 1090, ['coral', 'sun', 'white'], 18)
-    meadow(770, 1110, ['sun', 'white', 'coral'], 18)
+    for x in (261, 435, 654, 767):  # 壁の亀の紋章には重ねない
+        lantern(P(x, EAVE + 8, -0.34), 0.27, '#f2bd7c', 0.05)
+    meadow(262, 1140, ['coral', 'sun', 'white'], 18)
+    meadow(770, 1112, ['sun', 'white', 'coral'], 18)
 
 
 def m5():  # 風鈴が5つ
     line(whole(0.05), 0.01, mat(ROPE))
     for i, (x, tint, strip) in enumerate(((225, '#bfe3ff', '#6f9df0'), (398, '#ffd3dc', '#f08aa0'), (560, '#c9f1dc', '#5fb98a'), (720, '#fff0b8', '#f0b13c'), (806, '#dccbff', '#a37fe0'))):
         chime(P(x, EAVE + 4, -0.36), 0.245, tint, strip, (0.05, 0.14, 0.06, 0.13, 0.05)[i], (0.3, -0.25, 0.2, -0.3, 0.25)[i])
-    meadow(248, 1090, ['sky', 'white', 'lilac'], 20)
+    meadow(262, 1140, ['sky', 'white', 'lilac'], 20)
     meadow(770, 1112, ['white', 'sky', 'lilac'], 20)
 
 
 def m6():  # 鉢植えが6つ
     for s in eaves(0.27):
         garland(s, ['sun', 'white', 'lilac', 'sky'], 0.11, 0.085, 85, 9, 0.04)
-    pots = (((214, 1052), 0.27, ['lilac', 'white']), ((300, 1078), 0.31, ['sun', 'cream']), ((216, 1132), 0.34, ['rose', 'white']),
-            ((690, 1080), 0.30, ['sky', 'white']), ((800, 1068), 0.30, ['coral', 'sun']), ((752, 1140), 0.35, ['cream', 'lilac']))
+    pots = (((196, 1146), 0.24, ['lilac', 'white']), ((266, 1158), 0.25, ['rose', 'white']), ((334, 1146), 0.23, ['sun', 'cream']),
+            ((690, 1086), 0.28, ['sky', 'white']), ((806, 1078), 0.29, ['coral', 'sun']), ((752, 1142), 0.31, ['cream', 'lilac']))
     for (x, y), s, kinds in pots:
         pot(G(x, y), s * 0.84, kinds, 18, r_color())
 
@@ -101,7 +108,7 @@ def m7():  # 星が7つ
         garland(s, ['cream'], 0.10, 0.055, 70, 5, 0.03)
     for i, x in enumerate((206, 290, 395, 478, 565, 650, 772)):
         star(P(x, EAVE + 6, -0.36), (0.21, 0.17, 0.23, 0.17, 0.20, 0.24, 0.21)[i], ('gold', 'cream', 'gold', 'sun', 'cream', 'gold', 'sun')[i], (0.16, 0.42, 0.10, 0.36, 0.12, 0.20, 0.14)[i], 0, (0.3, -0.3, 0.2, -0.2, 0.35, -0.25, 0.2)[i])
-    meadow(248, 1090, ['sun', 'gold', 'white'], 20)
+    meadow(262, 1140, ['sun', 'gold', 'white'], 20)
     meadow(770, 1112, ['gold', 'white', 'sun'], 20)
 
 
@@ -115,8 +122,8 @@ def m8():  # 睡蓮が8つ
     for s in eaves(0.30):
         garland(s, ['white', 'cream', 'rose'], 0.11, 0.085, 85, 9, 0.04)
     bows('rose', 0.2)
-    basket(G(*RIGHT), 0.29, ['white', 'rose', 'cream'])
-    tuft(G(*RIGHT), 0.16)
+    basket(G(238, 1112), 0.29, ['white', 'rose', 'cream'])
+    tuft(G(238, 1112), 0.16)
 
 
 def m9():  # 紙の花が9つ
@@ -135,7 +142,7 @@ def m10():  # かざぐるまが10本
     for s in eaves(0.22):
         bunting(s, ['rose', 'cream', 'mint', 'cream'], 7, 0.24)
     sets = (('rose', 'cream'), ('sky', 'white'), ('sun', 'cream'), ('mint', 'white'), ('coral', 'cream'), ('lilac', 'white'))
-    for i, (x, y, h) in enumerate(((190, 1062, 0.78), (250, 1050, 0.98), (312, 1066, 0.72), (218, 1118, 0.64), (290, 1130, 0.84), (672, 1076, 0.72), (735, 1062, 0.96), (806, 1072, 0.78), (708, 1138, 0.60), (790, 1140, 0.84))):
+    for i, (x, y, h) in enumerate(((184, 1056, 0.98), (232, 1040, 1.16), (276, 1050, 0.94), (318, 1040, 1.14), (362, 1058, 0.86), (672, 1076, 0.72), (735, 1062, 0.96), (806, 1072, 0.78), (708, 1138, 0.60), (790, 1140, 0.84))):
         pinwheel(G(x, y), h, 0.195, sets[i % 6], r(0, 1.5), r(-0.06, 0.06))
 
 
@@ -147,7 +154,7 @@ def m11():  # 電球が11こ
         bulb(p, 0.095, ('#ffdf9a', '#ffc98a', '#fff0c4')[i % 3], 0.03)
     for x in (172, 350, 520, 848):
         vine(x, ['white', 'cream', 'gold'])
-    meadow(248, 1090, ['cream', 'white', 'gold'], 20)
+    meadow(262, 1140, ['cream', 'white', 'gold'], 20)
     meadow(770, 1112, ['white', 'gold', 'cream'], 20)
 
 
@@ -157,8 +164,7 @@ def party(years, main, accent, cloth_color='#ecdcc0'):
     with upright(foot):
         top = table(foot, 0.36, 0.50, cloth_color, main)
         cake(top, years, main, accent, 0.205 + 0.014 * years)
-    tuft(foot, 0.40, 40)
-    spots = ((228, 1112, 0.27, 0.5), (302, 1120, 0.22, 0.2), (268, 1068, 0.24, 0.9), (196, 1070, 0.21, 0.3), (330, 1072, 0.18, 1.0))
+    spots = ((222, 1150, 0.25, 0.5), (300, 1156, 0.21, 0.2), (264, 1116, 0.20, 0.9), (184, 1118, 0.18, 0.3), (336, 1118, 0.17, 1.0))
     colors = ((main, 'cream'), ('cream', main), (accent, 'cream'), ('white', accent), (main, 'white'))
     for (x, y, s, t), (a, b) in zip(spots[:years], colors):
         gift(G(x, y), s, a, b, t)
@@ -170,7 +176,7 @@ def y1():
         garland(s, ['rose', 'cream', 'rose', 'white'], 0.12, 0.105, 100, 12, 0.05)
     bows('rose', 0.26)
     party(1, 'rose', 'coral')
-    balloon(P(176, 742, -0.5), 0.25, 'rose', P(176, 860, -0.4))
+    balloon(P(178, 752, -0.5), 0.19, 'rose', P(176, 860, -0.4))
     petals(500, 1180, ['rose', 'cream'], 34, 330, 46)
 
 
@@ -188,7 +194,7 @@ def y3():
     for s in eaves(0.30):
         garland(s, ['coral', 'sun', 'white', 'cream'], 0.12, 0.10, 100, 12, 0.05)
     for x in (261, 435, 767):
-        lantern(P(x, EAVE + 8, -0.44), 0.25, '#f5c07e', 0.06)
+        lantern(P(x, EAVE + 8, -0.44), 0.24, '#f0b670', 0.06)
     for x in (172, 350, 520, 848):
         vine(x, ['coral', 'sun', 'white'])
     party(3, 'coral', 'sun')
@@ -199,7 +205,7 @@ def y4():
     for s in eaves(0.28):
         swag(s, 'white', 0.17)
     bows('lilac', 0.27)
-    for i, (x, c) in enumerate(((261, 'lilac'), (435, 'rose'), (602, 'sky'), (767, 'lilac'))):
+    for i, (x, c) in enumerate(((261, 'lilac'), (435, 'rose'), (654, 'sky'), (767, 'lilac'))):
         pom(P(x, EAVE + 6, -0.42), 0.235, c, 0.10)
     for x in (172, 350, 520, 848):
         vine(x, ['lilac', 'white', 'rose'])
@@ -210,7 +216,7 @@ def y4():
 def y5():
     for s in eaves(0.32):
         garland(s, ['gold', 'cream', 'rose', 'white', 'sun'], 0.13, 0.11, 115, 14, 0.055)
-    for i, x in enumerate((261, 435, 602, 725, 806)):
+    for i, x in enumerate((261, 435, 654, 732, 806)):
         star(P(x, EAVE + 26, -0.46), (0.23, 0.21, 0.23, 0.19, 0.21)[i], 'gold', (0.14, 0.10, 0.12, 0.20, 0.08)[i], 0, (0.25, -0.2, 0.2, -0.25, 0.2)[i])
     for x in (172, 350, 520, 848):
         vine(x, ['gold', 'white', 'rose', 'cream'], blooms=12)
@@ -226,4 +232,5 @@ if __name__ == '__main__':
     name, out = sys.argv[1], sys.argv[2]
     reset(sum(map(ord, name)) * 7)
     globals()[name]()
+    board(G(*SIGNS.get(name, SIGN)), SIGN_FLOWERS[name])
     render(out, float(sys.argv[3]) if len(sys.argv) > 3 else 1.25, int(sys.argv[4]) if len(sys.argv) > 4 else 36)

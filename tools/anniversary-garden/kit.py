@@ -16,8 +16,11 @@ from mathutils import Matrix, Quaternion, Vector
 
 W, H = 1024, 1536
 F, HORIZON, EYE, BACK = 720.0, 700.0, 2.3, 8.6
+SUN = (-0.84, 0.10, -0.56)
 rng = random.Random(1)
 halos = []  # 光のにじみ（x, y, 半径）。finish.py が描き足す
+feet = []   # 芝生に置いた物の足もと（x, y, 横の半径, 縦の半径）。finish.py が、手前にかぶさる芝を描く
+boards = []  # 案内板の、文字を描く面の四すみ。finish.py が文字を入れる
 
 
 def P(px, py, y=-0.25):
@@ -55,6 +58,18 @@ def upright(at):
             ob.matrix_parent_inverse = shear
 
 
+def lean(at, v):
+    """upright(at) の中に置いた点が、実際に見える位置"""
+    at, v = Vector(at), Vector(v)
+    return Vector((v.x + at.x / (at.y + BACK) * (v.y - at.y), v.y, v.z))
+
+
+def foot(at, radius):
+    x, y = screen(at)
+    k = F / (at[1] + BACK)
+    feet.append((x, y, radius * k, radius * k * (EYE / (at[1] + BACK))))
+
+
 def halo(at, radius):
     halos.append((*screen(at), radius))
 
@@ -64,6 +79,8 @@ def reset(seed=1):
     rng = random.Random(seed)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     halos.clear()
+    feet.clear()
+    boards.clear()
     _mats.clear()
     _meshes.clear()
     scene = bpy.context.scene
@@ -80,10 +97,10 @@ def reset(seed=1):
     world = bpy.data.worlds.new('sky')
     scene.world = world
     world.use_nodes = True
-    world.node_tree.nodes['Background'].inputs[0].default_value = (0.62, 0.74, 1.0, 1)
-    world.node_tree.nodes['Background'].inputs[1].default_value = 0.62
-    # 夕日は右から。手前からの弱い光は、軒先や壁の飾りが沈まないように足す
-    for name, energy, color, angle, way in (('sun', 4.3, (1.0, 0.80, 0.52), 5, (-0.84, 0.10, -0.56)), ('fill', 0.95, (1.0, 0.90, 0.76), 40, (-0.25, 0.9, -0.4))):
+    world.node_tree.nodes['Background'].inputs[0].default_value = (0.94, 0.87, 0.82, 1)
+    world.node_tree.nodes['Background'].inputs[1].default_value = 0.72
+    # 夕日は右から。空の光は、木かげと土かべの照り返しの色。手前からの弱い光は、軒先の飾りが沈まないように足す
+    for name, energy, color, angle, way in (('sun', 5.8, (1.0, 0.84, 0.60), 5, SUN), ('fill', 1.0, (1.0, 0.90, 0.78), 50, (-0.25, 0.9, -0.4))):
         sun = bpy.data.lights.new(name, 'SUN')
         sun.energy, sun.color, sun.angle = energy, color, math.radians(angle)
         light = bpy.data.objects.new(name, sun)
@@ -115,48 +132,138 @@ def srgb(hexcode):
     return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c) + (1.0,)
 
 
-def mat(color, rough=0.62, sss=0.0, emit=0.0, coat=0.0, trans=0.0, metal=0.0, alpha=1.0, vary=0.0, thin=0.0):
-    key = (color, rough, sss, emit, coat, trans, metal, alpha, vary, thin)
+def paint(color, rough):
+    """背景の絵の塗り方に寄せる色：木もれ日のまだら（夕日の向きに落ちる）と、筆のような色むら"""
+    tree = bpy.data.node_groups.get('paint')
+    if tree is None:
+        tree = bpy.data.node_groups.new('paint', 'ShaderNodeTree')
+        tree.interface.new_socket('Color', in_out='INPUT', socket_type='NodeSocketColor')
+        tree.interface.new_socket('Color', in_out='OUTPUT', socket_type='NodeSocketColor')
+        N, L = tree.nodes.new, tree.links.new
+        come, go = N('NodeGroupInput'), N('NodeGroupOutput')
+        where = N('ShaderNodeNewGeometry')
+        turn = N('ShaderNodeMapping')  # 夕日の向きに見た面へ直す（同じ光の筋の中は、同じ明るさになる）
+        turn.vector_type = 'POINT'
+        turn.inputs['Rotation'].default_value = Vector(SUN).to_track_quat('Z', 'Y').inverted().to_euler()
+        flat = N('ShaderNodeVectorMath')
+        flat.operation = 'MULTIPLY'
+        flat.inputs[1].default_value = (3.4, 2.3, 0.0)
+        leaf = N('ShaderNodeTexNoise')
+        leaf.inputs['Scale'].default_value, leaf.inputs['Detail'].default_value, leaf.inputs['Roughness'].default_value = 1.0, 2.5, 0.55
+        spot = N('ShaderNodeValToRGB')
+        spot.color_ramp.elements[0].position, spot.color_ramp.elements[0].color = 0.44, (0.66, 0.62, 0.64, 1)
+        spot.color_ramp.elements[1].position, spot.color_ramp.elements[1].color = 0.54, (1.20, 1.10, 0.90, 1)
+        dab = N('ShaderNodeTexNoise')
+        dab.inputs['Scale'].default_value, dab.inputs['Detail'].default_value, dab.inputs['Roughness'].default_value = 13.0, 2.0, 0.5
+        tone = N('ShaderNodeValToRGB')
+        tone.color_ramp.elements[0].position, tone.color_ramp.elements[0].color = 0.30, (0.95, 0.93, 0.92, 1)
+        tone.color_ramp.elements[1].position, tone.color_ramp.elements[1].color = 0.70, (1.04, 1.03, 1.02, 1)
+        L(where.outputs['Position'], turn.inputs['Vector'])
+        L(turn.outputs[0], flat.inputs[0])
+        L(flat.outputs[0], leaf.inputs['Vector'])
+        L(where.outputs['Position'], dab.inputs['Vector'])
+        L(leaf.outputs['Fac'], spot.inputs[0])
+        L(dab.outputs['Fac'], tone.inputs[0])
+        last = come.outputs[0]
+        for way in (spot, tone):
+            mix = N('ShaderNodeVectorMath')
+            mix.operation = 'MULTIPLY'
+            L(last, mix.inputs[0])
+            L(way.outputs[0], mix.inputs[1])
+            last = mix.outputs[0]
+        L(last, go.inputs[0])
+    return tree
+
+
+def mat(color, rough=0.62, sss=0.0, emit=0.0, coat=0.0, trans=0.0, metal=0.0, alpha=1.0, vary=0.0, thin=0.0, petal=False, grain=''):
+    key = (color, rough, emit, coat, metal, alpha, vary, thin, petal, grain)
     if key in _mats:
         return _mats[key]
     m = bpy.data.materials.new('m%d' % len(_mats))
     m.use_nodes = True
     tree = m.node_tree
+    N, L = tree.nodes.new, tree.links.new
     b = tree.nodes['Principled BSDF']
-    b.inputs['Base Color'].default_value = srgb(color)
-    b.inputs['Roughness'].default_value = rough
-    b.inputs['Metallic'].default_value = metal
-    b.inputs['Coat Weight'].default_value = coat
-    b.inputs['Transmission Weight'].default_value = trans
+    b.inputs['Roughness'].default_value = max(rough, 0.42)  # つるっとした照りは、背景の絵にはない
+    b.inputs['Metallic'].default_value = metal * 0.4
+    b.inputs['Coat Weight'].default_value = coat * 0.25
+    b.inputs['Coat Roughness'].default_value = 0.35
     b.inputs['Alpha'].default_value = alpha
-    if sss:
-        b.inputs['Subsurface Weight'].default_value = sss
-        b.inputs['Subsurface Radius'].default_value = (0.08, 0.05, 0.03)
+    b.inputs['Base Color'].default_value = srgb(color)
     if emit:
         b.inputs['Emission Color'].default_value = srgb(color)
         b.inputs['Emission Strength'].default_value = emit
-    if vary:
-        info = tree.nodes.new('ShaderNodeObjectInfo')
-        hsv = tree.nodes.new('ShaderNodeHueSaturation')
-        rnd = tree.nodes.new('ShaderNodeMapRange')
-        rnd.inputs['To Min'].default_value, rnd.inputs['To Max'].default_value = 1 - vary, 1 + vary
-        hue = tree.nodes.new('ShaderNodeMapRange')
-        hue.inputs['To Min'].default_value, hue.inputs['To Max'].default_value = 0.5 - vary * 0.08, 0.5 + vary * 0.08
-        tree.links.new(info.outputs['Random'], rnd.inputs['Value'])
-        tree.links.new(info.outputs['Random'], hue.inputs['Value'])
-        tree.links.new(rnd.outputs[0], hsv.inputs['Value'])
-        tree.links.new(hue.outputs[0], hsv.inputs['Hue'])
-        hsv.inputs['Color'].default_value = srgb(color)
-        tree.links.new(hsv.outputs[0], b.inputs['Base Color'])
+    tint = N('ShaderNodeRGB')
+    tint.outputs[0].default_value = srgb(color)
+    last = tint.outputs[0]
+    if vary or petal:  # 物ごと・花びらごとに、少しずつ違う色
+        info, isle = N('ShaderNodeObjectInfo'), N('ShaderNodeNewGeometry')
+        both = N('ShaderNodeMath')
+        both.operation = 'WRAP'
+        plus = N('ShaderNodeMath')
+        L(info.outputs['Random'], plus.inputs[0])
+        L(isle.outputs['Random Per Island'], plus.inputs[1])
+        L(plus.outputs[0], both.inputs[0])
+        both.inputs[1].default_value, both.inputs[2].default_value = 1.0, 0.0
+        k = max(vary, 0.16 if petal else 0)
+        hsv = N('ShaderNodeHueSaturation')
+        for socket, low, high, seed in (('Value', 1 - k * 1.3, 1 + k * 0.9, 1.0), ('Hue', 0.5 - k * 0.11, 0.5 + k * 0.11, 7.0)):
+            mul, rnd = N('ShaderNodeMath'), N('ShaderNodeMapRange')
+            mul.operation = 'MULTIPLY'
+            mul.inputs[1].default_value = seed
+            frac = N('ShaderNodeMath')
+            frac.operation = 'FRACT'
+            L(both.outputs[0], mul.inputs[0])
+            L(mul.outputs[0], frac.inputs[0])
+            L(frac.outputs[0], rnd.inputs['Value'])
+            rnd.inputs['To Min'].default_value, rnd.inputs['To Max'].default_value = low, high
+            L(rnd.outputs[0], hsv.inputs[socket])
+        L(last, hsv.inputs['Color'])
+        last = hsv.outputs[0]
+    if petal:  # 花びらは、奥が濃く、先が明るい
+        at, far = N('ShaderNodeTexCoord'), N('ShaderNodeVectorMath')
+        far.operation = 'LENGTH'
+        ramp = N('ShaderNodeValToRGB')
+        ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = petal[0], (0.46, 0.40, 0.46, 1)
+        ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = petal[1], (1.10, 1.08, 1.02, 1)
+        mix = N('ShaderNodeVectorMath')
+        mix.operation = 'MULTIPLY'
+        L(at.outputs['Object'], far.inputs[0])
+        L(far.outputs['Value'], ramp.inputs[0])
+        L(last, mix.inputs[0])
+        L(ramp.outputs[0], mix.inputs[1])
+        last = mix.outputs[0]
+    if grain:  # 木目（x：横に走る、z：たてに走る）
+        at, long, streak = N('ShaderNodeNewGeometry'), N('ShaderNodeVectorMath'), N('ShaderNodeTexNoise')
+        long.operation = 'MULTIPLY'
+        long.inputs[1].default_value = (4, 46, 46) if grain == 'x' else (46, 46, 4)
+        streak.inputs['Scale'].default_value, streak.inputs['Detail'].default_value, streak.inputs['Distortion'].default_value = 1.0, 4.0, 0.6
+        ramp = N('ShaderNodeValToRGB')
+        ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = 0.34, (0.56, 0.50, 0.44, 1)
+        ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = 0.62, (1.12, 1.10, 1.06, 1)
+        mix = N('ShaderNodeVectorMath')
+        mix.operation = 'MULTIPLY'
+        L(at.outputs['Position'], long.inputs[0])
+        L(long.outputs[0], streak.inputs['Vector'])
+        L(streak.outputs['Fac'], ramp.inputs[0])
+        L(last, mix.inputs[0])
+        L(ramp.outputs[0], mix.inputs[1])
+        last = mix.outputs[0]
+    if emit < 1:
+        group = N('ShaderNodeGroup')
+        group.node_tree = paint(color, rough)
+        L(last, group.inputs[0])
+        last = group.outputs[0]
+    L(last, b.inputs['Base Color'])
     if thin:  # 紙・花びら・葉：うしろからの光を通す
         out = tree.nodes['Material Output']
-        glow = tree.nodes.new('ShaderNodeBsdfTranslucent')
-        glow.inputs['Color'].default_value = srgb(color)
-        mix = tree.nodes.new('ShaderNodeMixShader')
+        glow = N('ShaderNodeBsdfTranslucent')
+        L(last, glow.inputs['Color'])
+        mix = N('ShaderNodeMixShader')
         mix.inputs[0].default_value = thin
-        tree.links.new(b.outputs[0], mix.inputs[1])
-        tree.links.new(glow.outputs[0], mix.inputs[2])
-        tree.links.new(mix.outputs[0], out.inputs['Surface'])
+        L(b.outputs[0], mix.inputs[1])
+        L(glow.outputs[0], mix.inputs[2])
+        L(mix.outputs[0], out.inputs['Surface'])
     _mats[key] = m
     return m
 
@@ -315,7 +422,7 @@ def flower(name, petal, heart='#f6c64a', petals=6, layers=1, cup=0.35, wide=0.42
             q, r = base + i * seg + j, base + i * seg + (j + 1) % seg
             faces.append((q, r, r + seg, q + seg))
             index.append(1)
-    mesh = mesh_of(name, verts, faces, mats=[mat(petal, 0.6, sss=0.15, vary=0.10, thin=0.3), mat(heart, 0.7, vary=0.1)], index=index)
+    mesh = mesh_of(name, verts, faces, mats=[mat(petal, 0.7, vary=0.12, thin=0.3, petal=(0.15, 0.75)), mat(heart, 0.8, vary=0.1)], index=index)
     _meshes[name] = mesh
     return mesh
 
@@ -325,12 +432,43 @@ def face(direction, spin=0.0):
     return Vector(direction).to_track_quat('Z', 'Y') @ Quaternion((0, 0, 1), spin)
 
 
-LEAVES = ('#5f8f35', '#78a53f', '#477a30', '#8fb54c')
+LEAVES = ('#6b8f2c', '#86a636', '#4c7029', '#a6b442', '#5a7f28')
 FLOWERS = {
-    'rose': ('#f28fa3', '#f7d774', 7, 3), 'cream': ('#fbe9c6', '#f2b84b', 6, 2), 'sun': ('#ffd166', '#d98a35', 8, 2),
-    'sky': ('#8fa8f2', '#fdf0b0', 5, 2), 'coral': ('#ff8f6b', '#ffe08a', 7, 3), 'white': ('#f7f3ea', '#f4c34d', 6, 1),
-    'lilac': ('#c3a2ee', '#fff0b8', 6, 2), 'gold': ('#ffd97a', '#fff3c4', 7, 3),
+    'rose': ('#e07f92', '#e2b95a', 7, 3), 'cream': ('#f4dcb0', '#d99a3a', 6, 2), 'sun': ('#eeb445', '#a8662a', 8, 2),
+    'sky': ('#7d92f0', '#efdf9a', 5, 2), 'coral': ('#f29474', '#eec670', 7, 3), 'white': ('#fbf1de', '#dda63c', 6, 1),
+    'lilac': ('#a98cf0', '#efdc9c', 6, 2), 'gold': ('#ecbc5c', '#f2dc9c', 7, 3),
 }
+
+
+DEEP = {'rose': '#a84e66', 'cream': '#d0aa74', 'sun': '#c88a32', 'sky': '#3f4f9c', 'coral': '#c4623f', 'white': '#cdb994', 'lilac': '#62499c', 'gold': '#cc9640'}  # 花の玉の奥の色
+
+
+def bush(kind, at, size, direction=(0, 0, 1)):
+    """あじさいのような、小さな花が集まった玉（背景の絵のあじさいと同じ咲き方）"""
+    name = 'bush-' + kind
+    if name not in _meshes:
+        verts, faces = [], []
+        count = 120
+        for i in range(count):
+            z = 1 - 1.55 * (i + 0.5) / count
+            a = i * 2.39996
+            d = Vector((math.sqrt(max(0, 1 - z * z)) * math.cos(a), math.sqrt(max(0, 1 - z * z)) * math.sin(a), z * 0.82))
+            q = face(d + Vector((0, 0, 0.1)), i * 1.3)
+            c = d * (0.86 + 0.07 * ((i * 7) % 3))
+            for k in range(4):
+                turn = q @ Quaternion((0, 0, 1), k * math.pi / 2) @ Quaternion((0, 1, 0), -0.28)
+                base = len(verts)
+                for t, w in ((0.0, 0.03), (0.30, 0.62), (0.62, 0.86), (0.88, 0.60), (1.0, 0.06)):
+                    for side in (-1, 0, 1):
+                        verts.append(c + turn @ Vector((0.235 * t, 0.128 * w * side, 0.022 * abs(side) - 0.075 * t * t)))
+                for row in range(4):
+                    for col in range(2):
+                        v = base + row * 3 + col
+                        faces.append((v, v + 3, v + 4, v + 1))
+        petal = FLOWERS[kind][0]
+        _meshes[name] = mesh_of(name, verts, faces, mats=[mat(petal, 0.75, vary=0.13, thin=0.25, petal=(0.78, 1.04))])
+    put(ball(16), at, (size * 0.86, size * 0.86, size * 0.74), None, mat(DEEP[kind], 0.95))
+    return put(_meshes[name], at, size, face(direction, rng.random() * 6.3))
 
 
 def bloom(kind, at, size, direction, spin=None):
@@ -342,12 +480,13 @@ def leafy(at, size, direction, spread=0.9):
     """葉を1枚。direction の向きへ、少しばらつかせて伸ばす"""
     d = Vector(direction).normalized() + Vector((rng.uniform(-1, 1), rng.uniform(-1, 0.4), rng.uniform(-1, 1))) * spread * 0.6
     q = d.normalized().to_track_quat('X', 'Z') @ Quaternion((1, 0, 0), rng.uniform(-0.8, 0.8) - 0.9)
-    return put(blade('leaf', 1, 0.3, 0.3, 0.1, 0.85), at, size * rng.uniform(0.75, 1.2), q, mat(rng.choice(LEAVES), 0.5, vary=0.16, thin=0.25))
+    return put(blade('leaf', 1, 0.36, 0.34, 0.14, 0.8), at, size * rng.uniform(0.75, 1.2), q, mat(rng.choice(LEAVES), 0.5, vary=0.16, thin=0.25))
 
 
 def garland(points, kinds, leaf=0.10, bud=0.075, leaves=70, blooms=14, thick=0.03, front=(0, -1, 0.1)):
-    """葉と花の飾り綱"""
-    line(points, 0.012, mat('#5b6b34'))
+    """葉と花の飾り綱。背景の本棚のつる草にならって、葉を多めに、花は小さめにする"""
+    line(points, 0.012, mat('#4c5628'))
+    leaf, bud, leaves, blooms = leaf * 0.86, bud * 0.70, int(leaves * 1.7), int(blooms * 1.5)
     for i in range(leaves):
         p, d = along(points, (i + rng.random()) / leaves)
         a = rng.random() * math.tau
@@ -403,5 +542,5 @@ def render(path, scale=1.0, samples=48):
     scene.view_settings.look = 'None'
     r.filepath = str(path)
     with open(str(path) + '.json', 'w') as f:
-        json.dump(halos, f)
+        json.dump({'halos': halos, 'feet': feet, 'boards': boards}, f)
     bpy.ops.render.render(write_still=True)
