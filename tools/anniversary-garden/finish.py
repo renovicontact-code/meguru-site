@@ -179,7 +179,7 @@ def letters(text, font, box, k=6):
     w, h = int(box[0] * k), int(box[1] * k)
     sheet = Image.new('L', (w, h))
     draw = ImageDraw.Draw(sheet)
-    for line, middle, tall, wide in ((text, 0.36, 0.50, 0.86), ('アニバーサリー', 0.785, 0.26, 0.80)):
+    for line, middle, tall, wide in ((text, 0.36, 0.50, 0.86), ('Anniversary', 0.79, 0.30, 0.84)):
         size = int(h * tall)
         while draw.textlength(line, font=ImageFont.truetype(font, size)) > w * wide:
             size -= 1

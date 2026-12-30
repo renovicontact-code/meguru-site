@@ -651,7 +651,7 @@ export default function App() {
   const [sanctuaryBgmChoice, setSanctuaryBgmChoice] = useState<SanctuaryBgmChoice>(initial.sanctuaryBgmChoice)
   // 「すみかの空」の設定はなくした。空は既定の夜で固定する（以前に選んだ空は使わない）。
   const sanctuaryTheme: SanctuaryTheme = 'night'
-  // 入会した日と同じ日付にだけ、庭に飾りと「◯年◯ヶ月 アニバーサリー」の案内板が出る
+  // 入会した日と同じ日付にだけ、庭に飾りと「◯年◯ヶ月 Anniversary」の案内板が出る
   const gardenDecoration = useGardenDecoration()
   const [salonProfile, setSalonProfile] = useState(loadSalonProfile)
   const [salonProfileStorageError, setSalonProfileStorageError] = useState('')
