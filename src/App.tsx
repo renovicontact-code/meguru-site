@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import { useLocation, useNavigate } from 'react-router'
 import './App.css'
 import Sanctuary, { SceneOverlay, fluidBlend } from './components/Sanctuary'
+import { gardenImageProps } from './lib/garden-size'
 import { sanctuaryArtRect, sanctuaryCoverPositionY } from './lib/sanctuary-cover'
 import { SALON_CHAT_BACKDROP, writeSalonChatSummary } from './lib/salon-chat'
 import Quadrant2List from './components/Quadrant2List'
@@ -196,8 +197,8 @@ function JourneyArtwork({ landscapeSrc, portraitSrc, className = '', objectPosit
   const position = `${objectPositionX}% ${positionY}%`
   return (
     <div className={`journey-artwork ${className}`} data-fluid-blend={blend.toFixed(3)} aria-hidden="true" style={style}>
-      <img src={portraitSrc} alt="" style={{ opacity: 1 - blend, objectPosition: position }} draggable="false" decoding="async" />
-      <img src={landscapeSrc} alt="" style={{ opacity: blend, objectPosition: position }} draggable="false" decoding="async" />
+      <img {...gardenImageProps(portraitSrc)} alt="" style={{ opacity: 1 - blend, objectPosition: position }} draggable="false" decoding="async" />
+      {!square && <img src={landscapeSrc} alt="" style={{ opacity: blend, objectPosition: position }} draggable="false" decoding="async" />}
       {overlaySrcs && <SceneOverlay srcs={overlaySrcs} position={position} instant />}
     </div>
   )
@@ -281,8 +282,8 @@ function SceneJourney({ destination, reduced, gardenDecoration, onComplete }: { 
     <div className={`scene-journey ${video ? 'is-salon' : chat ? 'is-chat' : 'is-quadrant2'}${reduced ? ' is-reduced' : ''}`} role="status" aria-live="polite">
       <JourneyArtwork
         className="scene-journey-origin"
-        landscapeSrc={siteUrl('meguru/assets/morning-garden.webp')}
-        portraitSrc={siteUrl('meguru/assets/morning-garden.webp')}
+        landscapeSrc={siteUrl('meguru/assets/morning-garden-2048.webp')}
+        portraitSrc={siteUrl('meguru/assets/morning-garden-2048.webp')}
         objectPositionY={48}
         style={chatStyles?.origin}
         overlaySrcs={gardenDecoration}

@@ -5,6 +5,7 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 're
 import { ArrowRight, BookMarked, BookOpen, CircleHelp, CirclePlay, Egg, Film, Gift, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings, Sparkles, Sprout, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
+import { gardenImageProps } from '../lib/garden-size'
 import DragonVitalCard from './DragonVitalCard'
 import DragonWhisper from './DragonWhisper'
 import EchoBlink from './EchoBlink'
@@ -68,7 +69,7 @@ export function SceneOverlay({ srcs, position, instant = false }: { srcs: readon
     <img
       key={src}
       className="scene-overlay"
-      src={src}
+      {...gardenImageProps(src)}
       alt=""
       style={{ opacity: ready ? 1 : 0, objectPosition: position }}
       draggable="false"
@@ -134,7 +135,7 @@ export function FluidSceneArtwork({ landscapeSrc, portraitSrc, className = '', o
         </div>
       )}
       <div className="fluid-scene-main">
-        <img src={portraitSrc} alt="" style={{ opacity: 1 - blend, objectPosition: position }} draggable="false" decoding="async" loading="eager" fetchPriority={singleImage ? 'high' : 'auto'} />
+        <img {...gardenImageProps(portraitSrc)} alt="" style={{ opacity: 1 - blend, objectPosition: position }} draggable="false" decoding="async" loading="eager" fetchPriority={singleImage ? 'high' : 'auto'} />
         {!singleImage && <img src={landscapeSrc} alt="" style={{ opacity: blend, objectPosition: position }} draggable="false" decoding="async" />}
         {singleImage && overlaySrcs && <SceneOverlay key={overlaySrcs.join()} srcs={overlaySrcs} position={position} />}
       </div>
@@ -1767,13 +1768,13 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       <AtmosphereCanvas reduced={reduced || backgroundPaused} theme={theme} />
       <FluidSceneArtwork
         className="habitat-lakeside"
-        landscapeSrc={siteUrl('meguru/assets/morning-garden.webp')}
-        portraitSrc={siteUrl('meguru/assets/morning-garden.webp')}
+        landscapeSrc={siteUrl('meguru/assets/morning-garden-2048.webp')}
+        portraitSrc={siteUrl('meguru/assets/morning-garden-2048.webp')}
         objectPositionY={54}
         onLayout={handleArtworkLayout}
         overlaySrcs={gardenDecoration}
       />
-      <SanctuaryLightCanvas reduced={reduced || backgroundPaused} />
+      <SanctuaryLightCanvas reduced={reduced || backgroundPaused} pondRipples={!gardenDecoration} />
       <div className="habitat-desk-layer" ref={deskLayerRef}>
         <div className="habitat-companion" style={weakDragonLayout ?? (evolved && echoFeetShift ? { translate: `0 ${echoFeetShift}px` } : showStoryBook && storyBookShift ? { translate: `0 ${storyBookShift}px` } : undefined)}>
           {eggReceived && (

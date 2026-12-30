@@ -2,8 +2,8 @@
 from kit import *
 import kit
 
-SOFT = {'rose': '#d97f8a', 'cream': '#efd9b0', 'sun': '#e6ac44', 'sky': '#6f8ade', 'coral': '#e58562', 'mint': '#86b083', 'lilac': '#a088de', 'gold': '#dfa84a', 'white': '#f2e6cf'}
-WOOD, ROPE = '#8a5229', '#b99a66'
+SOFT = {'rose': '#ef8094', 'cream': '#fbe6c0', 'sun': '#f6bc4c', 'sky': '#88a4f8', 'coral': '#fb9f7e', 'mint': '#a2d49c', 'lilac': '#b9a2f8', 'gold': '#efb548', 'white': '#fbf0dc'}
+WOOD, ROPE = '#a96a38', '#d2b47e'
 up = Vector((0, 0, 1))
 
 
@@ -330,7 +330,7 @@ def basket(at, size, kinds):
     with upright(at):
         weave = lambda a, i, rr, z: (rr * (1 + 0.055 * math.sin(a * 20 + (i // 2 % 2) * math.pi)), z)
         prof = [(0, 0)] + [(0.50 + 0.0135 * i, i * 0.031) for i in range(20)] + [(0.78, 0.61), (0.82, 0.64), (0.76, 0.68), (0.64, 0.55), (0, 0.5)]
-        put(lathe('basket', prof, 160, weave), at, size, None, mat('#8c6438', 0.9, vary=0.05))
+        put(lathe('basket', prof, 160, weave), at, size, None, mat('#b5874f', 0.9, vary=0.05))
         for s in (-1, 1):
             line([at + Vector((math.cos(t) * 0.72, s * 0.03 * math.sin(t * 9), 0.6 + math.sin(t) * 0.92)) * size for t in (i / 50 * math.pi for i in range(51))], 0.030 * size, mat('#875426', 0.85))
         c = at + up * size * 0.62
@@ -367,7 +367,7 @@ def gift(at, size, color, tape, turn=0.4, tall=0.9):
 def table(at, radius, height, color='#e2cda2', trim='rose'):
     """木の丸い机。背景の机と同じ木の色で、上に小さな布を敷く。上の面の中心を返す"""
     at = Vector(at)
-    wood, dark = mat('#9a5c2b', 0.8, grain='x'), mat('#7c4720', 0.85, grain='z')
+    wood, dark = mat('#b5743c', 0.8, grain='x'), mat('#9c6231', 0.85, grain='z')
     top = at + up * height
     put(lathe('board', [(0, 0), (0.97, 0), (1.0, 0.2), (1.0, 0.8), (0.97, 1), (0, 1)], 60), top - up * 0.05, (radius, radius, 0.05), None, wood)
     put(lathe('apron', [(0.80, 0), (0.80, 1)], 48), top - up * 0.13, (radius, radius, 0.09), None, dark)
@@ -384,10 +384,10 @@ def table(at, radius, height, color='#e2cda2', trim='rose'):
 
 def cake(top, tiers, main, accent, base=0.30):
     """年の数だけ段とろうそくのあるケーキ"""
-    put(lathe('plate', [(0, 0), (0.5, 0), (0.62, 0.05), (1.22, 0.07), (1.24, 0.10), (0, 0.11)], 44), top, (base, base, base * 0.8), None, mat('#d9c39a', 0.6, coat=0.4))
+    put(lathe('plate', [(0, 0), (0.5, 0), (0.62, 0.05), (1.22, 0.07), (1.24, 0.10), (0, 0.11)], 44), top, (base, base, base * 0.8), None, mat('#f4e4c2', 0.6, coat=0.4))
     z = top.z + base * 0.09
     R = base
-    cream = mat('#ecdab5', 0.8)
+    cream = mat('#fbecd2', 0.8)
     deco = mat(SOFT.get(main, main), 0.45, sss=0.2)
     step = 0.80 if tiers < 4 else 0.785
     for k in range(tiers):
@@ -422,7 +422,7 @@ def cake(top, tiers, main, accent, base=0.30):
     if tiers < 5:
         for i in range(5):
             a = i / 5 * math.tau
-            put(ball(14), c + Vector((math.cos(a), math.sin(a), 0)) * R * 0.30 * (0.9 if tiers > 1 else 1.35) + up * 0.014, (0.022, 0.022, 0.026), None, mat('#d9384a', 0.25, coat=0.6))
+            put(ball(14), c + Vector((math.cos(a), math.sin(a), 0)) * R * 0.30 * (0.9 if tiers > 1 else 1.35) + up * 0.014, (0.022, 0.022, 0.026), None, mat('#ee4a5c', 0.25, coat=0.6))
 
 
 def wreath(center, R, kinds, ribbon_color, thick=0.09, leaves=190, blooms=18):
@@ -494,18 +494,18 @@ def board(at, kinds, width=0.96, height=0.50, low=0.34):
     base = at + up * low
     c = base + rise * height / 2
     with upright(at):
-        dark = mat('#8a5f30', 0.9, grain='z')
+        dark = mat('#b07c42', 0.9, grain='z')
         for s in (-1, 1):  # 脚
             a = at + side * s * width * 0.40 - Vector((0, 0.03, 0))
             rod(a, a + rise * (low + height + 0.12), 0.026, dark)
             b = at + Vector((s * width * 0.30, 0.34, 0))
             rod(b, base + side * s * width * 0.36 + rise * (height + 0.05), 0.022, dark)
         for k in range(3):  # 板を3枚
-            put(box((width, 0.035, height / 3 - 0.006), 0.008), base + rise * height * k / 3 + side * r(-0.008, 0.008), 1, q, mat(('#7d5428', '#875b2c', '#775026')[k], 0.9, grain='x'))
+            put(box((width, 0.035, height / 3 - 0.006), 0.008), base + rise * height * k / 3 + side * r(-0.008, 0.008), 1, q, mat(('#d6a566', '#dfae70', '#d09e5f')[k], 0.9, grain='x'))
         for z in (0.0, 1.0):  # ふち
-            put(box((width + 0.07, 0.055, 0.042), 0.01), base + rise * (height * z - 0.021) + out * 0.008, 1, q, mat('#9c6a34', 0.85, grain='x'))
+            put(box((width + 0.07, 0.055, 0.042), 0.01), base + rise * (height * z - 0.021) + out * 0.008, 1, q, mat('#c48a49', 0.85, grain='x'))
         for s in (-1, 1):
-            put(box((0.045, 0.055, height + 0.05), 0.01), base + side * s * (width / 2 + 0.012) - rise * 0.025 + out * 0.008, 1, q, mat('#9c6a34', 0.85, grain='z'))
+            put(box((0.045, 0.055, height + 0.05), 0.01), base + side * s * (width / 2 + 0.012) - rise * 0.025 + out * 0.008, 1, q, mat('#c48a49', 0.85, grain='z'))
         # 左上と右下のすみに、花を少し
         for sx, sz, n in ((-1, 1, 3), (1, -1, 3)):
             corner = c + side * sx * width * 0.52 + rise * sz * height * 0.56 + out * 0.05

@@ -1,6 +1,6 @@
 """庭の記念日の飾りを組み立てる部品（Blender の Python 版 bpy を使う）。
 
-背景 public/meguru/assets/morning-garden.webp（1024×1536）と同じ見え方になるよう、カメラを合わせてある。
+背景の庭の絵 public/meguru/assets/morning-garden.webp（もとの大きさは 1024×1536）と同じ見え方になるよう、カメラを合わせてある。
   ・地平線は y=700、焦点距離は 720px。学び舎の柱の足もと（y≒893）を Y=0 とする（単位はおよそメートル）
   ・夕日は右の少し手前から。地面・壁は「影だけを受ける面」なので、飾りと影だけの透明な絵になる
 座標は背景の絵のピクセルで考え、P()（奥行きを決めて置く）と G()（芝生の上に置く）で立体の位置に直す。
@@ -98,9 +98,9 @@ def reset(seed=1):
     scene.world = world
     world.use_nodes = True
     world.node_tree.nodes['Background'].inputs[0].default_value = (0.94, 0.87, 0.82, 1)
-    world.node_tree.nodes['Background'].inputs[1].default_value = 0.72
+    world.node_tree.nodes['Background'].inputs[1].default_value = 0.80
     # 夕日は右から。空の光は、木かげと土かべの照り返しの色。手前からの弱い光は、軒先の飾りが沈まないように足す
-    for name, energy, color, angle, way in (('sun', 5.8, (1.0, 0.84, 0.60), 5, SUN), ('fill', 1.0, (1.0, 0.90, 0.78), 50, (-0.25, 0.9, -0.4))):
+    for name, energy, color, angle, way in (('sun', 5.0, (1.0, 0.87, 0.67), 5, SUN), ('fill', 1.25, (1.0, 0.93, 0.85), 50, (-0.25, 0.9, -0.4))):
         sun = bpy.data.lights.new(name, 'SUN')
         sun.energy, sun.color, sun.angle = energy, color, math.radians(angle)
         light = bpy.data.objects.new(name, sun)
@@ -151,8 +151,8 @@ def paint(color, rough):
         leaf = N('ShaderNodeTexNoise')
         leaf.inputs['Scale'].default_value, leaf.inputs['Detail'].default_value, leaf.inputs['Roughness'].default_value = 1.0, 2.5, 0.55
         spot = N('ShaderNodeValToRGB')
-        spot.color_ramp.elements[0].position, spot.color_ramp.elements[0].color = 0.44, (0.66, 0.62, 0.64, 1)
-        spot.color_ramp.elements[1].position, spot.color_ramp.elements[1].color = 0.54, (1.20, 1.10, 0.90, 1)
+        spot.color_ramp.elements[0].position, spot.color_ramp.elements[0].color = 0.44, (0.84, 0.81, 0.83, 1)
+        spot.color_ramp.elements[1].position, spot.color_ramp.elements[1].color = 0.54, (1.18, 1.11, 0.96, 1)
         dab = N('ShaderNodeTexNoise')
         dab.inputs['Scale'].default_value, dab.inputs['Detail'].default_value, dab.inputs['Roughness'].default_value = 13.0, 2.0, 0.5
         tone = N('ShaderNodeValToRGB')
@@ -224,8 +224,8 @@ def mat(color, rough=0.62, sss=0.0, emit=0.0, coat=0.0, trans=0.0, metal=0.0, al
         at, far = N('ShaderNodeTexCoord'), N('ShaderNodeVectorMath')
         far.operation = 'LENGTH'
         ramp = N('ShaderNodeValToRGB')
-        ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = petal[0], (0.46, 0.40, 0.46, 1)
-        ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = petal[1], (1.10, 1.08, 1.02, 1)
+        ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = petal[0], (0.64, 0.55, 0.62, 1)
+        ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = petal[1], (1.12, 1.10, 1.06, 1)
         mix = N('ShaderNodeVectorMath')
         mix.operation = 'MULTIPLY'
         L(at.outputs['Object'], far.inputs[0])
@@ -239,7 +239,7 @@ def mat(color, rough=0.62, sss=0.0, emit=0.0, coat=0.0, trans=0.0, metal=0.0, al
         long.inputs[1].default_value = (4, 46, 46) if grain == 'x' else (46, 46, 4)
         streak.inputs['Scale'].default_value, streak.inputs['Detail'].default_value, streak.inputs['Distortion'].default_value = 1.0, 4.0, 0.6
         ramp = N('ShaderNodeValToRGB')
-        ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = 0.34, (0.56, 0.50, 0.44, 1)
+        ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = 0.34, (0.72, 0.66, 0.60, 1)
         ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = 0.62, (1.12, 1.10, 1.06, 1)
         mix = N('ShaderNodeVectorMath')
         mix.operation = 'MULTIPLY'
@@ -432,15 +432,15 @@ def face(direction, spin=0.0):
     return Vector(direction).to_track_quat('Z', 'Y') @ Quaternion((0, 0, 1), spin)
 
 
-LEAVES = ('#6b8f2c', '#86a636', '#4c7029', '#a6b442', '#5a7f28')
+LEAVES = ('#7ea838', '#9cc044', '#5f8a34', '#bccb52', '#6e9a34')
 FLOWERS = {
-    'rose': ('#e07f92', '#e2b95a', 7, 3), 'cream': ('#f4dcb0', '#d99a3a', 6, 2), 'sun': ('#eeb445', '#a8662a', 8, 2),
-    'sky': ('#7d92f0', '#efdf9a', 5, 2), 'coral': ('#f29474', '#eec670', 7, 3), 'white': ('#fbf1de', '#dda63c', 6, 1),
-    'lilac': ('#a98cf0', '#efdc9c', 6, 2), 'gold': ('#ecbc5c', '#f2dc9c', 7, 3),
+    'rose': ('#f2849b', '#f2cb6a', 7, 3), 'cream': ('#ffeccb', '#e8ab48', 6, 2), 'sun': ('#ffc95a', '#bd7a36', 8, 2),
+    'sky': ('#93a8ff', '#f8eaa8', 5, 2), 'coral': ('#ffa587', '#f8d27c', 7, 3), 'white': ('#fffaf0', '#eab44a', 6, 1),
+    'lilac': ('#bda2ff', '#f8e6aa', 6, 2), 'gold': ('#fccd6c', '#fbe8ae', 7, 3),
 }
 
 
-DEEP = {'rose': '#a84e66', 'cream': '#d0aa74', 'sun': '#c88a32', 'sky': '#3f4f9c', 'coral': '#c4623f', 'white': '#cdb994', 'lilac': '#62499c', 'gold': '#cc9640'}  # 花の玉の奥の色
+DEEP = {'rose': '#c8637c', 'cream': '#e2c08a', 'sun': '#dea040', 'sky': '#5567be', 'coral': '#dc7a55', 'white': '#e0cfac', 'lilac': '#7a5fbe', 'gold': '#dfaa50'}  # 花の玉の奥の色
 
 
 def bush(kind, at, size, direction=(0, 0, 1)):
@@ -524,7 +524,8 @@ def lamp(at, power, color, r=0.05):
     return ob
 
 
-def render(path, scale=1.0, samples=48):
+def render(path, scale=1.0, samples=48, band=(610, 1230)):
+    """band は、飾りのある高さ（背景の絵の y）。その外は描かずに、透明のままにする"""
     scene = bpy.context.scene
     r = scene.render
     r.engine = 'CYCLES'
@@ -535,6 +536,8 @@ def render(path, scale=1.0, samples=48):
     scene.cycles.use_adaptive_sampling = True
     r.film_transparent = True
     r.resolution_x, r.resolution_y, r.resolution_percentage = int(W * scale), int(H * scale), 100
+    r.use_border, r.use_crop_to_border = True, False
+    r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = 0, 1, 1 - band[1] / H, 1 - band[0] / H
     r.image_settings.file_format = 'PNG'
     r.image_settings.color_mode = 'RGBA'
     r.image_settings.color_depth = '16'

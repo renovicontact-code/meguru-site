@@ -17,7 +17,8 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="めぐる" />
-    <link rel="preload" as="image" href="./meguru/assets/morning-garden.webp" fetchpriority="high" />
+    <!-- 庭の絵の大きさの使い分けは src/lib/garden-size.ts と同じにする（ちがうと、2枚とも読み込んでしまう） -->
+    <link rel="preload" as="image" href="./meguru/assets/morning-garden-2048.webp" imagesrcset="./meguru/assets/morning-garden-2048.webp 2048w, ./meguru/assets/morning-garden-3072.webp 3072w" imagesizes="max(100vw, 66.67vh)" fetchpriority="high" />
     <title>めぐるマネーサロン — エコーと学びのページ</title>
   </head>
   <body>

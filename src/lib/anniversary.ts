@@ -5,10 +5,10 @@ import { sitePathname, siteUrl } from './site-root'
 // 入会した日と同じ日付にだけ、トップページの庭に出る飾り。1ヶ月から5年まで、毎月ある。
 // 庭の案内板に「1ヶ月 Anniversary」「1年1ヶ月 Anniversary」のように、たった月日が書いてある。ほかに説明は出さない。
 // 飾りの絵は16種類（m1〜m11：◯ヶ月・◯年◯ヶ月、y1〜y5：ちょうど◯年）。案内板の文字だけを、月ごとの別の絵（sign-<月数>）で重ねる。
-// 絵は public/meguru/assets/garden/（描き方は tools/anniversary-garden）。背景の絵と同じ大きさで、同じ位置に重ねる。
+// 絵は public/meguru/assets/garden/（描き方は tools/anniversary-garden）。背景の絵と同じ縦横比で、同じ位置に重ねる（大きさの使い分けは garden-size.ts）。
 
 export const GARDEN_LAST_MONTH = 60
-const ART_VERSION = '20261230b'
+const ART_VERSION = '20261230c'
 
 /** 入会した日（YYYY-MM-DD）から見て、today が何か月目の記念日か（1〜60）。記念日でなければ null */
 export function gardenMonth(joined: string | null, today: Date): number | null {
@@ -32,7 +32,7 @@ export function gardenLabel(months: number): string {
 /** その月の庭に重ねる絵（飾り、案内板の文字の順） */
 export function gardenArt(months: number): string[] {
   const scene = months % 12 === 0 ? `y${months / 12}` : `m${months % 12}`
-  return [scene, `sign-${months}`].map((name) => `meguru/assets/garden/${name}.webp?v=${ART_VERSION}`)
+  return [scene, `sign-${months}`].map((name) => `meguru/assets/garden/${name}-2048.webp?v=${ART_VERSION}`)
 }
 
 // 確認用（管理者だけ）：日付に関係なく、その月の庭を見る。記録（入会日）は変えない。

@@ -47,7 +47,7 @@ export default function GardenTester({ garden, onShow }: {
       <div className="echo-tester-choose">
         <figure>
           <div className="garden-tester-view" aria-hidden="true">
-            {['meguru/assets/morning-garden.webp', ...gardenArt(picked)].map((path) => <img key={path} src={siteUrl(path)} alt="" />)}
+            {['meguru/assets/morning-garden-2048.webp', ...gardenArt(picked)].map((path) => <img key={path} src={siteUrl(path)} alt="" />)}
           </div>
           <figcaption>{gardenLabel(picked)}のアニバーサリー</figcaption>
         </figure>

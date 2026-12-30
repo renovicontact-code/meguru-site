@@ -158,7 +158,7 @@ def m11():  # 電球が11こ
     meadow(770, 1112, ['white', 'gold', 'cream'], 20)
 
 
-def party(years, main, accent, cloth_color='#ecdcc0'):
+def party(years, main, accent, cloth_color='#f3e4c8'):
     """記念の年の台：年の数だけ段のあるケーキと、年の数の贈りもの"""
     foot = G(776, 1116)
     with upright(foot):
@@ -224,7 +224,7 @@ def y5():
     arch = [P(262 + math.cos(a) * 82, 790 - math.sin(a) * 92, -0.24) for a in (i / 40 * math.pi for i in range(41))]
     arch = [P(344, 872, -0.24), P(344, 830, -0.24)] + arch + [P(180, 830, -0.24), P(180, 872, -0.24)]
     garland(arch, ['cream', 'gold', 'rose', 'white'], 0.12, 0.09, 190, 24, 0.05)
-    party(5, 'gold', 'rose', '#efdcb6')
+    party(5, 'gold', 'rose', '#f5e3bf')
     petals(500, 1180, ['gold', 'cream', 'rose'], 46, 330, 46)
 
 
@@ -233,4 +233,4 @@ if __name__ == '__main__':
     reset(sum(map(ord, name)) * 7)
     globals()[name]()
     board(G(*SIGNS.get(name, SIGN)), SIGN_FLOWERS[name])
-    render(out, float(sys.argv[3]) if len(sys.argv) > 3 else 1.25, int(sys.argv[4]) if len(sys.argv) > 4 else 36)
+    render(out, float(sys.argv[3]) if len(sys.argv) > 3 else 3, int(sys.argv[4]) if len(sys.argv) > 4 else 16)

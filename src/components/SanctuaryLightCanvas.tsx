@@ -3,6 +3,8 @@ import { sanctuaryArtRect } from '../lib/sanctuary-cover'
 
 type SanctuaryLightCanvasProps = {
   reduced?: boolean
+  /** 池の波紋。記念日の庭では、池の手前に立つ案内板に重なって見えるので描かない */
+  pondRipples?: boolean
 }
 
 type Mote = { x: number; y: number; radius: number; phase: number; drift: number; lift: number }
@@ -20,7 +22,7 @@ function seeded(index: number, salt: number) {
   return value - Math.floor(value)
 }
 
-export default function SanctuaryLightCanvas({ reduced = false }: SanctuaryLightCanvasProps) {
+export default function SanctuaryLightCanvas({ reduced = false, pondRipples = true }: SanctuaryLightCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -207,7 +209,7 @@ export default function SanctuaryLightCanvas({ reduced = false }: SanctuaryLight
       patches.forEach((patch) => drawPatch(patch, t, wind))
 
       // 池の水面上だけで、風による楕円形の波紋が静かに広がる。
-      drawPondRipples(t)
+      if (pondRipples) drawPondRipples(t)
 
       leaves.forEach((leaf) => drawLeaf(leaf, t, wind))
       motes.forEach((mote) => drawMote(mote, t, wind))
@@ -215,7 +217,7 @@ export default function SanctuaryLightCanvas({ reduced = false }: SanctuaryLight
       drawCount += 1
       canvas.dataset.frame = String(drawCount)
       canvas.dataset.sunbeams = String(sunbeams.length)
-      canvas.dataset.ripples = '4'
+      canvas.dataset.ripples = pondRipples ? '4' : '0'
     }
 
     const tick = (now: number) => {
@@ -254,7 +256,7 @@ export default function SanctuaryLightCanvas({ reduced = false }: SanctuaryLight
       document.removeEventListener('visibilitychange', onVisibility)
       if (frame) cancelAnimationFrame(frame)
     }
-  }, [reduced])
+  }, [reduced, pondRipples])
 
   return (
     <canvas

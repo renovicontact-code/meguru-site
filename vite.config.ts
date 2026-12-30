@@ -17,6 +17,7 @@ function toArchiveHtml(html: string): string {
     .replace('href="./favicon.png"', 'href="../favicon.png"')
     .replaceAll('href="./meguru/', 'href="../meguru/')
     .replaceAll('src="./meguru/', 'src="../meguru/')
+    .replace(/imagesrcset="[^"]*"/g, (list) => list.replaceAll('./meguru/', '../meguru/'))
 }
 
 const publicDir = path.resolve(__dirname, 'public')
