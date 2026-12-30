@@ -392,9 +392,9 @@ function Picker({ title, tag, notes, items, current, onPick, onClose }: { title:
               <Fragment key={item.id}>
                 {item.group && item.group !== items[index - 1]?.group && <h3>{item.group}</h3>}
                 <button ref={picked ? chosen : undefined} type="button" aria-pressed={picked} onClick={() => onPick(item.id)}>
-                  <img src={item.image} alt="" width={192} height={152} draggable={false} />
+                  <img src={item.image} alt="" width={192} height={152} loading="lazy" draggable={false} />
                   {/* 長い名前は「りゅうじん／ドラゴン」のように、区切りのよいところで折り返す */}
-                  <span>{item.name.split(/(?=ドラゴン$)/).map((part, at) => <Fragment key={part}>{at > 0 && <wbr />}{part}</Fragment>)}</span>
+                  <span>{item.name.split(/(?=ドラゴン(?: |$))/).map((part, at) => <Fragment key={part}>{at > 0 && <wbr />}{part}</Fragment>)}</span>
                 </button>
               </Fragment>
             )

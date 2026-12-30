@@ -1,10 +1,10 @@
 """すみかを開いたときに見せる「ひとりの時間」の絵（Drive の「オフの時」の絵）を、サイト用に変換する。
   python3 -I tools/echo-art/off_time.py <もとの PNG のフォルダ> <public フォルダ>
-もとの PNG の名前：<first|幼児期の形態|反抗期のタイプ>_<生命力の範囲>_<番号>.png（例：forest_76-100_01.png、kodachi_26-50_03.png）
-出力：public/echo-art/off/<相棒>-<段階>-<番号>.webp（段階は、はじめのドラゴンが生命力の範囲、幼児期と反抗期が 1〜3）
+もとの PNG の名前：<first|幼児期の形態|反抗期のタイプ|思春期のタイプ-資産>_<生命力の範囲>_<番号>.png（例：forest_76-100_01.png、kodachi_26-50_03.png、kodachi-human_51-75_10.png）
+出力：public/echo-art/off/<相棒>-<段階>-<番号>.webp（段階は、はじめのドラゴンが生命力の範囲、ほかは 1〜3）
 
 ふれると、いつもの絵にその場で入れ替わる。位置と大きさがずれて見えないように、いつもの絵と同じ縦横の枠に置き、足もとの高さをそろえる。
-先に、いつもの絵（反抗期は tools/echo-art/rebel.py）を変換しておく。
+先に、いつもの絵（反抗期と思春期は tools/echo-art/usual.py）を変換しておく。
 生命力 25％以下は、もとの絵が「通常と共通」なので変換しない（サイトでも、いつもの絵のまま）。
 """
 import sys
@@ -18,7 +18,8 @@ FIRST = {'100': 'dragon-vitality-100-egg', '76-99': 'dragon-vitality-76-99', '51
 # もとの絵の枠の幅（この幅の絵は、いつもの絵と同じ縮尺で描かれている）
 INFANT = {'forest': 1254, 'dragon': 1254, 'spirit': 1254, 'animal': 1335}
 REBEL = {'kodachi': 1254, 'mushi': 1199, 'hana': 1254, 'moujuu': 1335, 'genjuu': 1254, 'marumoko': 1335, 'ryujin': 1254, 'hireshippo': 1254, 'tsuno': 1402, 'genso': 1254, 'kamen': 1254, 'hoshi': 1155}
-BASE = {'first': 1351, **INFANT, **REBEL}
+ADOLESCENT = {'marumoko-relationship': 1335, 'moujuu-experience': 1402, 'moujuu-financial': 1335, 'hoshi-financial': 1186, 'hoshi-human': 1212, 'tsuno-human': 1402, 'tsuno-relationship': 1312}  # ほかは 1254
+BASE = {'first': 1351, **INFANT, **REBEL, **ADOLESCENT}
 # 枠の形が違う絵は縮尺も違う。頭の大きさが、いつもの絵に近くなる倍率（はみ出すときは、はみ出さないところまで縮める）
 SCALE = {'animal_26-50_01': .88, 'animal_26-50_03': .92, 'animal_51-75_08': 1.1, 'animal_76-100_08': 1.1, 'spirit_26-50_03': .93,
          'kodachi_76-100_04': 1.12, 'hana_76-100_04': 1.15, 'hoshi_26-50_02': .87}
@@ -46,17 +47,18 @@ def convert(job):
     who, band, number = source.stem.split('_')
     if band == '25below':
         return None
-    usual = public / (f'meguru/assets/illustrations/{FIRST[band]}.webp' if who == 'first' else f'echo-art/{"rebel" if who in REBEL else "infant"}/{who}-{LEVELS[band]}.webp')
+    usual = public / (f'meguru/assets/illustrations/{FIRST[band]}.webp' if who == 'first' else f'echo-art/{"adolescent" if "-" in who else "rebel" if who in REBEL else "infant"}/{who}-{LEVELS[band]}.webp')
     level = band if who == 'first' else LEVELS[band]
     base = Image.open(usual).convert('RGBA')
     W, H = base.size
     feet = ink(base)[3]
     art = Image.open(source).convert('RGBA')
-    if who in REBEL:
+    if who in REBEL or '-' in who:
         art = without_haze(art)
     box = ink(art)
     art = art.crop(box)
-    k = W / BASE[who] * SCALE.get(source.stem, 1)
+    base_width = BASE.get(who, 1254)
+    k = W / base_width * SCALE.get(source.stem, 1)
     k = min(k, (W - 2 * MARGIN) / art.width, (H - 2 * MARGIN) / art.height if who == 'first' else (feet - MARGIN) / art.height)
     size = (round(art.width * k), round(art.height * k))
     art = art.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA')
@@ -69,7 +71,7 @@ def convert(job):
     target = public / 'echo-art/off' / f'{who}-{level}-{number}.webp'
     target.parent.mkdir(parents=True, exist_ok=True)
     out.save(target, quality=84 if who == 'first' else 88, method=6, alpha_quality=95)
-    return target.name, target.stat().st_size, round(k * BASE[who] / W, 3), feet - (y + size[1])
+    return target.name, target.stat().st_size, round(k * base_width / W, 3), feet - (y + size[1])
 
 
 if __name__ == '__main__':

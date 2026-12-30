@@ -1,4 +1,4 @@
-import { ECHO_FORM_ART, ECHO_REBEL_TYPES, isEchoRebelType } from './echo-art'
+import { ECHO_ASSET_NAMES, ECHO_FORM_ART, ECHO_REBEL_TYPES, isEchoRebelType, normalizeEchoAsset } from './echo-art'
 import type { EchoRebelTypeId } from './echo-art'
 import type { GenreId } from './data'
 
@@ -7,10 +7,10 @@ import type { GenreId } from './data'
 //   egg … 卵（言葉は出さない）
 //   forest・animal・dragon・spirit … 幼児期の 4 種類
 //   kodachi など … 反抗期の 12 タイプ（echo-art.ts の ECHO_REBEL_TYPES と同じ名前）
-// 思春期のドット絵はまだないので、同じタイプの反抗期の姿で出す。
-// 絵は、たまごっちのような粒の大きいドット絵。tools/work-screen/pixel_friends.py・pixel_rebels.py（絵）と pixel_echo.py（動き）で作り、public/work-screen/<相棒>/ に置いている。
+//   kodachi-financial など … 思春期の 48 種類（<反抗期のタイプ>-<資産>）
+// 絵は、たまごっちのような粒の大きいドット絵。tools/work-screen/pixel_friends.py・pixel_rebels.py・pixel_adolescents.py（絵）と pixel_echo.py（動き）で作り、public/work-screen/<相棒>/ に置いている。
 type Infant = 'forest' | 'animal' | 'dragon' | 'spirit'
-export type WorkCompanion = 'first' | 'egg' | Infant | EchoRebelTypeId
+export type WorkCompanion = 'first' | 'egg' | Infant | EchoRebelTypeId | `${EchoRebelTypeId}-${GenreId}`
 
 // name は、管理者だけに出る「キャラを変える」の窓に並べる名前（変えたら tools/work-screen/dot_font.py で字を作り直す）
 export const WORK_COMPANIONS: readonly { id: WorkCompanion; name: string; group: string }[] = [
@@ -21,14 +21,19 @@ export const WORK_COMPANIONS: readonly { id: WorkCompanion; name: string; group:
   { id: 'dragon', name: 'ドラゴン', group: '最初・卵・幼児期' },
   { id: 'spirit', name: '精霊', group: '最初・卵・幼児期' },
   ...(Object.keys(ECHO_REBEL_TYPES) as EchoRebelTypeId[]).map((id) => ({ id, name: ECHO_REBEL_TYPES[id].name, group: '反抗期' })),
+  // 系ごとに、資産の順で 3 タイプずつ（スマホでは 1 段がひとつの資産になる）
+  ...Object.values(ECHO_FORM_ART).flatMap(({ family, types }) => (Object.keys(ECHO_ASSET_NAMES) as GenreId[]).flatMap((asset) => types.map((type) => (
+    { id: `${type}-${asset}` as const, name: `${ECHO_REBEL_TYPES[type].name} ${ECHO_ASSET_NAMES[asset]}`, group: `思春期・${family}` }
+  )))),
 ]
 
-export function workCompanion({ stage, form, rebelType, eggReceived }: { stage: number; form: GenreId; rebelType: EchoRebelTypeId | null; eggReceived: boolean }): WorkCompanion {
+export function workCompanion({ stage, form, rebelType, asset, eggReceived }: { stage: number; form: GenreId; rebelType: EchoRebelTypeId | null; asset: GenreId | null; eggReceived: boolean }): WorkCompanion {
   if (stage <= 0) return eggReceived ? 'egg' : 'first'
   const art = ECHO_FORM_ART[form] ?? ECHO_FORM_ART.financial
   if (stage === 1) return art.infant as Infant
   // タイプが決まっていない古い保存データでは、いつもの絵（echoArt）と同じく、最初の候補にする
-  return isEchoRebelType(rebelType, form) ? rebelType : art.types[0]
+  const type = isEchoRebelType(rebelType, form) ? rebelType : art.types[0]
+  return stage === 2 ? type : `${type}-${normalizeEchoAsset(asset) ?? 'financial'}`
 }
 
 // 確認用：?work=preview&companion=egg のように書くと、その相棒で見せる

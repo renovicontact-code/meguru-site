@@ -8,6 +8,7 @@ import type { GenreId } from './data'
 //   public/echo-art/adolescent/<タイプ>-<資産>-<段階>.webp       … 12タイプ × 4資産 × 生命力4段階
 // 段階：1＝生命力100％（76〜100）、2＝75％以下（51〜75）、3＝50％以下（26〜50）、4＝25％以下（0〜25）
 // 表情（生命力100％の絵だけ）：<上と同じ名前>-smile.webp（05 笑顔）と <上と同じ名前>-think.webp（06 考えている表情）
+// まばたき（生命力4段階のどれにも）：public/echo-art/blink/<上と同じ名前>.webp。いつもの絵と同じ枠の、目を閉じた目もとだけの絵で、いつもの絵に重ねて使う
 
 export type EchoVitalityLevel = 1 | 2 | 3 | 4
 export type EchoRebelTypeId =
@@ -132,6 +133,11 @@ export function preloadEchoArt(selection: Omit<EchoArtSelection, 'vitality'>) {
     const image = new Image()
     image.src = echoArt({ ...selection, vitality }).src
   }
+}
+
+// まばたきのときに、いつもの絵の上に重ねる絵（目を閉じた目もとだけが描いてあり、ほかは透明）
+export function echoBlinkArt(selection: EchoArtSelection): string {
+  return echoArt(selection).src.replace(/echo-art\/(?:infant|rebel|adolescent)\//, 'echo-art/blink/')
 }
 
 // すみかでエコーにふれたときの表情。Drive の「05_…_生命力100％_笑顔」「06_…_生命力100％_考えている表情」。

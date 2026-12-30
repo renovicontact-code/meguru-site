@@ -21,18 +21,18 @@ REBEL = {
     'kodachi': (58, 42, 58), 'marumoko': (56, 36, 62), 'moujuu': (71, 34, 58), 'mushi': (56, 34, 44), 'ryujin': (53, 27, 54), 'tsuno': (41, 37, 56),
 }
 ADOLESCENT = {
-    'genjuu-experience': (75, 49, 48), 'genjuu-financial': (45, 36, 46), 'genjuu-human': (58, 29, 36), 'genjuu-relationship': (75, 29, 42),
-    'genso-experience': (57, 35, 50), 'genso-financial': (54, 36, 52), 'genso-human': (75, 37, 52), 'genso-relationship': (54, 32, 48),
-    'hana-experience': (62, 40, 54), 'hana-financial': (57, 39, 52), 'hana-human': (56, 39, 52), 'hana-relationship': (38, 45, 52),
-    'hireshippo-experience': (38, 45, 52), 'hireshippo-financial': (39, 42, 52), 'hireshippo-human': (36, 35, 50), 'hireshippo-relationship': (41, 40, 48),
-    'hoshi-experience': (43, 38, 54), 'hoshi-financial': (43, 36, 64), 'hoshi-human': (36, 40, 50), 'hoshi-relationship': (52, 31, 42),
-    'kamen-experience': (34, 52, 58), 'kamen-financial': (60, 32, 46), 'kamen-human': (61, 39, 56), 'kamen-relationship': (64, 36, 56),
-    'kodachi-experience': (59, 33, 56), 'kodachi-financial': (63, 35, 54), 'kodachi-human': (61, 39, 58), 'kodachi-relationship': (57, 42, 58),
-    'marumoko-experience': (63, 52, 62), 'marumoko-financial': (59, 40, 62), 'marumoko-human': (64, 40, 58), 'marumoko-relationship': (36, 32, 58),
-    'moujuu-experience': (71, 29, 52), 'moujuu-financial': (72, 31, 54), 'moujuu-human': (48, 32, 56), 'moujuu-relationship': (57, 25, 42),
-    'mushi-experience': (60, 38, 42), 'mushi-financial': (60, 31, 40), 'mushi-human': (75, 39, 42), 'mushi-relationship': (71, 35, 44),
-    'ryujin-experience': (61, 29, 54), 'ryujin-financial': (51, 26, 40), 'ryujin-human': (40, 25, 42), 'ryujin-relationship': (76, 32, 50),
-    'tsuno-experience': (67, 34, 42), 'tsuno-financial': (42, 49, 54), 'tsuno-human': (52, 28, 44), 'tsuno-relationship': (46, 41, 52),
+    'genjuu-experience': (75, 52, 45), 'genjuu-financial': (45, 38, 45), 'genjuu-human': (42, 44, 55), 'genjuu-relationship': (46, 29, 48),
+    'genso-experience': (56, 38, 53), 'genso-financial': (53, 39, 62), 'genso-human': (75, 40, 64), 'genso-relationship': (53, 35, 59),
+    'hana-experience': (61, 43, 64), 'hana-financial': (57, 44, 64), 'hana-human': (56, 40, 64), 'hana-relationship': (38, 47, 64),
+    'hireshippo-experience': (50, 48, 62), 'hireshippo-financial': (23, 66, 46), 'hireshippo-human': (39, 32, 45), 'hireshippo-relationship': (59, 36, 48),
+    'hoshi-experience': (48, 42, 64), 'hoshi-financial': (55, 27, 57), 'hoshi-human': (58, 34, 51), 'hoshi-relationship': (52, 35, 44),
+    'kamen-experience': (40, 53, 64), 'kamen-financial': (60, 37, 62), 'kamen-human': (58, 42, 60), 'kamen-relationship': (65, 40, 64),
+    'kodachi-experience': (61, 37, 64), 'kodachi-financial': (64, 35, 64), 'kodachi-human': (40, 46, 64), 'kodachi-relationship': (58, 46, 64),
+    'marumoko-experience': (63, 52, 68), 'marumoko-financial': (60, 41, 72), 'marumoko-human': (65, 42, 68), 'marumoko-relationship': (37, 33, 66),
+    'moujuu-experience': (71, 31, 55), 'moujuu-financial': (73, 33, 64), 'moujuu-human': (48, 33, 66), 'moujuu-relationship': (57, 26, 50),
+    'mushi-experience': (54, 25, 47), 'mushi-financial': (60, 32, 46), 'mushi-human': (75, 39, 48), 'mushi-relationship': (71, 36, 46),
+    'ryujin-experience': (55, 34, 51), 'ryujin-financial': (30, 27, 51), 'ryujin-human': (58, 31, 49), 'ryujin-relationship': (52, 41, 46),
+    'tsuno-experience': (68, 35, 46), 'tsuno-financial': (56, 25, 44), 'tsuno-human': (53, 28, 49), 'tsuno-relationship': (46, 39, 52),
 }
 # はじめのドラゴンと卵を抱く姿
 FIRST = {

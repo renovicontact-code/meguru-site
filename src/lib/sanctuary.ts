@@ -84,6 +84,11 @@ export function dragonVitalityAppearance(vitality: number): DragonVitalityAppear
   }
 }
 
+// まばたきのときに、いつもの絵の上に重ねる絵（目を閉じた目もとだけが描いてあり、ほかは透明）
+export function dragonBlinkArt({ band }: DragonVitalityAppearance): string {
+  return siteUrl(`echo-art/blink/first-${band}.webp`)
+}
+
 // すみかで、はじめのドラゴンにふれたときの表情。Drive「初期ドラゴン」の「めぐるドラゴン_生命力…_<表情>」をサイト用に変換したもの。
 // 絵の名前は「いつもの絵の名前-<表情>.webp」。いつもの絵と同じ位置・大きさにそろえてある。
 // いつもの絵が口を閉じている 51〜75％ には口を開けた絵（open）、口を開けている 76％以上には口を閉じた絵（closed）がある。

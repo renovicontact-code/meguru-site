@@ -2,7 +2,7 @@
 
     python3 tools/work-screen/pixel_echo.py <絵のフォルダ（public）> [相棒の名前 …]
 
-絵は pixel_friends.py（はじめのドラゴン・卵・幼児期）と pixel_rebels.py（反抗期）。1 マスは、背景のドットの 2 × 2 個分。"""
+絵は pixel_friends.py（はじめのドラゴン・卵・幼児期）・pixel_rebels.py（反抗期）・pixel_adolescents.py（思春期。名前は <タイプ>-<資産>）。1 マスは、背景のドットの 2 × 2 個分。"""
 import math
 import os
 import sys
@@ -13,8 +13,9 @@ from PIL import Image
 from pixel_friends import EDGE, EYES, HEART, HEART_PAL, MOUTHS, Egg, art
 from pixel_friends import FRIENDS as INFANTS
 from pixel_rebels import REBELS
+from pixel_adolescents import TEENS
 
-FRIENDS = {**INFANTS, **REBELS}
+FRIENDS = {**INFANTS, **REBELS, **TEENS}
 
 CELL = 4                 # 1 マスを、画像の何ピクセルにするか
 WALK = (44, 36, 34)      # 幅・高さ・地面（マス）

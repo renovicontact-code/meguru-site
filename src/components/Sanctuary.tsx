@@ -7,16 +7,17 @@ import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
 import DragonVitalCard from './DragonVitalCard'
 import DragonWhisper from './DragonWhisper'
+import EchoBlink from './EchoBlink'
 import type { GenreId, Memory } from '../lib/data'
 import type { EchoStage, FinancialEchoVitalityReaction, FinancialEchoVitalityStateId } from '../lib/echo'
 import { echoAppearance, echoGrowthLabel, echoName as getEchoName, financialEchoVitalityState, FIRST_ECHO_GROWTH_LABEL } from '../lib/echo'
 import type { EchoExpression, EchoRebelTypeId } from '../lib/echo-art'
-import { echoExpressionArt, preloadEchoExpressions } from '../lib/echo-art'
+import { echoBlinkArt, echoExpressionArt, echoVitalityLevel, preloadEchoExpressions } from '../lib/echo-art'
 import { useEchoText } from '../lib/echo-name'
 import type { VitalityRise } from '../lib/echo-gifts'
 import { prepareGiftBinding } from '../lib/gift-binding'
 import type { SanctuaryTheme } from '../lib/sanctuary'
-import { dragonFaceArt, dragonVitalityAppearance, preloadDragonFaces } from '../lib/sanctuary'
+import { dragonBlinkArt, dragonFaceArt, dragonVitalityAppearance, preloadDragonFaces } from '../lib/sanctuary'
 import type { DragonFace, DragonVitalityBand } from '../lib/sanctuary'
 import { playCompanionTouchSound, playPlaceMenuSound, playStoryBookTouchSound, playVitalityRiseSound, soundUnlocked } from '../lib/sound'
 import { endOffTime, offTimeArt, offTimeCompanion, openOffTime, SITE_REOPENED_EVENT } from '../lib/echo-off-time'
@@ -933,6 +934,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const echoNameRef = useRef<HTMLSpanElement | null>(null)
   const [echoSize, setEchoSize] = useState<number | null>(null)
   const [echoNameLift, setEchoNameLift] = useState(0)
+  const [offTimeNameLift, setOffTimeNameLift] = useState(0)
   // 孵化したエコーの足もとを芝生の上へ動かす量（px）
   const [echoFeetShift, setEchoFeetShift] = useState(0)
   const echoFeetShiftRef = useRef(0)
@@ -960,7 +962,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     }
   }
   // サイトを閉じて、また開いたとき：エコーがひとりで過ごしていた姿（「ひとりの時間」の絵）を見せる。ふれると、いつもの絵に戻る
-  const offCompanion = offTimeCompanion({ stage, form, rebelType, firstDragon: weakDragonCompanion, vitality: weakDragonCompanion ? dragonVitality : financialVitality })
+  const offCompanion = offTimeCompanion({ stage, form, rebelType, asset: adolescentAsset, firstDragon: weakDragonCompanion, vitality: weakDragonCompanion ? dragonVitality : financialVitality })
   const [offTime, setOffTime] = useState<OffTime | null>(() => {
     if (offTimePreview !== null && offCompanion) return { who: offCompanion, pose: offTimePreview }
     return openOffTime(vitalityRise ? null : offCompanion)
@@ -1487,8 +1489,36 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   // 「ひとりの時間」の絵。いつもの絵と同じ縦横の枠に、足もとをそろえて置いてある（読めなかったときは、いつもの絵）
   const offTimeCandidate = offTime && offTime.who === offCompanion && risePhase === 'idle' && !vitalityRise ? offTimeArt(offTime, artVitality) : null
   const shownOffTime = offTimeCandidate && offTimeCandidate.src !== failedOffTimeSrc ? offTimeCandidate : null
+  // まばたき：いつもの絵を見せているあいだだけ、ときどき目もとの絵を重ねる（「動きを減らす」の設定では、しない）
+  const usualShown = !shownOffTime && risePhase === 'idle' && !vitalityRise && !reduced && !backgroundPaused
+  const blinkLevel = echoVitalityLevel(artVitality)
+  const echoBlink = usualShown && financialEcho && stage >= 1 && !echoFaceArt
+    ? echoBlinkArt({ stage: stage as 1 | 2 | 3, form, rebelType, asset: adolescentAsset, vitality: artVitality })
+    : null
+  const dragonBlink = usualShown && weakDragonCompanion && !shownDragonFace ? dragonBlinkArt(dragonAppearance) : null
   const usualSrc = weakDragonCompanion ? dragonAppearance.src : currentEchoAppearance.src
   const offTimeShown = Boolean(shownOffTime)
+  // 横に長く寝そべっている絵は、画面の横幅に収まるところまで大きくする（足もとを中心に）
+  const offTimeZoom: CSSProperties | undefined = shownOffTime?.zoom && echoSize
+    ? { scale: String(Math.max(1, Math.min(shownOffTime.zoom.scale, (window.innerWidth - 16) / (echoSize * echoGrowth)))), transformOrigin: `50% ${shownOffTime.zoom.feet}%` }
+    : undefined
+  // 大きくした絵は、足もとから上へのびる。のびたぶんだけ名前も上げて、背中や翼に重ならないようにする
+  const offTimeScale = offTimeZoom ? Number(offTimeZoom.scale) : 1
+  const offTimeFeet = shownOffTime?.zoom?.feet ?? 100
+  useLayoutEffect(() => {
+    const image = eggImgRef.current
+    const button = echoButtonRef.current
+    const ink = offTimeScale > 1 && image && button ? measureArtInk(image) : null
+    if (!image || !button || !ink) {
+      setOffTimeNameLift(0)
+      return
+    }
+    const contentHeight = image.naturalHeight * Math.min(button.offsetWidth / image.naturalWidth, button.offsetHeight / image.naturalHeight)
+    const inkTop = (button.offsetHeight - contentHeight) / 2 + ink.top * contentHeight
+    const shown = button.getBoundingClientRect().height / button.offsetHeight // 進化の段階で大きくなっているぶん
+    setOffTimeNameLift(Math.round((offTimeScale - 1) * shown * (button.offsetHeight * offTimeFeet / 100 - inkTop)))
+  }, [offTimeScale, offTimeFeet, echoSize, echoGrowth, echoArtLoaded])
+  const nameLift = echoNameLift + offTimeNameLift
   // ふれた瞬間に切り替わるよう、いつもの絵を先に読み込んでおく
   useEffect(() => {
     if (!offTimeShown) return
@@ -1740,7 +1770,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       <div className="habitat-desk-layer" ref={deskLayerRef}>
         <div className="habitat-companion" style={weakDragonLayout ?? (evolved && echoFeetShift ? { translate: `0 ${echoFeetShift}px` } : showStoryBook && storyBookShift ? { translate: `0 ${storyBookShift}px` } : undefined)}>
           {eggReceived && (
-            <span className="habitat-echo-name" ref={echoNameRef} style={echoNameLift ? { translate: `0 ${-echoNameLift}px` } : undefined}>
+            <span className="habitat-echo-name" ref={echoNameRef} style={nameLift ? { translate: `0 ${-nameLift}px` } : undefined}>
               <i />{echoName}
             </span>
           )}
@@ -1782,6 +1812,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                   data-vitality-state={financialEcho ? vitalityState.id : undefined}
                   data-face={!shownOffTime && echoFaceArt ? echoFace ?? undefined : undefined}
                   data-off-time={shownOffTime ? '' : undefined}
+                  style={offTimeZoom}
                   onLoad={evolved ? (event) => {
                     // 表情の絵が読み込まれても、足もとはいつもの絵で測ったままにする
                     if (event.currentTarget.dataset.face) return
@@ -1805,6 +1836,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                     if (!image.src.endsWith(fallback)) image.src = fallback
                   } : undefined}
                 />
+                {echoBlink && <EchoBlink src={echoBlink} level={blinkLevel} />}
                 <span className="companion-touch-fx" ref={echoFxRef} aria-hidden="true" />
                 {financialEcho && !reduced && risePhase === 'rising' && <VitalitySurge part="sparks" />}
                 {financialEcho && !reduced && risePhase === 'transforming' && <VitalitySurge part="burst" />}
@@ -1851,6 +1883,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                     if (!image.src.endsWith(dragonAppearance.fallbackSrc)) image.src = dragonAppearance.fallbackSrc
                   }}
                 />
+                {dragonBlink && <EchoBlink src={dragonBlink} level={blinkLevel} />}
                 <span className="companion-touch-fx" ref={dragonFxRef} aria-hidden="true" />
                 {!reduced && risePhase === 'rising' && <VitalitySurge part="sparks" />}
                 {!reduced && risePhase === 'transforming' && <VitalitySurge part="burst" />}

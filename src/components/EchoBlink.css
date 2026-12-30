@@ -1,0 +1,15 @@
+/* まばたき：いつもの絵と同じ枠・同じ大きさに、目を閉じた目もとだけの絵を重ねる（ふだんは見えない） */
+.echo-blink {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.echo-blink > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 50%;
+}

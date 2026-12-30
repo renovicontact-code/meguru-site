@@ -2,7 +2,7 @@
 @font-face {
   /* DotGothic16（SIL Open Font License。public/work-screen/dotgothic16-LICENSE.txt）から、使う字だけを取り出したもの */
   font-family: 'Work Screen Dot';
-  src: url('/work-screen/dotgothic16-work.woff2?v=4') format('woff2');
+  src: url('/work-screen/dotgothic16-work.woff2?v=5') format('woff2');
   font-display: block;
 }
 

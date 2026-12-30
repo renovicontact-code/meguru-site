@@ -1,6 +1,6 @@
 import { siteUrl } from '@/lib/site-root'
 import type { GenreId } from './data'
-import { ECHO_FORM_ART, ECHO_REBEL_TYPES, echoVitalityLevel, isEchoRebelType } from './echo-art'
+import { ECHO_ASSET_NAMES, ECHO_FORM_ART, ECHO_REBEL_TYPES, echoVitalityLevel, isEchoRebelType, normalizeEchoAsset } from './echo-art'
 import type { EchoRebelTypeId } from './echo-art'
 import { dragonVitalityAppearance } from './sanctuary'
 import type { DragonVitalityBand } from './sanctuary'
@@ -8,19 +8,41 @@ import type { DragonVitalityBand } from './sanctuary'
 // 「ひとりの時間」の絵（Google Drive の「オフの時」のイラスト）。
 // サイトを閉じて、また開いたときに、エコーがひとりで過ごしていた姿を見せる。ふれると、いつもの絵に戻り、その絵に合わせた一言を話す。
 //   public/echo-art/off/<相棒>-<段階>-<番号>.webp（tools/echo-art/off_time.py で変換）
-//   相棒：first＝はじめのドラゴン、forest・animal・dragon・spirit＝幼児期の4種類、kodachi など＝反抗期の12タイプ（思春期と卵には、まだ絵がない）
-//   段階：はじめのドラゴンは生命力の範囲（100／76-99／51-75／26-50）、幼児期と反抗期は 1（76〜100）・2（51〜75）・3（26〜50）
+//   相棒：first＝はじめのドラゴン、forest・animal・dragon・spirit＝幼児期の4種類、kodachi など＝反抗期の12タイプ、kodachi-human など＝思春期の48種類（タイプ-資産）。卵には絵がない
+//   段階：はじめのドラゴンは生命力の範囲（100／76-99／51-75／26-50）、ほかは 1（76〜100）・2（51〜75）・3（26〜50）
 // 生命力25％以下は、Drive でも「通常と共通」なので、いつもの絵のまま（言葉も「…」のまま）。
 
 const INFANTS = ['forest', 'animal', 'dragon', 'spirit'] as const
-export type OffCompanion = 'first' | typeof INFANTS[number] | EchoRebelTypeId
-const OFF_COMPANIONS: readonly OffCompanion[] = ['first', ...INFANTS, ...Object.keys(ECHO_REBEL_TYPES) as EchoRebelTypeId[]]
+export type OffCompanion = 'first' | typeof INFANTS[number] | EchoRebelTypeId | `${EchoRebelTypeId}-${GenreId}`
+const REBELS = Object.keys(ECHO_REBEL_TYPES) as EchoRebelTypeId[]
+const OFF_COMPANIONS: readonly OffCompanion[] = [
+  'first',
+  ...INFANTS,
+  ...REBELS,
+  ...REBELS.flatMap((type) => (Object.keys(ECHO_ASSET_NAMES) as GenreId[]).map((asset) => `${type}-${asset}` as const)),
+]
 export type OffTime = { who: OffCompanion; pose: number }
-export type OffTimeArt = { src: string; alt: string; lines: readonly string[] }
+// zoom は、横に長く寝そべっていて、枠に収めるために小さくなっている絵を、いつもの絵と同じくらいの大きさに見せる倍率と、足もとの高さ（枠の上から何％か。ここを中心に大きくする）
+export type OffTimeArt = { src: string; alt: string; lines: readonly string[]; zoom: OffZoom | null }
+type OffZoom = { scale: number; feet: number }
+const OFF_ZOOM: Record<string, OffZoom> = {
+  'hireshippo-financial-3-03': { scale: 1.7, feet: 95.6 },
+  'hireshippo-human-3-03': { scale: 1.7, feet: 99 },
+  'hireshippo-relationship-3-03': { scale: 1.7, feet: 96.8 },
+  'hireshippo-experience-3-03': { scale: 1.7, feet: 96.1 },
+  'tsuno-experience-3-03': { scale: 1.68, feet: 98.6 },
+  'genso-relationship-3-01': { scale: 1.16, feet: 97.8 },
+  'genso-relationship-3-03': { scale: 1.37, feet: 97.8 },
+  'genso-experience-3-01': { scale: 1.34, feet: 93.6 },
+  'kamen-financial-3-01': { scale: 1.19, feet: 93.6 },
+  'kamen-human-3-03': { scale: 1.3, feet: 98.3 },
+  'hoshi-financial-3-01': { scale: 1.34, feet: 99.3 },
+  'hoshi-human-3-01': { scale: 1.24, feet: 99.9 },
+}
 
 type Scene = { doing: string; lines: readonly [string, string, string] }
 
-// 孵化したあとの一言は、幼児期の4種類も反抗期の12タイプも同じ（同じエコーの言葉で、絵の並びも同じなので）。体のつくりにはふれず、相手を「君」と呼ぶ（companion-lines.ts と同じ決まり）
+// 孵化したあとの一言は、幼児期・反抗期・思春期のどの姿も同じ（同じエコーの言葉で、絵の並びも同じなので）。体のつくりにはふれず、相手を「君」と呼ぶ（companion-lines.ts と同じ決まり）
 const ECHO_SCENES: Record<1 | 2 | 3, readonly Scene[]> = {
   // 76〜100：元気いっぱい
   1: [
@@ -327,13 +349,25 @@ const FIRST_SCENES: Record<Exclude<DragonVitalityBand, '0-25'>, readonly Scene[]
 }
 
 // 「ひとりの時間」の絵がある相棒か（ないときは null：卵、思春期、生命力25％以下）
-export function offTimeCompanion({ stage, form, rebelType, firstDragon, vitality }: { stage: number; form: GenreId; rebelType?: EchoRebelTypeId | null; firstDragon: boolean; vitality: number }): OffCompanion | null {
+export function offTimeCompanion({ stage, form, rebelType, asset, firstDragon, vitality }: { stage: number; form: GenreId; rebelType?: EchoRebelTypeId | null; asset?: GenreId | null; firstDragon: boolean; vitality: number }): OffCompanion | null {
   if (!(vitality > 25)) return null
   if (firstDragon) return 'first'
   const art = ECHO_FORM_ART[form] ?? ECHO_FORM_ART.financial
   if (stage === 1) return art.infant as OffCompanion
-  // タイプが決まっていない古い保存データでは、いつもの絵（echoArt）と同じく、最初の候補にする
-  return stage === 2 ? (isEchoRebelType(rebelType, form) ? rebelType : art.types[0]) : null
+  if (stage !== 2 && stage !== 3) return null
+  // タイプや資産が決まっていない古い保存データでは、いつもの絵（echoArt）と同じく、最初の候補にする
+  const type = isEchoRebelType(rebelType, form) ? rebelType : art.types[0]
+  return stage === 2 ? type : `${type}-${normalizeEchoAsset(asset) ?? 'financial'}`
+}
+
+// 相棒の名前から、その姿（段階・形態・タイプ・資産）に戻す。確認用の表示（?off=…&companion=…）で使う
+export function offCompanionForm(who: OffCompanion | null | undefined): { stage: 0 | 1 | 2 | 3; form: GenreId | null; rebelType: EchoRebelTypeId | null; asset: GenreId | null } | null {
+  if (!who) return null
+  if (who === 'first') return { stage: 0, form: null, rebelType: null, asset: null }
+  const infant = (Object.keys(ECHO_FORM_ART) as GenreId[]).find((id) => ECHO_FORM_ART[id].infant === who)
+  if (infant) return { stage: 1, form: infant, rebelType: null, asset: null }
+  const [type, asset] = who.split('-') as [EchoRebelTypeId, GenreId | undefined]
+  return { stage: asset ? 3 : 2, form: ECHO_REBEL_TYPES[type].form, rebelType: type, asset: asset ?? null }
 }
 
 // いまの生命力の段階に合う絵と、その絵のセリフ。生命力の段階が変わっていたら、その段階の絵になる
@@ -352,10 +386,12 @@ export function offTimeArt({ who, pose }: OffTime, vitality: number, name = 'エ
     scenes = ECHO_SCENES[echoLevel]
   }
   const index = pose % scenes.length
+  const file = `${who}-${level}-${String(index + 1).padStart(2, '0')}`
   return {
-    src: siteUrl(`echo-art/off/${who}-${level}-${String(index + 1).padStart(2, '0')}.webp`),
+    src: siteUrl(`echo-art/off/${file}.webp`),
     alt: `ひとりで${scenes[index].doing}${name}`,
     lines: scenes[index].lines,
+    zoom: OFF_ZOOM[file] ?? null,
   }
 }
 
@@ -419,7 +455,7 @@ export function endOffTime() {
 }
 
 // 確認用：?off=preview なら、開くたびに「ひとりの時間」の絵から始める。?off=3 のように番号を書くと、その絵。
-// &companion=spirit&vitality=60 を付けると、その相棒・その生命力で見せる（見せるだけで、記録は変えない）
+// &companion=spirit&vitality=60 や &companion=ryujin-human を付けると、その相棒・その生命力で見せる（見せるだけで、記録は変えない）
 export type OffTimePreview = { pose: number; who: OffCompanion | null; vitality: number | null }
 export function previewOffTime(search: string): OffTimePreview | null {
   const query = new URLSearchParams(search)

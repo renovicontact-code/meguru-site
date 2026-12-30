@@ -7548,6 +7548,7 @@ a.habitat-touch-button:focus-visible {
   border-radius: 48%;
   background: transparent;
   transform: translateX(-50%);
+  transition: opacity 180ms ease-out;
   cursor: pointer;
 }
 
@@ -7562,10 +7563,10 @@ a.habitat-touch-button:focus-visible {
   object-fit: contain;
   filter: drop-shadow(0 20px 22px color-mix(in oklch, var(--habitat-primitive-night) 50%, transparent));
   animation: habitatEchoBreathe 5.8s ease-in-out infinite;
-  transition: opacity 180ms ease-out;
 }
 
-.habitat-echo-button:hover .habitat-echo-image {
+/* 絵とまばたき（目を閉じた絵）を、まとめて同じだけ透けさせる。絵だけにかけると、まばたきの下から開いた目が透けて見える */
+.habitat-echo-button:hover {
   opacity: 0.9;
 }
 
