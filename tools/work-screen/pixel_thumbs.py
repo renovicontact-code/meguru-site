@@ -8,17 +8,23 @@ from pathlib import Path
 
 from PIL import Image
 
-from pixel_echo import NAMES
+from pixel_echo import FRIENDS, NAMES
 
 W, H = 96, 76
 D = 2
 TONE = 'noon'
 
 
+# 手がない相棒は、筋トレ・トレーニングのコマの並びがちがう
+HANDS_FREE = {'muscle': 9, 'training': 17}
+
+
 def main(folder, friend='.'):
+    hands_free = friend == 'egg' or friend != '.' and FRIENDS[friend].handless
     load = lambda name: Image.open(folder / f'{name}.png').convert('RGBA')
     # 場面：見本に使うコマ・空を持ち上げる高さ・地面の下から何ドット目を見本の下のふちにするか
     for scene, cell, rise, low in (('walk', 0, 0, 16), ('front', 1, 0, 16), ('muscle', 0, 58, 18), ('training', 5, None, 20), ('running', 0, 0, 16), ('reading', 0, 58, 19), ('study', 3, 58, 28)):
+        cell = HANDS_FREE.get(scene, cell) if hands_free else cell
         full = Image.new('RGBA', (W, 140), '#120a28')
 
         def lay(image, bottom, shift=0):

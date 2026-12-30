@@ -27,6 +27,9 @@ export const WORK_COMPANIONS: readonly { id: WorkCompanion; name: string; group:
   )))),
 ]
 
+// 手がない相棒：羽が前足のワイバーンドラゴンと、卵。ダンベルや縄を持たない動きにする
+export const isHandsFree = (id: WorkCompanion) => id === 'egg' || id.split('-')[0] === 'hireshippo'
+
 export function workCompanion({ stage, form, rebelType, asset, eggReceived }: { stage: number; form: GenreId; rebelType: EchoRebelTypeId | null; asset: GenreId | null; eggReceived: boolean }): WorkCompanion {
   if (stage <= 0) return eggReceived ? 'egg' : 'first'
   const art = ECHO_FORM_ART[form] ?? ECHO_FORM_ART.financial

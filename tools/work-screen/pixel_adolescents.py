@@ -63,12 +63,13 @@ class Teen(Friend):
             wide = max(map(len, rows))
             edge = {} if '-' not in kind else {'edge': None}
             mirror = x - dx - wide - (1 if look else 0)
+            up = self.wing_up if kind[0] == 'w' else 0
             if kind[0] == 't':
                 d.put(rows, x - dx - wide if look else x + dx, self.base + dy, self, flip=look, **edge)
             elif kind[0] == 'w':
-                d.put(rows, x + dx, y + dy, self, **edge)
+                d.put(rows, x + dx, y + dy - up, self, **edge)
                 if not look:
-                    d.put(rows, mirror, y + dy, self, flip=True, **edge)
+                    d.put(rows, mirror, y + dy - up, self, flip=True, **edge)
             else:
                 d.put(rows, x + dx + (turn if look else 0), y + dy, self, **edge)
                 if kind[0] == '2':
@@ -2097,6 +2098,7 @@ GGGLGGGLGGLG""")
 
 class WyvernTeen(Teen):
     """長いたてがみと、大きな羽"""
+    handless = True
     eye_y = 8
     cheek_y = 11
     seat = 1

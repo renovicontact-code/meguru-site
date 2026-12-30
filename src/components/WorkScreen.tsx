@@ -3,11 +3,11 @@ import type { CSSProperties, PointerEvent } from 'react'
 import { siteUrl } from '@/lib/site-root'
 import { useWorkTreasure } from '@/hooks/use-work-treasure'
 import { DEFAULT_BGM_VOLUME, playWorkScreenReturnSound, playWorkTreasureSound } from '@/lib/sound'
-import { WORK_COMPANIONS } from '@/lib/work-companion'
+import { WORK_COMPANIONS, isHandsFree } from '@/lib/work-companion'
 import type { WorkCompanion } from '@/lib/work-companion'
 import { shuffledWorkLines } from '@/lib/work-lines'
 import type { WorkLine } from '@/lib/work-lines'
-import { WORK_SCENES, readWorkScene, saveWorkScene } from '@/lib/work-scenes'
+import { WORK_SCENES, readWorkScene, saveWorkScene, workAct } from '@/lib/work-scenes'
 import type { WorkScene } from '@/lib/work-scenes'
 import { SKY_TONES, lampAt, mixColor, skyAt } from '@/lib/work-sky'
 import type { SkyTone } from '@/lib/work-sky'
@@ -218,7 +218,7 @@ function Tones({ layer, sky }: { layer: Layer; sky: ReturnType<typeof skyAt> }) 
 // 場面ごとのエコーの動き。コマの順番と長さは lib/work-scenes.ts
 function Act({ scene, companion, reduced }: { scene: WorkScene; companion: WorkCompanion; reduced: boolean }) {
   const image = useRef<HTMLImageElement>(null)
-  const { act } = scene
+  const act = workAct(scene, isHandsFree(companion))
   useEffect(() => {
     if (!act || reduced || !image.current) return
     const total = act.steps.reduce((sum, [, ms]) => sum + ms, 0)

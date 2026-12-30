@@ -658,6 +658,7 @@ class Wyvern(Friend):
     """白くて長いたてがみと、うしろへ伸びる金の角。白い筋の入った大きなつばさ"""
     pal = {'i': '#ffb52e', 'R': '#dc3a3c', 'r': '#a82630', 'A': '#dc3a3c', 'H': '#ffcf5c', 'Y': '#ffcf5c', 'y': '#d99a30', 'W': '#fff6f2', 'w': '#e6d0d8', 'C': '#ffe8d0', 'c': '#ffe8d0', 'd': '#f0c6a4', 'o': '#ff8d62', 'q': '#ff9a90'}
     brow = '#7c1c28'
+    handless = True
     seat = 2
     crown = 1
     eye_y = 8
@@ -775,10 +776,10 @@ RRRRR...
     def behind(self, d, x, top, t, look):
         if look:
             d.put(self.tail[t % 2], x - 13, self.base - 8, self, flip=True)
-            d.put(self.wing[t % 2], x - 20, top - 5, self)
+            d.put(self.wing[t % 2], x - 20, top - 5 - self.wing_up, self)
         else:
-            d.put(self.wing[t % 2], x - 21, top - 5, self)
-            d.put(self.wing[t % 2], x + 8, top - 5, self, flip=True)
+            d.put(self.wing[t % 2], x - 21, top - 5 - self.wing_up, self)
+            d.put(self.wing[t % 2], x + 8, top - 5 - self.wing_up, self, flip=True)
             d.put(self.tail[t % 2], x + 4, self.base - 8, self)
 
     def hat(self, d, x, y, t, look):

@@ -129,10 +129,13 @@ def hang(me, swing=0, up=0):
     return (-rx + swing, -ry - up), (rx - 2 + swing, -ry - up)
 
 
-def stand(d, me, x, t=0, look=False, hop=0, low=0, feet=((-4, 0), (1, 0)), hands=None, eye='open', mouth='smile', band=None, over=False, hold=None, nod=0, sit=False, paws=False, bare=False):
+def stand(d, me, x, t=0, look=False, hop=0, low=0, feet=((-4, 0), (1, 0)), hands=None, eye='open', mouth='smile', band=None, over=False, hold=None, nod=0, sit=False, paws=False, bare=False, knees=0):
     """立っている（すわっている）相棒を描く。
     hop … 地面からの高さ、low … 腰を落とす高さ、feet … 左右の足の (横の位置, 上げる高さ)、hands … 左右の手の位置（体の真ん中・足もとから）
-    over … うでを顔の前に描くか、hold … 体と顔の間に描くもの、nod … 顔を下げる高さ、paws … 手の先だけを描く（うでは持ちものの後ろ）、bare … うでを描かない"""
+    over … うでを顔の前に描くか、hold … 体と顔の間に描くもの、nod … 顔を下げる高さ、paws … 手の先だけを描く（うでは持ちものの後ろ）、bare … うでを描かない
+    low がマイナスなら、足をのばして背すじをのばす。knees … しゃがんだときの、ひざの出る幅"""
+    if me.handless:
+        bare, paws = True, False
     base = d.ground - hop - me.float
     me.base = base
     body = me.body[t % 2] if isinstance(me.body[0], list) else me.body
@@ -146,7 +149,12 @@ def stand(d, me, x, t=0, look=False, hop=0, low=0, feet=((-4, 0), (1, 0)), hands
         if not sit:
             for fx, up in feet:
                 d.put(FOOT, x + fx, base - 2 - up, me)
+                if low < 0:         # のばした足
+                    d.put(['AAA'] * (1 - low), x + fx, base - 2 - up + low, me)
         d.put(body[:len(body) - low] if low else body, x + me.body_x, top, me)
+        if knees:                   # 外に開いた、ひざ
+            for fx, side in ((x - 5 - knees, False), (x + 5, True)):
+                d.put(['.' + 'A' * knees, 'A' * (knees + 1), 'A' * (knees + 1)], fx - (0 if side else 1), base - 4, me, flip=side)
         if not sit:
             for fx, up in feet:
                 d.put(FOOT, x + fx, base - 2 - up, me)
@@ -548,8 +556,131 @@ class Show:
         return cells, [cell(11, 'happy', 'open', hop=2 * (i % 2), t=i % 2, write=False, cheer=True) for i in range(4)]
 
 
+def thud(d, k, x):
+    """とび上がる・着地するときの、左右の土けむり。k … 0 → 2 で消えていく"""
+    for s in (-1, 1):
+        for i in range(3 - k):
+            for q in ((0, 0), (0, -1)) if k < 2 else ((0, 0),):
+                d.dot(x + s * (12 + k * 2 + i * 2) + q[0], d.ground - 1 - (i + k) % 2 + q[1], '#ffffff' if k == 0 else '#d8d4ee')
+
+
+# 手がない相棒の、筋トレ（スクワット・腹筋）とジャンプトレーニング。コマの順番と長さは src/lib/work-scenes.ts の HANDS_FREE_ACTS
+JUMP = (0, 0, 3, 7, 9, 9, 8, 4, 0, 0)       # とんでいる高さ。10 コマで 1 回（.62 秒、床の光と同じ拍）
+
+
+class Winged(Show):
+    """手がない竜。うでの代わりに羽を上げて喜び、道具を持たずに体をきたえる"""
+
+    def pose(self, d, t=0, up=0, **more):
+        self.me.wing_up = up
+        top = stand(d, self.me, d.w // 2, t, **more)
+        self.me.wing_up = 0
+        return top
+
+    def turning(self):
+        def cell(t, **more):
+            d = Dots(WALK)
+            self.pose(d, t, **more)
+            return d
+        shadow = Dots(WALK)
+        shadow.shade(22, 12)
+        return [cell(0, look=True), cell(0), cell(0, up=4, eye='happy', mouth='open'), cell(1, up=1, eye='happy', mouth='open'), shadow]
+
+    def smiles(self, band=None, extra=None, **more):
+        """羽をぱたぱたさせて、にっこり（4 コマ）"""
+        out = []
+        for i in range(4):
+            d, hop = Dots(SCENE), 3 * (i % 2)
+            self.pose(d, i % 2, 4 if i % 2 else 1, hop=hop, eye='happy', mouth='open', band=band, **more)
+            d.shade(self.X, 12 - hop // 2)
+            out.append(d)
+        return out
+
+    def muscle(self):
+        """スクワット。足は床につけたまま、羽でバランスをとって、深くしゃがんで立ち上がる"""
+        hard, wide = {'eye': 'grit', 'mouth': 'grit'}, ((-8, 0), (5, 0))
+        plan = (({'low': -3}, 0), ({'low': -1, 'mouth': 'flat'}, 1), ({'low': 1, 'mouth': 'flat', 'knees': 1}, 2), ({'low': 3, 'mouth': 'flat', 'knees': 2}, 3), ({'low': 3, **hard, 'knees': 2, 't': 1}, 3), ({'low': 1, **hard, 'knees': 1}, 2), ({'low': -1, **hard}, 1),
+                ({'low': -3, 'mouth': 'open'}, 0), ({'low': 4, **hard, 'knees': 3}, 4), ({'low': 4, **hard, 'knees': 3, 't': 1}, 3), ({'low': 2, **hard, 'knees': 2, 't': 1}, 3), ({'low': -3, 'eye': 'happy', 'mouth': 'open', 'hop': 2, 't': 1}, 5), ({'low': -3, 'eye': 'happy', 'mouth': 'open'}, 2), ({'low': -3, 'eye': 'shut'}, 0))
+        out = []
+        for i, (more, up) in enumerate(plan):
+            d = Dots(SCENE)
+            self.pose(d, up=up, feet=wide, **more)
+            if i in (4, 5, 8, 9, 10):
+                drops(d, i % 3, self.X, d.ground - 27 + more['low'])
+            if i == 11:
+                star(d, self.X - 24, d.ground - 30)
+                star(d, self.X + 23, d.ground - 30)
+            d.shade(self.X, 14)
+            out.append(d)
+        return out, self.smiles()
+
+    def training(self):
+        """ジャンプトレーニング。1 回目は足をそろえて、2 回目は羽と足を大きく開いて、高くとぶ"""
+        out = []
+        for k in range(20):
+            d, step, big = Dots(SCENE), k % 10, k >= 10
+            hop = JUMP[step]
+            low = {0: 3, 1: 1, 2: -2, 8: 2, 9: 3}.get(step, -1 if hop else 0)
+            feet = ((-8, 0), (5, 0)) if big and 3 <= step <= 6 else ((-5, 0), (2, 0))
+            happy = big and 3 <= step <= 7
+            self.pose(d, 1 if step in (3, 4, 8) else 0, (5 if big else 3) if 2 <= step <= 6 else 0, hop=hop, low=low, feet=feet, knees=2 if low == 3 else 1 if low == 2 else 0, eye='happy' if happy else 'open', mouth='open' if hop or happy else 'flat', band=k % 2)
+            if step in (2, 3):
+                thud(d, step - 2, self.X)
+            if step in (8, 9):
+                thud(d, step - 8, self.X)
+            if big and step in (4, 5):
+                star(d, self.X - 25, d.ground - 30)
+                star(d, self.X + 24, d.ground - 30)
+            d.shade(self.X, 13 - hop // 2)
+            out.append(d)
+        return out, self.smiles(0)
+
+    def reading(self):
+        """本は、書見台に立てて読む"""
+        def cell(t, eye='down', page=None, nod=0, mouth='smile', hop=0, shine=False, up=0):
+            d = Dots(SCENE)
+            d.put(CUSHION, self.X - 18, d.ground - 4, TOOL)
+            d.ground -= 3
+            self.pose(d, t, up, hop=hop, eye=eye, mouth=mouth, nod=nod, sit=True)
+            book(d, self.X, d.ground - 8, page)
+            d.put(['D' * 17, '.' + 'd' * 15 + '.'], self.X - 8, d.ground - 1, TOOL)
+            d.ground += 3
+            if shine:
+                star(d, self.X + 16, d.ground - 24, t == 0)
+            d.shade(self.X, 20)
+            return d
+        cells = [cell(k // 4, 'shut' if k == 4 else 'down', nod=1 if 2 <= k < 6 else 0) for k in range(8)]
+        cells += [cell(k % 2, page=k, up=1) for k in range(5)]
+        cells += [cell(k // 2, 'open' if k == 1 else 'down', shine=k > 0) for k in range(3)]
+        return cells, [cell(i % 2, 'happy', None, 0, 'open', 2 * (i % 2), up=3 * (i % 2)) for i in range(4)]
+
+    def study(self):
+        """えんぴつを口にくわえて、体をゆらしながら書く"""
+        me = self.me
+
+        def cell(k, eye='down', mouth='flat', nod=0, bulb=0, hop=0, t=0, write=True, up=0):
+            d = Dots(SCENE)
+            sink = 12 - me.float - me.seat
+            tip = min(k, 11) + (k % 2 if write else 0)
+            sway = round((tip - 5.5) / 2) if write else 0
+            d.ground -= sink
+            me.wing_up = up
+            head = stand(d, me, self.X + sway, t, hop=hop, eye=eye, mouth=mouth, nod=nod)
+            me.wing_up = 0
+            d.ground += sink
+            self.desk(d, min(k, 11), None, bulb)
+            if write:
+                (mx, my), (nx, ny) = (self.X + sway - 1, head + me.mouth[1] + 1), (self.X - 6 + tip, d.ground - 13)
+                path = line(nx, ny, mx, my)
+                d.cells({c: '#5a4a6a' if i == 0 else '#ff8cb4' if i == len(path) - 1 else '#ffd65a' for i, c in enumerate(path)})
+            return d
+        cells = [cell(k, 'shut' if k == 7 else 'down', nod=1 if k % 4 < 2 else 0, t=k // 6) for k in range(12)]
+        cells += [cell(11, 'open'), cell(11, 'open', 'open', bulb=1, hop=1, write=False, up=2), cell(11, 'happy', 'open', bulb=2, hop=2, t=1, write=False, up=4), cell(11, 'happy', 'smile', write=False)]
+        return cells, [cell(11, 'happy', 'open', hop=2 * (i % 2), t=i % 2, write=False, up=4 * (i % 2)) for i in range(4)]
+
+
 class Roll(Show):
-    """卵。手足がないので、はねる・ゆれる・転がる。道具は、ひとりでに宙に浮く"""
+    """卵。手足がないので、はねる・ゆれる・転がる。本とえんぴつは、ひとりでに宙に浮く"""
 
     def lights(self, d, x, y, k):
         for i, (dx, dy) in enumerate(((-15, -9), (14, -14), (15, 2), (-14, 5))):
@@ -592,31 +723,36 @@ class Roll(Show):
         return out
 
     def muscle(self):
-        """力をこめて、バーベルを頭の上に浮かせる"""
+        """腹筋。ころんと横になって、道具を使わずに起き上がる"""
+        plan = (('up', 0), ('up', 2), ('up', 5), ('lie', 0), ('lie', 1), ('up', 5), ('up', 2), ('up', 0), ('lie', 0), ('lie', 1), ('up', 6), ('up', 0), ('up', 0), ('up', -1))
         out = []
-        for i, (up, lean, sweat) in enumerate(((0, 0, 0), (0, 0, 0), (0, 1, 0), (0, -1, 1), (0, 1, 1), (1, -1, 1), (1, 1, 1), (2, 0, 1), (3, 1, 1), (4, 0, 0), (3, 0, 0), (2, 0, 0), (1, 0, 0), (0, 0, 0))):
-            d = Dots(SCENE)
-            top = egg(d, self.X, hop=2 if i == 9 else 0, lean=lean)
-            barbell(d, top - 5 - up + (2 if i == 9 else 0))
-            if sweat:
-                drops(d, i % 4, self.X, d.ground - 20)
-            if i in (8, 9, 10):
+        for i, (how, lean) in enumerate(plan):
+            d, hop = Dots(SCENE), 3 if i == 11 else 0
+            if how == 'lie':
+                egg(d, self.X + 4 + lean, turn=1)
+            else:
+                egg(d, self.X + (1 if lean > 2 else 0), hop=hop, lean=lean)
+            if i in (4, 5, 8, 9, 10):
+                drops(d, i % 3, self.X + 2, d.ground - 25)
+            if i in (11, 12):
                 self.lights(d, self.X, 28, i)
-            d.shade(self.X, 14)
+            d.shade(self.X + (3 if how == 'lie' else 0), 13 if how == 'lie' else 9 - hop // 2)
             out.append(d)
-        return out, self.smiles(extra=lambda d, i, top: barbell(d, top - 6))
+        return out, self.smiles()
 
     def training(self):
+        """ジャンプトレーニング。1 回目はまっすぐ、2 回目は体をひねって、高くとぶ"""
         out = []
-        for k, hop in enumerate((6, 5, 2, 0, 0, 0, 0, 0, 2, 5)):
-            d = Dots(SCENE)
-            y = d.ground - 10 - hop
-            place = [(self.X - 14, y), (self.X + 13, y)]
-            rope(d, k / 10, place, False)
-            egg(d, self.X, hop=hop, lean=(0, 1, 0, 0, 0, 0, 0, 0, 0, -1)[k], band=k % 2)
-            for s, (px, py) in zip((-1, 1), place):
-                d.put(['RRR'], px + (-3 if s < 0 else 1), py, TOOL)
-            rope(d, k / 10, place, True)
+        for k in range(20):
+            d, step, big = Dots(SCENE), k % 10, k >= 10
+            hop = JUMP[step]
+            egg(d, self.X, hop=hop, lean=(0, 0, 0, -2, -3, 0, 3, 2, 0, 0)[step] if big else 0, band=k % 2)
+            if step in (2, 3):
+                thud(d, step - 2, self.X)
+            if step in (8, 9):
+                thud(d, step - 8, self.X)
+            if big and step in (4, 5, 6):
+                self.lights(d, self.X, 26, step)
             d.shade(self.X, 9 - hop // 3)
             out.append(d)
         return out, self.smiles(0)
@@ -664,7 +800,10 @@ ACTS = ('muscle', 'training', 'running', 'reading', 'study')
 
 
 def show(name):
-    return Roll(None) if name == 'egg' else Show(FRIENDS[name]())
+    if name == 'egg':
+        return Roll(None)
+    me = FRIENDS[name]()
+    return (Winged if me.handless else Show)(me)
 
 
 def strip(cells, columns=None):
