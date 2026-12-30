@@ -35,6 +35,12 @@ export function gardenArt(months: number): string[] {
   return [scene, `sign-${months}`].map((name) => `meguru/assets/garden/${name}-2048.webp?v=${ART_VERSION}`)
 }
 
+/** 案内板が立っている側。睡蓮の月（◯年8ヶ月）だけ、池が見えるように右にある（tools/anniversary-garden/scenes.py の SIGNS） */
+export function gardenSignSide(art: readonly string[] | null): 'left' | 'right' | undefined {
+  if (!art) return undefined
+  return art[0].includes('/m8-') ? 'right' : 'left'
+}
+
 // 確認用（管理者だけ）：日付に関係なく、その月の庭を見る。記録（入会日）は変えない。
 // - 全体管理の「庭のアニバーサリー（テスト用）」で選ぶ。sessionStorage に置くので、読み込み直しても続き、タブを閉じると終わる
 // - ?garden=1〜60（月数。13 なら1年1ヶ月）か y1〜y5 で開く（全体管理で選びなおすまでは、こちらを優先する）

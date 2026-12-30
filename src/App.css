@@ -22344,3 +22344,9 @@ html.is-chat-sliding #root { background: transparent !important; }
   .dragon-salon.is-discord-salon .discord-message-text .salon-md-heading.is-h3 { font-size: 15.5px; }
   .dragon-salon.is-discord-salon .discord-message-text .salon-md-subtext { font-size: 12px; }
 }
+
+/* 記念日の庭（スマホの縦画面）：案内板の文字に相棒が重なって読めなくならないように、相棒を案内板と反対の側へ少しだけ寄せる */
+@media (max-width: 600px) and (orientation: portrait) {
+  .sanctuary-habitat.has-evolved[data-garden-sign="left"] .habitat-companion { margin-left: 18px; }
+  .sanctuary-habitat.has-evolved[data-garden-sign="right"] .habitat-companion { margin-left: -28px; }
+}

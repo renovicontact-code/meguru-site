@@ -5,6 +5,7 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 're
 import { ArrowRight, BookMarked, BookOpen, CircleHelp, CirclePlay, Egg, Film, Gift, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings, Sparkles, Sprout, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
+import { gardenSignSide } from '../lib/anniversary'
 import { gardenImageProps } from '../lib/garden-size'
 import DragonVitalCard from './DragonVitalCard'
 import DragonWhisper from './DragonWhisper'
@@ -1764,7 +1765,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       : riseWhisper ?? offTimeLine ?? latchedVitalityText ?? echoLine
 
   return (
-    <main ref={rootRef} style={habitatVitalityStyle} className={`sanctuary sanctuary-habitat theme-${theme} ${eggReceived ? 'has-egg' : 'is-awaiting-egg'} ${weakDragonCompanion ? 'has-weak-dragon' : ''} ${showStoryBook ? 'has-story-book' : ''} ${weakDragonCompanion && dragonVitality >= 100 ? 'is-dragon-recovered' : ''} ${evolved ? 'has-evolved' : ''} ${stage >= 2 ? 'is-fully-evolved' : ''} ${responding ? 'is-responding' : ''}`}>
+    <main ref={rootRef} style={habitatVitalityStyle} data-garden-sign={gardenSignSide(gardenDecoration)} className={`sanctuary sanctuary-habitat theme-${theme} ${eggReceived ? 'has-egg' : 'is-awaiting-egg'} ${weakDragonCompanion ? 'has-weak-dragon' : ''} ${showStoryBook ? 'has-story-book' : ''} ${weakDragonCompanion && dragonVitality >= 100 ? 'is-dragon-recovered' : ''} ${evolved ? 'has-evolved' : ''} ${stage >= 2 ? 'is-fully-evolved' : ''} ${responding ? 'is-responding' : ''}`}>
       <AtmosphereCanvas reduced={reduced || backgroundPaused} theme={theme} />
       <FluidSceneArtwork
         className="habitat-lakeside"
