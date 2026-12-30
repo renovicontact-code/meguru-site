@@ -19,8 +19,8 @@ export default function WornPagesNotice({ className = '' }: { className?: string
         </p>
         <p className="worn-pages-notice-text">
           {tattered
-            ? echoText('エコーの生命力がほとんど残っていないせいで、学びの書の記憶がひどくあいまいになっている。ページは破れ、文字もほとんど読み取れないようだ……')
-            : echoText('エコーの生命力が弱まっているせいで、学びの書の記憶があいまいになり、ページがかすれてよく読めないようだ……')}
+            ? echoText('エコーの生命力がほとんど残っていないせいで、学びの書の記憶がひどくあいまいになっている。ページは破れ、文字は跡しか残っていないようだ……')
+            : echoText('エコーの生命力が弱まっているせいで、学びの書の記憶があいまいになり、ページの文字がにじんで読めなくなっているようだ……')}
         </p>
         <p className="worn-pages-notice-hint">{echoText(`学びのページをエコーに与えて、生命力が${WORN_PAGES_THRESHOLD}％以上に戻ると、ページはもとの姿に戻ります。`)}</p>
       </div>

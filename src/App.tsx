@@ -652,7 +652,7 @@ export default function App() {
   // 「すみかの空」の設定はなくした。空は既定の夜で固定する（以前に選んだ空は使わない）。
   const sanctuaryTheme: SanctuaryTheme = 'night'
   // 入会した日と同じ日付にだけ、庭に飾りと「◯年◯ヶ月 Anniversary」の案内板が出る
-  const gardenDecoration = useGardenDecoration()
+  const garden = useGardenDecoration()
   const [salonProfile, setSalonProfile] = useState(loadSalonProfile)
   const [salonProfileStorageError, setSalonProfileStorageError] = useState('')
   const [needsPlayerName] = useState(() => {
@@ -1600,7 +1600,7 @@ export default function App() {
           scene9Completed={scene9Completed}
           scene10Available={scene10Available}
           resumeScene={resumeScene}
-          gardenDecoration={gardenDecoration}
+          gardenDecoration={garden.art}
           form={shownEcho.form}
           rebelType={shownEcho.rebelType}
           adolescentAsset={shownEcho.asset}
@@ -1671,7 +1671,7 @@ export default function App() {
       </div>
 
       {sceneJourney && (
-        <SceneJourney key={sceneJourney} destination={sceneJourney} reduced={reduced} gardenDecoration={gardenDecoration} onComplete={completeSceneJourney} />
+        <SceneJourney key={sceneJourney} destination={sceneJourney} reduced={reduced} gardenDecoration={garden.art} onComplete={completeSceneJourney} />
       )}
 
       {adminMode && isAdmin() && (
@@ -1767,6 +1767,7 @@ export default function App() {
           eggReceived={eggReceived}
           onApplyEchoLook={applyEchoLook}
           onEvolveEchoLook={evolveEchoLook}
+          garden={garden}
           onResetProgress={resetProgress}
           resetProgressError={resetProgressError}
           onClose={() => setShowOverallManagement(false)}

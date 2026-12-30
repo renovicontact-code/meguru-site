@@ -53,7 +53,7 @@
 }
 .echo-tester-row.has-art button { display: grid; flex: 1 1 96px; justify-items: center; gap: 4px; max-width: 132px; padding: 8px 6px; font-size: 12px; line-height: 1.4; }
 .echo-tester-row.has-art img { width: 54px; height: 54px; object-fit: contain; }
-.echo-tester-row button:hover:not(:disabled) { border-color: rgba(237, 220, 207, .5); background: rgba(115, 149, 215, .18); }
+.echo-tester-row button:hover:not(:disabled, [aria-pressed="true"]) { border-color: rgba(237, 220, 207, .5); background: rgba(115, 149, 215, .18); }
 .echo-tester-row button:focus-visible { outline: 2px solid #f2d28a; outline-offset: 2px; }
 .echo-tester-row button[aria-pressed="true"] { border-color: #f2d28a; background: rgba(242, 210, 138, .2); color: #fff3d6; font-weight: 600; }
 .echo-tester button:disabled { opacity: .5; cursor: not-allowed; transform: none; }

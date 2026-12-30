@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { isAdmin, joinedOn } from './account'
 import { sitePathname, siteUrl } from './site-root'
 
@@ -7,7 +7,7 @@ import { sitePathname, siteUrl } from './site-root'
 // 飾りの絵は16種類（m1〜m11：◯ヶ月・◯年◯ヶ月、y1〜y5：ちょうど◯年）。案内板の文字だけを、月ごとの別の絵（sign-<月数>）で重ねる。
 // 絵は public/meguru/assets/garden/（描き方は tools/anniversary-garden）。背景の絵と同じ大きさで、同じ位置に重ねる。
 
-const LAST_MONTH = 60
+export const GARDEN_LAST_MONTH = 60
 const ART_VERSION = '20261230b'
 
 /** 入会した日（YYYY-MM-DD）から見て、today が何か月目の記念日か（1〜60）。記念日でなければ null */
@@ -16,10 +16,17 @@ export function gardenMonth(joined: string | null, today: Date): number | null {
   if (!match) return null
   const [year, month, date] = match.slice(1).map(Number)
   const months = (today.getFullYear() - year) * 12 + today.getMonth() + 1 - month
-  if (months < 1 || months > LAST_MONTH) return null
+  if (months < 1 || months > GARDEN_LAST_MONTH) return null
   // 31日に入会して、その日がない月は、月の最後の日にする（1月31日 → 2月28日）
   const lastDate = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate()
   return today.getDate() === Math.min(date, lastDate) ? months : null
+}
+
+/** 1 → 1ヶ月、13 → 1年1ヶ月、24 → 2年 */
+export function gardenLabel(months: number): string {
+  const years = Math.floor(months / 12)
+  const rest = months % 12
+  return `${years ? `${years}年` : ''}${rest ? `${rest}ヶ月` : ''}`
 }
 
 /** その月の庭に重ねる絵（飾り、案内板の文字の順） */
@@ -28,18 +35,46 @@ export function gardenArt(months: number): string[] {
   return [scene, `sign-${months}`].map((name) => `meguru/assets/garden/${name}.webp?v=${ART_VERSION}`)
 }
 
-/** 確認用（管理者だけ）：?garden=1〜60（月数。13 なら1年1ヶ月）か y1〜y5 で、その日の庭を見る。記録は変えない */
-function previewGardenMonth(): number | null {
-  if (sitePathname() !== '/' || !isAdmin()) return null
-  const match = /^([my]?)(\d{1,2})$/.exec(new URLSearchParams(window.location.search).get('garden') ?? '')
-  if (!match) return null
-  const months = Number(match[2]) * (match[1] === 'y' ? 12 : 1)
-  return months >= 1 && months <= LAST_MONTH ? months : null
+// 確認用（管理者だけ）：日付に関係なく、その月の庭を見る。記録（入会日）は変えない。
+// - 全体管理の「庭のアニバーサリー（テスト用）」で選ぶ。sessionStorage に置くので、読み込み直しても続き、タブを閉じると終わる
+// - ?garden=1〜60（月数。13 なら1年1ヶ月）か y1〜y5 で開く（全体管理で選びなおすまでは、こちらを優先する）
+const TEST_KEY = 'meguru-garden-test-v1'
+
+function readTestMonth(): number | null {
+  if (!isAdmin()) return null
+  const valid = (months: number) => Number.isInteger(months) && months >= 1 && months <= GARDEN_LAST_MONTH ? months : null
+  const match = sitePathname() === '/' ? /^([my]?)(\d{1,2})$/.exec(new URLSearchParams(window.location.search).get('garden') ?? '') : null
+  const linked = match ? valid(Number(match[2]) * (match[1] === 'y' ? 12 : 1)) : null
+  if (linked !== null) return linked
+  try { return valid(Number(window.sessionStorage.getItem(TEST_KEY))) } catch { return null }
 }
 
-/** 今日の庭に重ねる絵。記念日でなければ null。開いたまま日付が変わったら、その場で切りかわる */
-export function useGardenDecoration(): string[] | null {
-  const [preview] = useState(previewGardenMonth)
+export type GardenDecoration = {
+  /** 庭の絵に重ねる絵。記念日でなければ null */
+  art: string[] | null
+  /** 今日が何か月目の記念日か（本当の入会日から）。記念日でなければ null */
+  month: number | null
+  /** 全体管理で選んだ、テスト用の月。選んでいなければ null */
+  testMonth: number | null
+  setTestMonth: (months: number | null) => void
+}
+
+/** 今日の庭の飾り。開いたまま日付が変わったら、その場で切りかわる */
+export function useGardenDecoration(): GardenDecoration {
+  const [testMonth, setTest] = useState(readTestMonth)
+  const setTestMonth = useCallback((months: number | null) => {
+    if (!isAdmin()) return
+    setTest(months)
+    try {
+      if (months === null) window.sessionStorage.removeItem(TEST_KEY)
+      else window.sessionStorage.setItem(TEST_KEY, String(months))
+    } catch { /* 読み込み直すまでの表示だけにする */ }
+    // ?garden=… のリンクで開いていると、読み込み直したときにリンクの月へ戻ってしまうので、URL からも外す
+    const address = new URL(window.location.href)
+    if (!address.searchParams.has('garden')) return
+    address.searchParams.delete('garden')
+    window.history.replaceState(window.history.state, '', address)
+  }, [])
   const [month, setMonth] = useState(() => gardenMonth(joinedOn(), new Date()))
   useEffect(() => {
     let timer = 0
@@ -59,6 +94,7 @@ export function useGardenDecoration(): string[] | null {
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])
-  const shown = preview ?? month
-  return useMemo(() => shown === null ? null : gardenArt(shown).map((path) => siteUrl(path)), [shown])
+  const shown = testMonth ?? month
+  const art = useMemo(() => shown === null ? null : gardenArt(shown).map((path) => siteUrl(path)), [shown])
+  return useMemo(() => ({ art, month, testMonth, setTestMonth }), [art, month, testMonth, setTestMonth])
 }

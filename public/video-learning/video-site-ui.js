@@ -1396,15 +1396,15 @@
   }
 
   // 動画の一時停止を待ってから（止まったことが見えるよう、ひと呼吸おいて）次へ進む。止まらなくても長くは待たない
-  async function stopVideoThen(pause, next) {
+  async function stopVideoThen(pause, next, { limit = 900, breath = 240 } = {}) {
     try {
       if (document.fullscreenElement) await document.exitFullscreen?.().catch?.(() => {})
     } catch { /* 全画面でなければそのまま */ }
     let paused = null
     try { paused = pause?.() } catch { paused = null }
     if (paused && typeof paused.then === 'function') {
-      await Promise.race([Promise.resolve(paused).catch(() => {}), wait(900)])
-      await wait(reduced() ? 0 : 240)
+      await Promise.race([Promise.resolve(paused).catch(() => {}), wait(limit)])
+      await wait(reduced() ? 0 : breath)
     }
     next()
   }
@@ -1702,12 +1702,14 @@
     // 動画が画面から外れていれば、動画の位置まで戻す（スマートフォンでは動画が上に固定されている）
     const frameRect = celebrationFrame(state)?.getBoundingClientRect()
     if (frameRect && frameRect.height && (frameRect.top < -frameRect.height * 0.2 || frameRect.bottom > window.innerHeight + frameRect.height * 0.2)) {
-      window.scrollTo({ top: Math.max(0, window.scrollY + frameRect.top - Math.max(16, (window.innerHeight - frameRect.height) / 2.4)), behavior: still ? 'auto' : 'smooth' })
-      await wait(still ? 30 : 460)
+      // クイズから来たときは、クイズの画面が消えるあいだに位置を合わせる（動きを見せないので、待たない）
+      const jump = still || state.quiz
+      window.scrollTo({ top: Math.max(0, window.scrollY + frameRect.top - Math.max(16, (window.innerHeight - frameRect.height) / 2.4)), behavior: jump ? 'instant' : 'smooth' })
+      await wait(jump ? 30 : 460)
       if (!alive()) return
     }
 
-    // ① 完了の印：円が描かれ、チェックが入り、光の輪と粒が広がる
+    // ① 完了の印：円が描かれ、チェックが入り、光の輪と粒が広がる（全体で 0.85 秒）
     const origin = celebrationOrigin(state)
     const size = Math.round(Math.max(92, Math.min(148, (origin.rect?.height || 320) * 0.46)))
     root.style.setProperty('--check-x', `${origin.x.toFixed(1)}px`)
@@ -1720,13 +1722,13 @@
       { opacity: 0, transform: 'translate(-50%, -50%) scale(.5)' },
       { opacity: 1, transform: 'translate(-50%, -50%) scale(1.07)', offset: 0.68 },
       { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
-    ], { duration: 520, easing: 'cubic-bezier(.22, 1, .36, 1)' })
-    run(root.querySelector('.vs-check-circle'), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 560, delay: 80, easing: 'cubic-bezier(.65, 0, .35, 1)' })
-    run(root.querySelector('.vs-check-mark'), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 360, delay: 520, easing: 'cubic-bezier(.65, 0, .35, 1)' })
+    ], { duration: 340, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    run(root.querySelector('.vs-check-circle'), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 320, delay: 30, easing: 'cubic-bezier(.65, 0, .35, 1)' })
+    run(root.querySelector('.vs-check-mark'), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 220, delay: 270, easing: 'cubic-bezier(.65, 0, .35, 1)' })
     root.querySelectorAll('.vs-celebrate-ring').forEach((ring, index) => run(ring, [
       { opacity: 0.95, transform: 'scale(1)' },
       { opacity: 0, transform: `scale(${index ? 2.6 : 1.9})` },
-    ], { duration: index ? 1100 : 860, delay: 820 + index * 150, easing: 'cubic-bezier(.2, .7, .3, 1)' }))
+    ], { duration: index ? 760 : 600, delay: 440 + index * 90, easing: 'cubic-bezier(.2, .7, .3, 1)' }))
     root.querySelectorAll('.vs-celebrate-spark').forEach((spark, index) => {
       const angle = index * 30 + (index % 2 ? 9 : -6)
       const distance = size * (0.78 + (index % 3) * 0.16)
@@ -1734,14 +1736,14 @@
         { opacity: 0, transform: `rotate(${angle}deg) translateY(${-size * 0.42}px) scale(.4)` },
         { opacity: 1, transform: `rotate(${angle}deg) translateY(${-size * 0.55}px) scale(1)`, offset: 0.25 },
         { opacity: 0, transform: `rotate(${angle}deg) translateY(${-distance}px) scale(.6)` },
-      ], { duration: 820, delay: 840 + (index % 4) * 30, easing: 'cubic-bezier(.2, .7, .3, 1)' })
+      ], { duration: 580, delay: 450 + (index % 4) * 20, easing: 'cubic-bezier(.2, .7, .3, 1)' })
     })
-    run(doneText, [{ opacity: 0, transform: 'translate(-50%, 8px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 420, delay: 760, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    run(doneText, [{ opacity: 0, transform: 'translate(-50%, 8px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 260, delay: 380, easing: 'cubic-bezier(.22, 1, .36, 1)' })
     window.setTimeout(() => {
       if (!alive()) return
       try { window.MeguruStory?.playOrbitDecide?.({ genre: (state.story ? '' : taskSection.dataset.asset) || 'financial' }) } catch { /* 音なしで続ける */ }
-    }, still ? 0 : 520)
-    await wait(still ? 650 : 1500)
+    }, still ? 0 : 270)
+    await wait(still ? 650 : 850)
     if (!alive()) return
 
     // ② 完了の印が小さくなって動画の左上へ飛び、動画に「完了」の印がつく
@@ -1757,22 +1759,28 @@
         { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
         { transform: `translate(calc(-50% + ${(dx * 0.5).toFixed(1)}px), calc(-50% + ${(dy * 0.5 - 26).toFixed(1)}px)) scale(${((1 + scale) / 2).toFixed(3)})`, opacity: 1, offset: 0.5 },
         { transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px)) scale(${scale.toFixed(3)})`, opacity: 0.85 },
-      ], { duration: 560, easing: 'cubic-bezier(.55, 0, .25, 1)', fill: 'forwards' })
-      run(doneText, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' })
-      if (flight) await flight.finished.catch(() => {})
+      ], { duration: 340, easing: 'cubic-bezier(.55, 0, .25, 1)', fill: 'forwards' })
+      run(doneText, [{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' })
+      const land = () => {
+        if (!alive()) return
+        root.classList.add('is-stamped')
+        flight?.cancel()
+        target.style.visibility = ''
+        run(target, [
+          { opacity: 0, transform: 'scale(1.7)' },
+          { opacity: 1, transform: 'scale(.92)', offset: 0.6 },
+          { opacity: 1, transform: 'scale(1)' },
+        ], { duration: 460, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+        run(target, [
+          { boxShadow: '0 0 0 0 rgba(211, 224, 185, .75), 0 6px 18px rgba(0, 0, 0, .35)' },
+          { boxShadow: '0 0 0 16px rgba(211, 224, 185, 0), 0 6px 18px rgba(0, 0, 0, .35)' },
+        ], { duration: 700, delay: 180, easing: 'ease-out' })
+      }
+      const landed = flight ? flight.finished.then(land, () => {}) : Promise.resolve(land())
+      // ページを受け取るときは、印が着くのを待たずに、飛び立ってすぐページを出し始める（何もない画面をはさまない）
+      if (state.acquired && flight) await wait(130)
+      else await landed
       if (!alive()) return
-      root.classList.add('is-stamped')
-      flight?.cancel()
-      target.style.visibility = ''
-      run(target, [
-        { opacity: 0, transform: 'scale(1.7)' },
-        { opacity: 1, transform: 'scale(.92)', offset: 0.6 },
-        { opacity: 1, transform: 'scale(1)' },
-      ], { duration: 460, easing: 'cubic-bezier(.22, 1, .36, 1)' })
-      run(target, [
-        { boxShadow: '0 0 0 0 rgba(211, 224, 185, .75), 0 6px 18px rgba(0, 0, 0, .35)' },
-        { boxShadow: '0 0 0 16px rgba(211, 224, 185, 0), 0 6px 18px rgba(0, 0, 0, .35)' },
-      ], { duration: 700, delay: 180, easing: 'ease-out' })
     } else {
       root.classList.add('is-stamped')
       if (stamp) stamp.hidden = false
@@ -1787,7 +1795,7 @@
     }
 
     // ③ 動画から「学びのページ」が浮かび上がり、画面の中央で獲得を知らせる
-    await wait(still ? 120 : 300)
+    if (still) await wait(120)
     if (!alive()) return
     await playReward(root, state, origin, run, still, alive)
   }
@@ -1811,10 +1819,10 @@
       { opacity: 0, transform: `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) scale(.16) rotate(-10deg)`, filter: 'brightness(2.4)' },
       { opacity: 1, transform: `translate(${(px * 0.3).toFixed(1)}px, ${(py * 0.3 - 34).toFixed(1)}px) scale(.86) rotate(4deg)`, filter: 'brightness(1.6)', offset: 0.56 },
       { opacity: 1, transform: 'translate(0, 0) scale(1) rotate(0deg)', filter: 'brightness(1)' },
-    ], { duration: 1080, easing: 'cubic-bezier(.22, 1, .36, 1)' })
-    run(root.querySelector('.vs-celebrate-text'), [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 560, delay: 760, easing: 'cubic-bezier(.22, 1, .36, 1)' })
-    run(root.querySelector('.vs-celebrate-actions'), [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 480, delay: 1120, easing: 'cubic-bezier(.22, 1, .36, 1)' })
-    await wait(still ? 0 : 1250)
+    ], { duration: 720, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    run(root.querySelector('.vs-celebrate-text'), [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 380, delay: 380, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    run(root.querySelector('.vs-celebrate-actions'), [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 320, delay: 560, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    await wait(still ? 0 : 680)
     if (!alive()) return
     showCelebrationReady(root, state)
   }
@@ -2625,8 +2633,8 @@
     celebration = state
     closeQuiz()
     if (currentTask && site.sameId(currentTask.id, session.task.id)) renderTaskDynamic(currentTask)
-    // 動画を止め、全画面を解いてから演出を始める
-    void stopVideoThen(() => player?.pause?.(), () => { if (celebration === state) void playCelebration(state) })
+    // 全画面を解いてから演出を始める。動画はクイズを開く前に止めてあるので、ここでは待たない
+    void stopVideoThen(() => player?.pause?.(), () => { if (celebration === state) void playCelebration(state) }, { limit: 160, breath: 0 })
   }
 
   // ─── 動画プレイヤー（再生位置の保存・続きから再生・98％で視聴完了・最後まで見たらタスク完了） ───

@@ -401,7 +401,7 @@ html.motion-reduced .vs-progress i,html.motion-reduced .vs-mini-progress i,html.
 @keyframes vs-celebrate-rays { to { transform: translate(-50%, -50%) rotate(360deg); } }
 .vs-celebrate-glint { position: absolute; z-index: 2; inset: 7% 12%; overflow: hidden; pointer-events: none; }
 .vs-celebrate-glint::after { content: ""; position: absolute; top: -20%; bottom: -20%; left: -60%; width: 42%; background: linear-gradient(100deg, transparent, rgba(255, 252, 238, .8), transparent); opacity: 0; transform: skewX(-18deg); }
-.vs-celebrate.is-reward .vs-celebrate-glint::after { animation: vs-celebrate-glint 1.15s ease-in-out 1s both; }
+.vs-celebrate.is-reward .vs-celebrate-glint::after { animation: vs-celebrate-glint 1s ease-in-out .6s both; }
 @keyframes vs-celebrate-glint { 0% { opacity: 0; transform: skewX(-18deg) translateX(0); } 20% { opacity: 1; } 100% { opacity: 0; transform: skewX(-18deg) translateX(430%); } }
 .vs-celebrate-text { position: relative; isolation: isolate; display: grid; gap: 5px; padding: 14px 18px 10px; }
 /* 背景の動画ページは見せたまま、文字の後ろだけを暗くして読みやすくする */

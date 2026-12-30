@@ -7,6 +7,8 @@ import SalonProfileSettings from './SalonProfileSettings'
 import type { EchoAvatar } from '../lib/echo'
 import type { EchoLook } from './EchoStageTester'
 import EchoStageTester from './EchoStageTester'
+import type { GardenDecoration } from '../lib/anniversary'
+import GardenTester from './GardenTester'
 import VideoLearningSettings from './VideoLearningSettings'
 import { accountsEnabled } from '../lib/account'
 
@@ -24,6 +26,7 @@ type OverallManagementDialogProps = {
   eggReceived: boolean
   onApplyEchoLook: (look: EchoLook) => void
   onEvolveEchoLook: (look: EchoLook) => void
+  garden: GardenDecoration
   onResetProgress: () => void
   resetProgressError: string
   onClose: () => void
@@ -43,6 +46,7 @@ export default function OverallManagementDialog({
   eggReceived,
   onApplyEchoLook,
   onEvolveEchoLook,
+  garden,
   onResetProgress,
   resetProgressError,
   onClose,
@@ -61,7 +65,7 @@ export default function OverallManagementDialog({
               <span className="settings-kicker">OVERALL MANAGEMENT</span>
               <Dialog.Title>全体管理</Dialog.Title>
               <Dialog.Description id="overall-management-description">
-                {shared ? '会員、' : ''}ユーザーの名前とアイコン、動画、管理者表示、学びの書、エコーの進化をまとめて管理できます。
+                {shared ? '会員、' : ''}ユーザーの名前とアイコン、動画、管理者表示、学びの書、エコーの進化、庭のアニバーサリーをまとめて管理できます。
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -145,6 +149,8 @@ export default function OverallManagementDialog({
             </section>
 
             <EchoStageTester current={echoLook} eggReceived={eggReceived} onApply={onApplyEchoLook} onEvolve={onEvolveEchoLook} />
+
+            <GardenTester garden={garden} onShow={onClose} />
 
             <section className="settings-reset-section" aria-labelledby="overall-reset-title">
               <div className="settings-section-heading">

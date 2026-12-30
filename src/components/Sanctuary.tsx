@@ -245,6 +245,21 @@ function lawnCompanionScale(width: number, height: number) {
 // 絵ごとに下の透明な余白がちがう（0〜16％）ので、この下端を芝生に合わせると、どの姿も地面に立って見える。
 type ArtInk = { top: number; bottom: number }
 const artInkCache = new Map<string, ArtInk>()
+// いま画面に反映されている、上下の移動量（translate）。計算した値が画面に反映されるまでには間があり、
+// その間にもう一度測ることがあるので、もとの位置を求めるときは、計算した値ではなく、この実際の値を差し引く。
+function appliedShiftY(companion: HTMLElement | null) {
+  return parseFloat(companion?.style.translate.split(' ')[1] ?? '') || 0
+}
+
+// エコーの配置領域を、背景の絵が置かれている範囲に合わせる
+function placeDeskLayer(layer: HTMLElement | null, layout: FluidArtworkLayout) {
+  if (!layer) return
+  layer.style.width = `${layout.width}px`
+  layer.style.height = `${layout.height}px`
+  layer.style.left = `${layout.left}px`
+  layer.style.top = `${layout.top}px`
+}
+
 function measureArtInk(image: HTMLImageElement): ArtInk | null {
   const src = image.currentSrc || image.src
   const cached = artInkCache.get(src)
@@ -937,7 +952,6 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const [offTimeNameLift, setOffTimeNameLift] = useState(0)
   // 孵化したエコーの足もとを芝生の上へ動かす量（px）
   const [echoFeetShift, setEchoFeetShift] = useState(0)
-  const echoFeetShiftRef = useRef(0)
   // 足もとの光と影を、絵の足もと（描かれている部分の下端）へ動かす量（px、成長の倍率をかける前）。
   // 読み込みが終わった絵の src を覚えて、足もとを測りなおす。
   const [echoGroundShift, setEchoGroundShift] = useState(0)
@@ -1142,13 +1156,12 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   // 背景の2つの構図がなめらかに変わるのに合わせ、エコーの配置領域も連続的に補間する。
   const handleArtworkLayout = useCallback((layout: FluidArtworkLayout) => {
     setArtworkLayout(layout)
-    const layer = deskLayerRef.current
-    if (!layer) return
-    layer.style.width = `${layout.width}px`
-    layer.style.height = `${layout.height}px`
-    layer.style.left = `${layout.left}px`
-    layer.style.top = `${layout.top}px`
+    placeDeskLayer(deskLayerRef.current, layout)
   }, [])
+  // 画面を開いた直後は、背景の絵のほうが先に組み立てられ、上の時点では配置領域がまだない。エコーの位置を測る前に、ここで合わせる
+  useLayoutEffect(() => {
+    if (artworkLayout) placeDeskLayer(deskLayerRef.current, artworkLayout)
+  }, [artworkLayout])
 
   useEffect(() => {
     const root = rootRef.current
@@ -1190,15 +1203,16 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     const button = echoButtonRef.current
     const stageBox = button?.parentElement
     const root = rootRef.current
-    if (!button || !stageBox || !root || echoBaseSize === null) {
+    const layer = deskLayerRef.current
+    if (!button || !stageBox || !root || !layer || echoBaseSize === null) {
       setEchoSize(null)
       setEchoNameLift(0)
-      echoFeetShiftRef.current = 0
       setEchoFeetShift(0)
       setEchoGroundShift(0)
       return
     }
     const measure = () => {
+      if (!root.clientHeight || !layer.offsetHeight || !button.offsetHeight) return // まだ置かれていない（表示されていない）
       // 足もと（絵の描かれている部分の下端）は芝生の上に置き、大きさや進化の段階が変わっても動かさない。
       // 大きさは、はじめのドラゴンの半分ほどを基準に、思春期の大きさまで画面に収まる範囲にする。
       const rootBox = root.getBoundingClientRect()
@@ -1231,12 +1245,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       const artScale = Math.max(width / 1024, height / 1536)
       const bgTop = ((height - 1536 * artScale) * sanctuaryCoverPositionY(width, height)) / 100
       const feetY = Math.round(Math.min(bgTop + ECHO_FEET_ART_Y * artScale, height - ECHO_FEET_CLEARANCE))
-      const naturalFeet = buttonBox.top + inkBottom * buttonBox.height - rootBox.top - echoFeetShiftRef.current
-      const shift = feetY - Math.round(naturalFeet)
-      if (Math.abs(shift - echoFeetShiftRef.current) >= 1) {
-        echoFeetShiftRef.current = shift
-        setEchoFeetShift(shift)
-      }
+      const naturalFeet = buttonBox.top + inkBottom * buttonBox.height - rootBox.top - appliedShiftY(button.closest<HTMLElement>('.habitat-companion'))
+      setEchoFeetShift(feetY - Math.round(naturalFeet))
       const bottom = feetY
       const centerX = buttonBox.left + buttonBox.width / 2
       let minTop = ECHO_MIN_TOP
@@ -1262,6 +1272,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     const observer = new ResizeObserver(measure)
     observer.observe(button)
     observer.observe(root)
+    observer.observe(layer)
     return () => {
       window.clearTimeout(settle)
       observer.disconnect()
@@ -1272,41 +1283,37 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   // 物語で受け取った学びの書（本の姿）も、孵化したエコーと同じ芝生の上に置く（下の「＋」には重ねない）。
   const storyBookRef = useRef<HTMLImageElement>(null)
   const storyBookFxRef = useRef<HTMLSpanElement>(null)
-  const storyBookShiftRef = useRef(0)
   const [storyBookShift, setStoryBookShift] = useState(0)
   useLayoutEffect(() => {
     const book = storyBookRef.current
     const root = rootRef.current
-    if (!showStoryBook || !book || !root) {
-      storyBookShiftRef.current = 0
+    const layer = deskLayerRef.current
+    if (!showStoryBook || !book || !root || !layer) {
       setStoryBookShift(0)
       return
     }
     const measure = () => {
       const width = root.clientWidth
       const height = root.clientHeight
-      if (!width || !height || !book.offsetHeight) return
+      if (!width || !height || !layer.offsetHeight || !book.offsetHeight) return
       // 本の絵は正方形の枠いっぱいに描かれているので、描かれている下端の割合をそのまま枠の高さに掛ける
       const inkBottom = measureArtInk(book)?.bottom ?? 1
       const rootBox = root.getBoundingClientRect()
       // ふれて跳ねている途中でも測りまちがえないよう、動かない外側のボタンの枠で測る
       const bookBox = (book.parentElement ?? book).getBoundingClientRect()
       // 本は少し傾けてあるので、外枠ではなく中心から下端を求める（いまの移動ぶんは差し引く）
-      const center = (bookBox.top + bookBox.bottom) / 2 - rootBox.top - storyBookShiftRef.current
+      const center = (bookBox.top + bookBox.bottom) / 2 - rootBox.top - appliedShiftY(book.closest<HTMLElement>('.habitat-companion'))
       const naturalBottom = center + (inkBottom - 0.5) * book.offsetHeight
       const artScale = Math.max(width / 1024, height / 1536)
       const bgTop = ((height - 1536 * artScale) * sanctuaryCoverPositionY(width, height)) / 100
       const feetY = Math.min(bgTop + ECHO_FEET_ART_Y * artScale, height - ECHO_FEET_CLEARANCE)
-      const shift = Math.round(feetY - naturalBottom)
-      if (Math.abs(shift - storyBookShiftRef.current) >= 1) {
-        storyBookShiftRef.current = shift
-        setStoryBookShift(shift)
-      }
+      setStoryBookShift(Math.round(feetY - naturalBottom))
     }
     measure()
     const settle = window.setTimeout(measure, 700)
     const observer = new ResizeObserver(measure)
     observer.observe(root)
+    observer.observe(layer)
     book.addEventListener('load', measure)
     return () => {
       window.clearTimeout(settle)
