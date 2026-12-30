@@ -69,7 +69,7 @@ import { loadSalonProfile, SALON_PROFILE_REGISTRATION_KEY, SALON_PROFILE_STORAGE
 import { storedEchoBookFields } from './lib/echo-book'
 import { hasVideoPlaybackResume } from './lib/video-learning'
 import { previewWorkCompanion, workCompanion } from './lib/work-companion'
-import { offCompanionForm, previewOffTime } from './lib/echo-off-time'
+import { endOffTime, offCompanionForm, previewOffTime } from './lib/echo-off-time'
 import { isAdmin } from './lib/account'
 
 // トップページで何もさわらずに、この時間がたつと作業用画面になる
@@ -683,9 +683,9 @@ export default function App() {
     sitePathname() === '/' && new URLSearchParams(window.location.search).get('work') === 'preview'
   ))
   // 作業用画面の相棒を、?work=preview&companion=egg のように選んで見る（確認用）
-  const [workCompanionPreview] = useState(() => previewWorkCompanion(window.location.search))
+  const [workCompanionPreview, setWorkCompanionPreview] = useState(() => previewWorkCompanion(window.location.search))
   // サイトを開いたときの「ひとりの時間」の絵を、?off=preview のように選んで見る（確認用。見せるだけで、記録は変えない）
-  const [offTimePreview] = useState(() => (sitePathname() === '/' ? previewOffTime(window.location.search) : null))
+  const [offTimePreview, setOffTimePreview] = useState(() => (sitePathname() === '/' ? previewOffTime(window.location.search) : null))
   const offTimePreviewForm = offCompanionForm(offTimePreview?.who)
   const offTimePreviewFirst = offTimePreview?.who === 'first'
   const [playerNameError, setPlayerNameError] = useState('')
@@ -1456,6 +1456,14 @@ export default function App() {
     setEchoRebelType(look.stage >= 2 ? look.rebelType : null)
     setEchoAdolescentAsset(look.stage === 3 ? look.asset : null)
     setFinancialVitalityReaction(null)
+    // 確認用のリンク（?off=…&companion=… や ?work=preview&companion=…）で開いていると、リンクの姿が優先されて、選んだ姿が
+    // トップページやスリープモードに出ない。姿を選んだら確認用の表示は終わりにして、読み込み直しても戻らないように URL からも外す
+    setOffTimePreview(null)
+    setWorkCompanionPreview(null)
+    endOffTime()
+    const address = new URL(window.location.href)
+    for (const name of ['off', 'work', 'companion', 'vitality']) address.searchParams.delete(name)
+    if (address.href !== window.location.href) window.history.replaceState(window.history.state, '', address)
   }, [evolutionStage])
   // 選んだ姿への進化の演出を見る。1つ前の段階にしてから演出へ進み、演出の中で「進化する」を押すと、選んだ姿が保存される。
   const evolveEchoLook = useCallback((look: EchoLook) => {
