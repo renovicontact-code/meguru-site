@@ -111,6 +111,8 @@
     audio.preload = 'auto'
     audio.loop = false
     audio.volume = elementVolumeWorks ? 0 : 1
+    // 効果音の高さを、この曲に合わせる
+    window.meguruSoundKey?.follow(audio)
     if (resumeAt > 0) {
       const seek = () => {
         try { if (resumeAt < audio.duration - 2) audio.currentTime = resumeAt } catch { /* 曲の先頭から流す */ }

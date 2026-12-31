@@ -100,6 +100,8 @@
   // 開くとき … ルームを開く音（open）／閉じるとき … 小窓の「閉じる」と同じ音（back）
   // 動画の画面など、アプリのない画面でも鳴らせるよう、ここで合成する
   let audio = null
+  // 高さは、流れている BGM に合わせる（sound-key.js）
+  const tune = (frequency) => window.meguruSoundKey?.tune(frequency) ?? frequency
   function playSound(kind) {
     if (readJson(SETTINGS_KEY, {})?.soundOn === false) return
     const AudioContextClass = window.AudioContext || window.webkitAudioContext
@@ -141,8 +143,9 @@
       // やわらかい「とっ」
       const pop = (at, from, to, length, volume) => {
         const tone = ctx.createOscillator()
-        tone.frequency.setValueAtTime(from, at)
-        tone.frequency.exponentialRampToValueAtTime(to, at + length * 0.6)
+        const fit = tune(to) / to
+        tone.frequency.setValueAtTime(from * fit, at)
+        tone.frequency.exponentialRampToValueAtTime(to * fit, at + length * 0.6)
         tone.connect(envelope(at, 0.008, length, volume))
         tone.start(at)
         tone.stop(at + length + 0.03)
@@ -154,7 +157,7 @@
           const tone = ctx.createOscillator()
           const part = ctx.createGain()
           tone.type = type
-          tone.frequency.setValueAtTime(frequency * ratio, at)
+          tone.frequency.setValueAtTime(tune(frequency) * ratio, at)
           part.gain.value = level
           tone.connect(part)
           part.connect(gain)

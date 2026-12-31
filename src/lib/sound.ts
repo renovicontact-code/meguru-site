@@ -1,4 +1,5 @@
 import { siteUrl } from '@/lib/site-root'
+import { followBgm, tune } from '@/lib/sound-key'
 import bookTakeUrl from '../assets/audio/book-take.mp3'
 import bookPageTurnUrl from '../assets/audio/book-page-turn.mp3'
 
@@ -77,7 +78,9 @@ function context() {
   return sharedContext
 }
 
-function bell(ctx: AudioContext, destination: AudioNode, frequency: number, at: number, duration: number, volume: number) {
+// 小さな鈴。高さは、流れている BGM に合わせる。detune：合わせたあとに、わざと少しだけずらす割合
+function bell(ctx: AudioContext, destination: AudioNode, note: number, at: number, duration: number, volume: number, detune = 1) {
+  const frequency = tune(note) * detune
   const gain = ctx.createGain()
   const fundamental = ctx.createOscillator()
   const overtone = ctx.createOscillator()
@@ -484,6 +487,7 @@ function createHtmlBgm(source: string | string[], base: number | number[]): Html
       audio.loop = looping()
       audio.preload = 'auto'
       audio.volume = target()
+      followBgm(audio)
       gain = createBgmGain(audio)
       if (playlist) {
         audio.addEventListener('ended', () => {
@@ -753,7 +757,8 @@ export function playPlaceMenuSound(enabled: boolean, kind: 'open' | 'close', cou
   const scale = [659.25, 783.99, 987.77, 1174.66, 1318.51, 1567.98]
   const pops = open ? Math.max(1, Math.min(count, scale.length)) : 3
   for (let index = 0; index < pops; index += 1) {
-    const frequency = open ? scale[index] : [1174.66, 880, 587.33][index]
+    const note = open ? scale[index] : [1174.66, 880, 587.33][index]
+    const frequency = tune(note)
     const at = now + (open ? 0.1 + index * 0.06 : index * 0.05)
     const tone = ctx.createOscillator()
     const toneGain = ctx.createGain()
@@ -767,7 +772,7 @@ export function playPlaceMenuSound(enabled: boolean, kind: 'open' | 'close', cou
     toneGain.connect(master)
     tone.start(at)
     tone.stop(at + 0.34)
-    if (open) bell(ctx, master, frequency * 2, at + 0.02, 0.5, 0.035)
+    if (open) bell(ctx, master, note * 2, at + 0.02, 0.5, 0.035)
   }
   // 閉じたあと、「＋」に収まる小さな低い音
   if (!open) {
@@ -775,8 +780,9 @@ export function playPlaceMenuSound(enabled: boolean, kind: 'open' | 'close', cou
     const thud = ctx.createOscillator()
     const thudGain = ctx.createGain()
     thud.type = 'sine'
-    thud.frequency.setValueAtTime(392, at)
-    thud.frequency.exponentialRampToValueAtTime(240, at + 0.1)
+    const low = tune(246.94)
+    thud.frequency.setValueAtTime(low * 1.6, at)
+    thud.frequency.exponentialRampToValueAtTime(low, at + 0.1)
     thudGain.gain.setValueAtTime(0.0001, at)
     thudGain.gain.exponentialRampToValueAtTime(0.12, at + 0.01)
     thudGain.gain.exponentialRampToValueAtTime(0.0001, at + 0.16)
@@ -835,12 +841,14 @@ function softAir(ctx: AudioContext, destination: AudioNode, at: number, length: 
   noise.stop(at + length + 0.02)
 }
 
+// from から to へすべる、丸い音。耳に残る to の高さを、流れている BGM に合わせる
 function softPop(ctx: AudioContext, destination: AudioNode, at: number, from: number, to: number, length: number, volume: number) {
+  const fit = tune(to) / to
   const tone = ctx.createOscillator()
   const gain = ctx.createGain()
   tone.type = 'sine'
-  tone.frequency.setValueAtTime(from, at)
-  tone.frequency.exponentialRampToValueAtTime(to, at + length * 0.6)
+  tone.frequency.setValueAtTime(from * fit, at)
+  tone.frequency.exponentialRampToValueAtTime(to * fit, at + length * 0.6)
   gain.gain.setValueAtTime(0.0001, at)
   gain.gain.exponentialRampToValueAtTime(volume, at + 0.008)
   gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
@@ -862,7 +870,7 @@ function companionMood(vitality?: number) {
 
 // エコーにふれたときの音。いちばん上の段階（生命力76以上）は、やわらかい「ぽわん」と、きらめく二つの鈴。
 // 生命力が下がるにつれて、半音ずつ低く（0近くでは1オクターブあまり下まで）、こもって、響きが長く残るようになり、
-// 鈴の重なりも明るい響き → さびしい短調 → 落ち着かない増4度へと変わる。さらに弱ると、揺らぐ鈴と、
+// 鈴の重なりも明るい響きからさびしい響きへと変わる（高さは、いつも流れている BGM に合わせる）。さらに弱ると、揺らぐ鈴と、
 // ゆっくり沈んでいく震える音が混ざって、不気味になっていく（生命力0は、寝息のような音：'sleepy'）。
 function playEchoTouchSound(ctx: AudioContext, now: number, step: number, vitality?: number) {
   const value = vitality === undefined || !Number.isFinite(vitality) ? 100 : Math.min(100, Math.max(0, vitality))
@@ -894,15 +902,15 @@ function playEchoTouchSound(ctx: AudioContext, now: number, step: number, vitali
   const major = [523.25, 587.33, 659.25, 783.99, 880]
   const minor = [440, 523.25, 587.33, 659.25, 783.99]
   const root = (weak < 0.33 ? major : minor)[step % 5] * drop
-  const second = weak < 0.3 ? root * 3 : weak < 0.6 ? root * 2 * 1.1892 : root * 2 * 1.4142 * 1.004
+  const second = weak < 0.3 ? root * 3 : weak < 0.6 ? root * 2 * 1.1892 : root * 2 * 1.4142
 
   softAir(ctx, master, now, 0.36 + 0.3 * weak, 900 * 2 ** (-1.2 * weak), 900 * 2 ** (-1.2 * weak) * (2.9 - 2.3 * weak), 0.045 + 0.01 * weak)
   softPop(ctx, master, now, 420 * drop, 620 * drop * (1 - 0.45 * weak), 0.14 + 0.1 * weak, 0.09 - 0.02 * weak)
   bell(ctx, master, root * 2, now + 0.04 + 0.03 * weak, 0.6 + 0.7 * weak, 0.045 - 0.008 * weak)
-  bell(ctx, master, second, now + 0.12 + 0.08 * weak, 0.5 + 0.6 * weak, 0.026 - 0.004 * weak)
+  bell(ctx, master, second, now + 0.12 + 0.08 * weak, 0.5 + 0.6 * weak, 0.026 - 0.004 * weak, weak < 0.6 ? 1 : 1.004)
   if (weak > 0.33) {
     // 少しずれた高さの鈴を重ねて、響きを揺らがせる
-    bell(ctx, master, root * 2 * 1.013, now + 0.05 + 0.03 * weak, 0.9 + 0.5 * weak, 0.012 + 0.012 * (weak - 0.33) / 0.67)
+    bell(ctx, master, root * 2, now + 0.05 + 0.03 * weak, 0.9 + 0.5 * weak, 0.012 + 0.012 * (weak - 0.33) / 0.67, 1.013)
   }
   if (weak > 0.55) {
     // ゆっくり沈んでいく、震える低い音
@@ -914,8 +922,8 @@ function playEchoTouchSound(ctx: AudioContext, now: number, step: number, vitali
     const wobble = ctx.createOscillator()
     const wobbleDepth = ctx.createGain()
     ghost.type = 'sine'
-    ghost.frequency.setValueAtTime(root, at)
-    ghost.frequency.exponentialRampToValueAtTime(root * 0.89, at + length)
+    ghost.frequency.setValueAtTime(tune(root), at)
+    ghost.frequency.exponentialRampToValueAtTime(tune(root) * 0.89, at + length)
     wobble.type = 'sine'
     wobble.frequency.value = 5.2
     wobbleDepth.gain.value = root * (0.006 + 0.014 * amount)
@@ -946,7 +954,7 @@ function softMallet(ctx: AudioContext, destination: AudioNode, frequency: number
     const tone = ctx.createOscillator()
     const gain = ctx.createGain()
     tone.type = 'sine'
-    tone.frequency.value = frequency * ratio
+    tone.frequency.value = tune(frequency) * ratio
     gain.gain.setValueAtTime(0, at)
     gain.gain.linearRampToValueAtTime(volume * level, at + 0.03)
     gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
@@ -1149,7 +1157,7 @@ function warmPad(ctx: AudioContext, destination: AudioNode, frequency: number, a
   const filter = ctx.createBiquadFilter()
   const gain = ctx.createGain()
   tone.type = 'triangle'
-  tone.frequency.setValueAtTime(frequency, at)
+  tone.frequency.setValueAtTime(tune(frequency), at)
   filter.type = 'lowpass'
   filter.frequency.setValueAtTime(1800, at)
   gain.gain.setValueAtTime(0.0001, at)

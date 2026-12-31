@@ -1,3 +1,5 @@
+import { tune } from './sound-key'
+
 let digitalContext: AudioContext | null = null
 
 function context() {
@@ -12,7 +14,7 @@ function tone(frequency: number, duration: number, volume: number, type: Oscilla
   const oscillator = ctx.createOscillator()
   const gain = ctx.createGain()
   oscillator.type = type
-  oscillator.frequency.setValueAtTime(frequency, now)
+  oscillator.frequency.setValueAtTime(tune(frequency), now)
   gain.gain.setValueAtTime(0.0001, now)
   gain.gain.exponentialRampToValueAtTime(volume, now + 0.006)
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
@@ -49,8 +51,9 @@ export function playDigitalPop() {
   const oscillator = ctx.createOscillator()
   const gain = ctx.createGain()
   oscillator.type = 'sine'
-  oscillator.frequency.setValueAtTime(420, now)
-  oscillator.frequency.exponentialRampToValueAtTime(760, now + 0.1)
+  const top = tune(760)
+  oscillator.frequency.setValueAtTime(top * 0.55, now)
+  oscillator.frequency.exponentialRampToValueAtTime(top, now + 0.1)
   gain.gain.setValueAtTime(0.0001, now)
   gain.gain.exponentialRampToValueAtTime(0.055, now + 0.008)
   gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16)

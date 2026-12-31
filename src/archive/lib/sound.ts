@@ -1,3 +1,4 @@
+import { tune } from '@/lib/sound-key'
 import learningBookOpenUrl from '@/assets/audio/learning-book-open.mp3'
 
 let audioContext: AudioContext | null = null
@@ -30,11 +31,12 @@ const getContext = () => {
   return audioContext
 }
 
+// 高さは、流れている BGM に合わせる
 function tone(context: AudioContext, frequency: number, start: number, duration: number, volume = 0.04, wave: OscillatorType = 'sine', attack = 0.025) {
   const oscillator = context.createOscillator()
   const gain = context.createGain()
   oscillator.type = wave
-  oscillator.frequency.setValueAtTime(frequency, start)
+  oscillator.frequency.setValueAtTime(tune(frequency), start)
   gain.gain.setValueAtTime(0.0001, start)
   gain.gain.exponentialRampToValueAtTime(volume, start + attack)
   gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
@@ -44,13 +46,14 @@ function tone(context: AudioContext, frequency: number, start: number, duration:
   oscillator.stop(start + duration + 0.05)
 }
 
-// 学びのページを操作するときの効果音に使う、高さが動く短い音
+// 学びのページを操作するときの効果音に使う、高さが動く短い音（行き着く高さを BGM に合わせる）
 function glide(context: AudioContext, from: number, to: number, start: number, duration: number, volume = 0.04, wave: OscillatorType = 'sine') {
   const oscillator = context.createOscillator()
   const gain = context.createGain()
   oscillator.type = wave
-  oscillator.frequency.setValueAtTime(from, start)
-  oscillator.frequency.exponentialRampToValueAtTime(to, start + duration * 0.7)
+  const fit = tune(to) / to
+  oscillator.frequency.setValueAtTime(from * fit, start)
+  oscillator.frequency.exponentialRampToValueAtTime(to * fit, start + duration * 0.7)
   gain.gain.setValueAtTime(0.0001, start)
   gain.gain.exponentialRampToValueAtTime(volume, start + 0.006)
   gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)

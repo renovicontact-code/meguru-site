@@ -1,3 +1,4 @@
+import { tune } from '@/lib/sound-key'
 import { siteUrl } from '@/lib/site-root'
 import waterPlopUrl from '../assets/audio/quadrant2-water-plop.mp3'
 
@@ -461,7 +462,8 @@ function playChime(frequencies: number[], offsetsMs: number[], options: { master
   const master = context.createGain()
   master.gain.setValueAtTime(options.master, now)
   master.connect(context.destination)
-  frequencies.forEach((frequency, index) => {
+  frequencies.forEach((note, index) => {
+    const frequency = tune(note)
     const last = index === frequencies.length - 1
     const start = now + offsetsMs[index] / 1000
     const end = start + (options.lastLonger && last ? 0.82 : options.lastLonger ? 0.5 : 0.58)

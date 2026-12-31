@@ -55,14 +55,18 @@
     return audioContext
   }
 
-  function tone(frequency, duration, volume, type = 'sine', delay = 0) {
+  // 効果音の周波数を、流れている BGM に合う高さにする（sound-key.js。二重に通さない）
+  const tune = (frequency, home) => window.meguruSoundKey?.tune(frequency, home) ?? frequency
+
+  // home：フレーズがもともと何の音階か（0＝ド … 11＝シ）
+  function tone(frequency, duration, volume, type = 'sine', delay = 0, home = 0) {
     const context = ensureAudio()
     if (!context || !masterGain) return
     const start = context.currentTime + delay
     const oscillator = context.createOscillator()
     const gain = context.createGain()
     oscillator.type = type
-    oscillator.frequency.setValueAtTime(frequency, start)
+    oscillator.frequency.setValueAtTime(tune(frequency, home), start)
     gain.gain.setValueAtTime(0.0001, start)
     gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, volume), start + 0.008)
     gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
@@ -135,11 +139,13 @@
   // ORBIT-SOUND-START
   // 回転にかかる時間に合わせた風切り音、資産が一つ分動くたびの刻み、手前に止まったときの鈴を、
   // 渡された AudioContext と出力先に組み立てる（音声ファイルは使わない）。
+  // options.tune：高さを BGM に合わせる関数（鳴らす側から渡す。渡さなければ、書いてある高さのまま）
   function orbitRotateGraph(context, output, options = {}) {
     const steps = Math.max(1, Math.min(3, Math.round(Math.abs(Number(options.steps) || 1))))
     const direction = Number(options.direction) < 0 ? -1 : 1
     const length = Math.max(0.18, Math.min(1.4, Number(options.duration) || 0.64))
     const level = Math.max(0, Math.min(1, options.level ?? 1))
+    const tune = options.tune || ((frequency) => frequency)
     // 風切り音の大きさ（ドラッグのあと、残りの動きが小さいときは小さくする。ほぼ動かないときは鳴らさない）
     const air = Math.max(0, Math.min(1, options.air ?? 1))
     const chimes = { financial: 783.99, human: 659.25, relationship: 880, experience: 987.77 }
@@ -200,16 +206,16 @@
     for (let step = 1; step <= ticks; step += 1) {
       const progress = Math.min(0.97, (step - 0.05) / ticks)
       const at = start + (1 - Math.cbrt(1 - progress)) * length
-      note(1520, 0.032, 0.095, 'triangle', at)
-      note(760, 0.055, 0.075, 'sine', at)
+      note(tune(1520), 0.032, 0.095, 'triangle', at)
+      note(tune(760), 0.055, 0.075, 'sine', at)
       landing = at
     }
 
     // 鈴：資産ごとに少しずつ高さを変える
     const root = chimes[options.genre] || chimes.financial
-    note(root, 0.55, 0.06, 'sine', landing + 0.03)
-    note(root * 1.5, 0.65, 0.032, 'sine', landing + 0.06)
-    note(root * 2, 0.8, 0.016, 'triangle', landing + 0.1)
+    note(tune(root), 0.55, 0.06, 'sine', landing + 0.03)
+    note(tune(root * 1.5), 0.65, 0.032, 'sine', landing + 0.06)
+    note(tune(root * 2), 0.8, 0.016, 'triangle', landing + 0.1)
 
     const cleanupAt = (landing - context.currentTime + 1) * 1000
     window.setTimeout(() => nodes.forEach((node) => { try { node.disconnect() } catch { /* 停止済み */ } }), Math.max(400, cleanupAt))
@@ -218,12 +224,13 @@
 
   function orbitTickGraph(context, output, options = {}) {
     const level = Math.max(0, Math.min(1, options.level ?? 1))
+    const tune = options.tune || ((frequency) => frequency)
     const at = context.currentTime + 0.005
     for (const [frequency, volume, type, duration] of [[1520, 0.1, 'triangle', 0.03], [760, 0.08, 'sine', 0.05]]) {
       const oscillator = context.createOscillator()
       const gain = context.createGain()
       oscillator.type = type
-      oscillator.frequency.setValueAtTime(frequency, at)
+      oscillator.frequency.setValueAtTime(tune(frequency), at)
       gain.gain.setValueAtTime(0.0001, at)
       gain.gain.exponentialRampToValueAtTime(volume * level, at + 0.005)
       gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
@@ -246,6 +253,7 @@
   //   経験資産 … 羽ばたきの風、舞い上がる笛の音、星のきらめき
   function orbitDecideGraph(context, destination, options = {}) {
     const level = Math.max(0, Math.min(1, options.level ?? 1))
+    const tune = options.tune || ((frequency) => frequency)
     const start = context.currentTime + 0.01
     const nodes = []
     const keep = (node) => { nodes.push(node); return node }
@@ -327,35 +335,37 @@
     }
 
     const genre = ['financial', 'human', 'relationship', 'experience'].includes(options.genre) ? options.genre : 'financial'
+    // 曲に合わせるときの、もとの音階（ソ・ファ・ラ・ソ）
+    const fit = (frequency) => tune(frequency, { financial: 7, human: 5, relationship: 9, experience: 7 }[genre])
     let end = start + 1.5
     if (genre === 'financial') {
       // 硬貨が二度鳴る（高く短い金属音と、ごく短いこすれ）
       for (const [at, root, side] of [[start, 2350, -0.25], [start + 0.09, 2760, 0.25]]) {
         air(at, 0.05, 0.16, 6000, 9000, { type: 'highpass', q: 0.7, peak: 0.1, pan: side })
         ;[[1, 0.07, 0.34], [1.48, 0.045, 0.26], [2.11, 0.03, 0.2], [2.9, 0.018, 0.14]].forEach(([ratio, volume, duration]) => {
-          tone(root * ratio, at, duration, volume, { pan: side })
+          tone(fit(root) * ratio, at, duration, volume, { pan: side })
         })
       }
       // 黄金の鐘が駆け上がる（ソ・シ・レ・ソ）
       ;[[783.99, 0.16, 0.9, 0.055], [987.77, 0.24, 0.9, 0.05], [1174.66, 0.32, 0.95, 0.05], [1567.98, 0.42, 1.25, 0.065]].forEach(([frequency, offset, duration, volume], index) => {
-        bell(frequency, start + offset, duration, volume, { pan: (index - 1.5) * 0.18 })
+        bell(fit(frequency), start + offset, duration, volume, { pan: (index - 1.5) * 0.18 })
       })
       // 余韻のきらめき
-      tone(3135.96, start + 0.46, 1.0, 0.012, { attack: 0.08, vibrato: 7 })
+      tone(fit(3135.96), start + 0.46, 1.0, 0.012, { attack: 0.08, vibrato: 7 })
       end = start + 1.7
     } else if (genre === 'human') {
       // 芽が出る「ぽん」
-      tone(320, start, 0.13, 0.11, { glide: 920, glideTime: 0.07 })
+      tone(320, start, 0.13, 0.11, { glide: fit(920), glideTime: 0.07 })
       // 木琴が上へ伸びていく（ド・レ・ファ・ソ・ラ・ド）
       ;[523.25, 587.33, 698.46, 783.99, 880, 1046.5].forEach((frequency, index) => {
         const at = start + 0.09 + index * 0.075
         const last = index === 5
-        tone(frequency, at, last ? 0.75 : 0.34, last ? 0.09 : 0.075, { pan: -0.3 + index * 0.12 })
-        tone(frequency * 4, at, 0.06, 0.018, { pan: -0.3 + index * 0.12 })
+        tone(fit(frequency), at, last ? 0.75 : 0.34, last ? 0.09 : 0.075, { pan: -0.3 + index * 0.12 })
+        tone(fit(frequency) * 4, at, 0.06, 0.018, { pan: -0.3 + index * 0.12 })
       })
       // 温かい和音が下から支える（ファ・ラ・ド）
       ;[349.23, 440, 523.25].forEach((frequency) => {
-        tone(frequency, start + 0.12, 1.3, 0.028, { type: 'triangle', attack: 0.28, lowpass: 1600 })
+        tone(fit(frequency), start + 0.12, 1.3, 0.028, { type: 'triangle', attack: 0.28, lowpass: 1600 })
       })
       end = start + 1.5
     } else if (genre === 'relationship') {
@@ -363,24 +373,24 @@
       tone(118, start, 0.16, 0.12, { glide: 82, glideTime: 0.14 })
       tone(108, start + 0.17, 0.2, 0.09, { glide: 76, glideTime: 0.18 })
       // 左右から二つの音が寄り添い、真ん中で一つの和音になる（ラ・ド♯・ミ・ラ）
-      tone(440, start + 0.2, 1.25, 0.045, { attack: 0.06, pan: -0.55, vibrato: 5.2 })
-      tone(659.25, start + 0.32, 1.13, 0.04, { attack: 0.06, pan: 0.55, vibrato: 5.6 })
+      tone(fit(440), start + 0.2, 1.25, 0.045, { attack: 0.06, pan: -0.55, vibrato: 5.2 })
+      tone(fit(659.25), start + 0.32, 1.13, 0.04, { attack: 0.06, pan: 0.55, vibrato: 5.6 })
       ;[440, 554.37, 659.25, 880].forEach((frequency, index) => {
-        tone(frequency, start + 0.5 + index * 0.02, 1.0, 0.032 - index * 0.004, { attack: 0.12, vibrato: 5.4 })
-        tone(frequency * 2, start + 0.5, 0.6, 0.008, { attack: 0.1 })
+        tone(fit(frequency), start + 0.5 + index * 0.02, 1.0, 0.032 - index * 0.004, { attack: 0.12, vibrato: 5.4 })
+        tone(fit(frequency) * 2, start + 0.5, 0.6, 0.008, { attack: 0.1 })
       })
-      bell(1318.51, start + 0.56, 0.9, 0.022)
+      bell(fit(1318.51), start + 0.56, 0.9, 0.022)
       end = start + 1.6
     } else {
       // 鶴の羽ばたき（風が二度、上へ抜ける）
       air(start, 0.24, 0.42, 500, 2400, { pan: -0.3 })
       air(start + 0.2, 0.26, 0.38, 650, 3200, { pan: 0.3 })
       // 舞い上がる笛の音（レから一オクターブ上のレへ）と、五度上の響き
-      tone(587.33, start + 0.15, 0.95, 0.06, { attack: 0.05, glide: 1174.66, glideTime: 0.45, vibrato: 6, lowpass: 3500 })
-      tone(880, start + 0.25, 0.8, 0.022, { attack: 0.08, glide: 1760, glideTime: 0.4, vibrato: 6, lowpass: 4200 })
+      tone(fit(587.33), start + 0.15, 0.95, 0.06, { attack: 0.05, glide: fit(1174.66), glideTime: 0.45, vibrato: 6, lowpass: 3500 })
+      tone(fit(880), start + 0.25, 0.8, 0.022, { attack: 0.08, glide: fit(1760), glideTime: 0.4, vibrato: 6, lowpass: 4200 })
       // 星のきらめき
       ;[[1318.51, 0.55, -0.5], [1975.53, 0.66, 0.4], [2637.02, 0.76, -0.2], [2349.32, 0.88, 0.55], [3135.96, 1.0, -0.4]].forEach(([frequency, offset, side]) => {
-        bell(frequency, start + offset, 0.32, 0.03, { pan: side })
+        bell(fit(frequency), start + offset, 0.32, 0.03, { pan: side })
       })
       end = start + 1.5
     }
@@ -397,13 +407,13 @@
     if (options.passive && !audioContext) return false
     const context = ensureAudio()
     if (!context || !masterGain || context.state === 'closed' || document.hidden) return false
-    return orbitRotateGraph(context, masterGain, options)
+    return orbitRotateGraph(context, masterGain, { ...options, tune })
   }
 
   function playOrbitTick(options = {}) {
     const context = ensureAudio()
     if (!context || !masterGain || context.state !== 'running' || document.hidden) return false
-    return orbitTickGraph(context, masterGain, options)
+    return orbitTickGraph(context, masterGain, { ...options, tune })
   }
 
   // 学びの庭を開いたときの、資産が回りながら広がる演出の音（泡が「ポコポコポコ…」とはじけ、一つごとに音が上がる。約 1 秒、着地の音はなし）。
@@ -459,6 +469,9 @@
       if (offset > buffer.duration - 0.5) return
       source = context.createBufferSource()
       source.buffer = buffer
+      // ド から上がる音なので、BGM に合わせて全体の高さを少しだけずらす（速さの変わり方は 1 割まで）
+      const rate = tune(523.25) / 523.25
+      source.playbackRate.value = rate
       gain = context.createGain()
       const level = ORBIT_INTRO_LEVEL * Math.max(0, Math.min(1.5, options.level ?? 1))
       const at = context.currentTime + 0.01
@@ -468,7 +481,7 @@
       source.connect(gain)
       gain.connect(masterGain)
       source.onended = () => { try { source.disconnect(); gain.disconnect() } catch { /* 停止済み */ } }
-      source.start(at, offset)
+      source.start(at, offset * rate)
     }
 
     if (context.state === 'running') begin()
@@ -507,7 +520,7 @@
   function playOrbitDecide(options = {}) {
     const context = ensureAudio()
     if (!context || !masterGain || context.state === 'closed' || document.hidden) return false
-    return orbitDecideGraph(context, masterGain, options)
+    return orbitDecideGraph(context, masterGain, { ...options, tune })
   }
 
   // ---- 効果音のファイルから区間を切りだして鳴らす（シーン6の回想の絵本で、オープニングの「本がひらく・ページをめくる・光る」音を使う） ----
@@ -916,8 +929,8 @@
       const oscillator = context.createOscillator()
       const gain = context.createGain()
       oscillator.type = 'sine'
-      oscillator.frequency.setValueAtTime(frequency, now)
-      oscillator.frequency.linearRampToValueAtTime(frequency * 1.012, now + 2)
+      oscillator.frequency.setValueAtTime(tune(frequency), now)
+      oscillator.frequency.linearRampToValueAtTime(tune(frequency) * 1.012, now + 2)
       gain.gain.setValueAtTime(0.0001, now)
       gain.gain.exponentialRampToValueAtTime(volume, now + 0.7)
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.2)
@@ -1033,7 +1046,7 @@
     air.stop(now + 1.7)
     // 集まっていく鈴（E5 から上へ）
     ;[659.25, 783.99, 987.77, 1174.66, 1318.51, 1567.98, 1975.53].forEach((frequency, index) => {
-      tone(frequency, 0.7, 0.042 - index * 0.003, 'triangle', 0.12 + index * 0.17)
+      tone(frequency, 0.7, 0.042 - index * 0.003, 'triangle', 0.12 + index * 0.17, 7)
     })
     // 本が現れる瞬間：やわらかい低い響き
     const low = context.createOscillator()
@@ -1051,12 +1064,12 @@
     low.stop(now + 2.45)
     // 明るい和音（E5・G#5・B5・E6）と、上に重なる澄んだ倍音
     ;[659.25, 830.61, 987.77, 1318.51].forEach((frequency, index) => {
-      tone(frequency, 1.7, 0.048, 'sine', 1.5 + index * 0.025)
-      tone(frequency * 2, 0.9, 0.012, 'triangle', 1.5 + index * 0.025)
+      tone(frequency, 1.7, 0.048, 'sine', 1.5 + index * 0.025, 4)
+      tone(frequency * 2, 0.9, 0.012, 'triangle', 1.5 + index * 0.025, 4)
     })
     // 余韻のきらめき
     ;[2637.02, 2349.32, 1975.53, 1567.98].forEach((frequency, index) => {
-      tone(frequency, 0.5, 0.018, 'sine', 1.68 + index * 0.09)
+      tone(frequency, 0.5, 0.018, 'sine', 1.68 + index * 0.09, 7)
     })
     return true
   }
@@ -1106,7 +1119,8 @@
       oscillator.start(at)
       oscillator.stop(at + duration + 0.05)
     }
-    const bell = (frequency, at, duration, volume) => {
+    const bell = (note, at, duration, volume) => {
+      const frequency = tune(note)
       voice(frequency, at, duration, volume, 'sine', 0.006)
       voice(frequency * 2.01, at, duration * 0.5, volume * 0.22, 'triangle', 0.004)
       voice(frequency * 3.02, at, duration * 0.28, volume * 0.08, 'sine', 0.003)
@@ -1135,7 +1149,8 @@
       source.stop(at + duration + 0.05)
     }
     // 合唱のような、ゆっくり立ち上がって長く残る和音（少しずらした二つの音を重ね、高い音を削る）
-    const choir = (frequency, at, duration, volume) => {
+    const choir = (note, at, duration, volume) => {
+      const frequency = tune(note)
       ;[-7, 7].forEach((cents) => {
         const oscillator = context.createOscillator()
         const filter = context.createBiquadFilter()
@@ -1163,12 +1178,12 @@
     // ① 白く満ちていく：空気がふくらみ、ハープのような音階が下から駆けあがる
     const swell = reveal - now
     noise(now, swell + 0.15, 380, 7200, 0.07, 'bandpass', 0.8, 0.92)
-    voice(2093, now, swell + 0.2, 0.012, 'sine', swell * 0.9)
-    voice(2101, now, swell + 0.2, 0.012, 'sine', swell * 0.9)
+    voice(tune(2093), now, swell + 0.2, 0.012, 'sine', swell * 0.9)
+    voice(tune(2093), now, swell + 0.2, 0.012, 'sine', swell * 0.9, 6.6)
     const harp = [261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760, 2093]
     harp.forEach((frequency, index) => {
       const at = now + Math.pow(index / harp.length, 1.15) * swell * 0.92
-      voice(frequency, at, 0.9, 0.028 + index * 0.0012, 'triangle', 0.004)
+      voice(tune(frequency), at, 0.9, 0.028 + index * 0.0012, 'triangle', 0.004)
     })
 
     // ② 絵が現れる瞬間：深い低音、大きく広がる和音、合唱のような持続音
@@ -1334,6 +1349,7 @@
     const element = new Audio(source)
     element.loop = true
     element.preload = 'auto'
+    window.meguruSoundKey?.follow(element)
     bgmElement = element
     bgmHold = previousFade
     if (previousFade) {

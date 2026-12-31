@@ -31,12 +31,16 @@ async function main() {
     throw new Error('story-audio.js に ORBIT-SOUND-START〜END と orbitDecideGraph が見つかりません')
   }
   const graphs = source.slice(begin, end)
+  // 高さは、オープニングの曲に合わせる（サイトで BGM に合わせているのと同じしくみ）
+  const soundKey = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'meguru', 'sound-key.js'), 'utf8')
   fs.mkdirSync(outDir, { recursive: true })
 
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage()
     await page.goto('about:blank')
+    await page.evaluate(soundKey)
+    await page.evaluate(() => { window.meguruSoundKey.follow({ src: 'opening-movie.mp3', currentTime: 0, paused: false }) })
     for (const [index, genre] of GENRES.entries()) {
       const channels = await page.evaluate(async ({ graphs, genre, seed, sampleRate, level, length, start }) => {
         // 風の音（ノイズ）は Math.random でつくられるので、書き出すたびに同じ音になるよう種を決めておく
@@ -54,7 +58,7 @@ async function main() {
         const output = context.createGain()
         output.gain.value = level
         output.connect(context.destination)
-        orbitDecideGraph(context, output, { genre })
+        orbitDecideGraph(context, output, { genre, tune: window.meguruSoundKey.tune })
         const rendered = await context.startRendering()
         const skip = Math.round(start * sampleRate)
         return [0, 1].map((channel) => Array.from(rendered.getChannelData(channel).subarray(skip)))
