@@ -8,6 +8,8 @@ import { GENRES } from './data'
 import type { GenreId } from './types'
 import type { ArchiveSoundKind } from './lib/sound'
 import type { SolidBook } from './book3d'
+import EchoToBook from './EchoToBook'
+import type { CompanionArt } from '@/lib/companion-art'
 import './book-turntable.css'
 
 // 手に取って回せる、立体の学びの書。学びの書を開く演出（BookOpeningIntro）の、閉じた本のところに置く。
@@ -82,6 +84,9 @@ type Drag = { id: number; x: number; y: number; turn: number; tilt: number; move
 type Size = { width: number; height: number; x: number; y: number }
 
 const IDLE: Pose = { turn: FRONT_REST, tilt: TILT_REST, open: 0, x: 0, y: 0, scale: 1, flat: 0 }
+// 相棒が変わった本の、はじめの向き。ここから、表紙を見せながら手に取った向きへ回る
+const BORN = { turn: 24, tilt: -6 }
+const GLOW_MS = 1500           // 光の本に、表紙の色がもどるまで
 const SOLID_WAIT = 5000        // 立体の本を待つ長さ（こえたら、面を組み立てた本で始める）
 
 /** 奥付の中身（立体の本のページに描く絵と、画面に出す紙で、同じものを使う） */
@@ -151,10 +156,11 @@ type BookTurntableProps = {
   cover: string
   back: string
   /** 立体の本の、背の絵と凹凸 */
-  solid: { spine: string; frontRelief: string; backRelief: string; spineRelief: string }
+  solid: { spine: string; frontRelief: string; backRelief: string; spineRelief: string; scars?: [string, string, string] }
   /** 表紙の板の色（ふちと見返しに使う） */
   edge?: string
-  worn: boolean
+  /** 傷み：0＝きれい・1＝生命力 50％以下・2＝25％以下 */
+  wear: 0 | 1 | 2
   reduced: boolean
   /** 資産ごとの、獲得した学びのページの数 */
   pages: AssetPages
@@ -170,11 +176,20 @@ type BookTurntableProps = {
   onLanded: () => void
   /** 飛ばしたとき：本ごと薄れる */
   leaving: boolean
+  /** いまの相棒の、いまの姿。はじめにあらわれて、光って本に変わる（相棒に出会う前は null） */
+  companion: CompanionArt | null
+  onTransform: (part: 'gather' | 'become') => void
 }
 
-export default function BookTurntable({ cover, back, solid, edge, worn, reduced, pages, author, joined, bookName, landing, onSound, onLanded, leaving }: BookTurntableProps) {
+export default function BookTurntable({ cover, back, solid, edge, wear, reduced, pages, author, joined, bookName, landing, onSound, onLanded, leaving, companion, onTransform }: BookTurntableProps) {
+  const worn = wear > 0
   const [size, setSize] = useState<Size | null>(null)
   const [ready, setReady] = useState(false)
+  // echo：相棒を見せている（まだ本は出さない）・book：本を出した
+  const [arrival, setArrival] = useState<'echo' | 'book'>(companion ? 'echo' : 'book')
+  const [echoShown, setEchoShown] = useState(false)
+  const [echoGone, setEchoGone] = useState(!companion)
+  const bornRef = useRef(0)
   // 表が見えているか（ボタンの言葉を変える）
   const [front, setFront] = useState(true)
   const [touched, setTouched] = useState(false)
@@ -196,6 +211,10 @@ export default function BookTurntable({ cover, back, solid, edge, worn, reduced,
   const swayNowRef = useRef(0)
   const frontRef = useRef(true)
   const sizeRef = useRef<Size | null>(null)
+  const arrivalRef = useRef(arrival)
+  const showBook = useCallback(() => { arrivalRef.current = 'book'; setArrival('book') }, [])
+  const showEcho = useCallback(() => setEchoShown(true), [])
+  const dropEcho = useCallback(() => setEchoGone(true), [])
   const goStage = useCallback((next: typeof stage) => { stageRef.current = next; setStage(next) }, [])
   const shares = useMemo(() => assetShares(pages), [pages])
   const total = ASSETS.reduce((sum, id) => sum + pages[id], 0)
@@ -219,12 +238,13 @@ export default function BookTurntable({ cover, back, solid, edge, worn, reduced,
     const timer = window.setTimeout(paper, SOLID_WAIT)
     const total = ASSETS.reduce((sum, id) => sum + pages[id], 0)
     // 絵は、描く部品（JS）と同時に読みはじめる
-    for (const path of [cover, back, ...Object.values(solid)]) new Image().src = siteUrl(path)
+    for (const path of [cover, back, ...Object.values(solid).flat()]) new Image().src = siteUrl(path)
     void loadSolidBook().then(({ createSolidBook }) => createSolidBook({
       canvas,
       cover: siteUrl(cover), back: siteUrl(back), spine: siteUrl(solid.spine),
       frontRelief: siteUrl(solid.frontRelief), backRelief: siteUrl(solid.backRelief), spineRelief: siteUrl(solid.spineRelief),
-      worn,
+      wear,
+      scars: solid.scars && [siteUrl(solid.scars[0]), siteUrl(solid.scars[1]), siteUrl(solid.scars[2])],
       fine: Math.min(window.innerWidth, window.innerHeight) >= 600,
       inks: total ? ASSETS.filter((id) => pages[id]).map((id) => ({ colour: ASSET_INK[id], share: pages[id] / total })) : [],
       colophon: colophonContent(author, joined, bookName),
@@ -245,7 +265,7 @@ export default function BookTurntable({ cover, back, solid, edge, worn, reduced,
     }
     // 本は、開いているあいだ変わらない
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cover, back, solid, worn])
+  }, [cover, back, solid, wear])
 
   // 本の用意ができてから見せる（面を組み立てた本は、表紙と裏表紙の絵を待つ。遅い回線でも、0.9 秒で始める）
   useEffect(() => {
@@ -308,8 +328,19 @@ export default function BookTurntable({ cover, back, solid, edge, worn, reduced,
     if (!scene || !root) return
     const solidBook = solidRef.current
     if (solidBook) solidBook.resize({ ...size, roomWidth: root.clientWidth, roomHeight: root.clientHeight })
-    const write = solidBook ? (pose: Pose) => solidBook.draw(pose) : paperWriter(bookRef.current, scene, size)
-    if (!introRef.current && !reduced) {
+    if (arrival === 'echo') {
+      // 相棒を見せているあいだに、見えないところで一度描いておく（あらわれる瞬間に引っかからないように）
+      solidBook?.draw({ ...IDLE, ...BORN, glow: 1 })
+      return
+    }
+    const write = solidBook ? (pose: Pose, glow: number) => solidBook.draw({ ...pose, glow }) : paperWriter(bookRef.current, scene, size)
+    if (!introRef.current && !reduced && echoShown) {
+      // 相棒が変わった本：光ったまま、表紙を見せて、手に取った向きへ
+      bornRef.current = performance.now()
+      poseRef.current = { ...IDLE, ...BORN }
+      tweenRef.current = { from: { ...poseRef.current }, to: { ...IDLE }, at: performance.now() + 260, ms: 1750, ease: easeInOut }
+      swayRef.current = true
+    } else if (!introRef.current && !reduced) {
       // はじめは小口（4 色の筋）を見せたところから、手に取った向きへ
       poseRef.current = { ...IDLE, turn: -96, tilt: -4 }
       tweenRef.current = { from: { ...poseRef.current }, to: { ...IDLE }, at: performance.now() + 220, ms: 1500, ease: easeInOut }
@@ -351,11 +382,13 @@ export default function BookTurntable({ cover, back, solid, edge, worn, reduced,
       swayNowRef.current = sway
       const turn = pose.turn + sway
       // 止まっているあいだは、描き直さない
-      const next = [turn, pose.tilt, pose.open, pose.x, pose.y, pose.scale, pose.flat].map((value) => value.toFixed(3)).join()
+      const glow = bornRef.current ? 1 - clamp((now - bornRef.current - 120) / GLOW_MS, 0, 1) : 0
+      const next = [turn, pose.tilt, pose.open, pose.x, pose.y, pose.scale, pose.flat, glow].map((value) => value.toFixed(3)).join()
       if (next === drawn) { counted = 0; slow = 0; return }
       drawn = next
       scene.style.transform = `translate3d(${pose.x.toFixed(2)}px, ${pose.y.toFixed(2)}px, 0) scale(${pose.scale.toFixed(4)})`
-      write({ ...pose, turn })
+      write({ ...pose, turn }, glow)
+      if (!solidBook) scene.style.filter = glow > 0 ? `brightness(${(1 + 2.6 * glow * glow).toFixed(3)})` : ''
       root.dataset.turn = turn.toFixed(1)        // いまの向き（動きの確認に使う）
       if (solidBook && eased < 2) {
         counted += 1
@@ -374,7 +407,7 @@ export default function BookTurntable({ cover, back, solid, edge, worn, reduced,
     }
     frame = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(frame)
-  }, [size, ready, look, reduced])
+  }, [size, ready, look, reduced, arrival, echoShown])
 
   // 本をひらく：正面へ向きなおりながら、開く演出の閉じた本の位置へ
   const openFront = useCallback(() => {
@@ -434,6 +467,7 @@ export default function BookTurntable({ cover, back, solid, edge, worn, reduced,
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
       const now = stageRef.current
+      if (arrivalRef.current === 'echo') return
       const onButton = event.target instanceof Element && event.target.closest('button, a, input, textarea')
       if (event.key === 'Escape') {
         if (now !== 'colophon') return
@@ -561,11 +595,12 @@ export default function BookTurntable({ cover, back, solid, edge, worn, reduced,
   // 本のページのままで字が読める大きさなら、奥付の紙を大きくしない
   const inPlace = (look === 'solid' ? w * 0.879 : blockWidth) >= 318
   const busy = stage !== 'table'
+  const waiting = busy || arrival === 'echo'
 
   return createPortal(
     <>
-    {!ready && !leaving && <p className={`bt-wait${reduced ? ' is-reduced' : ''}`} role="status">学びの書を取り出しています</p>}
-    <div ref={rootRef} className={`bt-root${reduced ? ' is-reduced' : ''}${worn ? ' is-worn' : ''}${ready && size ? ' is-ready' : ''}${leaving ? ' is-leaving' : ''}${inPlace ? ' is-in-place' : ''}${look === 'solid' ? ' is-solid' : ''} is-${stage}`} style={{ '--bt-edge': edge ?? 'linear-gradient(90deg, #fbe3c2, #eab7c6 30%, #d495ab 70%, #b97d96)' } as CSSProperties}>
+    {!ready && !leaving && !echoShown && <p className={`bt-wait${reduced ? ' is-reduced' : ''}`} role="status">学びの書を取り出しています</p>}
+    <div ref={rootRef} className={`bt-root${reduced ? ' is-reduced' : ''}${worn ? ' is-worn' : ''}${ready && size && arrival === 'book' ? ' is-ready' : ''}${companion && echoShown ? ' is-born' : ''}${leaving ? ' is-leaving' : ''}${inPlace ? ' is-in-place' : ''}${look === 'solid' ? ' is-solid' : ''} is-${stage}`} style={{ '--bt-edge': edge ?? 'linear-gradient(90deg, #fbe3c2, #eab7c6 30%, #d495ab 70%, #b97d96)' } as CSSProperties}>
       <div className="bt-table" role="presentation" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={(event) => onPointerEnd(event, false)} onPointerCancel={(event) => onPointerEnd(event, true)} onLostPointerCapture={(event) => onPointerEnd(event, true)}>
         {size && (
           <div ref={sceneRef} className="bt-scene" aria-hidden="true" style={{ left: size.x - w / 2, top: size.y - h / 2, width: w, height: h, perspective: `${(w * 4).toFixed(0)}px` }}>
@@ -607,8 +642,8 @@ export default function BookTurntable({ cover, back, solid, edge, worn, reduced,
             : <p>学びのページを獲得すると、ページの束に資産の色が入ります</p>}
         </div>
         <div className="bt-actions">
-          <button type="button" className="is-main" disabled={busy} onClick={front ? openFront : openBack}>{front ? '本をひらく' : '奥付をひらく'}</button>
-          <button type="button" disabled={busy} onClick={turnOver}>{front ? '裏を見る' : '表を見る'}</button>
+          <button type="button" className="is-main" disabled={waiting} onClick={front ? openFront : openBack}>{front ? '本をひらく' : '奥付をひらく'}</button>
+          <button type="button" disabled={waiting} onClick={turnOver}>{front ? '裏を見る' : '表を見る'}</button>
         </div>
         <p className={`bt-hint${touched ? ' is-done' : ''}`}>スライドで回す・タップでひらく</p>
       </div>
@@ -626,6 +661,7 @@ export default function BookTurntable({ cover, back, solid, edge, worn, reduced,
         </div>
       )}
     </div>
+    {companion && !echoGone && <EchoToBook companion={companion} book={size} pose={BORN} ready={ready} reduced={reduced} leaving={leaving} onShown={showEcho} onSound={onTransform} onBook={showBook} onDone={dropEcho} />}
     </>,
     document.body,
   )

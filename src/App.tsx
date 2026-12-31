@@ -40,6 +40,7 @@ import type { Book, GenreId, Memory } from './lib/data'
 import { INITIAL_BOOKS, INITIAL_MEMORIES, INITIAL_STATS, dominantGenre, todayLabel } from './lib/data'
 import type { EchoStage, EvolvedEchoStage } from './lib/echo'
 import { ECHO_PAGE_VITALITY_GAIN, asEchoStage, currentEchoAvatar, echoName as getEchoName, financialEchoElapsedHours, financialEchoLearningRecovery, financialEchoVitalityDecay, financialEchoVitalityTransition, normalizeEchoName, normalizeFinancialEchoLearningTimestamp, normalizeFinancialEchoRecentGenres, normalizeFinancialEchoVitality } from './lib/echo'
+import { companionArt } from './lib/companion-art'
 import type { EchoRebelTypeId } from './lib/echo-art'
 import { isEchoRebelType, normalizeEchoAsset, preloadEchoArt, randomEchoAsset, randomEchoRebelType } from './lib/echo-art'
 import type { FinancialEchoVitalityReaction } from './lib/echo'
@@ -1550,6 +1551,7 @@ export default function App() {
             storyTask={nextStoryTask ? 'next' : 'first'}
             onStoryLearningComplete={() => window.location.assign(nextStoryTask ? siteUrl('meguru/scene4/index.html') : siteUrl('meguru/scene3/index.html'))}
             echoGifts={archiveEchoGifts}
+            companion={companionArt({ ...shownEcho, dragonCompanion, vitality: financialEchoActive ? financialEchoVitality : dragonVitality })}
             onGiveEchoPages={giveArchivePagesToEcho}
             tutorial={scene5Tutorial}
             tutorialPreview={scene5TutorialPreview}

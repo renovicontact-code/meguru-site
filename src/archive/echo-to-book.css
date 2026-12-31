@@ -1,0 +1,28 @@
+/* 相棒が光って、学びの書に変わる演出（EchoToBook.tsx）。置き場所は立体の本（.bt-root）と同じで、その手前に重ねる */
+.eb-root {
+  position: fixed;
+  z-index: 82;
+  inset: calc(56px + env(safe-area-inset-top)) 0 0;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: pointer;
+  transition: opacity 0.22s ease;
+}
+/* 本があらわれたら、うしろの本をさわれるように */
+.eb-root.is-book { pointer-events: none; }
+.eb-root.is-leaving { opacity: 0; pointer-events: none; }
+.eb-spoken { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.eb-echo { position: absolute; inset: 0; pointer-events: none; animation: eb-in 0.6s ease-out both; }
+@keyframes eb-in { from { opacity: 0; } to { opacity: 1; } }
+.eb-body, .eb-blink { position: absolute; max-width: none; }
+.eb-blink { opacity: 0; }
+.eb-root:not(.is-stand) .eb-blink { opacity: 1; transition: opacity 0.12s ease; }
+.eb-ground { position: absolute; transform: translate(-50%, -42%); border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 4, 12, 0.62), rgba(0, 4, 12, 0.3) 52%, transparent); }
+.eb-light { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.eb-root.is-light .eb-echo { animation: none; }
+.eb-root.is-book .eb-echo { visibility: hidden; }
+@keyframes eb-out { from { opacity: 1; } to { opacity: 0; } }
+/* 「動きを減らす」：絵から本へ、入れかわるだけ */
+.eb-root.is-reduced.is-book .eb-echo { visibility: visible; opacity: 0; animation: eb-out 0.6s linear both; }
+.eb-root.is-reduced.is-book .eb-blink { opacity: 0; }

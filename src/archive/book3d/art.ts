@@ -61,21 +61,29 @@ export function paint(canvas: HTMLCanvasElement, colour = true): Texture {
   return finish(texture)
 }
 
-/** 凹凸の絵（傾き 2 枚・高さ・金具の場所を 1 枚にまとめたもの）を、光の計算に使う形へ直す */
-export async function loadRelief(url: string, worn: boolean): Promise<Relief> {
-  const { data } = await pixels(url)
+/** 凹凸の絵（傾き 2 枚・高さ・金具の場所を 1 枚にまとめたもの）を、光の計算に使う形へ直す。
+ *  scars：傷の凹凸（tools/learning-book/wear-art.py。並びは同じで、金具の場所のかわりに、金具のくすみ） */
+export async function loadRelief(url: string, worn: boolean, scars?: string): Promise<Relief> {
+  const [{ data }, hurt] = await Promise.all([pixels(url), scars ? pixels(scars) : null])
   const width = data.width / 2
   const half = Math.floor(width / 2)
   const tall = Math.round((data.height * 2) / 3)
   const low = data.height - tall
   const source = data.data
   const at = (x: number, y: number) => source[(y * data.width + x) * 4]
+  // 傷の絵は、ふちの 1〜2px だけ大きさがちがうことがあるので、はしをこえたら傷なしとする
+  const scar = hurt?.data
+  const scarWidth = scar ? scar.width / 2 : 0
+  const scarTall = scar ? Math.round((scar.height * 2) / 3) : 0
+  const cut = (x: number, y: number, right: boolean, none: number) => (scar && x < scarWidth && y < scar.height ? scar.data[(y * scar.width + x + (right ? scarWidth : 0)) * 4] : none)
   // 傾き → 面の向き（絵は下向きの y、立体は上向きの y）
   const normals = new Uint8Array(width * tall * 4)
   for (let y = 0; y < tall; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const nx = -((at(x, y) - 128) / 127) * NORMAL_RANGE
-      const ny = ((at(x + width, y) - 128) / 127) * NORMAL_RANGE
+      // 金具の上では、革のひびは浅く
+      const soft = scar ? 1 - 0.7 * (at(width + Math.min(half - 1, x >> 1), Math.min(data.height - 1, tall + (y >> 1))) / 255) : 0
+      const nx = -((at(x, y) - 128 + (scar ? (cut(x, y, false, 128) - 128) * soft : 0)) / 127) * NORMAL_RANGE
+      const ny = ((at(x + width, y) - 128 + (scar ? (cut(x, y, true, 128) - 128) * soft : 0)) / 127) * NORMAL_RANGE
       const k = 127.5 / Math.hypot(nx, ny, 1)
       const to = ((tall - 1 - y) * width + x) * 4
       normals[to] = nx * k + 127.5
@@ -93,7 +101,8 @@ export async function loadRelief(url: string, worn: boolean): Promise<Relief> {
       heights[i] = at(x, y + tall)
       const metal = at(x + width, y + tall)
       metals[i] = metal
-      const m = metal / 255
+      const dull = scar ? cut(x, y + scarTall, true, 0) / 255 : 0
+      const m = (metal / 255) * (1 - 0.72 * dull)
       // 緑＝ざらつき・青＝金属らしさ。羽根（少し盛り上がったところ）は、地の革よりつややかに
       const feather = Math.min(1, heights[i] / 36)
       const rough = m * (worn ? 0.5 : 0.24) + (1 - m) * (worn ? 0.86 : 0.62 - 0.16 * feather)

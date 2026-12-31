@@ -10,6 +10,7 @@ import { Atmosphere, PageSheet, PageTuck, Sigil } from './components/Artwork'
 import BookManager, { type ManagerSection } from './BookManager'
 import type { EchoGiftResult, EchoGiftState } from './EchoGiftSection'
 import BookOpeningIntro from './BookOpeningIntro'
+import type { CompanionArt } from '@/lib/companion-art'
 import ArchiveTutorial from './ArchiveTutorial'
 import StoryLearningAcquisition from './StoryLearningAcquisition'
 import { cloneInitialLearningBook, INITIAL_LEARNING_BOOK_ID } from './learningContent'
@@ -702,6 +703,8 @@ type Props = {
   echoGifts?: EchoGiftState
   /** まだ与えていないページを、まとめてエコーに与える */
   onGiveEchoPages?: (giftIds: string[]) => EchoGiftResult | null
+  /** いまの相棒の、いまの生命力の姿（学びの書を開くとき、これが光って本に変わる） */
+  companion?: CompanionArt | null
   /** シーン5：学びのページの一覧を、エコーが案内する */
   tutorial?: boolean
   /** シーン一覧から見返しているとき（案内を終えても、中級・上級は解放しない） */
@@ -709,7 +712,7 @@ type Props = {
   onTutorialFinish?: (where: 'home' | 'stay') => void
 }
 
-export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, initialScreen = 'home', storyLearning = false, onStoryLearningComplete, storyTask = 'first', echoGifts, onGiveEchoPages, tutorial = false, tutorialPreview = false, onTutorialFinish }: Props) {
+export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, initialScreen = 'home', storyLearning = false, onStoryLearningComplete, storyTask = 'first', echoGifts, onGiveEchoPages, companion = null, tutorial = false, tutorialPreview = false, onTutorialFinish }: Props) {
   const { state, setState, reset } = usePersistentState()
   const nextStoryTask = storyTask === 'next'
   const storyStorageKey = nextStoryTask ? SCENE4_STORAGE_KEY : SCENE3_STORAGE_KEY
@@ -1081,7 +1084,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
       <Atmosphere quiet={quiet} />
       {!storyLearning && <Header screen={screen} soundOn={state.soundOn} onSound={toggleSound} onLibrary={openLibrary} onManage={() => openManage(canManage ? undefined : 'gifts')} onSettings={() => { setSettingsOpen(true); setConfirmReset(false) }} onExit={exitToTop} canManage={canManage} />}
       {renderScreen()}
-      {showBookIntro && <BookOpeningIntro reduced={reduced} soundOn={state.soundOn} soundVolume={state.soundVolume} pages={assetPages} onReveal={() => setBookIntro('revealing')} onDone={() => setBookIntro('done')} onSkipButton={(point) => { sound('tap'); if (point && shellElement && !reduced) addTouchRing(shellElement, point.x, point.y, false) }} />}
+      {showBookIntro && <BookOpeningIntro reduced={reduced} soundOn={state.soundOn} soundVolume={state.soundVolume} pages={assetPages} companion={companion} onReveal={() => setBookIntro('revealing')} onDone={() => setBookIntro('done')} onSkipButton={(point) => { sound('tap'); if (point && shellElement && !reduced) addTouchRing(shellElement, point.x, point.y, false) }} />}
       {tutorialOpen && screen === 'collection' && bookIntro === 'done' && (
         <ArchiveTutorial
           reduced={reduced}

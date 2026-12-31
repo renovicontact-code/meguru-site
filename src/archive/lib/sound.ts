@@ -240,6 +240,41 @@ export function playSound(kind: ArchiveSoundKind, volume = soundVolume) {
   }
 }
 
+// 相棒が光って、学びの書に変わるときの音（EchoToBook.tsx）。
+//  gather：光が集まる … 低い和音がふくらみ、鈴がだんだん間をつめて上がっていく（光が集まって形がうつる 2 秒のあいだ）
+//  become：本になる … 明るい和音がひらき、鈴の粒が散って、紙がぱらりと鳴る
+// 弱っているとき（weak）は、ひとまわり低く、少ない音で。高さは、ほかの音と同じく BGM に合わせる（tone・bell の中で tune を通る）
+export function playEchoToBook(part: 'gather' | 'become', weak: boolean, volume = soundVolume) {
+  try {
+    setSoundVolume(volume)
+    const context = getContext()
+    const asked = performance.now()
+    const play = () => {
+      const now = context.currentTime + 0.02
+      const low = weak ? 0.5 : 1
+      if (part === 'gather') {
+        ;[130.81, 196, 261.63, 329.63].forEach((note, index) => tone(context, note * (weak && index > 1 ? 0.5 : 1), now, 2.3, 0.017 - index * 0.002, index === 0 ? 'triangle' : 'sine', 1.35))
+        const climb = weak ? [392, 523.25, 587.33, 783.99, 880] : [523.25, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98]
+        climb.forEach((note, index) => bell(context, note, now + 0.12 + 1.72 * (1 - (1 - index / climb.length) ** 1.55), 0.7, 0.009 + index * 0.0012))
+        hiss(context, now + 0.75, 0.62, 1400, 4600, 0.007, 0.7)
+        hiss(context, now + 1.3, 0.74, 2200, 7200, 0.011, 0.7)
+      } else {
+        ;[261.63, 392, 523.25, 659.25, 783.99].forEach((note, index) => tone(context, note * low, now + index * 0.018, 1.9, index < 2 ? 0.026 : 0.018, index < 2 ? 'triangle' : 'sine', 0.012))
+        ;(weak ? [1046.5, 1318.51] : [1046.5, 1318.51, 1567.98, 2093]).forEach((note, index) => bell(context, note * low, now + 0.03 + index * 0.085, 1.3, 0.02 - index * 0.003))
+        tone(context, 130.81, now, 1.2, 0.03, 'sine', 0.01)
+        hiss(context, now, 0.5, 5200, 1400, 0.013, 0.7)
+        hiss(context, now + 0.42, 0.16, 3000, 900, 0.03, 0.8)
+        hiss(context, now + 0.53, 0.13, 1700, 700, 0.02, 0.8)
+      }
+    }
+    if (context.state === 'running') { play(); return }
+    // まだ音が使えないとき：すぐに使えるようになれば鳴らし、ならなければ、ためずに鳴らさない（あとで絵とずれて鳴らないように）
+    void context.resume().then(() => { if (performance.now() - asked < 160) play() }, () => undefined)
+  } catch {
+    // 音は飾り。鳴らせなくても、本はそのままあらわれる
+  }
+}
+
 // 学びの書がひらくときの音：オープニングの絵本で、封がとけて表紙がひらくときの音と同じもの
 // （opening-sfx.mp3 の open〔0.4 秒から 4.0 秒〕と、動きを減らすときの open-reduced〔4.8 秒から 2.3 秒〕を切りだして並べたファイル）。
 // 大きさもオープニングと同じ（効果音の 0.56）。学びのページの音の大きさ（×MASTER_BOOST と音量の設定）を通すので、そのぶん割り戻す

@@ -13,6 +13,9 @@
   transition: opacity 0.35s ease;
 }
 .bt-root.is-ready { opacity: 1; }
+/* 相棒が変わった本は、光の形とぴったり入れかわるように、すぐに出す */
+.bt-root.is-born:not(.is-reduced):not(.is-leaving) { transition: none; }
+.bt-root.is-born.is-ready:not(.is-reduced) .bt-panel { animation: bt-fade 0.7s 0.9s ease backwards; }
 .bt-root.is-leaving { opacity: 0; transition-duration: 0.22s; pointer-events: none; }
 .bt-table { position: absolute; inset: 0; cursor: grab; touch-action: none; }
 .bt-table:active { cursor: grabbing; }

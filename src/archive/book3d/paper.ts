@@ -20,18 +20,19 @@ function dice(seed: number) {
 }
 
 /** ページの束の横：一枚ずつの紙の筋と、資産ごとの色。横＝束の厚み（左が表紙側）・縦＝紙にそった向き */
-export function pageEdges(inks: InkBand[], worn: boolean): HTMLCanvasElement {
+export function pageEdges(inks: InkBand[], wear: number): HTMLCanvasElement {
+  const worn = wear > 0
   const width = 1024
   const height = 256
   const [canvas, context] = sheet(width, height)
   const random = dice(7)
-  context.fillStyle = worn ? '#c9ae7d' : '#f3e7ca'
+  context.fillStyle = ['#f3e7ca', '#c9ae7d', '#b09163'][wear]
   context.fillRect(0, 0, width, height)
   // 色の筋：束の 10% から 90% まで（両はしの紙の色は、表紙の板のかげに入るぶん）。境は、紙 1 枚ぶんずつ少しずれる
   const total = inks.reduce((sum, ink) => sum + ink.share, 0)
   if (total > 0) {
     let at = 0.1
-    context.globalAlpha = worn ? 0.42 : 0.92
+    context.globalAlpha = [0.92, 0.46, 0.34][wear]
     for (const ink of inks) {
       const next = at + (ink.share / total) * 0.8
       context.fillStyle = ink.colour
@@ -54,7 +55,7 @@ export function pageEdges(inks: InkBand[], worn: boolean): HTMLCanvasElement {
     context.fillStyle = `rgba(54, 32, 10, ${0.12 + random() * (worn ? 0.34 : 0.2)})`
     context.fillRect(x + thick - 1.4, 0, 1.4, height)
     // ところどころ、浮いた紙のすきま
-    if (random() < (worn ? 0.12 : 0.05)) {
+    if (random() < [0.05, 0.12, 0.24][wear]) {
       context.fillStyle = `rgba(40, 22, 6, ${0.22 + random() * 0.2})`
       const from = random() * height * 0.7
       context.fillRect(x + thick - 2.2, from, 2.2, height * (0.2 + random() * 0.6))
@@ -65,6 +66,17 @@ export function pageEdges(inks: InkBand[], worn: boolean): HTMLCanvasElement {
   for (let i = 0; i < 26; i += 1) {
     context.fillStyle = random() > 0.5 ? 'rgba(255, 246, 220, 0.05)' : 'rgba(60, 36, 10, 0.05)'
     context.fillRect(0, random() * height, width, 6 + random() * 30)
+  }
+  // しみと、かびの点
+  for (let i = 0; i < [0, 9, 26][wear]; i += 1) {
+    const r = 14 + random() * 46
+    const px = random() * width
+    const py = random() * height
+    const blot = context.createRadialGradient(px, py, 0, px, py, r)
+    blot.addColorStop(0, `rgba(74, 46, 18, ${0.2 + random() * 0.24})`)
+    blot.addColorStop(1, 'rgba(74, 46, 18, 0)')
+    context.fillStyle = blot
+    context.fillRect(px - r, py - r, r * 2, r * 2)
   }
   // 板のかげ
   const shade = context.createLinearGradient(0, 0, width, 0)
@@ -119,6 +131,55 @@ function stain(context: CanvasRenderingContext2D, width: number, height: number)
     context.fillStyle = blot
     context.fillRect(0, 0, width, height)
   }
+}
+
+/** はみ出したページ：茶色くなって、ふちの破れた紙。字は、もう読めない */
+export function tornSheet(seed: number, wear: number): HTMLCanvasElement {
+  const width = 512
+  const height = 720
+  const [canvas, context] = sheet(width, height)
+  const random = dice(seed)
+  const ground = context.createLinearGradient(0, 0, width, height)
+  ground.addColorStop(0, wear > 1 ? '#d9c7a0' : '#e6d7b2')
+  ground.addColorStop(0.6, wear > 1 ? '#d2be95' : '#e0cfa6')
+  ground.addColorStop(1, wear > 1 ? '#c0a87c' : '#d3be92')
+  context.fillStyle = ground
+  context.beginPath()
+  // 右（小口）と上下は、ちぎれたふち。左はとじ目
+  const deep = wear > 1 ? 9 : 4
+  const waves = Array.from({ length: 7 }, (_, i) => [0.011 * 1.9 ** i, random() * 6.3, 1 / 1.5 ** i])
+  const bites = Array.from({ length: wear > 1 ? 7 : 3 }, () => [random() * (width * 2 + height), 16 + random() * 46, (wear > 1 ? 12 : 6) + random() * (wear > 1 ? 26 : 8)])
+  // ふちを一周する長さ s のところで、どれだけちぎれているか
+  const torn = (s: number) => deep * (0.5 + 0.34 * waves.reduce((sum, [f, at, k]) => sum + k * Math.sin(s * f + at), 0)) + random() * 1.6
+    + bites.reduce((most, [at, wide, far]) => Math.max(most, far * Math.max(0, 1 - ((s - at) / wide) ** 2) ** 0.7), 0)
+  const cut = (s: number) => Math.max(0.5, torn(s))
+  context.moveTo(0, cut(0))
+  for (let x = 3; x < width - 4; x += 3) context.lineTo(x, cut(x))
+  for (let y = 6; y < height - 6; y += 3) context.lineTo(width - cut(width + y), y)
+  for (let x = width - 4; x > 0; x -= 3) context.lineTo(x, height - cut(width * 2 + height - x))
+  context.lineTo(0, height)
+  context.fill()
+  context.globalCompositeOperation = 'source-atop'
+  // にじんで読めなくなった行
+  for (let y = 70; y < height - 60; y += 25) {
+    context.fillStyle = `rgba(84, 56, 28, ${0.1 + random() * 0.16})`
+    let x = 46
+    while (x < width - 60) {
+      const long = 20 + random() * 60
+      if (random() < 0.8) context.fillRect(x, y + random() * 2, long, 5)
+      x += long + 7
+    }
+  }
+  stain(context, width, height)
+  // ふちの焼け
+  for (const [x0, y0, x1, y1] of [[width, 0, width - 34, 0], [0, 0, 0, 34], [0, height, 0, height - 40]]) {
+    const burn = context.createLinearGradient(x0, y0, x1, y1)
+    burn.addColorStop(0, `rgba(88, 62, 34, ${wear > 1 ? 0.46 : 0.28})`)
+    burn.addColorStop(1, 'rgba(92, 58, 22, 0)')
+    context.fillStyle = burn
+    context.fillRect(0, 0, width, height)
+  }
+  return canvas
 }
 
 /** 本の下に落ちる、やわらかい影 */
