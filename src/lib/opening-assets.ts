@@ -22,6 +22,9 @@ export type OpeningBookArt = {
   glints: readonly OpeningBookGlint[]
   // 表紙の板の厚み（ひらくとき真横を向いた一瞬に見える帯）の色。なければ物語の本の桃色
   edge?: string
+  // めくれる紙の形と、光の筋。手もとに置いた絵（held-picture.ts）を使うときだけ。なければ、いつもの絵
+  shape?: string
+  rays?: string
 }
 export const OPENING_BOOK_ART: OpeningBookArt = {
   cover: OPENING_BOOK_COVER,

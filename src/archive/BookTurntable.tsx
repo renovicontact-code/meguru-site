@@ -178,6 +178,8 @@ type BookTurntableProps = {
   onLanded: () => void
   /** 表紙の絵が、どうしても読めなかったとき（表紙のない本は出さない） */
   onMissing: () => void
+  /** 正面を向いたまま、開く演出の絵を待っているとき：待っていることを、言葉で出す */
+  late: boolean
   /** 飛ばしたとき：本ごと薄れる */
   leaving: boolean
   /** いまの相棒の、いまの姿。はじめにあらわれて、光って本に変わる（相棒に出会う前は null） */
@@ -185,7 +187,7 @@ type BookTurntableProps = {
   onTransform: (part: 'gather' | 'become') => void
 }
 
-export default function BookTurntable({ cover, back, solid, edge, wear, reduced, pages, author, joined, bookName, landing, onSound, onLanded, onMissing, leaving, companion, onTransform }: BookTurntableProps) {
+export default function BookTurntable({ cover, back, solid, edge, wear, reduced, pages, author, joined, bookName, landing, onSound, onLanded, onMissing, late, leaving, companion, onTransform }: BookTurntableProps) {
   const worn = wear > 0
   const [size, setSize] = useState<Size | null>(null)
   const [ready, setReady] = useState(false)
@@ -744,10 +746,12 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const inPlace = (look === 'solid' ? w * 0.879 : blockWidth) >= 318
   const busy = stage !== 'table'
   const waiting = busy || arrival === 'echo'
+  // 舞台に何もないあいだは、必ず言葉を出しておく。相棒が立っているあいだは、長くかかるときだけ
+  const asking = arrival === 'echo' ? !echoShown || (slow && !ready) : !ready
 
   return createPortal(
     <>
-    {!ready && !leaving && (!echoShown || slow) && <p className={`bt-wait${echoShown ? ' is-below' : ''}${reduced ? ' is-reduced' : ''}`} role="status">学びの書を取り出しています</p>}
+    {!leaving && (asking || late) && <p className={`bt-wait${echoShown || late ? ' is-below' : ''}${reduced ? ' is-reduced' : ''}`} role="status">学びの書を取り出しています</p>}
     <div ref={rootRef} className={`bt-root${reduced ? ' is-reduced' : ''}${worn ? ' is-worn' : ''}${wear === 2 ? ' is-tattered' : ''}${ready && size && arrival === 'book' ? ' is-ready' : ''}${companion && echoShown ? ' is-born' : ''}${leaving ? ' is-leaving' : ''}${inPlace ? ' is-in-place' : ''}${look === 'solid' ? ' is-solid' : ''}${isNear ? ' is-near' : ''} is-${stage}`} style={{ '--bt-edge': edge ?? 'linear-gradient(90deg, #fbe3c2, #eab7c6 30%, #d495ab 70%, #b97d96)' } as CSSProperties}>
       <div ref={tableRef} className="bt-table" role="presentation" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={(event) => onPointerEnd(event, false)} onPointerCancel={(event) => onPointerEnd(event, true)} onLostPointerCapture={(event) => onPointerEnd(event, true)}>
         {size && (

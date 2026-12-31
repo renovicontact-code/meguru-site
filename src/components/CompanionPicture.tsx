@@ -5,8 +5,9 @@ import './CompanionPicture.css'
 
 // すみかの相棒の絵。いつもの絵・表情・ひとりの時間の絵を、1 枚ずつ別の <img> にして重ねておき、見せる 1 枚だけを表に出す。
 // 1 枚の <img> の src を差し替える作りだと、Safari では、サーバーの返事を待つあいだや、絵をほどいているあいだ、相棒が消えて見えることがある。
-//   ・次の絵は、読みおわって、すぐ描ける形になってから表に出す。それまでは、いまの絵を見せつづける
-//   ・前の絵は、次の絵が画面に出たあとで下げる。同時に入れかえると、Safari では 1 コマ、どちらの絵もない画面になる
+//   ・要る絵は、先に後ろで描いておき、要るときに、その場で入れかえる
+//   ・まだ届いていない絵は、読みおわって、すぐ描ける形になってから表に出す。それまでは、いまの絵を見せつづける
+//   ・入れかえるときに変えるのは、透け方だけ。置き方や大きさまで変えると、Safari が層を作りなおし、そのあいだ消えて見える
 //   ・表情やひとりの時間の絵が読めないときは、いつもの絵。いつもの絵が読めないときは、代わりの絵（fallbackSrc）
 //   ・読めなかった絵は、少しずつ間をあけて読みなおし、読めたらそちらに替える
 
@@ -44,36 +45,42 @@ const AGAIN = [700, 2500, 8000, 30000]
 /** 描ける形になるのを待つ長さ。こえたら、そのまま出す（decoding="sync" なので、出した瞬間に描かれる） */
 const UNPACK = 120
 
-/** 次の絵が画面に出てから、前の絵を下げるまでの長さ（2 コマ待ってから、さらに） */
-const OVERLAP = 60
-
 const drawable = (image: HTMLImageElement) => image.complete && image.naturalWidth > 0
 
 export default function CompanionPicture({ look, usual, spares, fallbackSrc, imageRef, size, vitality, vitalityState, onShown, onMissing }: CompanionPictureProps) {
   // 表に出ている姿（見せたい姿の用意ができるまでは、前の姿のまま）
   const [front, setFront] = useState(look)
-  // 入れかわったばかりの、前の姿。次の絵が画面に出るまで、消さずに残しておく
-  const [under, setUnder] = useState<CompanionLook | null>(null)
   const [troubled, setTroubled] = useState<string[]>([])
+  // 後ろで描きおわっている絵。要るときに、その場で表に出せる
+  const [painted, setPainted] = useState<string[]>([])
   const images = useRef(new Map<string, HTMLImageElement>())
   const turns = useRef(new Map<string, number>())
   const timers = useRef<number[]>([])
 
   const fallback = fallbackSrc && fallbackSrc !== usual.src ? { ...usual, src: fallbackSrc } : null
   const target = [look, usual, ...(fallback ? [fallback] : [])].find(({ src }) => !troubled.includes(src)) ?? look
+  if (target.src !== front.src) {
+    if (painted.includes(target.src)) setFront(target)
+  } else if (target !== front && (target === look || target === usual)) {
+    // 表に出たあとで、大きさなどが決まることがある。次の絵を待つあいだも、決まったままの姿で見せられるように、覚えておく
+    setFront(target)
+  }
 
   // 重ねる順番。並べかえると、Safari が絵を描きなおすので、いまある絵は動かさず、新しい絵を後ろに足す
-  const needed = [...new Set([look.src, usual.src, front.src, ...(under ? [under.src] : []), target.src, ...spares])]
+  const needed = [...new Set([look.src, usual.src, front.src, target.src, ...spares])]
   const [order, setOrder] = useState(needed)
   const layers = [...order.filter((src) => needed.includes(src)), ...needed.filter((src) => !order.includes(src))]
-  if (layers.length !== order.length || layers.some((src, index) => src !== order[index])) setOrder(layers)
+  if (layers.length !== order.length || layers.some((src, index) => src !== order[index])) {
+    setOrder(layers)
+    setPainted(painted.filter((src) => layers.includes(src)))
+  }
 
   const latest = useRef({ look, front, target, onShown, onMissing })
   useLayoutEffect(() => { latest.current = { look, front, target, onShown, onMissing } })
 
   useImperativeHandle<HTMLImageElement | null, HTMLImageElement | null>(imageRef, () => images.current.get(front.src) ?? null, [front.src])
 
-  // 見せたい絵の用意ができたら、入れかえる
+  // 見せたい絵がまだのとき：読みおわって、描ける形になりしだい、入れかえる
   useLayoutEffect(() => {
     const image = target.src === front.src ? null : images.current.get(target.src)
     if (!image) return
@@ -83,7 +90,6 @@ export default function CompanionPicture({ look, usual, spares, fallbackSrc, ima
       if (!live) return
       live = false
       window.clearTimeout(timer)
-      setUnder(latest.current.front)
       setFront(latest.current.target)
     }
     const unpack = () => {
@@ -99,29 +105,13 @@ export default function CompanionPicture({ look, usual, spares, fallbackSrc, ima
     }
   }, [target.src, front.src])
 
-  // 前の絵を下げる
-  useEffect(() => {
-    if (!under) return
-    let timer = 0
-    let frame = window.requestAnimationFrame(() => {
-      frame = window.requestAnimationFrame(() => { timer = window.setTimeout(() => setUnder(null), OVERLAP) })
-    })
-    // 画面を見ていないあいだは、コマが進まない
-    const late = window.setTimeout(() => setUnder(null), 1500)
-    return () => {
-      window.cancelAnimationFrame(frame)
-      window.clearTimeout(timer)
-      window.clearTimeout(late)
-    }
-  }, [under])
-
   // 表に出た（はじめの 1 枚は、読みおわった）ことを知らせる
   useEffect(() => {
     const image = images.current.get(front.src)
     if (!image) return
     const tell = () => {
-      const { look: now, onShown: report } = latest.current
-      report?.(now.src === front.src ? now : front)
+      const { front: now, onShown: report } = latest.current
+      report?.(now)
       window.dispatchEvent(new Event(COMPANION_SHOWN_EVENT))
     }
     if (drawable(image)) {
@@ -130,7 +120,7 @@ export default function CompanionPicture({ look, usual, spares, fallbackSrc, ima
     }
     image.addEventListener('load', tell, { once: true })
     return () => image.removeEventListener('load', tell)
-  }, [front])
+  }, [front.src])
 
   useEffect(() => {
     const waiting = timers.current
@@ -138,9 +128,13 @@ export default function CompanionPicture({ look, usual, spares, fallbackSrc, ima
   }, [])
 
   const loaded = (src: string) => (event: SyntheticEvent<HTMLImageElement>) => {
-    delete event.currentTarget.dataset.broken
+    const image = event.currentTarget
+    delete image.dataset.broken
     turns.current.delete(src)
     setTroubled((all) => (all.includes(src) ? all.filter((item) => item !== src) : all))
+    // 描ける形になってから 2 コマで、後ろに描きおわる
+    const done = () => { if (images.current.get(src) === image) setPainted((all) => (all.includes(src) ? all : [...all, src])) }
+    void image.decode().catch(() => undefined).then(() => window.requestAnimationFrame(() => window.requestAnimationFrame(done)))
   }
   const failed = (src: string) => (event: SyntheticEvent<HTMLImageElement>) => {
     const image = event.currentTarget
@@ -160,12 +154,12 @@ export default function CompanionPicture({ look, usual, spares, fallbackSrc, ima
     <>
       {layers.map((src) => {
         const shown = src === front.src
-        const item = src === look.src ? look : shown ? front : src === under?.src ? under : src === usual.src ? usual : null
+        const item = src === look.src ? look : src === usual.src ? usual : shown ? front : null
         return (
           <img
             key={src}
             ref={(node) => { if (node) images.current.set(src, node); else images.current.delete(src) }}
-            className={`${(item ?? usual).className}${shown ? '' : src === under?.src ? ' is-behind is-under' : ' is-behind'}`}
+            className={`${(item ?? usual).className}${shown ? '' : ' is-behind'}`}
             alt={shown && item ? item.alt : ''}
             style={item?.style}
             width={size?.width}

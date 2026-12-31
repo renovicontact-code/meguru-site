@@ -1051,7 +1051,7 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
 // 本の絵（表紙・ひらいた本）は、マスクや影にも使うので CSS の変数にも置く
 const bookRootStyle = (art: OpeningBookArt) => ({
   '--opening-grain': `url("${siteUrl(OPENING_PAPER_GRAIN)}")`,
-  '--opening-page-shape': `url("${siteUrl(OPENING_PAGE_SHAPE)}")`,
+  '--opening-page-shape': `url("${siteUrl(art.shape ?? OPENING_PAGE_SHAPE)}")`,
   '--opening-art-mask': `url("${siteUrl(OPENING_PAGE_ART_MASK)}")`,
   '--opening-cover': `url("${siteUrl(art.cover)}")`,
   '--opening-book-open': `url("${siteUrl(art.open)}")`,
@@ -2442,8 +2442,9 @@ type LearningBookOpeningProps = {
   onSkipped?: () => void
   /** 閉じた本のかわりに、手に取って回せる立体の本（src/archive/BookTurntable.tsx）を手前に置いているとき。
    *  'waiting' … 閉じた本と文字は隠し、タップ・スライド・Enter も受けない（背景とスキップだけ出す）
-   *  'open' … 立体の本がこの閉じた本に重なったので、すぐに出して、ひらく */
-  table?: 'waiting' | 'open'
+   *  'open' … 立体の本がこの閉じた本に重なったので、すぐに出して、ひらく
+   *  'missing' … 絵が読めなかったので、本は見せずに薄れる */
+  table?: 'waiting' | 'open' | 'missing'
 }
 
 export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, onSkipButton, onOpenStart, onSkipped, table }: LearningBookOpeningProps) {
@@ -2512,11 +2513,13 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
   // 立体の本が閉じた本に重なったら、ひらく
   useLayoutEffect(() => {
     tableRef.current = table
+    // 絵が読めなかった：本は見せずに、スキップと同じように薄れる
+    if (table === 'missing') leave(LEARNING_SKIP_FADE)
     if (table !== 'open') return
     readyRef.current = true
     setReady(true)
     open()
-  }, [table, open])
+  }, [table, open, leave])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -2681,7 +2684,7 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
             <div className="opening-halo"><i /></div>
             {view.burst !== null && (
               <div className="opening-rays">
-                <img src={siteUrl(OPENING_RAYS)} alt="" draggable={false} />
+                <img src={siteUrl(art.rays ?? OPENING_RAYS)} alt="" draggable={false} />
               </div>
             )}
             <div className="opening-book">

@@ -1,27 +1,27 @@
-/* 相棒の絵（CompanionPicture.tsx）。1 枚ずつ専用の層に置いたままにして、表に出すとき・下げるときは、透け方だけを変える。
-   置き方（position）や大きさまで変えると、Safari が層を作りなおし、できあがるまで絵が描かれず、相棒が消えて見えるため */
-.sanctuary-habitat .habitat-echo-stage button > img {
+/* 相棒の絵（CompanionPicture.tsx）。どの絵も、はじめから同じ置き方で、1 枚ずつ専用の層に重ねておく（枠の大きさは、絵とは別に決まっている）。
+   表に出すとき・下げるときは、透け方だけを変える。置き方（position）や大きさまで変えると、
+   Safari が層を作りなおし、できあがるまで絵が描かれず、相棒が消えて見えるため */
+.sanctuary-habitat :is(.habitat-echo-button, .habitat-weak-dragon) > img {
+  position: absolute !important;
+  inset: 0;
   will-change: transform;
 }
 
-/* 枠の大きさを決めるのは、いつも 1 枚目。ほかの絵は、その上に重ねる（表に出ているかどうかでは変えない） */
-.sanctuary-habitat .habitat-echo-stage button > img:not(:first-of-type) {
-  position: absolute !important;
-  inset: 0;
-}
-
 /* 後ろで待っている絵。visibility: hidden や opacity: 0 にすると、描く用意をしてもらえないので、見えないくらいに透かしておく */
-.sanctuary-habitat .habitat-echo-stage button > img.is-behind {
+.sanctuary-habitat :is(.habitat-echo-button, .habitat-weak-dragon) > img.is-behind {
   opacity: 0.001 !important;
   animation: none !important;
 }
 
-/* 入れかわったばかりの、前の絵。次の絵が画面に出るまで、見えたままにしておく */
-.sanctuary-habitat .habitat-echo-stage button > img.is-behind.is-under {
-  opacity: 1 !important;
+/* 生命力が上がって姿が変わる瞬間に、新しい絵がまだ届いていないとき：前の姿は、光をためた形（App.css の vitalitySurgeBody の終わり）のまま待つ */
+html:not(.motion-reduced) .sanctuary-habitat :is(.habitat-echo-button, .habitat-weak-dragon).is-vitality-transforming:has(> img[data-coming]) > img:not(.is-behind) {
+  animation: none;
+  opacity: 1;
+  scale: 1.045 1.065;
+  filter: drop-shadow(0 0 24px rgba(255, 234, 168, 0.88)) brightness(1.26);
 }
 
 /* 読めなかった絵の「？」の印は見せない */
-.sanctuary-habitat .habitat-echo-stage button > img[data-broken] {
+.sanctuary-habitat :is(.habitat-echo-button, .habitat-weak-dragon) > img[data-broken] {
   visibility: hidden !important;
 }

@@ -8,7 +8,11 @@ const MASTER_BOOST = 2
 
 const normalizedVolume = (value: number) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1
 
+// 途中で消せるように、続きの音をまとめて通す口（playEchoToBook が、音を置くあいだだけ使う）
+let bundle: GainNode | null = null
+
 const getMaster = (context: AudioContext) => {
+  if (bundle) return bundle
   if (!masterGain) {
     masterGain = context.createGain()
     masterGain.gain.value = soundVolume * MASTER_BOOST
@@ -293,12 +297,13 @@ export function playBookMove(move: BookMove, weight: number, force = 1, volume =
 //  gather：光が集まる … 低い和音がふくらみ、鈴がだんだん間をつめて上がっていく（光が集まって形がうつる 2 秒のあいだ）
 //  become：本になる … 明るい和音がひらき、鈴の粒が散って、紙がぱらりと鳴る
 // 弱っているとき（weak）は、ひとまわり低く、少ない音で。高さは、ほかの音と同じく BGM に合わせる（tone・bell の中で tune を通る）
+let echoVoices: GainNode[] = []
 export function playEchoToBook(part: 'gather' | 'become', weak: boolean, volume = soundVolume) {
   try {
     setSoundVolume(volume)
     const context = getContext()
     const asked = performance.now()
-    const play = () => {
+    const place = () => {
       const now = context.currentTime + 0.02
       const low = weak ? 0.5 : 1
       if (part === 'gather') {
@@ -316,11 +321,30 @@ export function playEchoToBook(part: 'gather' | 'become', weak: boolean, volume 
         hiss(context, now + 0.53, 0.13, 1700, 700, 0.02, 0.8)
       }
     }
+    const play = () => {
+      const voice = context.createGain()
+      voice.connect(getMaster(context))
+      echoVoices.push(voice)
+      bundle = voice
+      try { place() } finally { bundle = null }
+    }
     if (context.state === 'running') { play(); return }
     // まだ音が使えないとき：すぐに使えるようになれば鳴らし、ならなければ、ためずに鳴らさない（あとで絵とずれて鳴らないように）
     void context.resume().then(() => { if (performance.now() - asked < 160) play() }, () => undefined)
   } catch {
     // 音は飾り。鳴らせなくても、本はそのままあらわれる
+  }
+}
+
+// 飛ばしたとき：相棒が本に変わる音の、残りを seconds 秒で消す
+export function stopEchoToBook(seconds = 0.2) {
+  const voices = echoVoices
+  echoVoices = []
+  if (!audioContext) return
+  const now = audioContext.currentTime
+  for (const { gain } of voices) {
+    gain.setValueAtTime(1, now)
+    gain.linearRampToValueAtTime(0, now + seconds)
   }
 }
 

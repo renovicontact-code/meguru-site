@@ -596,6 +596,7 @@ function playCompanionTouch({ event, image, layer, tone, reduced }: {
     // はずんでいる途中で表情の絵に入れかわっても動きがとぎれないよう、重ねてある絵（CompanionPicture.tsx）を、みんな同じに動かす
     const layers = image.parentElement ? [...image.parentElement.querySelectorAll<HTMLImageElement>(':scope > img')] : [image]
     for (const picture of layers) {
+      if (picture.style.scale) continue // 大きくして見せている、ひとりの時間の絵（動かすと、もとの大きさに縮んで見える）
       companionBodyAnimations.get(picture)?.cancel()
       companionBodyAnimations.set(picture, picture.animate(frames, { duration: spec.duration }))
     }

@@ -9,7 +9,7 @@ export type HeldPicture = {
   image: HTMLImageElement
 }
 
-/** 返事が来ないときに、読みなおすまでの長さ */
+/** 何も届かないまま、これだけたったら、読みなおす（少しずつでも届いているあいだは、遅い回線でも待つ） */
 const PATIENCE = 12000
 /** うまく読めなかったとき、もう一度読むまでの間（ぜんぶで 30 秒ほど、あきらめない） */
 const AGAIN = [500, 1500, 3000, 5000, 8000, 12000]
@@ -33,12 +33,24 @@ const pause = (length: number) => new Promise<void>((done) => {
 async function read(src: string, priority: 'high' | 'low' | 'auto'): Promise<Blob> {
   for (let turn = 0; ; turn += 1) {
     const stop = new AbortController()
-    const timer = window.setTimeout(() => stop.abort(), PATIENCE)
+    let timer = 0
+    const wait = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => stop.abort(), PATIENCE)
+    }
+    wait()
     try {
       const response = await fetch(src, { signal: stop.signal, priority } as RequestInit)
       if (response.status >= 400 && response.status < 500) throw new Missing(`${response.status} ${src}`)
-      if (!response.ok) throw new Error(`${response.status} ${src}`)
-      return await response.blob()
+      if (!response.ok || !response.body) throw new Error(`${response.status} ${src}`)
+      const parts: BlobPart[] = []
+      const reader = response.body.getReader()
+      for (;;) {
+        wait()
+        const { done, value } = await reader.read()
+        if (done) return new Blob(parts, { type: response.headers.get('content-type') ?? '' })
+        parts.push(value as BlobPart)
+      }
     } catch (error) {
       if (error instanceof Missing || turn >= AGAIN.length) throw error
     } finally {
@@ -59,8 +71,11 @@ export function holdPicture(src: string, priority: 'high' | 'low' | 'auto' = 'au
     try {
       await image.decode()
     } catch (error) {
-      URL.revokeObjectURL(url)
-      throw error
+      // 読めてはいるのに、先に描いておくことだけ断られたときは、そのまま使う
+      if (!image.complete || !image.naturalWidth) {
+        URL.revokeObjectURL(url)
+        throw error
+      }
     }
     return { url, image }
   })

@@ -12811,7 +12811,7 @@ html.motion-reduced .birth-joy-heart {
   aspect-ratio: 1536 / 704;
 }
 
-.habitat-weak-dragon.is-crouched > img.is-crouched {
+.habitat-weak-dragon > img.is-crouched {
   object-fit: contain;
   object-position: 50% 50%;
   opacity: 0.98;
