@@ -82,6 +82,11 @@
 /* 案内しているあいだは、ページの下端をテロップの上までスクロールできるようにする */
 body.has-meguru-guide { padding-bottom: var(--meguru-guide-space, 150px); }
 
+/* 中級・上級の案内のあいだ、関係のないボタンを押せないようにする透明の幕。
+   押してほしい場所には story-guide.js が穴をあける。先頭へ戻るボタン（90）より前、光る枠（94）より後ろ */
+.meguru-guide-shield { position: fixed; z-index: 93; inset: 0; cursor: default; -webkit-tap-highlight-color: transparent; }
+.meguru-guide-shield[hidden] { display: none; }
+
 /* 押す場所を囲む光る枠 */
 .meguru-guide-focus {
   position: fixed;
@@ -136,8 +141,10 @@ body.has-meguru-guide { padding-bottom: var(--meguru-guide-space, 150px); }
 /* 文字のあるボタンでは、白い点で文字を隠さない */
 .meguru-guide-cue.is-ring-only::before { background: radial-gradient(circle, rgba(105, 209, 255, .12), transparent 68%); }
 .meguru-guide-cue.is-ring-only::after { display: none; }
-/* 最後の案内を押したときに、印をひと回り大きく光らせる */
-.meguru-guide-cue.is-nudged { animation: meguru-guide-nudge .62s cubic-bezier(.22, 1, .36, 1); }
+/* 最後の案内や、関係のない場所を押したときに、印をひと回り大きく光らせる
+   （印そのものを拡大すると、置いた位置（transform）まで拡大されてずれるので、中の輪と点だけを拡大する） */
+.meguru-guide-cue.is-nudged::before { animation: meguru-guide-cue 1.15s ease-in-out infinite, meguru-guide-nudge .62s cubic-bezier(.22, 1, .36, 1); }
+.meguru-guide-cue.is-nudged::after { animation: meguru-guide-nudge .62s cubic-bezier(.22, 1, .36, 1); }
 
 @keyframes meguru-guide-cursor {
   0%, 48% { opacity: 1; }
@@ -176,7 +183,7 @@ body.has-meguru-guide { padding-bottom: var(--meguru-guide-space, 150px); }
 
 html.motion-reduced .meguru-guide-cue::before,
 html.motion-reduced .meguru-guide-focus,
-html.motion-reduced .meguru-guide-cue.is-nudged { animation: none; }
+html.motion-reduced .meguru-guide-cue.is-nudged::after { animation: none; }
 html.motion-reduced .meguru-guide-text.is-decoding::after { display: none; animation: none; }
 
 /* 動画の準備中のテロップ（video-prep-telop.js）：知らせるだけなので、押せない（下のボタンや動画の操作をさまたげない） */

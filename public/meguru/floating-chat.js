@@ -411,6 +411,8 @@
     if (document.documentElement.classList.contains('meguru-content-waiting') || document.documentElement.classList.contains('meguru-site-loading')) return false
     // 動画の画面：AIアシスタントの案内が出ているあいだは、案内の文を隠さないよう出さない
     if (document.body && document.body.classList.contains('has-meguru-guide')) return false
+    // 学びの書の一覧の案内（シーン5）のあいだも同じ。チャットを開くと、案内が途中で切れてしまうため
+    if (document.body && document.body.classList.contains('has-archive-tutorial')) return false
     return true
   }
 

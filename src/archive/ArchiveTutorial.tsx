@@ -192,17 +192,26 @@ export default function ArchiveTutorial({ reduced, preview = false, selectedId, 
     return () => window.clearTimeout(timer)
   }, [selectedId, step, steps.length, reduced, onSound])
 
+  // 案内に関係のない場所を押したとき：押す場所のある場面では、その場所を示し、ほかの場面では次のセリフへ
+  const pressElsewhere = useCallback(() => {
+    if (step.action) { setNudge(true); window.setTimeout(() => setNudge(false), 600); return }
+    advance()
+  }, [step, advance])
+
+  // キーボードでも、案内の中のボタンと、押してほしいページのほかは動かないようにする（途中で切れないように）
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        if ((event.target as HTMLElement | null)?.closest('button')) return
-        event.preventDefault()
-        advance()
-      }
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      const target = event.target instanceof Element ? event.target : null
+      const control = target?.closest('button, a, input, select, textarea, [role="button"]')
+      if (control && (dialogRef.current?.contains(control) || (step.action && targetRef.current?.contains(control)))) return
+      event.preventDefault()
+      event.stopPropagation()
+      pressElsewhere()
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [advance])
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [step, pressElsewhere])
 
   const skip = () => { onSound('tap'); setIndex(steps.length - 1) }
 
@@ -228,10 +237,7 @@ export default function ArchiveTutorial({ reduced, preview = false, selectedId, 
       <div
         className="archive-tutorial-blocker"
         style={hole ? { clipPath: hole } : undefined}
-        onClick={() => {
-          if (step.action) { setNudge(true); window.setTimeout(() => setNudge(false), 600); return }
-          advance()
-        }}
+        onClick={pressElsewhere}
       />
       {spot && <div className={`archive-tutorial-spot ${step.action ? 'is-action' : ''}`} style={{ left: spot.left, top: spot.top, width: spot.width, height: spot.height } as CSSProperties} aria-hidden="true" />}
       <section ref={dialogRef} className={`archive-tutorial-dialog is-${placement} ${ready ? 'is-ready' : ''}`}>

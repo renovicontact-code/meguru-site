@@ -7,6 +7,8 @@
 // 中級・上級が解放されたあと（物語のシーン5で学びのページの一覧の案内を終えたあと）は、同じテロップで
 // 中級・上級の獲得のしかたを案内する（tier）。初級（または中級）まで獲得した動画を開いてもらい、
 // 学びのページの獲得条件と「中級（上級）のクイズに答える」を順に示す。最後まで読むと、次からは出さない。
+// 中級・上級の案内のあいだは、案内に関係のないボタン（ヘッダー・ほかの資産や動画など）を押せないようにして、
+// 途中で切れないようにする（2026-12-31 の依頼）。押せるのは、テロップと、光っている「押してほしい場所」だけ。
 (() => {
   'use strict'
 
@@ -41,8 +43,14 @@
   const cue = document.createElement('div')
   cue.className = 'meguru-guide-cue'
   cue.setAttribute('aria-hidden', 'true')
-  document.body.append(focusFrame, cue, telop)
-  const ownElements = [telop, focusFrame, cue]
+  // 中級・上級の案内のあいだ、画面をおおう透明の幕。押してほしい場所にだけ穴をあける（スクロールはできる）
+  const shield = document.createElement('div')
+  shield.className = 'meguru-guide-shield'
+  shield.dataset.sfx = 'none'
+  shield.hidden = true
+  shield.setAttribute('aria-hidden', 'true')
+  document.body.append(shield, focusFrame, cue, telop)
+  const ownElements = [telop, focusFrame, cue, shield]
 
   let started = false
   let finished = false
@@ -368,12 +376,102 @@
       return
     }
     // 最後の行を押したときは、印をもう一度目立たせる
-    scrolledTo = null
-    cue.classList.remove('is-nudged')
-    void cue.offsetWidth
-    cue.classList.add('is-nudged')
-    scheduleSync()
+    nudge()
   })
+
+  // 押してほしい場所の印をもう一度目立たせる。説明の途中では、テロップを小さく弾ませる
+  function nudge() {
+    if (lineIndex === lines.length - 1) {
+      scrolledTo = null
+      cue.classList.remove('is-nudged')
+      void cue.offsetWidth
+      cue.classList.add('is-nudged')
+      scheduleSync()
+    } else if (!reduced()) {
+      telop.animate([
+        { transform: 'translate(-50%, 0)' },
+        { transform: 'translate(-50%, -7px)' },
+        { transform: 'translate(-50%, 0)' },
+      ], { duration: 320, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    }
+  }
+
+  // ─── 案内に関係のないボタンを押せないようにする（中級・上級の案内のあいだだけ） ───
+  let locked = false
+  let allowed = null
+  let lostAt = 0
+  // 押してほしい場所が、この時間見つからないときは、動けなくならないように幕を外す
+  const LOST_MS = 5000
+
+  function releaseLock() {
+    locked = false
+    allowed = null
+    lostAt = 0
+    if (!shield.hidden) shield.hidden = true
+  }
+
+  function updateLock() {
+    if (!step || !isTier(info)) { releaseLock(); return }
+    const last = lineIndex === lines.length - 1
+    const element = last ? targetFor(step, info)?.element : null
+    const rect = element?.getBoundingClientRect()
+    const found = Boolean(rect && rect.width && rect.height)
+    if (last && !found) {
+      if (!lostAt) lostAt = performance.now()
+      if (performance.now() - lostAt > LOST_MS) {
+        locked = false
+        allowed = null
+        if (!shield.hidden) shield.hidden = true
+        return
+      }
+    } else {
+      lostAt = 0
+    }
+    if (!locked) {
+      // 検索の欄などに文字を入れている途中なら、いったん離れる
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active.matches('input, textarea, select')) active.blur()
+    }
+    locked = true
+    allowed = found ? element.closest('button, a, [role="button"]') || element : null
+    if (shield.hidden) shield.hidden = false
+    let hole = 'none'
+    if (found) {
+      const left = rect.left - 2
+      const right = rect.right + 2
+      const top = Math.max(rect.top - 2, visibleTop(element))
+      const bottom = rect.bottom + 2
+      if (bottom > top) hole = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${left.toFixed(1)}px ${top.toFixed(1)}px, ${right.toFixed(1)}px ${top.toFixed(1)}px, ${right.toFixed(1)}px ${bottom.toFixed(1)}px, ${left.toFixed(1)}px ${bottom.toFixed(1)}px, ${left.toFixed(1)}px ${top.toFixed(1)}px)`
+    }
+    if (shield.style.clipPath !== hole) shield.style.clipPath = hole
+  }
+
+  // 押してよい相手か（テロップ・押してほしい場所・先に開いていた小窓）。チャットは、案内が出ると自分で閉じて隠れる（floating-chat.js）
+  function mayPress(target) {
+    if (!(target instanceof Element)) return true
+    return telop.contains(target) || Boolean(allowed?.contains(target)) || Boolean(target.closest('dialog[open]'))
+  }
+
+  // 幕を押したとき、または幕より前に出ているボタンを押したとき
+  window.addEventListener('click', (event) => {
+    if (!locked || mayPress(event.target)) return
+    if (event.target !== shield) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+    nudge()
+  }, true)
+  // キーボードで、ほかのボタンや入力の欄を使ったとき（Tab での移動と、ページのスクロールはできる）
+  window.addEventListener('keydown', (event) => {
+    if (!locked || event.ctrlKey || event.metaKey || event.altKey || mayPress(event.target)) return
+    if (event.target === document.body || event.target === document.documentElement) return
+    const field = event.target.matches('input, textarea, select')
+    if (event.key !== 'Enter' && event.key !== ' ' && !(field && event.key !== 'Tab')) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    ;(allowed?.matches('button, a') ? allowed : telop).focus({ preventScroll: true })
+    nudge()
+  }, true)
 
   // ─── 表示と位置 ───
   // 変わったときだけ書き換える（同じ値を書くだけでも、ページを見張る仕組みが反応して、毎フレーム同期が続いてしまうため）
@@ -411,6 +509,7 @@
     cancelDecode()
     stopVoice()
     hideMarks()
+    releaseLock()
     window.cancelAnimationFrame(frame)
     frame = 0
     if (telop.hidden) return
@@ -524,6 +623,7 @@
         frame = 0
         return
       }
+      updateLock()
       place()
       frame = window.requestAnimationFrame(tick)
     }

@@ -735,6 +735,12 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const [activeBookId, setActiveBookId] = useState<string>(() => storyLearning ? INITIAL_LEARNING_BOOK_ID : resumeBookId ?? state.books[0]?.id ?? INITIAL_LEARNING_BOOK_ID)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [tutorialOpen, setTutorialOpen] = useState(tutorial && !storyLearning)
+  // 一覧の案内のあいだは、右下のチャットのボタンと通知を出さない（public/meguru/floating-chat.js が body の印を見る）
+  useEffect(() => {
+    if (!tutorialOpen) return
+    document.body.classList.add('has-archive-tutorial')
+    return () => document.body.classList.remove('has-archive-tutorial')
+  }, [tutorialOpen])
   const [confirmReset, setConfirmReset] = useState(false)
   // 管理画面（学びのページ管理・動画会員サイト管理）は管理者だけ。会員機能のない開発環境では、これまでどおり使える
   const canManage = isAdmin()
