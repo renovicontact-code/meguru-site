@@ -95,6 +95,19 @@
   let farewellVideoFinished = false
   let farewellFramePresented = false
   let farewellLoadTimer = 0
+  // いまの物語では、旅立ちの映像はシーン8で流れる。ここで使うのは、シーン8ができる前の記録の続きから開いたときだけ。
+  // そのため、映像の場面に着いてから読み込む
+  let farewellFilm = null
+  function prepareFarewellFilm() {
+    farewellFilm ??= window.MeguruFarewellFilm.create({
+      overlay: farewellOverlay,
+      video: farewellVideo,
+      poster: document.getElementById('farewell-video-poster'),
+      ambient: document.getElementById('farewell-video-ambient'),
+    })
+    farewellFilm.fit()
+    farewellFilm.warm()
+  }
   let introVideoFinished = false
   let introPlayRequested = false
   let introStarting = false
@@ -431,6 +444,7 @@
     const current = currentStage()
     sceneImage.src = ASSETS.desk
     sceneImage.alt = current.tree ? '庭の学び舎で、元気になったドラゴンが卵を見せている' : current.title ? 'ドラゴンを見送ったあとの穏やかな庭' : '庭の机の前で、卵と学びの記録を前にドラゴンが話している'
+    if (current.id === 'farewell') prepareFarewellFilm()
     const dragonVisible = Boolean(current.dragon) || (current.departure && departureAnimating)
     dragonLayer.src = progress.eggReceived ? ASSETS.afterEgg : ASSETS.dragon
     dragonLayer.hidden = !dragonVisible
@@ -666,6 +680,7 @@
     transitioning = true
     farewellError.hidden = true
     showFarewellLoadingLater()
+    prepareFarewellFilm()
     farewellOverlay.hidden = false
     farewellOverlay.setAttribute('aria-hidden', 'false')
     scene.dataset.farewellVideo = 'loading'
@@ -683,7 +698,7 @@
     void playFarewellWhenReady()
   }
 
-  function finishFarewellVideo() {
+  function finishFarewellVideo(watched) {
     if (farewellVideoFinished) return
     farewellVideoFinished = true
     window.clearTimeout(farewellLoadTimer)
@@ -697,7 +712,7 @@
     scene.dataset.farewellVideo = 'complete'
     effectRunning = false
     transitioning = false
-    departDragon(true)
+    departDragon(true, watched)
   }
 
   function goToScene8() {
@@ -713,7 +728,8 @@
     window.location.assign(scene8)
   }
 
-  function departDragon(fromVideo = false) {
+  // watched：旅立ちの映像を最後まで見たとき。映像の中でもう飛び立っているので、場面の中では飛び立たせない
+  function departDragon(fromVideo = false, watched = false) {
     if ((!fromVideo && !canAct()) || !progress.eggReceived || progress.dragonDeparted) return
     const now = new Date().toISOString()
     if (!PREVIEW_MODE) {
@@ -738,8 +754,8 @@
     stageIndex = stageIndexById('s10')
     lineIndex = 0
     writeProgress({ stage: 's10', lineIndex: 0 })
-    departureAnimating = true
-    effectRunning = true
+    departureAnimating = !watched
+    effectRunning = !watched
     renderStage()
   }
 
@@ -779,12 +795,12 @@
   actionButton.addEventListener('click', performAction)
   eggCelebrationNext.addEventListener('click', closeEggCelebration)
   farewellPlay.addEventListener('click', startFarewellVideo)
-  farewellContinue.addEventListener('click', finishFarewellVideo)
+  farewellContinue.addEventListener('click', () => finishFarewellVideo(false))
   farewellVideo.addEventListener('canplay', () => {
     if (farewellVideoRequested && !farewellVideoFinished) void playFarewellWhenReady()
   })
   farewellVideo.addEventListener('play', () => { farewellError.hidden = true })
-  farewellVideo.addEventListener('ended', finishFarewellVideo)
+  farewellVideo.addEventListener('ended', () => finishFarewellVideo(true))
   farewellVideo.addEventListener('error', () => {
     farewellVideoRequested = false
     hideFarewellLoading()

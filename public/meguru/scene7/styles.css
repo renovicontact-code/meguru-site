@@ -261,9 +261,7 @@ html.motion-reduced .egg-receive-celebration > button { transition: none; }
   content: "";
   position: absolute;
   inset: -36px;
-  background: url('./assets/farewell-poster.webp') 50% 50% / cover no-repeat;
-  filter: blur(28px) brightness(0.62);
-  transform: scale(1.08);
+  background: #000;
 }
 
 .farewell-video-overlay video,

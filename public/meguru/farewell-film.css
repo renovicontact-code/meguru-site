@@ -1,0 +1,39 @@
+/* はじめのドラゴンが旅立っていく映像（farewell-film.js）。
+   ほかの物語の映像と違い、縦長用・横長用を作り分けてあるので、画面いっぱいに見せる。
+   切り落とすのは映像の長さの 18% まで（大事なものは、すべてその内側に置いてある）。
+   それでも画面に届かない形（iPad の縦向きなど）では、映像をぼかした背景を余白に流す。 */
+.farewell-film {
+  --film-ratio: 1.77778;
+  --film-crop: 1.22;
+  opacity: 1;
+  transition: opacity 700ms ease;
+}
+.farewell-film[data-film="tall"] { --film-ratio: .5; }
+.farewell-film[hidden] { display: none; }
+.farewell-film.is-arriving { opacity: 0; }
+.farewell-film::before { content: none; }
+
+.farewell-film video,
+.farewell-film .farewell-video-poster {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  max-height: none;
+  width: min(max(100vw, 100vh * var(--film-ratio)), min(100vw, 100vh * var(--film-ratio)) * var(--film-crop));
+  height: auto;
+  aspect-ratio: var(--film-ratio);
+  object-fit: fill;
+  transform: translate(-50%, -50%);
+}
+
+/* スマホのブラウザでは、アドレスバーの分だけ見えている高さが 100vh より短い。見えている広さに合わせる */
+@supports (width: 1cqw) {
+  .farewell-film { container-type: size; }
+  .farewell-film video,
+  .farewell-film .farewell-video-poster {
+    width: min(max(100cqw, 100cqh * var(--film-ratio)), min(100cqw, 100cqh * var(--film-ratio)) * var(--film-crop));
+  }
+}
+
+html.motion-reduced .farewell-film { transition: none; }

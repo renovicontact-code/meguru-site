@@ -128,6 +128,13 @@
   const farewellErrorText = document.getElementById('scene8-farewell-error-text')
   const farewellPlay = document.getElementById('scene8-farewell-play')
   const farewellContinue = document.getElementById('scene8-farewell-continue')
+  // 画面の形（縦長・横長）に合う映像を選ぶ（../farewell-film.js）
+  const farewellFilm = window.MeguruFarewellFilm.create({
+    overlay: farewellOverlay,
+    video: farewellVideo,
+    poster: document.getElementById('scene8-farewell-poster'),
+    ambient: document.getElementById('scene8-farewell-ambient'),
+  })
   const hatchAnimationOverlay = document.getElementById('hatch-animation-overlay')
   const hatchAnimationFrame = document.getElementById('hatch-animation-frame')
   const hatchAnimationLoading = document.getElementById('hatch-animation-loading')
@@ -171,6 +178,7 @@
   let farewellFramePresented = false
   let farewellDeparting = false
   let farewellLoadTimer = 0
+  let farewellNoticeTimer = 0
 
   function writeProgress(patch) {
     progress = { ...progress, ...patch, updatedAt: new Date().toISOString() }
@@ -599,6 +607,8 @@
     const showBook = progress.bookFormSelected === true && Boolean(book)
     echoLayer.src = showBook ? book.src : ECHO_FORMS[echoForm].src
     echoLayer.alt = showBook ? `${ECHO_FORMS[echoForm].label}が変わった、${book.name}の本` : `初期の${ECHO_FORMS[echoForm].label}`
+    // エコーが生まれたら、旅立ちの映像を読み込み始める
+    if (current.echo || current.book || current.departure) farewellFilm.warm()
     mentorLayer.hidden = !['s4-meeting', 's4-dragon', 's4-gift', 's4-page', 's5', 's5r', 's6', 's7', 's9', 's10'].includes(current.id)
     echoLayer.classList.toggle('is-welcoming', current.id === 's4-meeting')
     echoLayer.classList.remove('is-receiving-pages')
@@ -1077,7 +1087,7 @@
       farewellFramePresented = true
       window.clearTimeout(farewellLoadTimer)
       farewellOverlay.classList.add('is-frame-ready')
-      farewellLoading.hidden = true
+      hideFarewellLoading()
       farewellError.hidden = true
       scene.dataset.farewellVideo = 'playing'
       farewellVideo.muted = mainState().soundOn === false
@@ -1090,12 +1100,23 @@
     }
   }
 
+  // すぐに始まるときは「読み込んでいます」を出さない（一瞬だけ見えると、映像の始まりのじゃまになる）
+  function showFarewellLoadingLater() {
+    window.clearTimeout(farewellNoticeTimer)
+    farewellLoading.hidden = true
+    farewellNoticeTimer = window.setTimeout(() => { farewellLoading.hidden = false }, 900)
+  }
+  function hideFarewellLoading() {
+    window.clearTimeout(farewellNoticeTimer)
+    farewellLoading.hidden = true
+  }
+
   function showFarewellError(message) {
     window.clearTimeout(farewellLoadTimer)
     farewellVideoRequested = false
     farewellVideoStarting = false
     farewellVideo.pause()
-    farewellLoading.hidden = true
+    hideFarewellLoading()
     farewellErrorText.textContent = message
     farewellError.hidden = false
     scene.dataset.farewellVideo = 'error'
@@ -1110,8 +1131,17 @@
     effectRunning = true
     transitioning = true
     farewellError.hidden = true
-    farewellLoading.hidden = false
-    farewellOverlay.hidden = false
+    actionError.textContent = ''
+    showFarewellLoadingLater()
+    farewellFilm.fit()
+    farewellFilm.warm()
+    // いまの場面から、映像の最初のコマへ溶けるように移る
+    if (farewellOverlay.hidden) {
+      farewellOverlay.classList.add('is-arriving')
+      farewellOverlay.hidden = false
+      void farewellOverlay.offsetWidth
+      farewellOverlay.classList.remove('is-arriving')
+    }
     farewellOverlay.setAttribute('aria-hidden', 'false')
     scene.dataset.farewellVideo = 'loading'
     updateControls()
@@ -1128,6 +1158,7 @@
     void playFarewellWhenReady()
   }
 
+  // 映像を流せなかったときだけ、場面の中でドラゴンが飛び立つ動きを見せる
   function beginDeparture() {
     if (farewellDeparting) return
     farewellDeparting = true
@@ -1137,18 +1168,29 @@
     window.setTimeout(completeScene8, window.MeguruMotion.reduced() ? 0 : 1500)
   }
 
-  function finishFarewellVideo() {
+  function closeFarewellVideo() {
+    farewellOverlay.hidden = true
+    farewellOverlay.setAttribute('aria-hidden', 'true')
+    farewellOverlay.classList.remove('is-frame-ready')
+  }
+
+  // 最後まで見たときは、旅立ちはもう映像の中で終わっている。
+  // 余韻を切らないよう、映像の終わり（サイトの深い緑）を画面に残したまま、トップページへ移る。
+  function finishFarewellVideo(watched) {
     if (farewellVideoFinished) return
     farewellVideoFinished = true
     window.clearTimeout(farewellLoadTimer)
     farewellVideoRequested = false
     farewellVideoStarting = false
     farewellVideo.pause()
-    farewellLoading.hidden = true
+    hideFarewellLoading()
     farewellError.hidden = true
-    farewellOverlay.hidden = true
-    farewellOverlay.setAttribute('aria-hidden', 'true')
     scene.dataset.farewellVideo = 'complete'
+    if (watched) {
+      completeScene8()
+      return
+    }
+    closeFarewellVideo()
     effectRunning = false
     transitioning = false
     beginDeparture()
@@ -1157,7 +1199,17 @@
   function completeScene8() {
     if (progress.completed) return
     const now = new Date().toISOString()
-    if (!writeProgress({ completed: true, completedAt: now, homeReturned: true, homeReturnedAt: now })) {
+    if (!persistProgress({ ...progress, completed: true, completedAt: now, homeReturned: true, homeReturnedAt: now, updatedAt: now })) {
+      // 「動画を見る」から、もう一度進めるようにして戻す
+      closeFarewellVideo()
+      farewellVideoFinished = false
+      farewellFramePresented = false
+      farewellDeparting = false
+      mentorLayer.classList.remove('is-departing')
+      try { farewellVideo.currentTime = 0 } catch { /* 次に再生するときは、最初から始まる */ }
+      effectRunning = false
+      transitioning = false
+      updateControls()
       actionError.textContent = '保存できませんでした。もう一度お試しください。'
       return
     }
@@ -1209,13 +1261,15 @@
     bindingVideo.play().catch(() => {})
   })
   farewellPlay.addEventListener('click', startFarewellVideo)
-  farewellContinue.addEventListener('click', finishFarewellVideo)
+  farewellContinue.addEventListener('click', () => finishFarewellVideo(false))
   farewellVideo.addEventListener('canplay', () => {
     if (farewellVideoRequested && !farewellVideoFinished) void playFarewellWhenReady()
   })
   farewellVideo.addEventListener('play', () => { farewellError.hidden = true })
-  farewellVideo.addEventListener('ended', finishFarewellVideo)
+  farewellVideo.addEventListener('ended', () => finishFarewellVideo(true))
   farewellVideo.addEventListener('error', () => {
+    // 先に読み込んでいる途中の失敗では、いまの場面を止めない（「動画を見る」を押したときに読み込みなおす）
+    if (!farewellVideoRequested) return
     showFarewellError('映像を読み込めませんでした。「動画を再生する」で再試行するか、このまま進んでください。')
   })
   hatchAnimationFrame.addEventListener('load', () => {

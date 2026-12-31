@@ -1,0 +1,382 @@
+LICENCES - music and sound of the farewell film
+score.wav, stems/, stems/effects-parts/          checked on 2026-12-31
+
+
+IN SHORT
+
+1. COMMERCIAL USE: allowed for every recording that is heard. Nothing had to be replaced.
+
+2. VISIBLE CREDIT ON THE SITE: no licence requires one. But the makers of the STRINGS ask for one.
+   Both libraries carry the licence CC0 1.0 (public domain dedication), which sets no conditions. The string
+   library (violins, violas, cellos, double bass) also has a file "Readme.txt" with a section "Terms". It
+   allows "ANY purpose", commercial use included, and then says:
+     "Please provide credit to Versilian Studios/Sam Gossner, and/or Ivy Audio/Simon Dalzell
+      where applicable, and link to the VSCO: CE homepage."
+   The strings were kept, because this is a request and not a condition of the licence. To honour it, one line
+   is enough, wherever the site keeps its notices:
+     弦の録音：VSCO 2: Community Edition（Versilian Studios / Sam Gossner、Ivy Audio / Simon Dalzell）
+     http://vis.versilstudios.net/vsco-community.html
+   If neither the line nor an unanswered request is acceptable, the strings have to go: they are only in
+   stems/strings_harp.wav, and the middle of the piece (3 to 8.6 s) would have to be balanced again without
+   them. The other library has no bowed string sections to replace them with.
+
+3. The same Readme asks not to sell the samples directly. The film does not do that. The stems should stay
+   working files and not be offered for download.
+
+4. Not used: the Salamander Grand Piano. Its licence file says CC BY 3.0, which would have required a visible
+   credit.
+
+
+WHAT IS HEARD, AND WHERE IT COMES FROM
+
+A. Versilian Community Sample Library (VCSL), Versilian Studios LLC           43 recordings
+   Piano (grand piano), harp, hand chime; ocean drum and large shaker (as leaves, grass, petals and feather rustle)
+   Source:   https://github.com/sgossner/VCSL   commit 7f9e4b50cf48d03092cbcb8091c77bc67cd81409
+   Licence:  CC0 1.0 Universal (file LICENSE)
+   Credit:   none required, none asked for. The README says: "This collection is under a Creative Commons 0
+             license. Essentially it's Public Domain- you can do whatever you want with these sounds (even make
+             commercial software), no royalties, no credit, no special terms."
+
+B. VS Chamber Orchestra: Community Edition (VSCO 2 CE), Versilian Studios LLC           18 recordings
+   Violins, violas, cellos, double bass
+   Recorded by Sam Gossner and Simon Dalzell; samples cut by Elan Hickler / Soundemote (README.md)
+   Source:   https://github.com/sgossner/VSCO-2-CE   commit 52ceb8232052f43e60090dbdccc6eff7d0252ac2
+   Licence:  CC0 1.0 Universal (file LICENSE)
+   Credit:   not required by the licence, asked for in Readme.txt (June 29th, 2016). The section in full:
+             "You are permitted to use these samples for ANY purpose. We ask that you do not sell the samples
+             directly, and encourage you to keep any work done on improving the sample set open and public.
+             Please provide credit to Versilian Studios/Sam Gossner, and/or Ivy Audio/Simon Dalzell where
+             applicable, and link to the VSCO: CE homepage."
+
+C. Made for this film, from nothing else
+   Melody, harmony and arrangement; the hall (calculated); wind, wing beats, the pass overhead, the deep pulses
+   and the touch of the falling feather (shaped noise and sine tones). The leaves, grass, petals and feather
+   rustle that are mixed with them are the ocean drum and the shaker of A. No voice, no birdsong, no loops, no
+   generation service, nothing from the site's earlier films or music.
+
+What was done to the recordings: single notes were cut out, retuned and transposed (piano -1 to +2 semitones,
+harp -2 to +1, strings -3 to +2, hand chime -1 to +6), equalised, shaped in loudness, placed in the calculated
+hall and mixed. The beating between the strings of single piano notes was softened.
+
+How this was checked: the licence files, both READMEs and Readme.txt were read at the commits named above. No
+folder that was used has a licence or credit note of its own (the only text file there, NORMALIZED.txt, is about
+recording levels), and none of the 61 recordings contains a copyright or credit text.
+Not checked: the library's homepage and the history of the two files on GitHub could not be opened from here. So it
+is not known whether the request for credit is older or newer than the CC0 file.
+This is a reading of the texts, not legal advice.
+
+
+THE RECORDINGS
+
+A. VCSL, folder samples/vcsl/
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_A4_mf1.wav
+      heard as: harp A4, harp G4
+      sha256 3665f3975cad4a33f46784aa4f896f4b4319ba2b7831e892d975bc38c9f09f23  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_A6_mf1.wav
+      heard as: harp A6
+      sha256 4605355d22fae6f58190bf0d033d2ebdd745d63e2e43204d6f41ad27e4f09af0  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_B3_mf1.wav
+      heard as: harp A3
+      sha256 f6f71be8c640822ef48a448b245585659acdfcc7ed5774e10f37be2fc02fcab4  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_B5_mf1.wav
+      heard as: harp A5, harp B5
+      sha256 f2757b674c6b7301bed52e17a1ae3e3d34d628b3f7edc5773ebb25798d2541f7  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_B6_mf1.wav
+      heard as: harp B6
+      sha256 720e56b99f84d4ef1b9bc8cd3c217170320f523edb68488af3da76d2217e16f7  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_C5_mf1.wav
+      heard as: harp B4
+      sha256 7c8b862f6fd3f1442ed87537af976d84bda8c05a5b4900e8907d570b5202a517  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_D4_mf1.wav
+      heard as: harp D4
+      sha256 ebfde8aab4411019e37e3426f4dd88d6a52a38c2d0261d7f10ec63d8ff584dc7  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_D6_mf1.wav
+      heard as: harp D6
+      sha256 b040b61fb279efa1a9b9c60dcbd8626a37f57ffb30f3b50747a2123ee4db5bd2  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_E3_mf1.wav
+      heard as: harp D3
+      sha256 aafa9d41ec0f77da8f2891055af8b3f9557e0ba1f1df93d53ae6e1fda07afae5  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_E5_mf1.wav
+      heard as: harp D5, harp E5
+      sha256 95dd9ddb0bd15bee7687906e00f25aafcaa43020cc9501f0e8b6cabf0e9a53ec  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_F4_mf1.wav
+      heard as: harp E4, harp F#4
+      sha256 db27ebbb37334c10e06f2ae63f4d9ff555e4d11704fcc6f0bcf503863867e577  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_F6_mf1.wav
+      heard as: harp E6, harp F#6
+      sha256 7cf4c012542df737be39900af262fdd980681956e734f43af106718184f34213  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_F7_p1.wav
+      heard as: harp F#7
+      sha256 99b247290c6b9ee1234de0e5b8a40b6dfbc89b5bcfde84f20903e0dbb515fbed  (whole file)
+  Chordophones/Composite Chordophones/Concert Harp/KSHarp_G5_mf1.wav
+      heard as: harp F#5
+      sha256 f2004dfc617997fbabc6f849add2af06f4f859361c44a8fca0f993dc7f999540  (whole file)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_A#2_vl2_rr1.wav
+      heard as: piano A2
+      sha256 836c4dd07002c13ae559525721c9b47adb81ced437df4bbd646aa5f03d3e411a  (first 6.76 s of 26.36 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_A#3_vl2_rr1.wav
+      heard as: piano A3, piano B3
+      sha256 91c11dba9f1d3b5d09fc6a1faeb68c1f56684ec16fc856d84bf9aeba6c704c61  (first 6.76 s of 24.05 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_A#4_vl2_rr1.wav
+      heard as: piano B4
+      sha256 f88f89cd5a3aef2a306c8fee2d67bff3cd97b3592ea3ace0626c6feab68e0411  (first 7.63 s of 21.30 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_A#4_vl3_rr1.wav
+      heard as: piano A4
+      sha256 822735d6f7a83041f26f1a45b417edeca8f23de68932bc1aba44b1e71b7d3c19  (first 6.76 s of 24.82 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_A#5_vl2_rr1.wav
+      heard as: piano B5
+      sha256 da01240fb17f3653e38fa1acd73d325f5ef358ef40086a9b8fa0493b81dce392  (first 6.76 s of 15.80 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_A#5_vl3_rr1.wav
+      heard as: piano A5, piano B5
+      sha256 4007fa8784b0fd5a0bcc8139d32afdbd3427bc5bc0a3ea968da884a315a06c49  (first 6.76 s of 14.42 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_C5_vl2_rr1.wav
+      heard as: piano B4
+      sha256 b27b08de61048199ad23e8045d758f11f0dd04873654185ca5eba0ae289448ce  (first 7.63 s of 23.64 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_C5_vl3_rr1.wav
+      heard as: piano B4
+      sha256 8fe3934897d410986e460723ec85859a02a3ae8eaa78173280ab0141611ed6e7  (first 6.76 s of 28.87 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_D2_vl2_rr1.wav
+      heard as: piano D2
+      sha256 304421c680ab86146c206a9bee88df140c324197fe0f42c816d7be894308cbc3  (first 6.76 s of 34.96 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_D3_vl2_rr1.wav
+      heard as: piano D3
+      sha256 6578845ddd56ddb2982ecf6024f6f12956a53e416547acc9f4ee285b2b0860f9  (first 6.76 s of 31.57 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_D4_vl2_rr1.wav
+      heard as: piano D4
+      sha256 f393a25bf453596ebf06c71f01578c810e520d55d5b0b495de40f00858479511  (first 6.76 s of 28.98 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_D5_vl2_rr1.wav
+      heard as: piano D5
+      sha256 7adf9782860e717cb00bbc587727e8824139da2769d307d898db18a0a8fee020  (first 6.76 s of 21.31 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_E4_vl2_rr1.wav
+      heard as: piano E4
+      sha256 5f67a30325b3dc46123abc024616f4bc7f3e9b78e2a12112b2ca19f7c7dfa7e3  (whole file)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_E5_vl2_rr1.wav
+      heard as: piano E5
+      sha256 3842fbba6d422f21335fa44baf5bc9e3ee2f12b5e92f5d7d81fe27091fc6e58c  (first 7.63 s of 19.10 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_E5_vl3_rr1.wav
+      heard as: piano E5, piano F#5
+      sha256 f4bb3e06ea5cce0f6d04d5dc646421d8aea55ff84e5e99a7c7d4ab964e9aba62  (first 6.76 s of 19.20 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_E6_vl2_rr1.wav
+      heard as: piano E6, piano F#6
+      sha256 ad4224081f98c86d1a2f68927918a5dd4073ecf0bff82ac59eaa346a63d4ed41  (first 6.76 s of 8.75 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_E6_vl3_rr1.wav
+      heard as: piano E6, piano F#6
+      sha256 84c0e71ae7600fec48563d80c8ed53c9ba045df77afa3185fdc9aedc7e9ef46e  (first 6.76 s of 11.11 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_F#2_vl3_rr1.wav
+      heard as: piano F#2
+      sha256 34f9334fab4ed5a872ff1ce043cb9ed7c4e75b50f3cbc136058dff8cb0c379f4  (first 6.76 s of 36.20 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_F#4_vl2_rr1.wav
+      heard as: piano F#4, piano G4
+      sha256 93ef09d08d215c37837eefcd5bf1a25119ae97e506738b0d91cb27d1b83a03fb  (first 6.76 s of 25.79 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_G#1_vl3_rr1.wav
+      heard as: piano A1
+      sha256 8bf0aa9a739cf60bcfc743acfb20873788cd1ed3e77e8a64ab24bed171919708  (first 6.76 s of 35.72 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_G#2_vl3_rr1.wav
+      heard as: piano A2, piano G2
+      sha256 ff9c8dd3b4c7237376ee229e983925d4ea179d54dda33b431584d7897986076c  (first 6.76 s of 33.52 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_G#3_vl2_rr1.wav
+      heard as: piano G3
+      sha256 82f30b6f22a7e1c3ef745ab66a939c6098b8e5991a5c0e0e0315133f38fea587  (first 6.76 s of 24.12 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_G#4_vl2_rr1.wav
+      heard as: piano A4, piano G4
+      sha256 3ea6cfd401a8fb0469796e622cb7a5df29e231bf320512093f143d626c4e1859  (first 6.76 s of 19.37 s)
+  Chordophones/Zithers/Grand Piano, Steinway B/Sus/JHPiano_Sus_Close_G#6_vl2_rr1.wav
+      heard as: piano A6
+      sha256 2b3f7e183f44916ded264ed5e1b72e4eedcf7b17231cb218e92f36d597f8a473  (first 6.76 s of 8.67 s)
+  Idiophones/Struck Idiophones/Hand Chimes/sus_A#5_r01_main.wav
+      heard as: high bell A6
+      sha256 3713c13b8c17f63d482ec9f997aba7f61175cb9e884afe5a6c14beb93a42fb25  (whole file)
+  Idiophones/Struck Idiophones/Hand Chimes/sus_C6_r01_main.wav
+      heard as: high bell B6, high bell E7, high bell F#7
+      sha256 202a0c95519668c7afb72835c5fd3a9a80805ba3cc9ea8bfc2f40a48d05b0283  (whole file)
+  Idiophones/Struck Idiophones/Shaker, Large/LShaker_Shake1D_rr2_Mid.wav
+      heard as: feather rustle
+      sha256 e83a95d7f1f493246afc77c2709d8093112342486efa92150e6fcf0a345871cb  (whole file)
+  Membranophones/Other Membranophones/Ocean Drum/OceanDrum_Sus_1_Mid.wav
+      heard as: leaves in the wind
+      sha256 ecb2134b5a34c2d7f064cc7c81e7f76e829ef981bd6ece53816536e352dcda2b  (whole file)
+  Membranophones/Other Membranophones/Ocean Drum/OceanDrum_Sus_3_Mid.wav
+      heard as: grass and petals, great wings, feathers
+      sha256 a9a6aba622103ab937dd7f813e56bc40b6734cafa89264daf21e0b3a72db255d  (whole file)
+
+B. VSCO 2 CE, folder samples/vsco/
+  Strings/Cello Section/susvib/susvib_A2_v1_1.wav
+      heard as: cellos G3
+      sha256 c97a003184fdcb153d6b6c0bae8d82a90592a1b04b06bd7caaeda8b9776d5284  (first 8.83 s of 8.83 s)
+  Strings/Cello Section/susvib/susvib_A2_v3_1.wav
+      heard as: cellos F#3
+      sha256 7b6d896382450c7b8389092a558c79a6f698a1dbc006fecfa367b6df6f0f7cd1  (first 9.81 s of 11.65 s)
+  Strings/Cello Section/susvib/susvib_B1_v3_1.wav
+      heard as: cellos A2
+      sha256 bb73de511c6d987941474b5de7a08e45b45e0561e663ef9504fed1001dcfaf2d  (first 9.81 s of 12.75 s)
+  Strings/Cello Section/susvib/susvib_D2_v1_1.wav
+      heard as: cellos D3
+      sha256 e8640dec9febc6e39fcf06b19d2c95a85d5ff8c38f13c9879e69f551eaf38ab8  (first 9.64 s of 9.64 s)
+  Strings/Cello Section/susvib/susvib_D2_v3_1.wav
+      heard as: cellos D3
+      sha256 4f710cb724e96923e10e9851341d407608bf26264896dba10956d176814b80d7  (first 9.81 s of 12.44 s)
+  Strings/Cello Section/susvib/susvib_G1_v3_1.wav
+      heard as: cellos F#2, cellos G2
+      sha256 1690b6fb0573c4595bffa451399cf3e4e3ded03cfc97e8fc96d0914accd01a1a  (first 9.81 s of 12.74 s)
+  Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_A#0_v1_rr1.wav
+      heard as: double bass A1
+      sha256 d1f39fd1cce09e1fcc320b0b400f7e6ecb6c227acc4f47beba9715f48c310ce8  (first 7.58 s of 7.58 s)
+  Strings/Viola Section/susvib/ViolaEns_susvib_B2_v2_1.wav
+      heard as: violas B3
+      sha256 fb12a2515f8937df26914372f5106c8f3b8ee62df9ff002911684556a0c2639e  (first 9.81 s of 12.35 s)
+  Strings/Viola Section/susvib/ViolaEns_susvib_D3_v2_1.wav
+      heard as: violas D4
+      sha256 f941028c5d5e854b4391669056f0f639799f80ac7c8da3939c7788b1a394d16c  (whole file)
+  Strings/Viola Section/susvib/ViolaEns_susvib_G2_v1_1.wav
+      heard as: violas A3
+      sha256 557c2e033951015c30765bf18266bce0dd0412e3ca646dd1a225c32422c60662  (first 7.56 s of 7.56 s)
+  Strings/Viola Section/susvib/ViolaEns_susvib_G2_v2_1.wav
+      heard as: violas A3
+      sha256 a19bd8d3f92fdd6c30049fe42b86fdc380fd854e7a05e6f65cf2021175620117  (first 9.81 s of 13.75 s)
+  Strings/Violin Section/susVib/VlnEns_susVib_A3_v2.wav
+      heard as: violins A4, violins B4
+      sha256 3fc4a9e22037643fce11e755da72c61c664893f83e637c24a7b5c2d3824ab986  (first 9.48 s of 9.48 s)
+  Strings/Violin Section/susVib/VlnEns_susVib_C4_v1.wav
+      heard as: violins C#5
+      sha256 c07edd5b2119fa1da2207aba996961b50dd616f69bbcf2300ab271bc6c16239f  (whole file)
+  Strings/Violin Section/susVib/VlnEns_susVib_C4_v2.wav
+      heard as: violins B4, violins D5
+      sha256 5857387b40c412f756ef281c1171247664432a4e5078c98142d595d15cd92ef9  (first 11.44 s of 11.44 s)
+  Strings/Violin Section/susVib/VlnEns_susVib_E4_v2.wav
+      heard as: violins E5
+      sha256 030c09a631ebbc7304fc0b47bb5c346cd646e7451d9fdc531870f2534c60d9e9  (whole file)
+  Strings/Violin Section/susVib/VlnEns_susVib_F#3_v1.wav
+      heard as: violins E4
+      sha256 8dc13d197373f0d1fe1b0744de57796800bde372906d3667398c55d473a383ea  (first 8.99 s of 8.99 s)
+  Strings/Violin Section/susVib/VlnEns_susVib_F#3_v2.wav
+      heard as: violins F#4, violins G4
+      sha256 d7bc6b4c259b9543de4fe66228ee107205b8f539c8d7c1de71f5781d45a14fc7  (first 9.75 s of 9.75 s)
+  Strings/Violin Section/susVib/VlnEns_susVib_G4_v2.wav
+      heard as: violins F#5
+      sha256 a1d6d5a0397541692e2f88a0cd9820eabe90407784ee631aa3bfa74772637a65  (first 12.19 s of 12.19 s)
+
+
+THE LICENCE TEXT (file LICENSE of VCSL, word for word; the file of VSCO 2 CE is the same text without the
+introductory paragraph and with a link to http://creativecommons.org/publicdomain/zero/1.0/ at the end)
+
+Creative Commons Legal Code
+
+CC0 1.0 Universal
+
+    CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT PROVIDE
+    LEGAL SERVICES. DISTRIBUTION OF THIS DOCUMENT DOES NOT CREATE AN
+    ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES THIS
+    INFORMATION ON AN "AS-IS" BASIS. CREATIVE COMMONS MAKES NO WARRANTIES
+    REGARDING THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS
+    PROVIDED HEREUNDER, AND DISCLAIMS LIABILITY FOR DAMAGES RESULTING FROM
+    THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED
+    HEREUNDER.
+
+Statement of Purpose
+
+The laws of most jurisdictions throughout the world automatically confer
+exclusive Copyright and Related Rights (defined below) upon the creator
+and subsequent owner(s) (each and all, an "owner") of an original work of
+authorship and/or a database (each, a "Work").
+
+Certain owners wish to permanently relinquish those rights to a Work for
+the purpose of contributing to a commons of creative, cultural and
+scientific works ("Commons") that the public can reliably and without fear
+of later claims of infringement build upon, modify, incorporate in other
+works, reuse and redistribute as freely as possible in any form whatsoever
+and for any purposes, including without limitation commercial purposes.
+These owners may contribute to the Commons to promote the ideal of a free
+culture and the further production of creative, cultural and scientific
+works, or to gain reputation or greater distribution for their Work in
+part through the use and efforts of others.
+
+For these and/or other purposes and motivations, and without any
+expectation of additional consideration or compensation, the person
+associating CC0 with a Work (the "Affirmer"), to the extent that he or she
+is an owner of Copyright and Related Rights in the Work, voluntarily
+elects to apply CC0 to the Work and publicly distribute the Work under its
+terms, with knowledge of his or her Copyright and Related Rights in the
+Work and the meaning and intended legal effect of CC0 on those rights.
+
+1. Copyright and Related Rights. A Work made available under CC0 may be
+protected by copyright and related or neighboring rights ("Copyright and
+Related Rights"). Copyright and Related Rights include, but are not
+limited to, the following:
+
+  i. the right to reproduce, adapt, distribute, perform, display,
+     communicate, and translate a Work;
+ ii. moral rights retained by the original author(s) and/or performer(s);
+iii. publicity and privacy rights pertaining to a person's image or
+     likeness depicted in a Work;
+ iv. rights protecting against unfair competition in regards to a Work,
+     subject to the limitations in paragraph 4(a), below;
+  v. rights protecting the extraction, dissemination, use and reuse of data
+     in a Work;
+ vi. database rights (such as those arising under Directive 96/9/EC of the
+     European Parliament and of the Council of 11 March 1996 on the legal
+     protection of databases, and under any national implementation
+     thereof, including any amended or successor version of such
+     directive); and
+vii. other similar, equivalent or corresponding rights throughout the
+     world based on applicable law or treaty, and any national
+     implementations thereof.
+
+2. Waiver. To the greatest extent permitted by, but not in contravention
+of, applicable law, Affirmer hereby overtly, fully, permanently,
+irrevocably and unconditionally waives, abandons, and surrenders all of
+Affirmer's Copyright and Related Rights and associated claims and causes
+of action, whether now known or unknown (including existing as well as
+future claims and causes of action), in the Work (i) in all territories
+worldwide, (ii) for the maximum duration provided by applicable law or
+treaty (including future time extensions), (iii) in any current or future
+medium and for any number of copies, and (iv) for any purpose whatsoever,
+including without limitation commercial, advertising or promotional
+purposes (the "Waiver"). Affirmer makes the Waiver for the benefit of each
+member of the public at large and to the detriment of Affirmer's heirs and
+successors, fully intending that such Waiver shall not be subject to
+revocation, rescission, cancellation, termination, or any other legal or
+equitable action to disrupt the quiet enjoyment of the Work by the public
+as contemplated by Affirmer's express Statement of Purpose.
+
+3. Public License Fallback. Should any part of the Waiver for any reason
+be judged legally invalid or ineffective under applicable law, then the
+Waiver shall be preserved to the maximum extent permitted taking into
+account Affirmer's express Statement of Purpose. In addition, to the
+extent the Waiver is so judged Affirmer hereby grants to each affected
+person a royalty-free, non transferable, non sublicensable, non exclusive,
+irrevocable and unconditional license to exercise Affirmer's Copyright and
+Related Rights in the Work (i) in all territories worldwide, (ii) for the
+maximum duration provided by applicable law or treaty (including future
+time extensions), (iii) in any current or future medium and for any number
+of copies, and (iv) for any purpose whatsoever, including without
+limitation commercial, advertising or promotional purposes (the
+"License"). The License shall be deemed effective as of the date CC0 was
+applied by Affirmer to the Work. Should any part of the License for any
+reason be judged legally invalid or ineffective under applicable law, such
+partial invalidity or ineffectiveness shall not invalidate the remainder
+of the License, and in such case Affirmer hereby affirms that he or she
+will not (i) exercise any of his or her remaining Copyright and Related
+Rights in the Work or (ii) assert any associated claims and causes of
+action with respect to the Work, in either case contrary to Affirmer's
+express Statement of Purpose.
+
+4. Limitations and Disclaimers.
+
+ a. No trademark or patent rights held by Affirmer are waived, abandoned,
+    surrendered, licensed or otherwise affected by this document.
+ b. Affirmer offers the Work as-is and makes no representations or
+    warranties of any kind concerning the Work, express, implied,
+    statutory or otherwise, including without limitation warranties of
+    title, merchantability, fitness for a particular purpose, non
+    infringement, or the absence of latent or other defects, accuracy, or
+    the present or absence of errors, whether or not discoverable, all to
+    the greatest extent permissible under applicable law.
+ c. Affirmer disclaims responsibility for clearing rights of other persons
+    that may apply to the Work or any use thereof, including without
+    limitation any person's Copyright and Related Rights in the Work.
+    Further, Affirmer disclaims responsibility for obtaining any necessary
+    consents, permissions or other rights required for any use of the
+    Work.
+ d. Affirmer understands and acknowledges that Creative Commons is not a
+    party to this document and has no duty or obligation with respect to
+    this CC0 or use of the Work.

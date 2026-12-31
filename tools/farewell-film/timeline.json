@@ -1,0 +1,32 @@
+{
+  "fps": 30, "frames": 450, "seconds": 15.0,
+  "_about": "Art px = garden painting in 1024x1536 coordinates. Camera keys: [t, centre x, centre y, window width]; interpolate with a smooth monotone curve (no overshoot, no corner in the speed).",
+  "camera": {
+    "wide": [[0.0, 512, 1000, 980], [3.2, 512, 985, 905], [4.2, 512, 975, 900], [6.2, 505, 322, 996], [8.8, 505, 316, 990], [9.6, 505, 316, 985], [12.4, 520, 972, 778], [13.2, 532, 1066, 700], [15.0, 541, 1092, 654]],
+    "tall": [[0.0, 512, 880, 640], [3.2, 512, 890, 592], [4.2, 512, 885, 590], [6.2, 440, 612, 604], [8.8, 440, 606, 600], [9.6, 440, 604, 598], [12.4, 510, 985, 510], [13.2, 535, 1042, 470], [15.0, 540, 1056, 448]]
+  },
+  "front": {
+    "_about": "The illustrated dragon seen from the front. x, y = middle of the chest marks in art px; scale = art px per pixel of the 1351 px wide art (0.34 = 460 art px wide).",
+    "from": 0.0, "to": 5.6,
+    "path": [[0.0, 505, 985, 0.340], [3.2, 505, 985, 0.340], [3.75, 505, 1012, 0.345], [4.4, 503, 872, 0.36], [4.95, 495, 560, 0.42], [5.5, 470, 60, 0.56]],
+    "bob": 8,
+    "ground": [505, 1182],
+    "soft_beats": [0.35, 1.45, 2.55], "strong_beats": [3.9, 4.65],
+    "wave": [0.45, 1.95], "chest_glints": {"coin": 0.90, "book": 1.40, "heart": 1.90, "star": 2.40},
+    "mouth_closes": [0.7, 1.2], "eyes_close": [2.15, 2.45], "bow": [2.2, 3.1], "eyes_open": [2.95, 3.25]
+  },
+  "back": {
+    "_about": "The dragon from behind, flying away. x, y = middle of the back between the wings; span = wing tip to wing tip in art px when the wings are spread.",
+    "from": 5.35, "to": 8.95,
+    "path": [[5.35, 345, -170, 760], [5.6, 322, -40, 600], [6.0, 296, 118, 420], [6.6, 296, 250, 290], [7.2, 332, 346, 200], [7.8, 400, 430, 128], [8.2, 468, 484, 80], [8.6, 545, 518, 40], [8.95, 606, 533, 12]],
+    "beats": [5.75, 6.75, 7.6], "glide_from": 8.1, "twinkle": [8.95, 607, 533],
+    "behind_leaves_from": 7.3
+  },
+  "feather": {
+    "_about": "x, y = middle of the feather in art px; length in art px. Turning points of the rocking are where the speed is lowest and the feather is level.",
+    "from": 9.4, "lands": 13.2,
+    "path": [[9.4, 470, -30], [10.05, 548, 150], [10.75, 452, 372], [11.45, 566, 628], [12.15, 486, 868], [12.8, 572, 1082], [13.2, 545, 1178]],
+    "turning_points": [10.05, 10.75, 11.45, 12.15, 12.8], "length": 98, "last_glint": [13.55, 14.2]
+  },
+  "fade": {"from": 14.25, "to": 15.0, "rgb": [7, 21, 15]}
+}

@@ -430,9 +430,7 @@ html.motion-reduced .echo-layer.is-welcoming { animation: none; }
   content: "";
   position: absolute;
   inset: -36px;
-  background: url('../scene7/assets/farewell-poster.webp') 50% 50% / cover no-repeat;
-  filter: blur(28px) brightness(0.62);
-  transform: scale(1.08);
+  background: #000;
 }
 .farewell-video-overlay video,
 .farewell-video-poster {
