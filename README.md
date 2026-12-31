@@ -23,7 +23,7 @@
 ## 2. 必要なもの
 
 - Node.js 22（`.node-version` に記載）と npm
-- 公開作業をする場合：Cloudflare アカウント（アカウント名 `Renovi.contact@gmail.com's Account`）
+- 公開作業をする場合：Cloudflare のアカウント（管理者のもの。アカウント名やメールアドレスは、ここには書かない）
 
 ---
 
