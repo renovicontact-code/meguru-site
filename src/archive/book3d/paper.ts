@@ -27,13 +27,13 @@ export function pageEdges(inks: InkBand[], worn: boolean): HTMLCanvasElement {
   const random = dice(7)
   context.fillStyle = worn ? '#c9ae7d' : '#f3e7ca'
   context.fillRect(0, 0, width, height)
-  // 色の筋：束の 7% から 93% まで。境は、紙 1 枚ぶんずつ少しずれる
+  // 色の筋：束の 10% から 90% まで（両はしの紙の色は、表紙の板のかげに入るぶん）。境は、紙 1 枚ぶんずつ少しずれる
   const total = inks.reduce((sum, ink) => sum + ink.share, 0)
   if (total > 0) {
-    let at = 0.07
+    let at = 0.1
     context.globalAlpha = worn ? 0.42 : 0.92
     for (const ink of inks) {
-      const next = at + (ink.share / total) * 0.86
+      const next = at + (ink.share / total) * 0.8
       context.fillStyle = ink.colour
       context.beginPath()
       const wander = (x: number, y: number) => x * width + Math.sin(y * 0.09 + x * 40) * 1.6 + Math.sin(y * 0.031 + x * 90) * 1.8

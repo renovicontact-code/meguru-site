@@ -44,7 +44,7 @@ export type SolidBook = {
 const DEEP = 0.23 * W      // 本の厚み
 const BOARD = 17           // 表紙の板の厚み
 const INSET = 18           // 板から、ページの束が引っこんでいるぶん（天・地）
-const INNER = 20           // 同じく小口
+const INNER = 10           // 同じく小口（深く引っこめると、置いた向きで表紙側の色が隠れて、4 色の割合が読めなくなる）
 const RAD = Math.PI / 180
 const smooth = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k) }
 
@@ -219,7 +219,7 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
   // ページの束
   const blockHalf = DEEP / 2 - BOARD - 0.6
   const blockRight = W - INNER - HINGE
-  const block = blockShape(bulge * 0.72, blockHalf, blockRight, 26, INSET)
+  const block = blockShape(bulge * 0.72, blockHalf, blockRight, 5, INSET)
   const edges = keep(paint(pageEdges(options.inks, worn)))
   const edgeMaterial = keep(new MeshStandardMaterial({ map: edges, bumpMap: edges, bumpScale: worn ? 5 : 3, roughness: 0.74 }))
   const pages = new Group()
