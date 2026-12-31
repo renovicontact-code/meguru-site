@@ -95,6 +95,8 @@
   let farewellVideoFinished = false
   let farewellFramePresented = false
   let farewellLoadTimer = 0
+  // 最後まで見たあと、映像の終わりの深い緑を残しておく時間（ミリ秒）
+  const FAREWELL_AFTERGLOW = 1300
   // いまの物語では、旅立ちの映像はシーン8で流れる。ここで使うのは、シーン8ができる前の記録の続きから開いたときだけ。
   // そのため、映像の場面に着いてから読み込む
   let farewellFilm = null
@@ -707,12 +709,16 @@
     farewellVideo.pause()
     hideFarewellLoading()
     farewellError.hidden = true
-    farewellOverlay.hidden = true
-    farewellOverlay.setAttribute('aria-hidden', 'true')
     scene.dataset.farewellVideo = 'complete'
     effectRunning = false
     transitioning = false
     departDragon(true, watched)
+  }
+
+  function closeFarewellVideo() {
+    farewellOverlay.hidden = true
+    farewellOverlay.setAttribute('aria-hidden', 'true')
+    farewellOverlay.classList.remove('is-arriving')
   }
 
   function goToScene8() {
@@ -745,6 +751,7 @@
           throw new Error('save')
         }
       } catch {
+        closeFarewellVideo()
         actionError.textContent = '保存できませんでした。もう一度お試しください。'
         return
       }
@@ -756,7 +763,19 @@
     writeProgress({ stage: 's10', lineIndex: 0 })
     departureAnimating = !watched
     effectRunning = !watched
-    renderStage()
+    if (!watched) {
+      closeFarewellVideo()
+      renderStage()
+      return
+    }
+    // 保存はもうすんでいる。映像の終わりの深い緑を、ひと呼吸だけ残してから、場面へ溶けるように戻る
+    transitioning = true
+    window.setTimeout(() => {
+      transitioning = false
+      renderStage()
+      farewellOverlay.classList.add('is-arriving')
+      window.setTimeout(closeFarewellVideo, window.MeguruMotion.reduced() ? 0 : 700)
+    }, FAREWELL_AFTERGLOW)
   }
 
   function returnHome() {

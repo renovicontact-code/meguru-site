@@ -94,6 +94,10 @@ def bake():
     m.legL=2.2*wander(22,.29)+spring(.034*vy*env,8.5,.42)+spring(-7.0*tr,14,.55); m.legR=2.2*wander(23,.25)+spring(-.036*vy*env,7.8,.42)+spring(6.0*tr,12.5,.55)
     m.footL=spring(-.16*d(gs(m.legL,.03)),11,.45)+3*np.sin(2*np.pi*(T/2.9+.2))*(1-strong)+spring(13*tr,11,.5); m.footR=spring(-.16*d(gs(m.legR,.03)),10,.45)+3*np.sin(2*np.pi*(T/3.3+.55))*(1-strong)-spring(12*tr,10,.5)
     m.drag=spring(-.050*vy*env,8,.5)+spring(np.clip(-m.sy*.022,0,20)*sm(3.75,4.0,T),10,.6)   # legs and tail stay behind, px
+    # ---- the crouch before the start (knees and feet drawn up, the body pressed together) and the long stretch of the two strong beats
+    cr=keys([(-2.1,0),(3.24,0),(3.66,1),(3.93,0),(6.7,0)],.035); sx=keys([(-2.1,0),(3.74,0),(4.03,1),(4.36,.12),(4.60,.10),(4.80,.75),(5.2,.4),(6.7,.4)],.04)
+    m.squash=m.squash-.055*cr+.045*sx; m.legL=m.legL+13*spring(cr,16,.8); m.legR=m.legR-11.7*spring(cr,15,.8)
+    m.footL=m.footL-24*spring(cr,14,.7); m.footR=m.footR+21.6*spring(cr,13,.7); m.drag=m.drag-34*spring(cr,18,.8)+26*spring(sx,14,.7)
     # ---- tail: a chain, every joint later than the one before
     J=12; tail=np.zeros((N,J)); inc=np.zeros(N)
     held=keys([(-2.1,0),(3.25,0),(3.70,1),(4.02,0),(6.7,0)],.05); push=np.tanh(vy/130)*env

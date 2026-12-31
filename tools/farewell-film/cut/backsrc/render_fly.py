@@ -4,7 +4,7 @@ cv2.setNumThreads(2); OUT = __import__('os').environ['FILM'] + '/cut/fly/'; thre
 F0, F1 = (int(sys.argv[3]), int(sys.argv[4])) if __name__ == '__main__' and len(sys.argv) > 4 else (161, 268)
 ppa_ = pchip([5.35, 5.60, 5.75, 5.85, 5.95, 6.05, 6.4, 6.6, 7.2, 7.8, 8.2, 8.6, 8.95], [1.2, 1.2, 1.35, 1.6, 1.9, 2.1, 2.25, 2.3, 2.5, 3.2, 4.4, 7.0, 16.0])
 spp_ = lambda t: int(np.interp(t, [5.35, 5.7, 5.95, 6.2, 6.5, 7.0, 7.6, 8.2, 8.95], [8, 9, 10, 11, 13, 14, 14, 20, 28]))
-soft_ = pchip([5.35, 5.60, 5.72, 5.82, 5.92, 6.05, 6.2, 9.0], [1.7, 1.6, 1.35, .95, .5, .15, 0, 0]); dim_ = lambda t: 1.0
+soft_ = pchip([5.35, 5.60, 5.72, 5.82, 5.92, 6.05, 6.2, 9.0], [1.7, 1.5, 1.10, .65, .30, .08, 0, 0]); dim_ = lambda t: 1.0
 def limit_(t, ppa, pad=120):
     """only what the two windows can see is rendered (the near end of the tail is metres outside), with room for the camera to be re-timed a little"""
     if t > 6.95: return None

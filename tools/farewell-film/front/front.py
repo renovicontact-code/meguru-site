@@ -314,10 +314,14 @@ class Front:
         self._edge(out,float(np.mean(q.s))*ppa/.34,mv)
         if glints: self._sparkle(out,t,X0,Y0,ppa,org,float(np.mean(q.s)))
         return out,org[0]+X0/ppa,org[1]+Y0/ppa
+    @staticmethod
+    def shutter(t):
+        """how long the film camera's shutter is open, in frames: half a frame while it stands; shorter from the strong beats on, when the eye travels up with the face, so that the last smile stays clear; longer again when only the tail is left"""
+        return .5-.28*float(ss(4.0,4.32,t))+.20*float(ss(5.30,5.50,t))
     def on_screen(self, t, fmt='wide', scale=1.0, **kw):
         """-> rgba, sx, sy: whole px of the picture of the film camera (1920x1080 or 1080x2160 times scale)"""
         import camera
-        ppa = float(camera.px_per_art(fmt,t))*scale; r,x0,y0 = self.frame(t,ppa,fmt=fmt,**kw); c = camera.window(fmt,t); return r,int(round((x0-c[0]+c[2]/2)*ppa)),int(round((y0-c[1]+c[3]/2)*ppa))
+        kw.setdefault('shutter',self.shutter(t)); ppa = float(camera.px_per_art(fmt,t))*scale; r,x0,y0 = self.frame(t,ppa,fmt=fmt,**kw); c = camera.window(fmt,t); return r,int(round((x0-c[0]+c[2]/2)*ppa)),int(round((y0-c[1]+c[3]/2)*ppa))
     def _edge(self, out, k, mv=0.):
         """evening sun on the outline that faces it (upper right)"""
         a = out[...,3]; d = EDGE['width']*k; b = cv2.warpAffine(cv2.GaussianBlur(a,(0,0),max(d*.45,.5)),np.array([[1,0,-d*.86],[0,1,d*.50]]),(a.shape[1],a.shape[0]),flags=cv2.INTER_LINEAR); e = np.clip(a-b,0,1)*EDGE['k']/(1+(mv/(k*16.))**2)      # what moves fast has no sharp line of light

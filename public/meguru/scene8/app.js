@@ -179,6 +179,8 @@
   let farewellDeparting = false
   let farewellLoadTimer = 0
   let farewellNoticeTimer = 0
+  // 最後まで見たあと、映像の終わりの深い緑を残しておく時間（ミリ秒）
+  const FAREWELL_AFTERGLOW = 1300
 
   function writeProgress(patch) {
     progress = { ...progress, ...patch, updatedAt: new Date().toISOString() }
@@ -1187,7 +1189,7 @@
     farewellError.hidden = true
     scene.dataset.farewellVideo = 'complete'
     if (watched) {
-      completeScene8()
+      completeScene8(true)
       return
     }
     closeFarewellVideo()
@@ -1196,7 +1198,8 @@
     beginDeparture()
   }
 
-  function completeScene8() {
+  // watched：旅立ちの映像を最後まで見たとき
+  function completeScene8(watched = false) {
     if (progress.completed) return
     const now = new Date().toISOString()
     if (!persistProgress({ ...progress, completed: true, completedAt: now, homeReturned: true, homeReturnedAt: now, updatedAt: now })) {
@@ -1213,7 +1216,8 @@
       actionError.textContent = '保存できませんでした。もう一度お試しください。'
       return
     }
-    window.location.assign((window.__SITE_ROOT__||'/'))
+    // 保存はもうすんでいる。映像の終わりの深い緑を、ひと呼吸だけ残してから、トップページへ移る
+    window.setTimeout(() => window.location.assign((window.__SITE_ROOT__||'/')), watched ? FAREWELL_AFTERGLOW : 0)
   }
 
   function performAction() {

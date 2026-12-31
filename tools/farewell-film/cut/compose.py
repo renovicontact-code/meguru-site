@@ -21,7 +21,8 @@ from frames import Frames
 from back_lib import Back
 from petals import Petals
 
-FPS = 30.; NEW = (167, 208)                                                  # frames of the flight that were made anew for the cut (cut/fly)
+FPS = 30.; NEW = (167, 268)                                                  # frames of the flight that were made anew for the cut (cut/fly); from 6.95 s on with the movement of back/
+HOLD = .28                                                                 # so many seconds later than the edges of the picture the light on the feather begins to go out
 LEAVES = 219                                                                # from here on the dragon is behind the leaves of the big tree
 DARK = np.array([(v / 255. / 12.92 if v / 255. <= .04045 else ((v / 255. + .055) / 1.055) ** 2.4) for v in camera.TIMELINE['fade']['rgb']], np.float32)
 ss = lambda a, b, x: (lambda q: q * q * (3 - 2 * q))(min(max((x - a) / (b - a), 0.), 1.))
@@ -33,7 +34,7 @@ class Flight(Back):
         super().__init__()
         for n in range(NEW[0], NEW[1] + 1):
             f = HERE + 'fly/%04d' % n
-            if os.path.exists(f + '.json') and os.path.exists(f + '.png'): self.fm[n] = dict(json.load(open(f + '.json')), file='../cut/fly/%04d.png' % n)
+            if os.path.exists(f + '.json') and os.path.exists(f + '.png'): m = self.fm.get(n, {}); self.fm[n] = dict(json.load(open(f + '.json')), file='../cut/fly/%04d.png' % n, **{k: m[k] for k in ('haze', 'opacity') if k in m})      # how she melts into the light: from back/
         for n in range(282, 360):                                             # the feather turns over a little later (cut/feather)
             f = HERE + 'feather/%04d' % n
             if os.path.exists(f + '.json') and os.path.exists(f + '.png'): self.em[n] = dict(json.load(open(f + '.json')), file='../cut/feather/%04d.png' % n)
@@ -55,8 +56,8 @@ def shutter(what, t):
 
 
 def grade_flight(t):
-    """close to us the colours of the front view; far away, against the light, more of the rainbow that shines through the feathers"""
-    q = ss(6.3, 7.6, t); return dict(k=1.0, sat=.66 + .16 * q, lift=.045 - .015 * q, a0=.034 + .008 * q, b0=.014 - .006 * q, glow=.45)
+    """close to us the colours of the front view; far away, against the light, a little darker and more of the rainbow that shines through the feathers, so that the white dragon can be followed to the end"""
+    q = ss(6.3, 7.2, t); f = ss(7.7, 8.45, t); return dict(k=1.0, sat=.66 + .28 * q + .06 * f, lift=.050 - .060 * q - .035 * f, a0=.036, b0=.012, glow=.45)
 
 
 def glide(kind):
@@ -135,10 +136,10 @@ class Film:
     def twinkle(self, img, t):
         """8.95 s: one tiny star where the dragon went.  The sky is almost white there, so the star first gathers the glow around it into gold; then its rays can be seen (broad enough to live through the compression)"""
         d = t - 8.95
-        if not -.12 < d < .58: return img
-        e = ss(-.12, .03, d) * (1 - ss(.07, .58, d)) ** 1.2; X, Y = camera.TIMELINE['back']['twinkle'][1:]; x, y = camera.to_screen(self.kind, t, X, Y, self.s); u = self.px * (1.45 if self.kind == 'tall' else 1.30); R = int(110 * u) + 3; cx, cy = int(np.floor(x)), int(np.floor(y)); gx, gy = np.arange(cx - R, cx + R + 1) + .5 - x, np.arange(cy - R, cy + R + 1)[:, None] + .5 - y; r2 = (gx ** 2 + gy ** 2) / (u * u)
+        if not -.12 < d < .66: return img
+        e = ss(-.12, .03, d) * (1 - ss(.12, .66, d)) ** 1.2; X, Y = camera.TIMELINE['back']['twinkle'][1:]; x, y = camera.to_screen(self.kind, t, X, Y, self.s); u = self.px * (1.80 if self.kind == 'tall' else 1.65); R = int(110 * u) + 3; cx, cy = int(np.floor(x)), int(np.floor(y)); gx, gy = np.arange(cx - R, cx + R + 1) + .5 - x, np.arange(cy - R, cy + R + 1)[:, None] + .5 - y; r2 = (gx ** 2 + gy ** 2) / (u * u)
         th = np.radians(3 + 20 * (d + .12)); c, s = np.cos(th), np.sin(th); p, q = (gx * c + gy * s) / u, (-gx * s + gy * c) / u; L = 13.0 + 9.0 * e; ray = lambda l, w, L_: np.clip(1 - np.abs(l) / (L_ * 1.55), 0, 1) ** 2.0 * np.exp(-.5 * (w / (.72 + 1.25 * np.exp(-np.abs(l) / (L_ * .30)))) ** 2)
-        gold = e * (.66 * np.exp(-r2 / (2 * 10.5 ** 2)) + .23 * np.exp(-r2 / (2 * 34. ** 2))); star = e * np.maximum(np.maximum(ray(q, p, L), .88 * ray(p, q, L * .78)), 1.0 * np.exp(-.5 * r2 / 2.2 ** 2))
+        gold = e * (.74 * np.exp(-r2 / (2 * 10.5 ** 2)) + .24 * np.exp(-r2 / (2 * 30. ** 2))); star = e * np.maximum(np.maximum(ray(q, p, L), .88 * ray(p, q, L * .78)), 1.0 * np.exp(-.5 * r2 / 2.2 ** 2))
         a, b, f, g = max(cx - R, 0), max(cy - R, 0), min(cx + R + 1, self.W), min(cy + R + 1, self.H); v = lambda k: k[b - cy + R:g - cy + R, a - cx + R:f - cx + R, None].astype(np.float32)
         img[b:g, a:f] *= 1 - v(gold) * np.array([.07, .66, .97], np.float32); img[b:g, a:f] += v(star) * np.array([1.3, 1.26, 1.14], np.float32); return img
 
@@ -152,9 +153,11 @@ class Film:
         v = (np.exp(-((along - u) / .10) ** 2) + .30 * np.exp(-((along - u) / .24) ** 2)) * e * k * al; c = c.copy(); c[..., :3] += v[..., None] * np.array([1.0, .92, .74], np.float32); return c, x, y
 
     def fade(self, img, t):
-        f = camera.TIMELINE['fade']; q = ss(f['from'], 449 / FPS, t)
-        if q <= 0: return img
-        g = (1 - q) ** 1.8; img *= g; img += DARK * (1 - g); return img
+        """the garden goes dark first, from its edges; the light on the feather goes out last, and the last frame is the dark green of the page"""
+        f = camera.TIMELINE['fade']; a = f['from']; z = 449 / FPS
+        if t <= a: return img
+        x, y = camera.to_screen(self.kind, t, 540, 1174, self.s); sx, sy = (430, 270) if self.kind == 'wide' else (380, 420); gx, gy = (np.arange(self.W, dtype=np.float32) + .5 - x) / (sx * self.px), (np.arange(self.H, dtype=np.float32) + .5 - y) / (sy * self.px)
+        d = a + HOLD * np.exp(-.5 * gy[:, None] ** 2) * np.exp(-.5 * gx[None, :] ** 2); q = np.clip((t - d) / (z - d), 0, 1); q = q * q * (3 - 2 * q); g = ((1 - q) ** 1.8)[..., None].astype(np.float32); img *= g; img += DARK * (1 - g); return img
 
     # ---- one frame ---------------------------------------------------------------------------------------------------
     def frame(self, n, parts=None):
