@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import './EchoBlink.css'
 
-// 相棒のまばたき。いつもの絵のすぐ後ろ（要素の並びで次）に置き、目を閉じた目もとだけの絵を、ほんの一瞬だけ重ねる。
+// 相棒のまばたき。いつもの絵（CompanionPicture.tsx）と同じボタンの中に置き、目を閉じた目もとだけの絵を、ほんの一瞬だけ重ねる。
 // 間隔は 4〜9 秒のあいだでばらばら、ときどき続けて 2 回。弱っているほど、ゆっくり閉じて、ゆっくり開く。
 // 絵が読めないとき・画面を見ていないとき・ふれて体が動いているあいだは、まばたきをしない。
 const WAIT = [4000, 9000]
@@ -32,9 +32,10 @@ export default function EchoBlink({ src, level }: { src: string; level: 1 | 2 | 
   useEffect(() => {
     const layer = layerRef.current
     const eyes = layer?.querySelector('img')
-    const body = layer?.previousElementSibling
     const button = layer?.parentElement
-    if (!layer || !eyes || !button || !(body instanceof HTMLImageElement) || typeof layer.animate !== 'function') return
+    if (!layer || !eyes || !button || typeof layer.animate !== 'function') return
+    // いま表に出ている、いつもの絵（表情やひとりの時間の絵のあいだは、なし）
+    const usualBody = () => button.querySelector<HTMLImageElement>(':scope > img:not(.is-behind, [data-face], [data-off-time])')
     let timer = 0
     let blinking: Animation | null = null
     let stopped = false
@@ -47,8 +48,9 @@ export default function EchoBlink({ src, level }: { src: string; level: 1 | 2 | 
     }
     const blink = (again: boolean) => {
       if (stopped) return
-      const moving = body.getAnimations().some((animation) => animation.playState === 'running')
-      if (document.hidden || moving || !eyes.naturalWidth || !body.complete || !body.naturalWidth) {
+      const body = usualBody()
+      const moving = body?.getAnimations().some((animation) => animation.playState === 'running')
+      if (document.hidden || !body || moving || !eyes.naturalWidth || !body.complete || !body.naturalWidth) {
         wait(WAIT)
         return
       }

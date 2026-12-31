@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CompanionArt } from '@/lib/companion-art'
+import { holdPicture } from '@/lib/held-picture'
 import { bookShadow, distances, drawShape, glowSprite, melted, raySprite, ringSprite, tinted } from './echoLight'
 import type { LightPose, ShapeCanvas } from './echoLight'
 import './echo-to-book.css'
@@ -37,7 +38,7 @@ const CLOSE = 420           // 目を閉じてから、光りはじめるまで
 const GATHER = 1150         // 光が集まる
 const MORPH = 900           // 光の形が本へうつる
 const AFTER = 1000          // 本になったあと、光の粒が散る
-const ART_WAIT = 3500       // 絵を待つ長さ（こえたら、本から始める）
+const ART_WAIT = 2500       // 本の用意ができたあと、まだ来ない絵を待つ長さ（こえたら、本から始める）
 const MOTES = [84, 70, 52, 38]        // 光の粒の数（生命力が低いほど、少ない）
 const SHINE = [1, 0.92, 0.8, 0.7]     // 光の強さ
 
@@ -68,7 +69,8 @@ export default function EchoToBook({ companion, book, pose, thickness, ready, re
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const echoRef = useRef<HTMLDivElement>(null)
-  const [art, setArt] = useState<{ image: HTMLImageElement; box: Body['box'] } | null>(null)
+  const [art, setArt] = useState<{ url: string; image: HTMLImageElement; box: Body['box'] } | null>(null)
+  const [shut, setShut] = useState<string | null>(null)       // 目を閉じた絵
   const [room, setRoom] = useState(0)
   const [step, setStep] = useState<'stand' | 'close' | 'light' | 'book'>('stand')
   const stepRef = useRef(step)
@@ -77,22 +79,27 @@ export default function EchoToBook({ companion, book, pose, thickness, ready, re
   useEffect(() => { calls.current = { onShown, onSound, onBook, onDone } })
   const go = useCallback((next: typeof step) => { stepRef.current = next; setStep(next) }, [])
 
-  // 相棒の絵（目を閉じた絵も）を読みこむ。間に合わなければ、本から始める
+  // 絵がないまま、本から始める
+  const gaveUpRef = useRef(false)
+  const giveUp = useCallback(() => {
+    if (gaveUpRef.current) return
+    gaveUpRef.current = true
+    calls.current.onBook()
+    calls.current.onDone()
+  }, [])
+  // 相棒の絵（目を閉じた絵も）を読んで、手もとに置く。画面にも、光の形にも、同じ絵を使う
   useEffect(() => {
     let live = true
-    const give = () => { if (!live) return; live = false; calls.current.onBook(); calls.current.onDone() }
-    const timer = window.setTimeout(give, ART_WAIT)
-    const image = new Image()
-    image.fetchPriority = 'high'
-    image.src = companion.src
-    if (companion.blink) new Image().src = companion.blink
-    image.decode().then(() => {
-      if (!live) return
-      window.clearTimeout(timer)
-      setArt({ image, box: bodyBox(image) })
-    }, give)
-    return () => { live = false; window.clearTimeout(timer) }
-  }, [companion.src, companion.blink])
+    if (companion.blink) holdPicture(companion.blink, 'high').then(({ url }) => { if (live) setShut(url) }, () => undefined)
+    holdPicture(companion.src, 'high').then(({ url, image }) => { if (live) setArt({ url, image, box: bodyBox(image) }) }, () => { if (live) giveUp() })
+    return () => { live = false }
+  }, [companion.src, companion.blink, giveUp])
+  // 絵がおくれているあいだは、本の用意ができるまで待つ（本のほうが先にできるほどおくれたら、本から始める）
+  useEffect(() => {
+    if (art || !ready) return
+    const timer = window.setTimeout(giveUp, ART_WAIT)
+    return () => window.clearTimeout(timer)
+  }, [art, ready, giveUp])
 
   useLayoutEffect(() => {
     const measure = () => setRoom(rootRef.current?.clientWidth ?? 0)
@@ -321,8 +328,8 @@ export default function EchoToBook({ companion, book, pose, thickness, ready, re
       {body && book && (
         <div ref={echoRef} className="eb-echo">
           <i className="eb-ground" style={{ left: book.x, top: book.y + book.height * 0.5, width: (body.box.right - body.box.x) * body.width * 0.92, height: book.height * 0.085 }} />
-          <img className="eb-body" src={companion.src} alt={companion.alt} draggable={false} style={frame ?? undefined} />
-          {companion.blink && <img className="eb-blink" src={companion.blink} alt="" draggable={false} style={frame ?? undefined} />}
+          <img className="eb-body" src={art?.url} alt={companion.alt} draggable={false} decoding="sync" style={frame ?? undefined} />
+          {shut && <img className="eb-blink" src={shut} alt="" draggable={false} decoding="sync" style={frame ?? undefined} />}
         </div>
       )}
       <canvas ref={canvasRef} className="eb-light" aria-hidden="true" />

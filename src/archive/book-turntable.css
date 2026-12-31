@@ -26,6 +26,8 @@
 
 /* 本の用意が長引いたときだけ、少したってから出す案内 */
 .bt-wait { position: fixed; z-index: 81; top: 50%; left: 0; right: 0; margin: 0; transform: translateY(-50%); text-align: center; color: rgba(242, 234, 210, 0.78); font: 500 14px/1.6 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif; letter-spacing: 0.08em; pointer-events: none; opacity: 0; animation: bt-fade 0.5s 0.9s ease forwards; }
+/* 相棒が立っているあいだは、その下に */
+.bt-wait.is-below { top: auto; bottom: calc(env(safe-area-inset-bottom) + 15%); transform: none; animation-delay: 0s; }
 .bt-wait.is-reduced { animation-duration: 0.01s; }
 
 /* 立体の本（WebGL）を描くところ */

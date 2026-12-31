@@ -12,17 +12,19 @@ import DragonVitalCard from './DragonVitalCard'
 import GardenTurtle from './GardenTurtle'
 import type { TurtleDay } from '../lib/garden-turtle'
 import DragonWhisper from './DragonWhisper'
+import CompanionPicture from './CompanionPicture'
+import type { CompanionLook } from './CompanionPicture'
 import EchoBlink from './EchoBlink'
 import type { GenreId, Memory } from '../lib/data'
 import type { EchoStage, FinancialEchoVitalityReaction, FinancialEchoVitalityStateId } from '../lib/echo'
 import { echoAppearance, echoGrowthLabel, echoName as getEchoName, financialEchoVitalityState, FIRST_ECHO_GROWTH_LABEL } from '../lib/echo'
 import type { EchoExpression, EchoRebelTypeId } from '../lib/echo-art'
-import { echoBlinkArt, echoExpressionArt, echoVitalityLevel, preloadEchoExpressions } from '../lib/echo-art'
+import { echoBlinkArt, echoExpressionArt, echoExpressionSrcs, echoVitalityLevel } from '../lib/echo-art'
 import { useEchoText } from '../lib/echo-name'
 import type { VitalityRise } from '../lib/echo-gifts'
 import { prepareGiftBinding } from '../lib/gift-binding'
 import type { SanctuaryTheme } from '../lib/sanctuary'
-import { dragonBlinkArt, dragonFaceArt, dragonVitalityAppearance, preloadDragonFaces } from '../lib/sanctuary'
+import { dragonBlinkArt, dragonFaceArt, dragonFaceSrcs, dragonVitalityAppearance } from '../lib/sanctuary'
 import type { DragonFace, DragonVitalityBand } from '../lib/sanctuary'
 import { playCompanionTouchSound, playPlaceMenuSound, playStoryBookTouchSound, playVitalityRiseSound, soundUnlocked } from '../lib/sound'
 import { endOffTime, offTimeArt, offTimeCompanion, openOffTime, SITE_REOPENED_EVENT } from '../lib/echo-off-time'
@@ -236,8 +238,6 @@ const ECHO_DRAGON_HEIGHT_RATIO = 0.5
 const ECHO_MIN_TOP = 96
 // ふれたときの表情（笑顔・考えている表情）を見せておく時間。そのあと、いつもの顔に戻す。
 const ECHO_FACE_MS = 3200
-// 読み込めなかった表情の絵（公開先にまだ無いときなど）。ふれるたびに読み直して絵がちらつかないようにする。
-const failedEchoFaceSrcs = new Set<string>()
 // どの画面でも、いちばん大きい段階（思春期）まで成長が見えるよう、この倍率まで入る大きさを上限にする。
 const ECHO_MAX_GROWTH = Math.max(...Object.values(ECHO_STAGE_GROWTH))
 // はじめのドラゴンの絵（1351×1164）は、芝生の枠の横幅いっぱいに置かれる。
@@ -593,9 +593,12 @@ function playCompanionTouch({ event, image, layer, tone, reduced }: {
         rotate: computed.rotate && computed.rotate !== 'none' ? computed.rotate : '0deg',
       }
     }
-    previous?.cancel()
-    const body = image.animate(frames, { duration: spec.duration })
-    companionBodyAnimations.set(image, body)
+    // はずんでいる途中で表情の絵に入れかわっても動きがとぎれないよう、重ねてある絵（CompanionPicture.tsx）を、みんな同じに動かす
+    const layers = image.parentElement ? [...image.parentElement.querySelectorAll<HTMLImageElement>(':scope > img')] : [image]
+    for (const picture of layers) {
+      companionBodyAnimations.get(picture)?.cancel()
+      companionBodyAnimations.set(picture, picture.animate(frames, { duration: spec.duration }))
+    }
   }
 
   // ふれた場所から広がる光の輪（中心のきらめき＋輪＋遅れて広がる淡い輪）。
@@ -1033,7 +1036,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const placeMenuTimer = useRef<number | null>(null)
   const lockedNoteTimer = useRef<number | null>(null)
   const placeMenuOpenRef = useRef(false)
-  const eggImgRef = useRef<HTMLImageElement | null>(null)
+  const companionImgRef = useRef<HTMLImageElement | null>(null)
   // ふれたときの光の演出を重ねる層（中身は playCompanionTouch が直接作る）
   const echoFxRef = useRef<HTMLSpanElement | null>(null)
   const dragonFxRef = useRef<HTMLSpanElement | null>(null)
@@ -1225,7 +1228,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       const rootBox = root.getBoundingClientRect()
       const buttonBox = button.getBoundingClientRect()
       // 絵は枠の中に contain で上下中央に置かれる。描かれている部分の上端と下端（足もと）の、枠の中での位置（割合）。
-      const image = eggImgRef.current
+      const image = companionImgRef.current
       // 表情の絵を見せている間は、直前にいつもの絵で測った位置を使う（測れていなければ、枠いっぱいとして扱う）
       const showingFace = Boolean(image?.dataset.face)
       const ink = image ? (showingFace ? lastBaseInk.current : measureArtInk(image)) : null
@@ -1369,7 +1372,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     setDragonInfoVisible(true)
     const warmth = eggWarmth(eggTouches.current)
     setEggLine(pickLine(`egg-${warmth}`, EGG_TAP_LINES[warmth]))
-    playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: 'egg', reduced })
+    playCompanionTouch({ event, image: companionImgRef.current, layer: echoFxRef.current, tone: 'egg', reduced })
     playCompanionTouchSound(soundOn, 'egg')
   }
 
@@ -1394,7 +1397,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     // ふれると、生命力がいくつでも（0％でも）名前と生命力のカードを出す。
     if (financialEcho) setDragonInfoVisible(true)
     // 生命力0の金融エコーは、弱ったドラゴンと同じ小さな身じろぎで応える。
-    playCompanionTouch({ event, image: eggImgRef.current, layer: echoFxRef.current, tone: financialEcho && financialVitality === 0 ? 'sleepy' : 'echo', reduced })
+    playCompanionTouch({ event, image: companionImgRef.current, layer: echoFxRef.current, tone: financialEcho && financialVitality === 0 ? 'sleepy' : 'echo', reduced })
     playCompanionTouchSound(soundOn, financialEcho && financialVitality === 0 ? 'sleepy' : 'echo', financialEcho ? financialVitality : undefined)
     const offLine = leaveOffTime()
     let spoken: string | null = null
@@ -1454,7 +1457,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     // 眠るように弱っているあいだは小さな身じろぎ、回復しはじめたら持ち上がって弾む反応にする。
     playCompanionTouch({
       event,
-      image: event.currentTarget.querySelector<HTMLImageElement>(':scope > img'),
+      image: companionImgRef.current,
       layer: dragonFxRef.current,
       tone: dragonVitality < 25 ? 'sleepy' : 'dragon',
       reduced,
@@ -1474,32 +1477,18 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   // 段階（幼児期・反抗期・思春期）× 形態・タイプ・資産 × 生命力4段階の絵を見せる。
   const currentEchoAppearance = echoAppearance(stage, form, { rebelType, asset: adolescentAsset, vitality: financialEcho ? artVitality : financialVitality })
   // ふれたときの表情の絵（生命力100％の姿だけ。生命力が上がる演出のあいだは、いつもの絵のまま）
-  const echoFaceCandidate = financialEcho && echoFace && risePhase === 'idle' && stage >= 1
+  const echoFaceArt = financialEcho && echoFace && risePhase === 'idle' && stage >= 1
     ? echoExpressionArt({ stage: stage as 1 | 2 | 3, form, rebelType, asset: adolescentAsset, vitality: artVitality }, echoFace)
     : null
-  // 一度読めなかった表情の絵は、次にふれたときも出そうとしない（いつもの絵のまま）
-  const echoFaceArt = echoFaceCandidate && !failedEchoFaceSrcs.has(echoFaceCandidate.src) ? echoFaceCandidate : null
-  const echoFaceStage = financialEcho && stage >= 1 ? stage as 1 | 2 | 3 : null
-  const echoFaceReady = echoFaceStage !== null && artVitality >= 76
-  // 元気いっぱいのあいだは、ふれた瞬間に表情が変わるよう、いまの姿の表情の絵を先に読み込んでおく
-  useEffect(() => {
-    if (!echoFaceReady || echoFaceStage === null) return
-    preloadEchoExpressions({ stage: echoFaceStage, form, rebelType, asset: adolescentAsset })
-  }, [echoFaceReady, echoFaceStage, form, rebelType, adolescentAsset])
   // STATUS は、ドラゴンのカードと同じく、姿が変わるときに新しい状態へ切り替える
   const echoVitalStatus = ECHO_VITAL_STATUS[financialEchoVitalityState(artVitality).id]
   const dragonAppearance = dragonVitalityAppearance(artVitality)
   const nextDragonAppearance = dragonVitalityAppearance(risePhase === 'before' || risePhase === 'rising' ? dragonVitality : Math.min(100, dragonVitality + 20))
-  // ふれたときの一言と、その表情の絵（読めなかった絵は出さず、いつもの絵のまま）
+  // ふれたときの一言と、その表情の絵
   const dragonLines = DRAGON_TOUCH_LINES[dragonAppearance.band]
   const dragonLine = dragonTouchCount < 0 ? null : dragonLines[dragonTouchCount % dragonLines.length]
   const dragonFace = dragonFaceOn && risePhase === 'idle' && dragonLine?.face ? dragonLine.face : null
-  const dragonFaceCandidate = dragonFace ? dragonFaceArt(dragonAppearance, dragonFace) : null
-  const shownDragonFace = dragonFaceCandidate && !failedEchoFaceSrcs.has(dragonFaceCandidate.src) ? dragonFaceCandidate : null
-  // いまの姿の表情の絵を、先に読み込んでおく
-  useEffect(() => {
-    if (weakDragonCompanion) preloadDragonFaces(artVitality)
-  }, [weakDragonCompanion, artVitality])
+  const shownDragonFace = dragonFace ? dragonFaceArt(dragonAppearance, dragonFace) : null
   // 「ひとりの時間」の絵。いつもの絵と同じ縦横の枠に、足もとをそろえて置いてある（読めなかったときは、いつもの絵）
   const offTimeCandidate = offTime && offTime.who === offCompanion && risePhase === 'idle' && !vitalityRise ? offTimeArt(offTime, artVitality) : null
   const shownOffTime = offTimeCandidate && offTimeCandidate.src !== failedOffTimeSrc ? offTimeCandidate : null
@@ -1510,8 +1499,6 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     ? echoBlinkArt({ stage: stage as 1 | 2 | 3, form, rebelType, asset: adolescentAsset, vitality: artVitality })
     : null
   const dragonBlink = usualShown && weakDragonCompanion && !shownDragonFace ? dragonBlinkArt(dragonAppearance) : null
-  const usualSrc = weakDragonCompanion ? dragonAppearance.src : currentEchoAppearance.src
-  const offTimeShown = Boolean(shownOffTime)
   // 横に長く寝そべっている絵は、画面の横幅に収まるところまで大きくする（足もとを中心に）
   const offTimeZoom: CSSProperties | undefined = shownOffTime?.zoom && echoSize
     ? { scale: String(Math.max(1, Math.min(shownOffTime.zoom.scale, (window.innerWidth - 16) / (echoSize * echoGrowth)))), transformOrigin: `50% ${shownOffTime.zoom.feet}%` }
@@ -1520,7 +1507,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const offTimeScale = offTimeZoom ? Number(offTimeZoom.scale) : 1
   const offTimeFeet = shownOffTime?.zoom?.feet ?? 100
   useLayoutEffect(() => {
-    const image = eggImgRef.current
+    const image = companionImgRef.current
     const button = echoButtonRef.current
     const ink = offTimeScale > 1 && image && button ? measureArtInk(image) : null
     if (!image || !button || !ink) {
@@ -1533,14 +1520,27 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     setOffTimeNameLift(Math.round((offTimeScale - 1) * shown * (button.offsetHeight * offTimeFeet / 100 - inkTop)))
   }, [offTimeScale, offTimeFeet, echoSize, echoGrowth, echoArtLoaded])
   const nameLift = echoNameLift + offTimeNameLift
-  // ふれた瞬間に切り替わるよう、いつもの絵を先に読み込んでおく
-  useEffect(() => {
-    if (!offTimeShown) return
-    const image = new Image()
-    image.src = usualSrc
-    void image.decode?.().catch(() => { /* 読めなくても、ふれたときに読み直す */ })
-  }, [offTimeShown, usualSrc])
   const dragonImageClass = dragonAppearance.band === '0-25' ? 'is-crouched' : 'is-vitality-recovering'
+  // 相棒の絵。いつもの姿と、いま見せたい姿（ひとりの時間・表情・いつもの姿）
+  const usualLook: CompanionLook = weakDragonCompanion
+    ? { src: dragonAppearance.src, alt: dragonAppearance.alt, className: `${dragonImageClass}${artVitality >= 100 ? ' is-recovered' : ''}` }
+    : { src: currentEchoAppearance.src, alt: echoText(currentEchoAppearance.alt), className: `habitat-echo-image${evolved ? '' : ' is-egg'}` }
+  const faceLook = weakDragonCompanion ? shownDragonFace && { art: shownDragonFace, face: dragonFace } : echoFaceArt && { art: echoFaceArt, face: echoFace }
+  const companionLook: CompanionLook = shownOffTime
+    ? { ...usualLook, src: shownOffTime.src, alt: weakDragonCompanion ? shownOffTime.alt : echoText(shownOffTime.alt), kind: 'off-time', style: offTimeZoom }
+    : faceLook
+      ? { ...usualLook, src: faceLook.art.src, alt: weakDragonCompanion ? faceLook.art.alt : echoText(faceLook.art.alt), kind: 'face', face: faceLook.face ?? undefined }
+      : usualLook
+  // ふれた瞬間に表情が変わるよう、また、生命力が上がりきった瞬間に姿が変わるよう、次に要る絵を先に読んでおく
+  const companionSpares = weakDragonCompanion
+    ? [...dragonFaceSrcs(dragonAppearance), nextDragonAppearance.src]
+    : financialEcho && stage >= 1
+      ? [
+          ...echoExpressionSrcs({ stage: stage as 1 | 2 | 3, form, rebelType, asset: adolescentAsset, vitality: artVitality }),
+          echoAppearance(stage, form, { rebelType, asset: adolescentAsset, vitality: financialVitality }).src,
+        ]
+      : []
+  const companionMissing = (look: CompanionLook) => { if (look.kind === 'off-time') setFailedOffTimeSrc(look.src) }
 
   // 学びのページを与えてすみかへ戻ったら、ロード画面が消えてから、エコーの生命力カードを開き、
   // 与える前の値から、いまの値まで生命力が上がっていく様子を見せる。
@@ -1568,9 +1568,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         later(90, () => {
           playCompanionTouch({
             event: { detail: 0, clientX: 0, clientY: 0 },
-            image: weakDragonCompanion
-              ? dragonButtonRef.current?.querySelector<HTMLImageElement>(':scope > img') ?? null
-              : eggImgRef.current,
+            image: companionImgRef.current,
             layer: weakDragonCompanion ? dragonFxRef.current : echoFxRef.current,
             tone: weakDragonCompanion ? 'dragon' : 'echo',
             reduced,
@@ -1620,14 +1618,6 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vitalityRise])
 
-  useEffect(() => {
-    if (!weakDragonCompanion || nextDragonAppearance.src === dragonAppearance.src) return
-    // 現在の表示を優先し、贈与後に必要になる次の姿だけを空き通信で先読みする。
-    const image = new Image()
-    image.decoding = 'async'
-    image.setAttribute('fetchpriority', 'low')
-    image.src = nextDragonAppearance.src
-  }, [weakDragonCompanion, dragonAppearance.src, nextDragonAppearance.src])
   const dragonAct2Href = weakDragonCompanion && dragonAct2Stage === 'complete'
     ? siteUrl('meguru/act2/index.html?resume=recovery')
     : siteUrl('meguru/act2/index.html')
@@ -1823,40 +1813,18 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                 aria-label={evolved ? echoText(`エコーにふれる。生命力${shownVitality}％`) : '卵にふれる'}
               >
                 {financialEcho && !reduced && risePhase === 'rising' && <VitalitySurge part="aura" />}
-                <img
-                  key={financialEcho ? currentEchoAppearance.src : 'egg'}
-                  ref={eggImgRef}
-                  className={`habitat-echo-image ${evolved ? '' : 'is-egg'}`}
-                  src={shownOffTime?.src ?? echoFaceArt?.src ?? currentEchoAppearance.src}
-                  alt={echoText(shownOffTime?.alt ?? echoFaceArt?.alt ?? currentEchoAppearance.alt)}
-                  draggable="false"
-                  data-vitality={financialEcho ? financialVitality : undefined}
-                  data-vitality-state={financialEcho ? vitalityState.id : undefined}
-                  data-face={!shownOffTime && echoFaceArt ? echoFace ?? undefined : undefined}
-                  data-off-time={shownOffTime ? '' : undefined}
-                  style={offTimeZoom}
-                  onLoad={evolved ? (event) => {
-                    // 表情の絵が読み込まれても、足もとはいつもの絵で測ったままにする
-                    if (event.currentTarget.dataset.face) return
-                    setEchoArtLoaded(event.currentTarget.currentSrc || event.currentTarget.src)
-                  } : undefined}
-                  onError={financialEcho ? (event) => {
-                    const image = event.currentTarget
-                    // 表情の絵が読めなかったときは、いつもの絵に戻す
-                    if (image.dataset.face) {
-                      const faceSrc = image.getAttribute('src')
-                      if (faceSrc) failedEchoFaceSrcs.add(faceSrc)
-                      setEchoFace(null)
-                      return
-                    }
-                    if (image.dataset.offTime !== undefined) {
-                      setFailedOffTimeSrc(shownOffTime?.src ?? null)
-                      return
-                    }
-                    // 生命力別画像が公開環境にまだ無い場合でも、いまの段階の姿（生命力100％）が消えないようにする。
-                    const fallback = echoAppearance(stage, form, { rebelType, asset: adolescentAsset }).src
-                    if (!image.src.endsWith(fallback)) image.src = fallback
-                  } : undefined}
+                <CompanionPicture
+                  look={companionLook}
+                  usual={usualLook}
+                  spares={companionSpares}
+                  // 生命力別の絵が読めないときも、いまの段階の姿（生命力100％）が消えないようにする
+                  fallbackSrc={financialEcho ? echoAppearance(stage, form, { rebelType, asset: adolescentAsset }).src : undefined}
+                  imageRef={companionImgRef}
+                  vitality={financialEcho ? financialVitality : undefined}
+                  vitalityState={financialEcho ? vitalityState.id : undefined}
+                  // 足もとは、いつもの絵で測ったままにする（表情の絵では測りなおさない）
+                  onShown={evolved ? (look) => { if (look.kind !== 'face') setEchoArtLoaded(look.src) } : undefined}
+                  onMissing={companionMissing}
                 />
                 {echoBlink && <EchoBlink src={echoBlink} level={blinkLevel} />}
                 <span className="companion-touch-fx" ref={echoFxRef} aria-hidden="true" />
@@ -1875,35 +1843,14 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                 aria-label={`エコー、生命力${shownVitality}％。触れて反応を見る`}
               >
                 {!reduced && risePhase === 'rising' && <VitalitySurge part="aura" />}
-                <img
-                  key={dragonAppearance.src}
-                  className={`${dragonImageClass}${artVitality >= 100 ? ' is-recovered' : ''}`}
-                  src={shownOffTime?.src ?? shownDragonFace?.src ?? dragonAppearance.src}
-                  alt={shownOffTime?.alt ?? shownDragonFace?.alt ?? dragonAppearance.alt}
-                  data-face={!shownOffTime && shownDragonFace ? dragonFace ?? undefined : undefined}
-                  data-off-time={shownOffTime ? '' : undefined}
-                  width={dragonAppearance.width}
-                  height={dragonAppearance.height}
-                  loading="eager"
-                  // 表情が切り替わる瞬間に、絵が一コマ消えてちらつかないようにする
-                  decoding="sync"
-                  fetchPriority="high"
-                  draggable="false"
-                  onError={(event) => {
-                    const image = event.currentTarget
-                    // 表情の絵が読めなかったときは、いつもの絵に戻す
-                    if (image.dataset.face) {
-                      const faceSrc = image.getAttribute('src')
-                      if (faceSrc) failedEchoFaceSrcs.add(faceSrc)
-                      setDragonFaceOn(false)
-                      return
-                    }
-                    if (image.dataset.offTime !== undefined) {
-                      setFailedOffTimeSrc(shownOffTime?.src ?? null)
-                      return
-                    }
-                    if (!image.src.endsWith(dragonAppearance.fallbackSrc)) image.src = dragonAppearance.fallbackSrc
-                  }}
+                <CompanionPicture
+                  look={companionLook}
+                  usual={usualLook}
+                  spares={companionSpares}
+                  fallbackSrc={dragonAppearance.fallbackSrc}
+                  imageRef={companionImgRef}
+                  size={dragonAppearance}
+                  onMissing={companionMissing}
                 />
                 {dragonBlink && <EchoBlink src={dragonBlink} level={blinkLevel} />}
                 <span className="companion-touch-fx" ref={dragonFxRef} aria-hidden="true" />

@@ -55,8 +55,8 @@ function silhouetteOf(image: HTMLImageElement): Silhouette | null {
 
 // 弱ったドラゴンがいないとき（卵・孵化したあとのエコー）は、すみかに立っているエコーの絵を測る。
 export function dragonImage(): HTMLImageElement | null {
-  const dragonImages = [...document.querySelectorAll<HTMLImageElement>('.habitat-weak-dragon > img')]
-  const images = dragonImages.length ? dragonImages : [...document.querySelectorAll<HTMLImageElement>('.habitat-echo-button .habitat-echo-image')]
+  const dragonImages = [...document.querySelectorAll<HTMLImageElement>('.habitat-weak-dragon > img:not(.is-behind)')]
+  const images = dragonImages.length ? dragonImages : [...document.querySelectorAll<HTMLImageElement>('.habitat-echo-button .habitat-echo-image:not(.is-behind)')]
   return images.find((image) => {
     const style = getComputedStyle(image)
     return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'
@@ -122,12 +122,16 @@ export function dragonGeometry(): DragonGeometry | null {
   }
 }
 
-// 絵がまだ読み込まれていないときは、読み込み後にもう一度置き直す。
+/** 相棒の絵が表に出て、描かれたとき（CompanionPicture.tsx が window に知らせる） */
+export const COMPANION_SHOWN_EVENT = 'meguru:companion-shown'
+
+// 絵がまだ読み込まれていないとき・表情の絵に入れかわるところなら、絵が出たあとに、もう一度置き直す。
 export function whenDragonImageReady(callback: () => void): () => void {
   const image = dragonImage()
-  if (!image || (image.complete && image.naturalWidth)) return () => {}
-  image.addEventListener('load', callback, { once: true })
-  return () => image.removeEventListener('load', callback)
+  const coming = document.querySelector('.habitat-echo-stage button > img[data-coming]')
+  if (!coming && (!image || (image.complete && image.naturalWidth))) return () => {}
+  window.addEventListener(COMPANION_SHOWN_EVENT, callback, { once: true })
+  return () => window.removeEventListener(COMPANION_SHOWN_EVENT, callback)
 }
 
 const toRect = (rect: DOMRect): Rect => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom })

@@ -8,3 +8,17 @@ https://:worker.:subdomain.workers.dev/*
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+
+# 絵とフォントは、10 分のあいだ、サーバーに聞かずに端末のものを使ってよい。
+# 何も書かないと「使うたびに、変わっていないか聞く」決まりになり、Safari は答えが来るまで絵を描かない
+# （電波が弱いと、エコーや表紙が消えて見える）。同じ名前で絵を差し替えたときは、遅くとも 10 分で新しい絵になる。
+/*.webp
+  Cache-Control: public, max-age=600
+/*.png
+  Cache-Control: public, max-age=600
+/*.jpg
+  Cache-Control: public, max-age=600
+/*.svg
+  Cache-Control: public, max-age=600
+/*.woff2
+  Cache-Control: public, max-age=600

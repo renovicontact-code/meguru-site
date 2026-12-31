@@ -108,15 +108,7 @@ export function dragonFaceArt(appearance: DragonVitalityAppearance, face: Dragon
   return { src: appearance.src.replace(/\.webp$/, `-${face}.webp`), alt: `${appearance.alt}（${DRAGON_FACE_LABELS[face]}）` }
 }
 
-// ふれた瞬間に表情が変わるよう、いまの姿の表情の絵を先に読み込む。
-export function preloadDragonFaces(vitality: number) {
-  if (typeof Image === 'undefined') return
-  const appearance = dragonVitalityAppearance(vitality)
-  for (const face of DRAGON_FACES[appearance.band]) {
-    const art = dragonFaceArt(appearance, face)
-    if (!art) continue
-    const image = new Image()
-    image.decoding = 'async'
-    image.src = art.src
-  }
+/** いまの姿の、表情の絵ぜんぶ（先に読んでおくため） */
+export function dragonFaceSrcs(appearance: DragonVitalityAppearance): string[] {
+  return DRAGON_FACES[appearance.band].flatMap((face) => dragonFaceArt(appearance, face)?.src ?? [])
 }

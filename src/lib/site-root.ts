@@ -15,7 +15,7 @@ function computeSiteRoot(): string {
 export const SITE_ROOT = computeSiteRoot()
 
 /** 'meguru/assets/x.webp' のようなサイト内パスを、現在の配置に合わせた URL にする */
-export const siteUrl = (sitePath = ''): string => SITE_ROOT + sitePath.replace(/^\/+/, '')
+export const siteUrl = (sitePath = ''): string => (sitePath.startsWith('blob:') ? sitePath : SITE_ROOT + sitePath.replace(/^\/+/, ''))
 
 /** React Router の basename（ドメイン直下なら '/'） */
 export function siteBasename(): string {

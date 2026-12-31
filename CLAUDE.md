@@ -12,3 +12,9 @@
 - 高さのある効果音は、周波数を必ず `tune()` に通してから鳴らす（トップページのアプリは `src/lib/sound-key.ts`、物語・動画サイトは `window.meguruSoundKey`）。すべる音は、行き着く高さを合わせる。空気・紙・水などの高さのない音には要らない。
 - BGM を足す・差し替えるときは、鳴らすところで `followBgm(audio)`（物語・動画サイトは `window.meguruSoundKey?.follow(audio)`）を呼び、`tools/sound-key/analyze.py` の `TRACKS` に書いて実行しなおす。
 - 録音ファイルの効果音を足すときは、はっきりした高さがないか確かめる。あるときは、BGM に合わせて `playbackRate` でずらすか、合成に置きかえる。
+
+## 絵の出し方（iPhone の Safari で絵が消えないように、必ず守る）
+
+- 見えている `<img>` の `src` や、CSS の背景・型抜きの URL を、その場で差し替えない。Safari は、新しい絵が届いて描ける形になるまで、何も描かない（電波が弱いと、何秒も消える）。
+- すみかの相棒は `src/components/CompanionPicture.tsx`（絵を重ねておき、用意ができた 1 枚だけを表に出す）。ほかの絵は、`src/lib/held-picture.ts` の `holdPicture()` で読みおわってから出す。待つあいだは、前の絵か、待っていることを見せる。
+- 同じ名前の絵を差し替えたら、使っているところの `?v=` を変える（`public/_headers` の決まりで、絵とフォントは 10 分のあいだ端末のものが使われる）。

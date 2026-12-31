@@ -12,6 +12,7 @@ import EchoToBook from './EchoToBook'
 import { bookBuild, bookHandling, bookThickness, bookWeight, chase, coast } from './bookHeft'
 import { farAway, lookAt, stepNear } from './bookNear'
 import type { CompanionArt } from '@/lib/companion-art'
+import { holdPicture } from '@/lib/held-picture'
 import './book-turntable.css'
 
 // 手に取って回せる、立体の学びの書。学びの書を開く演出（BookOpeningIntro）の、閉じた本のところに置く。
@@ -86,7 +87,8 @@ const IDLE: Pose = { turn: FRONT_REST, tilt: TILT_REST, open: 0, x: 0, y: 0, sca
 // 相棒が変わった本の、はじめの向き。ここから、表紙を見せながら手に取った向きへ回る
 const BORN = { turn: 24, tilt: -6 }
 const GLOW_MS = 1500           // 光の本に、表紙の色がもどるまで
-const SOLID_WAIT = 5000        // 立体の本を待つ長さ（こえたら、面を組み立てた本で始める）
+const SOLID_WAIT = 5000        // 表紙の絵がそろってから、立体の本を待つ長さ（こえたら、面を組み立てた本で始める）
+const LONG_WAIT = 4500         // 相棒を見せたまま、これより長くかかったら、用意していることを知らせる
 
 /** 奥付の中身（立体の本のページに描く絵と、画面に出す紙で、同じものを使う） */
 function colophonContent(author: string, joined: string | null, bookName: string | null) {
@@ -174,6 +176,8 @@ type BookTurntableProps = {
   onSound: (move: BookMove, weight: number, force?: number) => void
   /** 正面へ向きなおって、閉じた本に重なったとき */
   onLanded: () => void
+  /** 表紙の絵が、どうしても読めなかったとき（表紙のない本は出さない） */
+  onMissing: () => void
   /** 飛ばしたとき：本ごと薄れる */
   leaving: boolean
   /** いまの相棒の、いまの姿。はじめにあらわれて、光って本に変わる（相棒に出会う前は null） */
@@ -181,7 +185,7 @@ type BookTurntableProps = {
   onTransform: (part: 'gather' | 'become') => void
 }
 
-export default function BookTurntable({ cover, back, solid, edge, wear, reduced, pages, author, joined, bookName, landing, onSound, onLanded, leaving, companion, onTransform }: BookTurntableProps) {
+export default function BookTurntable({ cover, back, solid, edge, wear, reduced, pages, author, joined, bookName, landing, onSound, onLanded, onMissing, leaving, companion, onTransform }: BookTurntableProps) {
   const worn = wear > 0
   const [size, setSize] = useState<Size | null>(null)
   const [ready, setReady] = useState(false)
@@ -238,27 +242,41 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const stageBoxRef = useRef<HTMLDivElement>(null)
   const solidRef = useRef<SolidBook | null>(null)
   const [look, setLook] = useState<'solid' | 'paper' | null>(null)
+  // 手もとに置いた、表紙・裏表紙・背の絵（面を組み立てた本に貼る）
+  const [skins, setSkins] = useState<{ cover: string; back: string; spine: string } | null>(null)
+  const missingRef = useRef(onMissing)
+  useEffect(() => { missingRef.current = onMissing })
   useEffect(() => {
     const box = stageBoxRef.current
     if (!box) return
     const canvas = document.createElement('canvas')
     box.append(canvas)
     let live = true
+    let gone = false
+    let timer = 0
+    // 絵は、描く部品（JS）と同時に読みはじめる。1 枚を 1 回だけ読んで手もとに置き、立体の本にも、面を組み立てた本にも、同じものを使う
+    const hold = (paths: string[]) => Promise.all(paths.map((path) => holdPicture(siteUrl(path)).then(({ url }) => url)))
+    const faces = hold([cover, back, solid.spine])
+    const bumps = hold([solid.frontRelief, solid.backRelief, solid.spineRelief])
+    const wounds = hold(solid.scars ?? [])
     const paper = () => {
       if (!live || solidRef.current) return
       live = false
+      window.clearTimeout(timer)
       canvas.remove()
-      setLook('paper')
+      faces.then(() => { if (!gone) setLook('paper') }, () => { if (!gone) missingRef.current() })
     }
-    const timer = window.setTimeout(paper, SOLID_WAIT)
-    // 絵は、描く部品（JS）と同時に読みはじめる
-    for (const path of [cover, back, ...Object.values(solid).flat()]) new Image().src = siteUrl(path)
-    void loadSolidBook().then(({ createSolidBook }) => createSolidBook({
+    // 表紙がそろうまでは、どちらの本も見せない（表紙のない本を出さない）。待つ長さは、そろってから数える
+    faces.then(([front, rear, spine]) => {
+      if (gone) return
+      setSkins({ cover: front, back: rear, spine })
+      if (live) timer = window.setTimeout(paper, SOLID_WAIT)
+    }, paper)
+    void Promise.all([loadSolidBook(), faces, bumps, wounds]).then(([{ createSolidBook }, [front, rear, spine], [frontRelief, backRelief, spineRelief], scars]) => createSolidBook({
       canvas,
-      cover: siteUrl(cover), back: siteUrl(back), spine: siteUrl(solid.spine),
-      frontRelief: siteUrl(solid.frontRelief), backRelief: siteUrl(solid.backRelief), spineRelief: siteUrl(solid.spineRelief),
+      cover: front, back: rear, spine, frontRelief, backRelief, spineRelief,
       wear,
-      scars: solid.scars && [siteUrl(solid.scars[0]), siteUrl(solid.scars[1]), siteUrl(solid.scars[2])],
+      scars: solid.scars && [scars[0], scars[1], scars[2]],
       fine: Math.min(window.innerWidth, window.innerHeight) >= 600,
       thickness, sheets: total,
       inks: ASSETS.filter((id) => pages[id]).map((id) => ({ colour: ASSET_INK[id], share: pages[id] })),
@@ -273,6 +291,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     }).catch(paper)
     return () => {
       live = false
+      gone = true
       window.clearTimeout(timer)
       solidRef.current?.dispose()
       solidRef.current = null
@@ -282,20 +301,15 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cover, back, solid, wear])
 
-  // 本の用意ができてから見せる（面を組み立てた本は、表紙と裏表紙の絵を待つ。遅い回線でも、0.9 秒で始める）
+  // 本の用意ができてから見せる（表紙の絵は、もう手もとにある）
+  useEffect(() => { if (look) setReady(true) }, [look])
+  // 電波が弱くて長くかかるときは、立っている相棒の下に、用意していることを出す
+  const [slow, setSlow] = useState(false)
   useEffect(() => {
-    if (!look) return
-    if (look === 'solid') { setReady(true); return }
-    let live = true
-    const show = () => { if (live) setReady(true) }
-    const timer = window.setTimeout(show, 900)
-    void Promise.all([cover, back].map((path) => {
-      const image = new Image()
-      image.src = siteUrl(path)
-      return image.decode().catch(() => undefined)
-    })).then(show)
-    return () => { live = false; window.clearTimeout(timer) }
-  }, [look, cover, back])
+    if (ready) return
+    const timer = window.setTimeout(() => setSlow(true), LONG_WAIT)
+    return () => window.clearTimeout(timer)
+  }, [ready])
 
   // 本の大きさと位置：上の帯と下のボタンのあいだに、できるだけ大きく
   useLayoutEffect(() => {
@@ -690,13 +704,14 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const blockDeep = Math.max(1, deep - board * 2)
   // 小口の線は、1 ページに 1 本。1 本ずつ見分けられないほど細かくなったら、紙の目だけにする
   const line = total && blockDeep / total >= 1.6 ? blockDeep / total : 3.6
-  const coverUrl = `url("${siteUrl(cover)}")`
-  const backUrl = `url("${siteUrl(back)}")`
+  const picture = (url?: string) => (url ? `url("${url}")` : 'none')
+  const coverUrl = picture(skins?.cover)
+  const backUrl = picture(skins?.back)
   const boardStyle = (z: number): CSSProperties => ({ left: spine, width: w - spine, height: h, backgroundImage: coverUrl, backgroundSize: `${w}px ${h}px`, transform: `translateZ(${z.toFixed(2)}px)` })
   const backStyle = (z: number): CSSProperties => ({ inset: 0, backgroundImage: backUrl, backgroundSize: '100% 100%', transform: `translateZ(${z.toFixed(2)}px) rotateY(180deg)` })
   // 背の絵は、つぶさずに、まん中から要るぶんだけ使う（革は端から端まで続き、羽根は背のまん中に置く）
   const [skin, sheet, leaf] = SKIN.map((px) => (px / 777) * w)
-  const skinUrl = `url("${siteUrl(solid.spine)}")`
+  const skinUrl = picture(skins?.spine)
   const count = Math.round(clamp(deep / 7, 4, 13))
   const curve = Array.from({ length: count + 1 }, (_, k) => ({ x: bulge - bulge * Math.sin((Math.PI * k) / count), z: (deep / 2) * Math.cos((Math.PI * k) / count) }))
   const arc = curve.slice(1).reduce((sum, p, k) => sum + Math.hypot(p.x - curve[k].x, p.z - curve[k].z), 0)
@@ -732,7 +747,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
 
   return createPortal(
     <>
-    {!ready && !leaving && !echoShown && <p className={`bt-wait${reduced ? ' is-reduced' : ''}`} role="status">学びの書を取り出しています</p>}
+    {!ready && !leaving && (!echoShown || slow) && <p className={`bt-wait${echoShown ? ' is-below' : ''}${reduced ? ' is-reduced' : ''}`} role="status">学びの書を取り出しています</p>}
     <div ref={rootRef} className={`bt-root${reduced ? ' is-reduced' : ''}${worn ? ' is-worn' : ''}${wear === 2 ? ' is-tattered' : ''}${ready && size && arrival === 'book' ? ' is-ready' : ''}${companion && echoShown ? ' is-born' : ''}${leaving ? ' is-leaving' : ''}${inPlace ? ' is-in-place' : ''}${look === 'solid' ? ' is-solid' : ''}${isNear ? ' is-near' : ''} is-${stage}`} style={{ '--bt-edge': edge ?? 'linear-gradient(90deg, #fbe3c2, #eab7c6 30%, #d495ab 70%, #b97d96)' } as CSSProperties}>
       <div ref={tableRef} className="bt-table" role="presentation" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={(event) => onPointerEnd(event, false)} onPointerCancel={(event) => onPointerEnd(event, true)} onLostPointerCapture={(event) => onPointerEnd(event, true)}>
         {size && (

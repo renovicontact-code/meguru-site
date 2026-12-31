@@ -155,13 +155,7 @@ export function echoExpressionArt(selection: EchoArtSelection, expression: EchoE
   }
 }
 
-// ふれた瞬間に表情が変わるよう、いまの姿の表情の絵を先に読み込む。
-export function preloadEchoExpressions(selection: Omit<EchoArtSelection, 'vitality'>) {
-  if (typeof Image === 'undefined') return
-  for (const expression of ['smile', 'think'] as const) {
-    const art = echoExpressionArt({ ...selection, vitality: 100 }, expression)
-    if (!art) continue
-    const image = new Image()
-    image.src = art.src
-  }
+/** いまの姿の、表情の絵ぜんぶ（先に読んでおくため。弱っているときは、なし） */
+export function echoExpressionSrcs(selection: EchoArtSelection): string[] {
+  return (['smile', 'think'] as const).flatMap((expression) => echoExpressionArt(selection, expression)?.src ?? [])
 }
