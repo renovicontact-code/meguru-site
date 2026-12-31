@@ -8,10 +8,11 @@ import './DragonShadow.css'
 
 // 竜の影（src/lib/dragon-shadow.ts）を、トップページの庭に流す。
 // 竜を見送った日と同じ日付に、1年に1度だけ。庭がほんとうに見えているときに、少し待ってから、だまって通りすぎる。
-// 芝生の上の相棒も、影が通るあいだだけ暗くなる。「動きを減らす」の設定では、動かない影が、すっとあらわれて消える。
+// 芝生の上の相棒と亀も、影が通るあいだだけ暗くなる。「動きを減らす」の設定では、動かない影が、すっとあらわれて消える。
 
-// 相棒の背の高さ（m）と、影の中での暗さ
+// 相棒と亀の背の高さ（m）と、影の中での暗さ
 const COMPANION_TALL = 0.8
+const TURTLE_TALL = 0.11
 const COMPANION_SHADE = 0.42
 const STILL_SECONDS = 3.4
 
@@ -89,12 +90,20 @@ export default function DragonShadow({ reduced, paused, stir, soundOn, decoratio
     let frame = 0
     let timer = 0
     let over = false
-    // 暗くするのは相棒の絵だけ（名前の札は、暗くしない）
+    // 暗くするのは相棒と亀の絵だけ（名前の札は、暗くしない）
     const stage = companion.current?.querySelector<HTMLElement>('.habitat-echo-stage')
-    const shade = (value: number) => {
-      if (stage) stage.style.filter = value > 0.004 ? `brightness(${(1 - COMPANION_SHADE * value).toFixed(3)})` : ''
+    const turtle = canvas.parentElement?.querySelector<HTMLElement>('.garden-turtle-body')
+    const dim = (element: HTMLElement | null | undefined, value: number) => {
+      if (element) element.style.filter = value > 0.004 ? `brightness(${(1 - COMPANION_SHADE * value).toFixed(3)})` : ''
     }
-    const finish = () => { if (over) return; over = true; shade(0); prepared.current = null; setRun(null) }
+    const shade = (painter: DragonShadowPainter, t: number, feet: number, seen = 1) => {
+      dim(stage, painter.cover(t, 512, feet, COMPANION_TALL) * seen)
+      // 亀の足もとの、庭の絵の上での場所（GardenTurtle.tsx）。画面の大きさが変わると、亀の場所も変わる
+      const [x, y] = (turtle?.dataset.ground ?? '').split(' ').map(Number)
+      if (y) dim(turtle, painter.cover(t, x, y, TURTLE_TALL) * seen)
+    }
+    const bright = () => { dim(stage, 0); dim(turtle, 0) }
+    const finish = () => { if (over) return; over = true; bright(); prepared.current = null; setRun(null) }
     void prepare().art.then((art) => {
       if (over) return
       const still = live.current.reduced
@@ -130,16 +139,16 @@ export default function DragonShadow({ reduced, paused, stir, soundOn, decoratio
         if (still) {
           const seen = Math.sin(Math.PI * t / seconds) ** 2
           canvas.style.opacity = String(seen)
-          shade(shown.painter.cover(DRAGON_SHADOW_STILL, 512, shown.feet, COMPANION_TALL) * seen)
+          shade(shown.painter, DRAGON_SHADOW_STILL, shown.feet, seen)
         } else {
           shown.painter.draw(t)
-          shade(shown.painter.cover(t, 512, shown.feet, COMPANION_TALL))
+          shade(shown.painter, t, shown.feet)
         }
         frame = window.requestAnimationFrame(tick)
       }
       timer = window.setTimeout(() => { frame = window.requestAnimationFrame(tick) }, run === 'test' ? 700 : 0)
     }).catch(finish)
-    return () => { over = true; window.clearTimeout(timer); window.cancelAnimationFrame(frame); shade(0) }
+    return () => { over = true; window.clearTimeout(timer); window.cancelAnimationFrame(frame); bright() }
   }, [run, companion, prepare])
 
   return run ? <canvas ref={canvasRef} className="dragon-shadow" aria-hidden="true" /> : null

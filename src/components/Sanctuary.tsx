@@ -9,6 +9,8 @@ import DragonShadow from './DragonShadow'
 import { gardenSignSide } from '../lib/anniversary'
 import { gardenImageProps } from '../lib/garden-size'
 import DragonVitalCard from './DragonVitalCard'
+import GardenTurtle from './GardenTurtle'
+import type { TurtleDay } from '../lib/garden-turtle'
 import DragonWhisper from './DragonWhisper'
 import EchoBlink from './EchoBlink'
 import type { GenreId, Memory } from '../lib/data'
@@ -186,6 +188,8 @@ type SanctuaryProps = {
   theme: SanctuaryTheme
   /** 記念日だけ、庭の絵に重ねる飾り（lib/anniversary.ts） */
   gardenDecoration: readonly string[] | null
+  /** 庭を1年かけて横切る亀の、今日の位置。入会日が分からなければ null */
+  turtle: TurtleDay | null
   reduced: boolean
   // オープニングが前に出ているあいだは、見えない後ろの空と光の動きを止める（オープニングの動きを軽くする）
   backgroundPaused?: boolean
@@ -906,7 +910,7 @@ function usePlaceAlerts() {
 
 const alertCount = (count: number) => (count > 99 ? '99+' : String(count))
 
-export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, offTimePreview = null, pendingGiftCount, onGivePendingPages, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, resumeScene, form, rebelType, adolescentAsset, theme, gardenDecoration, reduced, backgroundPaused = false, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onEvolveEcho, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
+export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonAct2Stage, dragonVitality, salonLearningReady, videoLearningCompleted, storyLearningStep, videoResumeAvailable, scene5Ready, scene6Available, scene6Completed, vitalityRise, onVitalityRiseSeen, offTimePreview = null, pendingGiftCount, onGivePendingPages, scene7Available, scene7HomeReady, scene8Available, selfAnalysisCompleted, scene8HomeReady, scene9Available, scene9Completed, scene10Available, resumeScene, form, rebelType, adolescentAsset, theme, gardenDecoration, turtle, reduced, backgroundPaused = false, soundOn, customName, financialVitality, financialVitalityReaction, onFinancialVitalityReactionSeen, onToggleMotion, onSettings, onSalonLearning, onVideoLearning, onQuadrant2, onEvolveEcho, onArchive, onOverallManagement, onBirth, onTutorial }: SanctuaryProps) {
   const echoText = useEchoText()
   const evolved = stage > 0
   const weakDragonCompanion = dragonCompanion && !eggReceived && !evolved
@@ -1905,22 +1909,24 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                 <span className="companion-touch-fx" ref={dragonFxRef} aria-hidden="true" />
                 {!reduced && risePhase === 'rising' && <VitalitySurge part="sparks" />}
                 {!reduced && risePhase === 'transforming' && <VitalitySurge part="burst" />}
-                {dragonInfoVisible && (
-                  <DragonVitalCard
-                    name="エコー"
-                    growthLabel={FIRST_ECHO_GROWTH_LABEL}
-                    vitality={shownVitality}
-                    band={dragonAppearance.band}
-                    reduced={reduced}
-                    startValue={vitalityRise ? vitalityRise.from : undefined}
-                    rising={risePhase === 'rising' || risePhase === 'transforming'}
-                  />
-                )}
               </button>
             ) : null}
           </div>
         </div>
       </div>
+      {turtle && artworkLayout && <GardenTurtle day={turtle} width={artworkLayout.width} height={artworkLayout.height} largeCompanion={weakDragonCompanion || (eggReceived && !evolved)} />}
+      {weakDragonCompanion && dragonInfoVisible && rootRef.current && createPortal(
+        <DragonVitalCard
+          name="エコー"
+          growthLabel={FIRST_ECHO_GROWTH_LABEL}
+          vitality={shownVitality}
+          band={dragonAppearance.band}
+          reduced={reduced}
+          startValue={vitalityRise ? vitalityRise.from : undefined}
+          rising={risePhase === 'rising' || risePhase === 'transforming'}
+        />,
+        rootRef.current
+      )}
       {/* 孵化したエコーと卵のカード（ドラゴンと同じカード。卵は生命力なし）。エコーの絵は位置合わせで動かしているため、
           その中ではなく、すみか全体の上に置き、カード自身がエコーのすぐ上・横へ位置を決める */}
       {eggReceived && dragonInfoVisible && rootRef.current && createPortal(

@@ -1,0 +1,5 @@
+/* 全体管理の「庭の亀（テスト用）」。ならべ方は EchoStageTester.css、つまみは BGM音量（App.css の .settings-volume-control）と同じ */
+.turtle-tester .turtle-tester-options { margin-top: 16px; }
+.turtle-tester .turtle-tester-slide { flex-wrap: nowrap; gap: 12px; }
+.turtle-tester .turtle-tester-slide button { flex: none; }
+.turtle-tester .turtle-tester-day { margin: 6px 0 0; color: #f2d28a; font-size: 13px; line-height: 1.5; text-align: center; }

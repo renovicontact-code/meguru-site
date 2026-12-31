@@ -9,6 +9,8 @@ import type { EchoLook } from './EchoStageTester'
 import EchoStageTester from './EchoStageTester'
 import type { GardenDecoration } from '../lib/anniversary'
 import GardenTester from './GardenTester'
+import GardenTurtleTester from './GardenTurtleTester'
+import type { GardenTurtleWalk } from '../hooks/use-turtle-day'
 import { testDragonShadow } from '../lib/dragon-shadow'
 import BookTester from './BookTester'
 import VideoLearningSettings from './VideoLearningSettings'
@@ -29,6 +31,7 @@ type OverallManagementDialogProps = {
   onApplyEchoLook: (look: EchoLook) => void
   onEvolveEchoLook: (look: EchoLook) => void
   garden: GardenDecoration
+  turtle: GardenTurtleWalk
   /** 学びのページを開いて、立体の学びの書を手に取る */
   onOpenBook: () => void
   onResetProgress: () => void
@@ -51,6 +54,7 @@ export default function OverallManagementDialog({
   onApplyEchoLook,
   onEvolveEchoLook,
   garden,
+  turtle,
   onOpenBook,
   onResetProgress,
   resetProgressError,
@@ -70,7 +74,7 @@ export default function OverallManagementDialog({
               <span className="settings-kicker">OVERALL MANAGEMENT</span>
               <Dialog.Title>全体管理</Dialog.Title>
               <Dialog.Description id="overall-management-description">
-                {shared ? '会員、' : ''}ユーザーの名前とアイコン、動画、管理者表示、学びの書、エコーの進化、庭のアニバーサリーと竜の影、学びの書の厚みをまとめて管理できます。
+                {shared ? '会員、' : ''}ユーザーの名前とアイコン、動画、管理者表示、学びの書の厚み、エコーの進化、庭のアニバーサリーと亀、竜の影をまとめて管理できます。
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -155,7 +159,10 @@ export default function OverallManagementDialog({
 
             <EchoStageTester current={echoLook} eggReceived={eggReceived} onApply={onApplyEchoLook} onEvolve={onEvolveEchoLook} />
 
-            <GardenTester garden={garden} onShow={onClose} />
+            {/* 記念日の庭を選んだら、亀もその記念日の場所へ（別の日を選んで見ていたのは、やめる） */}
+            <GardenTester garden={garden} onShow={() => { turtle.setTestDay(null); onClose() }} />
+
+            <GardenTurtleTester turtle={turtle} garden={garden} onShow={onClose} />
 
             <section className="settings-admin-section overall-management-book-section" aria-labelledby="overall-shadow-title">
               <div className="settings-preference-row">

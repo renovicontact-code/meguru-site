@@ -78,7 +78,8 @@ export function useSwipeClose({ ref, enabled, reduced, canStart, onSlide, onComm
   const slideOut = useCallback(() => {
     if (closing.current) return
     const element = ref.current
-    if (!element || latest.current.reduced) { latest.current.onClose(); return }
+    // 動きをへらしているときは、すべらずに閉じる。後ろの画面を用意する知らせだけは、同じように先に出す
+    if (!element || latest.current.reduced) { latest.current.onSlide(true); latest.current.onClose(); return }
     if (!sliding.current) {
       sliding.current = true
       element.classList.add('is-sliding')

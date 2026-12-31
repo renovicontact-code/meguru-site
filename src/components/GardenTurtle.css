@@ -1,0 +1,37 @@
+/* 庭を1年かけて横切る亀（GardenTurtle.tsx）。相棒（z 7）より手前、カード・ボタン・セリフ（z 10 から）より奥。
+   相棒の足もとより奥を歩いているときだけ、相棒の後ろ（竜の影の絵 z 6 とは、あとに置いてあるので、こちらが手前）。
+   動いているところは見せないので、位置には transition をつけない */
+.garden-turtle {
+  position: absolute;
+  z-index: 8;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  user-select: none;
+  /* 相棒の生命力が低くて庭が暗いときは、芝生と同じだけ暗くする（.habitat-lakeside と同じ） */
+  filter:
+    saturate(var(--habitat-lakeside-saturation, 1))
+    brightness(var(--habitat-lakeside-brightness, 1))
+    contrast(var(--habitat-lakeside-contrast, 1))
+    brightness(calc(1 - var(--habitat-eerie-opacity, 0) * var(--turtle-eerie, 0)));
+  transition: filter 900ms ease-out;
+}
+
+.garden-turtle.is-behind {
+  z-index: 6;
+}
+
+.garden-turtle-body {
+  position: absolute;
+  inset: 0;
+}
+
+/* ズームの場面（.journey-artwork > img）の決まりが当たらないように、絵は入れものの中に置く */
+.garden-turtle-body > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}

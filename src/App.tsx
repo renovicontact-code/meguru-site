@@ -46,6 +46,9 @@ import { isEchoRebelType, normalizeEchoAsset, preloadEchoArt, randomEchoAsset, r
 import type { FinancialEchoVitalityReaction } from './lib/echo'
 import { EchoNameContext } from './lib/echo-name'
 import { useGardenDecoration } from './lib/anniversary'
+import GardenTurtle from './components/GardenTurtle'
+import { useTurtleDay } from './hooks/use-turtle-day'
+import type { TurtleDay } from './lib/garden-turtle'
 import { DEFAULT_BGM_VOLUME, DEFAULT_SANCTUARY_BGM_CHOICE, normalizeBgmVolume, normalizeSanctuaryBgmChoice, playSceneJourneySound, resumeBackgroundAudio, savedBgmVolume, syncLearningBookBgm, syncSanctuaryBgm, updateBgmVolume } from './lib/sound'
 import type { SanctuaryBgmChoice } from './lib/sound'
 import type { SanctuaryTheme } from './lib/sanctuary'
@@ -177,16 +180,18 @@ function readVitalityRise(current: number): VitalityRise | null {
 
 // ズーム遷移専用の軽い背景。ぼかし層を持たず、縦横2枚を不透明度で混ぜるだけにして、
 // モバイルでも変換の合成だけで滑らかにズームできるようにする。
-function JourneyArtwork({ landscapeSrc, portraitSrc, className = '', objectPositionX = 50, objectPositionY = 50, style, overlaySrcs = null }: { landscapeSrc: string; portraitSrc: string; className?: string; objectPositionX?: number; objectPositionY?: number; style?: CSSProperties; overlaySrcs?: readonly string[] | null }) {
+function JourneyArtwork({ landscapeSrc, portraitSrc, className = '', objectPositionX = 50, objectPositionY = 50, style, overlaySrcs = null, turtle = null, largeCompanion = false }: { landscapeSrc: string; portraitSrc: string; className?: string; objectPositionX?: number; objectPositionY?: number; style?: CSSProperties; overlaySrcs?: readonly string[] | null; turtle?: TurtleDay | null; largeCompanion?: boolean }) {
   const square = landscapeSrc === portraitSrc
   const journeyPositionY = () => square ? sanctuaryCoverPositionY(window.innerWidth, window.innerHeight) : objectPositionY
   const [blend, setBlend] = useState(() => square ? 0 : fluidBlend(window.innerWidth / Math.max(1, window.innerHeight)))
   const [positionY, setPositionY] = useState(journeyPositionY)
+  const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }))
 
   useEffect(() => {
     const update = () => {
       setBlend(square ? 0 : fluidBlend(window.innerWidth / Math.max(1, window.innerHeight)))
       setPositionY(journeyPositionY())
+      setSize({ width: window.innerWidth, height: window.innerHeight })
     }
     window.addEventListener('resize', update)
     window.addEventListener('orientationchange', update)
@@ -202,6 +207,7 @@ function JourneyArtwork({ landscapeSrc, portraitSrc, className = '', objectPosit
       <img {...gardenImageProps(portraitSrc)} alt="" style={{ opacity: 1 - blend, objectPosition: position }} draggable="false" decoding="async" />
       {!square && <img src={landscapeSrc} alt="" style={{ opacity: blend, objectPosition: position }} draggable="false" decoding="async" />}
       {overlaySrcs && <SceneOverlay srcs={overlaySrcs} position={position} instant />}
+      {turtle && <GardenTurtle day={turtle} width={size.width} height={size.height} largeCompanion={largeCompanion} />}
     </div>
   )
 }
@@ -253,7 +259,7 @@ function chatJourneyStyles(width: number, height: number): { origin: CSSProperti
   }
 }
 
-function SceneJourney({ destination, reduced, gardenDecoration, onComplete }: { destination: SceneJourneyDestination; reduced: boolean; gardenDecoration: readonly string[] | null; onComplete: () => void }) {
+function SceneJourney({ destination, reduced, gardenDecoration, turtle, largeCompanion, onComplete }: { destination: SceneJourneyDestination; reduced: boolean; gardenDecoration: readonly string[] | null; turtle: TurtleDay | null; largeCompanion: boolean; onComplete: () => void }) {
   const completeRef = useRef(onComplete)
   completeRef.current = onComplete
   const chat = destination === 'salon'
@@ -289,6 +295,8 @@ function SceneJourney({ destination, reduced, gardenDecoration, onComplete }: { 
         objectPositionY={48}
         style={chatStyles?.origin}
         overlaySrcs={gardenDecoration}
+        turtle={turtle}
+        largeCompanion={largeCompanion}
       />
       <JourneyArtwork
         className="scene-journey-destination"
@@ -676,6 +684,9 @@ export default function App() {
   // 作業用画面（トップページを放置すると出る）。?work=preview なら、待たずにすぐ見せる（確認用）
   const [workScreen, setWorkScreen] = useState(false)
   const [workScreenCovered, setWorkScreenCovered] = useState(false)
+  // 庭を1年かけて横切る亀。庭が見えているあいだは、日付が変わっても動かさない
+  const turtleWalk = useTurtleDay(archiveOpen || openingVisible || workScreenCovered || view !== 'home', garden.testMonth)
+  const { day: turtle, look: lookAtTurtle } = turtleWalk
   // 作業用画面で選んだミュートと音量。その画面が出ているあいだだけ効き、トップページに戻ると、サイトの設定の音に戻る（null なら、設定のまま）
   const [workScreenSound, setWorkScreenSound] = useState<{ on: boolean; volume: number } | null>(null)
   const homeSoundOn = workScreen && workScreenSound ? workScreenSound.on : soundOn
@@ -1102,9 +1113,11 @@ export default function App() {
 
   // チャットルームが右へ抜けて閉じるとき：戻り先のすみかを、先に後ろへ出しておく（本の一覧などから開いていたとき）
   const showHomeBehind = useCallback(() => {
+    // チャットルームを開いているあいだに日付が変わっていたら、庭が見えはじめる前に、亀を進めておく
+    lookAtTurtle()
     setSceneJourney(null)
     setView('home')
-  }, [])
+  }, [lookAtTurtle])
   // チャットルームが右からすべり込み終わったら、後ろに残しておいたズームの絵（あずまや）を片づける
   const finishSalonEntrance = useCallback(() => setSceneJourney(null), [])
 
@@ -1612,6 +1625,7 @@ export default function App() {
           scene10Available={scene10Available}
           resumeScene={resumeScene}
           gardenDecoration={garden.art}
+          turtle={turtle}
           form={shownEcho.form}
           rebelType={shownEcho.rebelType}
           adolescentAsset={shownEcho.asset}
@@ -1682,7 +1696,7 @@ export default function App() {
       </div>
 
       {sceneJourney && (
-        <SceneJourney key={sceneJourney} destination={sceneJourney} reduced={reduced} gardenDecoration={garden.art} onComplete={completeSceneJourney} />
+        <SceneJourney key={sceneJourney} destination={sceneJourney} reduced={reduced} gardenDecoration={garden.art} turtle={turtle} largeCompanion={weakDragonCompanion || (shownEcho.eggReceived && shownEcho.stage === 0)} onComplete={completeSceneJourney} />
       )}
 
       {adminMode && isAdmin() && (
@@ -1779,6 +1793,7 @@ export default function App() {
           onApplyEchoLook={applyEchoLook}
           onEvolveEchoLook={evolveEchoLook}
           garden={garden}
+          turtle={turtleWalk}
           onOpenBook={openArchive}
           onResetProgress={resetProgress}
           resetProgressError={resetProgressError}
