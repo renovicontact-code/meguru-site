@@ -1151,6 +1151,30 @@ export async function soundUnlocked(timeoutMs = 350): Promise<boolean> {
   return (ctx.state as AudioContextState) === 'running'
 }
 
+// 竜の影（DragonShadow.tsx）が庭をわたるときの音。遠くの風と、大きな翼が空気を押す「ふわっ」だけ。
+// 高さのない空気の音なので、BGM の音階とはぶつからない。まだ音を出せない画面（一度もふれていない）では、鳴らさずに終わる。
+// 翼を打ちおろす時刻は、src/lib/dragon-shadow.ts の flap に合わせる
+export function playDragonShadowSound(enabled: boolean) {
+  if (!enabled) return
+  const asked = performance.now()
+  void soundUnlocked().then((ready) => {
+    if (!ready) return
+    const ctx = context()
+    const start = ctx.currentTime + 0.02
+    const late = (performance.now() - asked) / 1000
+    const at = (seconds: number) => Math.max(start, start + seconds - late)
+    const master = ctx.createGain()
+    master.gain.value = 1.1
+    master.connect(ctx.destination)
+    softAir(ctx, master, at(0.5), 3.9, 240, 430, 0.022)
+    softAir(ctx, master, at(2.02), 0.62, 380, 130, 0.075)
+    softAir(ctx, master, at(2.06), 0.40, 1500, 700, 0.010)
+    softAir(ctx, master, at(3.0), 1.3, 620, 210, 0.050)
+    softAir(ctx, master, at(3.92), 0.60, 330, 120, 0.040)
+    window.setTimeout(() => master.disconnect(), 6000)
+  })
+}
+
 // ゆっくり立ち上がって消える、あたたかい和音の下支え
 function warmPad(ctx: AudioContext, destination: AudioNode, frequency: number, at: number, length: number, volume: number) {
   const tone = ctx.createOscillator()

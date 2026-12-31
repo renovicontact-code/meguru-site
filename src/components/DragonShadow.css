@@ -1,0 +1,6 @@
+/* 竜の影（DragonShadow.tsx）。庭の絵と木もれ日の上、相棒の下 */
+.dragon-shadow {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+}

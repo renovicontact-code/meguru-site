@@ -1,7 +1,7 @@
 import { siteUrl } from '@/lib/site-root'
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { ArrowRight, BookOpen, ExternalLink, ListVideo, Plus, ShieldCheck, Users, X } from 'lucide-react'
+import { ArrowRight, BookOpen, ExternalLink, Eye, Feather, ListVideo, Plus, ShieldCheck, Users, X } from 'lucide-react'
 import type { SalonProfile } from '../lib/salon-profile'
 import SalonProfileSettings from './SalonProfileSettings'
 import type { EchoAvatar } from '../lib/echo'
@@ -9,6 +9,7 @@ import type { EchoLook } from './EchoStageTester'
 import EchoStageTester from './EchoStageTester'
 import type { GardenDecoration } from '../lib/anniversary'
 import GardenTester from './GardenTester'
+import { testDragonShadow } from '../lib/dragon-shadow'
 import VideoLearningSettings from './VideoLearningSettings'
 import { accountsEnabled } from '../lib/account'
 
@@ -65,7 +66,7 @@ export default function OverallManagementDialog({
               <span className="settings-kicker">OVERALL MANAGEMENT</span>
               <Dialog.Title>全体管理</Dialog.Title>
               <Dialog.Description id="overall-management-description">
-                {shared ? '会員、' : ''}ユーザーの名前とアイコン、動画、管理者表示、学びの書、エコーの進化、庭のアニバーサリーをまとめて管理できます。
+                {shared ? '会員、' : ''}ユーザーの名前とアイコン、動画、管理者表示、学びの書、エコーの進化、庭のアニバーサリーと竜の影をまとめて管理できます。
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -151,6 +152,20 @@ export default function OverallManagementDialog({
             <EchoStageTester current={echoLook} eggReceived={eggReceived} onApply={onApplyEchoLook} onEvolve={onEvolveEchoLook} />
 
             <GardenTester garden={garden} onShow={onClose} />
+
+            <section className="settings-admin-section overall-management-book-section" aria-labelledby="overall-shadow-title">
+              <div className="settings-preference-row">
+                <div className="settings-preference-icon" aria-hidden="true"><Feather size={20} /></div>
+                <div className="settings-preference-copy">
+                  <strong id="overall-shadow-title">竜の影（テスト用）</strong>
+                  <span>竜を見送った日と同じ日付に、1年に1度だけ庭を横切る影を、いま見られます</span>
+                </div>
+                <div className="overall-management-book-actions">
+                  <button type="button" className="overall-management-book-open is-create" onClick={() => { onClose(); window.setTimeout(testDragonShadow, 500) }}><Eye size={16} /><span>影をトップページで見る</span></button>
+                </div>
+              </div>
+              <p className="settings-admin-note">数秒で通りすぎます。ここで何度見ても、その日に出る1回は減りません。</p>
+            </section>
 
             <section className="settings-reset-section" aria-labelledby="overall-reset-title">
               <div className="settings-section-heading">

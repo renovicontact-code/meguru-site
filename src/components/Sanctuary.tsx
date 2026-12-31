@@ -5,6 +5,7 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 're
 import { ArrowRight, BookMarked, BookOpen, CircleHelp, CirclePlay, Egg, Film, Gift, LayoutDashboard, LockKeyhole, Mail, MessagesSquare, Play, Plus, Settings, Sparkles, Sprout, X } from 'lucide-react'
 import AtmosphereCanvas from './AtmosphereCanvas'
 import SanctuaryLightCanvas from './SanctuaryLightCanvas'
+import DragonShadow from './DragonShadow'
 import { gardenSignSide } from '../lib/anniversary'
 import { gardenImageProps } from '../lib/garden-size'
 import DragonVitalCard from './DragonVitalCard'
@@ -1776,6 +1777,14 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         overlaySrcs={gardenDecoration}
       />
       <SanctuaryLightCanvas reduced={reduced || backgroundPaused} pondRipples={!gardenDecoration} />
+      <DragonShadow
+        reduced={reduced}
+        paused={backgroundPaused || placeMenuOpen || sceneMenuOpen || risePhase !== 'idle' || Boolean(vitalityRise)}
+        stir={`${whisperTap}:${dragonInfoVisible}`}
+        soundOn={soundOn}
+        decoration={gardenDecoration}
+        companion={deskLayerRef}
+      />
       <div className="habitat-desk-layer" ref={deskLayerRef}>
         <div className="habitat-companion" style={weakDragonLayout ?? (evolved && echoFeetShift ? { translate: `0 ${echoFeetShift}px` } : showStoryBook && storyBookShift ? { translate: `0 ${storyBookShift}px` } : undefined)}>
           {eggReceived && (
