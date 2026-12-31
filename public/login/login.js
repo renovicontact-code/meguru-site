@@ -303,7 +303,10 @@
 
   async function session() {
     try {
-      return await auth.api('/api/auth/session')
+      const status = await auth.api('/api/auth/session')
+      // まだ2段階認証を使っていないあいだは、確認コードが届くと思わせない
+      if (!status.twoStep) for (const note of document.querySelectorAll('[id$="-email-note"]')) note.textContent = '2段階認証が始まったあとに、確認コードを受け取るアドレスです'
+      return status
     } catch (error) {
       return { error }
     }

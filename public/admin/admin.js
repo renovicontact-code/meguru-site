@@ -876,5 +876,8 @@
     if (document.visibilityState === 'visible' && Date.now() - state.loadedAt > 5 * 1000) void load()
   })
 
+  // 「戻る」で、メモリに残っていた会員の一覧がそのまま戻ってきたとき（ログアウトのあとなど）は、ログインを確かめ直す
+  window.addEventListener('pageshow', (event) => { if (event.persisted) window.location.reload() })
+
   void load()
 })()

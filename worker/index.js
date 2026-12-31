@@ -617,12 +617,6 @@ function withCookies(response, cookies) {
   return response
 }
 
-// ログイン・ログアウトの返事。ブラウザに残った前の人の画面（「戻る」の控えを含む）を消させる
-function signInOut(response, cookies) {
-  response.headers.set('Clear-Site-Data', '"cache"')
-  return withCookies(response, cookies)
-}
-
 // 本文を上限つきで読む（上限を超えたら、そこで読むのをやめる）。
 // バイト列のまま返す（数 MB の本文を Worker で文字列にしない。読み解くのは DO）
 async function readBytes(request, limit) {
@@ -707,7 +701,9 @@ async function deliverCode(env, mail) {
 // ログイン・登録の返事。確認コードを待つときは、画面用の控え（verify）だけを返す。ログインできたらクッキーを付ける
 async function signInReply(env, result) {
   if (result.verify) return json({ verify: result.verify, mailError: await deliverCode(env, result.mail) })
-  return signInOut(json({ member: result.member }), [signedInCookie(result)])
+  // Clear-Site-Data: "cache" は付けない。Chrome は一時保存を消し終わるまで返事を渡さないので、動画などをたくさん見た端末では
+  // ログイン・登録が長いあいだ止まって見える。前の人の画面は、ページの no-store と各ページの pageshow で残らないようにしている
+  return withCookies(json({ member: result.member }), [signedInCookie(result)])
 }
 
 async function handleApi(request, env, url) {
@@ -825,7 +821,7 @@ async function routeApi(request, env, url) {
     }
     // 会員としても見ているときは、そちらの記録の控えは残す
     if (body.realm !== 'admin' || !memberToken(request) || token === memberToken(request)) cookies.push(clearedSyncCookie())
-    return signInOut(json({ ok: true }), cookies)
+    return withCookies(json({ ok: true }), cookies)
   }
 
   // ── ここから先は、ログインしている会員だけ（確認は DO の各メソッドの中で行う） ──
