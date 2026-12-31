@@ -58,6 +58,14 @@
   linear-gradient(var(--lines), rgba(70, 42, 14, 0.34), transparent 7%, transparent 93%, rgba(70, 42, 14, 0.34)),
   repeating-linear-gradient(var(--lines), rgba(255, 249, 232, 0.24) 0 5px, rgba(74, 48, 18, 0.1) 5px 10px); }
 .bt-root.is-worn .bt-edge { background: #c3a877; }
+.bt-root.is-tattered .bt-edge { background: #a68a5c; }
+.bt-root.is-worn .bt-edge::after { content: ''; position: absolute; inset: 0; background: radial-gradient(80% 9% at 34% 17%, rgba(76, 46, 18, 0.36), transparent), radial-gradient(90% 13% at 62% 69%, rgba(76, 46, 18, 0.32), transparent), radial-gradient(60% 6% at 50% 91%, rgba(48, 34, 20, 0.34), transparent); }
+.bt-root.is-worn .bt-lines { background:
+  linear-gradient(var(--lines), rgba(58, 34, 12, 0.5), transparent 9%, transparent 91%, rgba(58, 34, 12, 0.5)),
+  repeating-linear-gradient(var(--lines), rgba(238, 216, 168, 0.34) 0 0.8px, transparent 0.8px 2.2px, rgba(62, 36, 12, 0.26) 2.2px 2.8px, transparent 2.8px 3.6px); }
+.bt-root.is-worn .bt-lines.is-soft { background:
+  linear-gradient(var(--lines), rgba(58, 34, 12, 0.42), transparent 9%, transparent 91%, rgba(58, 34, 12, 0.42)),
+  repeating-linear-gradient(var(--lines), rgba(238, 216, 168, 0.16) 0 5px, rgba(62, 36, 12, 0.14) 5px 10px); }
 .bt-root.is-worn .bt-ink { opacity: 0.55; }
 .bt-last-page { overflow: hidden; background: #f7eed6; }
 

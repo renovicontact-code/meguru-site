@@ -600,7 +600,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   return createPortal(
     <>
     {!ready && !leaving && !echoShown && <p className={`bt-wait${reduced ? ' is-reduced' : ''}`} role="status">学びの書を取り出しています</p>}
-    <div ref={rootRef} className={`bt-root${reduced ? ' is-reduced' : ''}${worn ? ' is-worn' : ''}${ready && size && arrival === 'book' ? ' is-ready' : ''}${companion && echoShown ? ' is-born' : ''}${leaving ? ' is-leaving' : ''}${inPlace ? ' is-in-place' : ''}${look === 'solid' ? ' is-solid' : ''} is-${stage}`} style={{ '--bt-edge': edge ?? 'linear-gradient(90deg, #fbe3c2, #eab7c6 30%, #d495ab 70%, #b97d96)' } as CSSProperties}>
+    <div ref={rootRef} className={`bt-root${reduced ? ' is-reduced' : ''}${worn ? ' is-worn' : ''}${wear === 2 ? ' is-tattered' : ''}${ready && size && arrival === 'book' ? ' is-ready' : ''}${companion && echoShown ? ' is-born' : ''}${leaving ? ' is-leaving' : ''}${inPlace ? ' is-in-place' : ''}${look === 'solid' ? ' is-solid' : ''} is-${stage}`} style={{ '--bt-edge': edge ?? 'linear-gradient(90deg, #fbe3c2, #eab7c6 30%, #d495ab 70%, #b97d96)' } as CSSProperties}>
       <div className="bt-table" role="presentation" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={(event) => onPointerEnd(event, false)} onPointerCancel={(event) => onPointerEnd(event, true)} onLostPointerCapture={(event) => onPointerEnd(event, true)}>
         {size && (
           <div ref={sceneRef} className="bt-scene" aria-hidden="true" style={{ left: size.x - w / 2, top: size.y - h / 2, width: w, height: h, perspective: `${(w * 4).toFixed(0)}px` }}>

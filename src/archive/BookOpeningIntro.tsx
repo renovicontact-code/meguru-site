@@ -36,7 +36,8 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
   const art = useMemo(() => {
     const base = book.id === 'dragon' ? (worn ? OPENING_BOOK_WORN_ART : OPENING_BOOK_ART) : chosenOpeningBookArt(book.id, worn)
     // 傷んだ本は、立体の本と同じ傷の表紙のまま、ひらく
-    return level ? { ...base, cover: `echo-books/wear/${book.id}-cover-${level}.webp` } : base
+    const hurt = (part: string) => `echo-books/wear/${book.id}-${part}-${level}.webp`
+    return level ? { ...base, cover: hurt('cover'), open: hurt('open'), inside: hurt('inside') } : base
   }, [book.id, worn, level])
   const author = useMemo(() => loadSalonProfile().displayName, [])
   // waiting：立体の本を手に取っている・open：開く演出へ渡した

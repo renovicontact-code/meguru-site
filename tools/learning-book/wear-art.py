@@ -4,11 +4,13 @@
 同じ傷を凹凸にもしてあるので、ひびは本当にへこみ、はがれた革のふちには段がつく（形の傷み＝反った角・波うつページ・はみ出た紙は src/archive/book3d/shape.ts）。
   public/echo-books/wear/<id>-cover-<1|2>.webp・<id>-back-<1|2>.webp・<id>-spine-<1|2>.webp   傷んだ表紙・裏表紙・背
   public/echo-books/wear/front-<1|2>.webp・back-<1|2>.webp・spine-<1|2>.webp                   傷の凹凸（どの本も同じ。並びは solid-art.py の凹凸と同じで、右下は金具のくすみ）
+  public/echo-books/wear/<id>-open-<1|2>.webp・<id>-inside-<1|2>.webp                          ひらいた本と、表紙の裏の見返し（しみ・破れたふち・しわ。2 には、消えかけた文字の跡）
 1＝生命力 50％以下・2＝25％以下（1 の傷が、そのまま深く広がる）
 
 使い方（app/ で実行。solid-art.py のあとに）：  python3 -I tools/learning-book/wear-art.py [本の id,…]
 必要なもの：opencv-python, numpy, Pillow
 """
+import functools
 import importlib.util
 import os
 import sys
@@ -19,6 +21,7 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('solid_art', os.path.join(HERE, 'solid-art.py'))
 S = importlib.util.module_from_spec(spec); spec.loader.exec_module(S)
 P, W, H, SX, SPINE_W, SOLID, blur, load = S.P, S.W, S.H, S.SX, S.SPINE_W, S.SOLID, S.blur, S.load
@@ -101,9 +104,10 @@ def metal_of(name, w):
     a = np.asarray(Image.open(SOLID + name).convert('L')).astype(np.float32); fw = a.shape[1] // 2; return cv2.resize(a[H:H + H // 2, fw:fw + fw // 2], (fw, H), interpolation=cv2.INTER_LINEAR)[:, :w] / 255
 
 
-def hurt(im, metal, d, level, gentle):
+def hurt(im, metal, d, level, gentle, where=None):
     """傷の色を、絵に重ねる。gentle：もともと傷みの描いてある絵には、うすく"""
     hard = level - 1; k = gentle; rgb = im[..., :3].astype(np.float32).copy(); hide = 1 - metal; flat = (hide > .9) & (im[..., 3] > 240 if im.shape[2] > 3 else True)
+    if where is not None: flat = flat & where
     base = np.median(rgb[flat], 0); lum = base @ [.299, .587, .114]; suede = .42 * (base + (255 - base) * .3) + .58 * np.array([188, 152, 114]) * (.62 + .5 * lum / 255); under = np.array([92, 62, 40], np.float32)
     on = lambda a: (a * hide)[..., None]
     grey = rgb @ np.array([.299, .587, .114], np.float32)
@@ -129,6 +133,132 @@ def dig(face, level):
     flat = np.zeros_like(full); return S.pack(flat, full.astype(np.float32), (d['tarnish'] * 255).astype(np.float32), OUT + f'{face}-{level}.webp')
 
 
+# ---- ひらいた本（1492×1138。両ページ・ページの束・ふちの革と金具） ----
+
+LEFT = [(196, 64), (300, 52), (430, 42), (560, 41), (640, 58), (700, 92), (738, 128), (741, 140), (741, 1062), (700, 1034), (640, 1008), (560, 994), (470, 990), (360, 997), (250, 1005), (160, 1008), (128, 960), (122, 930), (128, 800), (136, 560), (142, 300), (150, 122), (165, 100)]
+RIGHT = [(742, 140), (744, 128), (790, 86), (850, 56), (930, 44), (1010, 42), (1110, 50), (1200, 62), (1290, 69), (1318, 92), (1340, 122), (1346, 250), (1354, 460), (1364, 700), (1374, 930), (1372, 960), (1352, 1002), (1240, 1003), (1130, 1000), (1020, 994), (930, 996), (850, 1012), (790, 1036), (742, 1064)]
+# 四隅の金具（外側の形）と、その中の葉
+CORNERS = [
+    [(273, 33), (260, 19), (239, 20), (181, 18), (130, 13), (100, 17), (75, 27), (51, 45), (39, 70), (35, 100), (35, 145), (38, 181), (32, 208), (33, 224), (39, 236), (50, 217), (65, 199), (75, 172), (91, 154), (116, 127), (133, 118), (151, 110), (169, 94), (184, 70), (193, 62), (211, 54), (248, 47), (266, 38)],
+    [(1210, 33), (1217, 24), (1232, 19), (1260, 20), (1305, 17), (1353, 15), (1390, 19), (1414, 29), (1432, 45), (1441, 70), (1443, 100), (1443, 151), (1441, 196), (1445, 211), (1441, 230), (1436, 239), (1426, 224), (1415, 208), (1402, 178), (1396, 165), (1377, 148), (1359, 130), (1335, 118), (1317, 106), (1302, 85), (1290, 65), (1275, 56), (1241, 47), (1220, 38)],
+    [(18, 893), (30, 891), (41, 902), (50, 917), (65, 941), (88, 961), (100, 979), (121, 989), (133, 1004), (148, 1025), (154, 1044), (175, 1062), (196, 1071), (202, 1077), (196, 1086), (181, 1089), (145, 1087), (75, 1089), (48, 1083), (30, 1071), (18, 1050), (13, 1019), (15, 968), (16, 923), (15, 905)],
+    [(1468, 893), (1474, 902), (1475, 920), (1477, 968), (1480, 1013), (1477, 1050), (1465, 1074), (1441, 1087), (1396, 1089), (1335, 1086), (1311, 1090), (1297, 1080), (1299, 1071), (1320, 1062), (1344, 1041), (1356, 1013), (1371, 992), (1393, 980), (1399, 973), (1426, 959), (1444, 926), (1459, 902)]]
+LEAVES = [
+    [(57, 100), (65, 70), (78, 51), (100, 39), (130, 33), (199, 38), (178, 54), (156, 72), (145, 88), (127, 94), (106, 118), (88, 139), (70, 154), (57, 173)],
+    [(1285, 39), (1353, 36), (1386, 42), (1408, 60), (1418, 85), (1420, 121), (1419, 166), (1396, 145), (1377, 116), (1353, 103), (1329, 85), (1314, 60)],
+    [(38, 932), (54, 953), (88, 983), (109, 998), (127, 1025), (151, 1062), (75, 1065), (51, 1053), (39, 1025), (36, 983)],
+    [(1454, 938), (1461, 1013), (1450, 1044), (1429, 1060), (1402, 1065), (1347, 1063), (1371, 1025), (1396, 998), (1423, 974), (1441, 956)]]
+OW, OH, IW = 1492, 1138, 740      # ひらいた本の絵の大きさと、見返し（左半分）の幅
+
+
+@functools.lru_cache(None)
+def spread():
+    """ひらいた本の、両ページ・ふち（革と葉）・金具の場所。どの本も同じ形"""
+    s = importlib.util.spec_from_file_location('opening_art', os.path.join(HERE, 'chosen-opening-art.py')); C = importlib.util.module_from_spec(s); s.loader.exec_module(C)
+    src = C.Source(); rgb = np.ascontiguousarray(src.worn[..., :3]).astype(np.uint8); poly = np.zeros((OH, OW), np.uint8)
+    for side in (LEFT, RIGHT): cv2.fillPoly(poly, [np.int32(side)], 255)
+    gc = np.full((OH, OW), cv2.GC_BGD, np.uint8); gc[cv2.dilate(poly, np.ones((17, 17), np.uint8)) > 0] = cv2.GC_PR_BGD; gc[poly > 0] = cv2.GC_PR_FGD; gc[cv2.erode(poly, np.ones((21, 21), np.uint8)) > 0] = cv2.GC_FGD
+    cv2.setRNGSeed(1); cv2.grabCut(rgb, gc, None, np.zeros((1, 65)), np.zeros((1, 65)), 4, cv2.GC_INIT_WITH_MASK)
+    page = cv2.medianBlur(((gc == 1) | (gc == 3)).astype(np.uint8) * 255, 7); corner, leaf = np.zeros((OH, OW), np.uint8), np.zeros((OH, OW), np.uint8)
+    for a in CORNERS: cv2.fillPoly(corner, [np.int32(a)], 255)
+    for a in LEAVES: cv2.fillPoly(leaf, [np.int32(a)], 255)
+    page[cv2.erode(corner, np.ones((3, 3), np.uint8)) > 0] = 0; corner, leaf = blur(corner.astype(np.float32) / 255, 1), blur(leaf.astype(np.float32) / 255, 1); metal = np.clip(corner - leaf, 0, 1) * (page == 0)
+    frame = np.clip(np.maximum(src.worn_masks[0], corner), 0, 1) * (page == 0); return page, frame.astype(np.float32), metal.astype(np.float32)
+
+
+@functools.lru_cache(None)
+def paper_damage(level, lining):
+    """紙の傷：破れて下の紙が見えるところ（torn）・破れ目・しみ・点々・しわの明るさ・文字の跡。lining は見返し（文字の跡はない）。under は、二枚めの紙の破れ"""
+    page, _, _ = spread(); hard = level - 1; seed = 131 if lining else 97; y, x = np.mgrid[0:OH, 0:OW].astype(np.float32); rim = cv2.distanceTransform(page, cv2.DIST_L2, 5); held = .2 + .8 * step(10, 170, np.abs(x - 741))      # とじ目の近くは、破れにくい
+
+    def tear(seed, share):
+        wide, mid, fine = noise(OW, OH, 150, seed, 2), noise(OW, OH, 34, seed + 1, 3), noise(OW, OH, 7, seed + 2, 2)
+        # ふちの破れ：ところどころ深くかじれて、あとはけばだつだけ
+        cut = rim - ((3 + 5 * hard) * (.5 + mid) + (46 + 78 * hard) * np.maximum(0, wide - (.66 - .08 * hard)) / .34 * (.5 + mid) * held + 9 * (fine - .5)) * share
+        # 角のちぎれ（場所・外向きの傾き・深さ）
+        corners = [((1340, 960), (.74, .67), 62), ((150, 150), (-.8, -.6), 34)] if not hard else [((1372, 975), (.72, .69), 205), ((170, 90), (-.66, -.75), 118), ((1330, 90), (.8, -.6), 66), ((130, 985), (-.75, .66), 92)]
+        for (cx, cy), (nx, ny), far in corners: cut = np.minimum(cut, -((x - cx) * nx + (y - cy) * ny) - far * share + 26 * (noise(OW, OH, 60, seed + int(cx)) - .5) + 13 * (mid - .5) + 8 * (fine - .5) + 26)
+        return cut, wide, mid, fine
+
+    def edges(cut, mid): return step(.8, -.8, cut), np.exp(-np.maximum(0, cut) / (2.6 + 3.4 * mid)) * (cut > -.8), np.exp(-np.maximum(0, -cut) / 9) * step(.8, -.8, cut)
+    cut, wide, mid, fine = tear(seed, 1); under = None
+    if hard and not lining: low, _, low_mid, _ = tear(seed + 500, .56); under = edges(low, low_mid)
+    if hard:      # 虫くいの穴
+        for cx, cy, r in ((1105, 330, 15), (1138, 352, 8), (392, 742, 18), (356, 770, 7), (980, 806, 10)): cut = np.minimum(cut, np.hypot(x - cx, (y - cy) * 1.2) - r * (.7 + .7 * mid) - 4 * (fine - .5))
+    torn, lip, shadow = edges(cut, mid)
+    # 水のしみ：乾いたふちが輪になる。すみの手あかと、点々（しみ・かび）
+    stain = np.zeros((OH, OW), np.float32)
+    for k, (cx, cy, r, w) in enumerate(((1190, 250, 150, .8), (300, 880, 170, .9), (860, 900, 95, .5), (560, 190, 120, .6), (1010, 560, 200, .8))[:3 + 2 * hard]):
+        e = np.hypot(x - cx, (y - cy) * 1.12) / r - 1 + 1.15 * (noise(OW, OH, 110, seed + 20 + k, 3) - .5); stain = np.maximum(stain, w * (step(.03, -.03, e) * .36 + np.exp(-(e / .022) ** 2) * .8 + .22 * np.exp(-np.maximum(0, -e) / .14) * (e < 0)))
+    rng = np.random.default_rng(seed + 30); fox = np.zeros((OH, OW), np.float32)
+    for _ in range(90 + 260 * hard):
+        cx, cy = rng.uniform(130, 1360), rng.uniform(60, 1000); r = rng.gamma(2, 1.1) + .8
+        if noise_at(wide, cx, cy) < rng.uniform(.25, .75): continue
+        x0, x1, y0, y1 = int(max(0, cx - 4 * r)), int(min(OW, cx + 4 * r + 1)), int(max(0, cy - 4 * r)), int(min(OH, cy + 4 * r + 1)); fox[y0:y1, x0:x1] = np.maximum(fox[y0:y1, x0:x1], rng.uniform(.25, .85) * np.exp(-((x[y0:y1, x0:x1] - cx) ** 2 + (y[y0:y1, x0:x1] - cy) ** 2) / (r * r)))
+    # しわと、湿気の波うち
+    wavy = noise(OW, OH, 130, seed + 40, 2) * 34 + noise(OW, OH, 46, seed + 41, 2) * 10; fold = np.zeros((OH, OW), np.float32)
+    for (ax, ay), (bx, by) in (((250, 60), (620, 470)), ((1360, 420), (980, 700)), ((800, 1000), (1120, 640)), ((130, 640), (520, 860)), ((880, 60), (1230, 330)), ((420, 420), (690, 640)))[:2 + 4 * hard]:
+        long = np.hypot(bx - ax, by - ay); ux, uy = (bx - ax) / long, (by - ay) / long; along = (x - ax) * ux + (y - ay) * uy; off = (x - ax) * -uy + (y - ay) * ux + 26 * (noise(OW, OH, 90, seed + 50 + ax) - .5) + 7 * (mid - .5)
+        fold += 3.4 * np.exp(-np.abs(off) / 5.5) * step(-10, 60, along) * step(long + 10, long - 90, along)
+    height = blur(wavy * (.55 + .8 * hard) + fold * (.7 + .5 * hard) * 2.2, 1); light = np.clip((cv2.Sobel(height, cv2.CV_32F, 1, 0, ksize=3) * -.62 + cv2.Sobel(height, cv2.CV_32F, 0, 1, ksize=3) * -.62) / 8 * .17, -.3, .22)
+    ink = np.zeros((OH, OW), np.float32)
+    if hard and not lining:
+        # 消えかけた文字の跡：行はページのふくらみに沿い、ところどころ、にじんで流れている
+        top = np.array([np.argmax(page[:, c] > 0) if page[:, c].any() else 0 for c in range(OW)], np.float32); draw = np.zeros((OH, OW), np.uint8)
+        for a, b in ((212, 672), (812, 1282)):
+            bend = cv2.GaussianBlur(top[a - 40:b + 40].reshape(1, -1), (0, 0), 9)[0][40:-40]; bend = bend - bend.min()
+            for row in range(118, 935, 37):
+                at = a + (0 if rng.random() < .85 else 40); stop = b - (rng.uniform(60, 330) if rng.random() < .22 else rng.uniform(0, 14))
+                while at < stop - 14:
+                    w = rng.uniform(9, 17); at2 = min(stop, at + w); m = int(np.clip(at - a, 0, b - a - 1)); yy = int(row + bend[m])
+                    for _ in range(rng.integers(2, 5)): cv2.line(draw, (int(rng.uniform(at, at2)), yy + int(rng.uniform(-8, 8))), (int(rng.uniform(at, at2)), yy + int(rng.uniform(-8, 8))), int(rng.uniform(120, 255)), 2, cv2.LINE_AA)
+                    at = at2 + rng.uniform(3, 6)
+        raw = draw.astype(np.float32) / 255; run = cv2.blur(raw, (3, 41)); faded = step(.3, .74, noise(OW, OH, 90, seed + 60, 3)); ink = (blur(raw, .9) * .55 * faded + run * 1.15 * step(.5, .8, noise(OW, OH, 120, seed + 61, 2))) * (cut > 10)
+    return dict(torn=torn, lip=lip, shadow=shadow, under=under, stain=np.clip(stain, 0, 1), fox=np.clip(fox, 0, 1), light=light, ink=np.clip(ink, 0, 1), rim=rim, fibre=fine, mid=mid, wide=wide)
+
+
+def noise_at(field, cx, cy):
+    return float(field[int(min(OH - 1, cy)), int(min(OW - 1, cx))])
+
+
+@functools.lru_cache(None)
+def frame_damage(level):
+    """ひらいた本のふち（革・葉・金具）の傷"""
+    hard = level - 1; w, h, seed = OW, OH, 211; y, x = np.mgrid[0:h, 0:w].astype(np.float32); near = np.minimum.reduce([np.hypot(x - cx, y - cy) for cx, cy in ((40, 30), (1450, 30), (20, 1080), (1470, 1080))])
+    wear = np.clip(.42 + .7 * np.exp(-near / 170) + 1.2 * (noise(w, h, 130, seed) - .5) + .24 * hard, 0, 1.6); big, small = cells(w, h, 34, seed + 3, 5), cells(w, h, 15, seed + 5, 3)
+    crack = np.clip((np.exp(-(big / (1.6 + hard)) ** 2) * step(.4, .95, wear) + .7 * np.exp(-(small / (1.1 + .4 * hard)) ** 2) * step(.75, 1.2, wear)) * (.4 + .9 * noise(w, h, 30, seed + 7)), 0, 1)
+    torn = wear + .95 * (noise(w, h, 34, seed + 8, 4) - .5) + .3 * (noise(w, h, 7, seed + 9, 2) - .5); peel = step(-.035, .035, torn - (1.24 - .28 * hard)); none = np.zeros((h, w), np.float32)
+    return dict(crack=crack, peel=peel, cut=none, tarnish=np.clip(step(.44 - .1 * hard, .72 - .06 * hard, noise(w, h, 50, seed + 13, 4)) * (.62 + .3 * hard) + .12 + .16 * hard, 0, 1), grime=.6 * step(.4, .8, noise(w, h, 90, seed + 14, 3)) * (.75 + .4 * hard), stain=none, nick=none, dent=none, fibre=noise(w, h, 5, seed + 20, 2))
+
+
+def opened(im, level, lining, gentle):
+    """ひらいた本・見返しの絵に、紙の傷と、ふちの傷を重ねる"""
+    hard = level - 1; w = im.shape[1]; half = lambda a: a[:, :w]; page, frame, metal = map(half, spread()); raw = paper_damage(level, lining); under = raw['under']; d = {k: half(v) for k, v in raw.items() if k != 'under'}; f = {k: half(v) for k, v in frame_damage(level).items()}
+    on = blur((page > 0).astype(np.float32), .8)[..., None]; rgb = im[..., :3].astype(np.float32); soft = lambda a: a[..., None]
+    sheet = rgb.copy(); grey = sheet @ np.array([.299, .587, .114], np.float32)
+    if lining: sheet = sheet + (np.dstack([blur(sheet[..., c], 26) for c in range(3)]) - sheet) * soft(np.clip((.25 + .5 * hard) * step(.45, .75, d['wide']), 0, 1))      # 見返しの柄も、ところどころ消えている
+    old = np.array([[.95, .915, .84], [.86, .80, .68]][hard], np.float32); burn = np.exp(-d['rim'] / (30 + 34 * hard)) * (.55 + .7 * d['mid'])
+    sheet = sheet * old; sheet *= 1 - soft(burn * (.2 + .2 * hard)) * np.array([.55, .85, 1.15], np.float32); sheet *= 1 + soft(d['light']); sheet *= 1 + soft((d['fibre'] - .5) * .075)
+    sheet *= 1 - soft(d['stain'] * (.26 + .14 * hard)) * np.array([.55, .85, 1.12], np.float32); sheet *= 1 - soft(d['fox'] * (.4 + .12 * hard)) * np.array([.62, .92, 1.15], np.float32)
+    sheet = sheet + (np.array([84, 58, 36], np.float32) - sheet) * soft(d['ink'] * .5)
+    # 破れたところ：下の紙（見返しは、下の板）が、かげの中に見える
+    if lining: below = np.array([112, 86, 62], np.float32) * (.72 + .5 * d['fibre'][..., None]) * (.9 + .2 * d['mid'][..., None])
+    else:
+        next_page = blur3(rgb, 3) * old * (1 + soft((d['fibre'] - .5) * .1)); below = next_page * np.array([.83, .775, .69], np.float32) * (1 - soft(d['stain'] * .2))
+        if under is not None:      # 二枚めも角がちぎれていて、その下に、もっと古い紙が見える
+            hole, brim, dark = (half(v) for v in under); below = below + (np.array([226, 206, 170], np.float32) - below) * soft(np.clip(brim * .5, 0, 1)); below = below + (next_page * np.array([.62, .55, .46], np.float32) * (1 - soft(dark * .5)) - below) * soft(hole)
+    below = below * (1 - soft(d['shadow'] * (.62 if lining else .56))); sheet = sheet + (np.array([240, 226, 196], np.float32) * (.9 + .14 * d['fibre'][..., None]) - sheet) * soft(np.clip(d['lip'] * .78, 0, 1))
+    sheet = sheet + (below - sheet) * soft(d['torn'])
+    # ページの束と、ふち
+    stack = np.clip(1 - on[..., 0] - frame, 0, 1); grain = noise(OW, OH, 60, 301, 2)[:, :w]; rest = rgb * (1 - soft(stack * (.12 + .2 * hard)) * np.array([.8, 1, 1.2], np.float32)) * (1 - soft(stack * (.08 + .2 * hard) * step(.45, .85, grain)) * np.array([.85, 1, 1.1], np.float32))
+    edge = hurt(np.dstack([rgb, im[..., 3]]), np.clip(metal, 0, 1), f, level, gentle, (frame > .9) & (metal < .1))[..., :3].astype(np.float32); rest = rest + (edge - rest) * soft(np.clip(frame, 0, 1))
+    out = rest + (sheet - rest) * on; return np.round(np.clip(np.dstack([out, im[..., 3]]), 0, 255)).astype(np.uint8)
+
+
+def blur3(a, s):
+    return np.dstack([blur(np.ascontiguousarray(a[..., c]), s) for c in range(3)])
+
+
 def make(i):
     sizes = []; relief = 'dragon-worn' if i == 'dragon' else i; gentle = .5 if i == 'dragon' else 1
     metals = metal_of(f'{relief}-front.webp', W), metal_of(f'{relief}-back.webp', BACK_W), metal_of('spine.webp', SPINE_W)
@@ -136,6 +266,9 @@ def make(i):
         for face, source, metal in zip(('front', 'back', 'spine'), (S.cover_path(i, True), f'echo-books/back/{i}-worn.webp', f'echo-books/solid/{i}-spine-worn.webp'), metals):
             im = np.asarray(Image.open(P + source).convert('RGB' if face == 'spine' else 'RGBA')).astype(np.float32); path = OUT + f'{i}-{ {"front": "cover"}.get(face, face) }-{level}.webp'
             Image.fromarray(hurt(im, metal, damage(face, level), level, gentle)).save(path, quality=82, method=6); sizes.append(os.path.getsize(path) // 1024)
+        for part, source, size in (('open', 'echo-archive/learning-book-open.webp' if i == 'dragon' else f'echo-books/opening/{i}-open-worn.webp', (OW, OH)), ('inside', 'echo-archive/learning-book-inside-worn.webp' if i == 'dragon' else f'echo-books/opening/{i}-inside-worn.webp', (IW, OH))):
+            im = np.asarray(Image.open(P + source).convert('RGBA').resize(size, Image.LANCZOS)).astype(np.float32); path = OUT + f'{i}-{part}-{level}.webp'
+            Image.fromarray(opened(im, level, part == 'inside', gentle)).save(path, quality=80, method=6); sizes.append(os.path.getsize(path) // 1024)
     return f'{i}: {sizes} KB'
 
 
