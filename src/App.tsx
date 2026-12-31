@@ -844,7 +844,10 @@ export default function App() {
     document.documentElement.dataset.meguruChat = floatingChatOn ? 'on' : 'off'
   }, [floatingChatOn])
 
-  // 作業用画面：トップページだけが見えている状態で、1分間なにも操作がなければ切り替える。BGM は流れたまま。
+  // 作業用画面（スリープモード）は、シーン4を見終えてから使える。卵を受け取ったあと・孵化したあとは、シーン4より先なので使える。
+  // 確認用のリンク（?work=preview）は、管理者ならいつでも開ける
+  const workScreenUnlocked = scene4Gift.ready || eggReceived || evolutionStage > 0 || (workScreenPreview && isAdmin())
+  // トップページだけが見えている状態で、1分間なにも操作がなければ切り替える。BGM は流れたまま。
   // チャットの小窓は別の枠（iframe）で、中の操作がここに届かないので、開いているあいだは数えない
   const openWorkScreen = useCallback(() => {
     setWorkScreenPreview(false)
@@ -863,9 +866,9 @@ export default function App() {
   }, [])
   const floatingChatOpen = useSyncExternalStore(watchFloatingChat, isFloatingChatOpen)
   const onlyTopPage = !archiveOpen && view === 'home' && !openingVisible && !overlayOpen && !vitalityRise && !floatingChatOpen
-  useIdle(onlyTopPage && !workScreen, workScreenPreview ? 600 : WORK_SCREEN_IDLE_MS, openWorkScreen)
+  useIdle(workScreenUnlocked && onlyTopPage && !workScreen, workScreenPreview ? 600 : WORK_SCREEN_IDLE_MS, openWorkScreen)
   // スマホは切り替わる前に画面が自動で消えることが多いので、トップページと作業用画面では消えないようにする
-  useScreenAwake(onlyTopPage)
+  useScreenAwake(workScreenUnlocked && onlyTopPage)
 
   // 通知：はじめてすみかを開いたとき（ほかの画面が重なっていないとき）に、通知をオンにしてもらうお願いを出す
   const notifyPromptChecked = useRef(false)
