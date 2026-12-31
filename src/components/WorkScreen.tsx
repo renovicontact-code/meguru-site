@@ -607,12 +607,12 @@ export default function WorkScreen({ companion: ownCompanion, canSwitch, reduced
       ) : (
         <>
           <div className="ws-sky"><Tones layer="sky" sky={sky} /></div>
-          <div className="ws-night" style={{ opacity: sky.stars }}>
+          <div className={`ws-night${sky.moon?.frame ? ' has-moon' : ''}`} style={{ opacity: sky.stars, '--x': sky.moon?.x, '--lift': sky.moon?.lift } as CSSProperties}>
             <div className="ws-stars" style={{ backgroundImage: `url("${art('garden-stars-1')}")` }} />
             <div className="ws-stars is-second" style={{ backgroundImage: `url("${art('garden-stars-2')}")` }} />
           </div>
           {sky.sun && <img className="ws-orb is-sun" src={art('garden-sun')} alt="" draggable={false} style={{ '--x': sky.sun.x, '--lift': sky.sun.lift } as CSSProperties} />}
-          {sky.moon && <img className="ws-orb is-moon" src={art('garden-moon')} alt="" draggable={false} style={{ '--x': sky.moon.x, '--lift': sky.moon.lift } as CSSProperties} />}
+          {sky.moon && <div className="ws-orb is-moon" style={{ '--x': sky.moon.x, '--lift': sky.moon.lift, '--frame': sky.moon.frame, opacity: sky.moon.light, backgroundImage: `url("${art('garden-moon')}")` } as CSSProperties} />}
           <div className="ws-strip is-cloud"><Tones layer="cloud" sky={sky} /></div>
           <div className="ws-strip is-far"><Tones layer="far" sky={sky} /></div>
           <div className="ws-strip is-mid"><Tones layer="mid" sky={sky} /></div>

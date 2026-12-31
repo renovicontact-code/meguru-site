@@ -1,9 +1,12 @@
+import { moonAt, sunTimes } from './sky-almanac'
+
 // 作業用画面の空：1 日を 15 の時間帯に分け、隣り合う 2 つの絵を重ねて、時刻に合わせて少しずつ入れ替える。
+// 日の出・日の入りは季節で変わり、月は今夜の本物の月と同じ形で、同じころに昇って沈む（sky-almanac.ts。2026-12-31 の依頼）。
 // 絵は tools/work-screen/pixel_garden.py の TONES（名前はそろえる）。top は空のいちばん上の色、floor は草地のいちばん下の色
 
 export type SkyTone = {
   name: string
-  // この色になりきる時刻（0〜24 時）
+  // この色になりきる時刻（0〜24 時）。日の出 5.6 時・日の入り 18.2 時の日（春と秋のころ）で書いてある
   at: number
   top: string
   floor: string
@@ -36,44 +39,54 @@ export const SKY_TONES: SkyTone[] = [
 ]
 
 const DAY = 24
-const SUN = { rise: 5.6, set: 18.2 }
-const MOON = { rise: 18.6, set: 5.2 }
+// SKY_TONES の時刻を決めたときの、日の出・日の入り・南中
+const SUN = { rise: 5.6, noon: 12, set: 18.2 }
+
+// いまの時刻を、SKY_TONES の時刻に読みかえる：今日の日の出・南中・日の入りが、SUN の時刻にあたるように伸び縮みさせる。
+// 冬は夕方が早く来て夜が長く、夏はその逆になる
+function toneHours(now: Date) {
+  const hours = now.getHours() + now.getMinutes() / 60
+  const { rise, noon, set } = sunTimes(now)
+  const points = [[0, 0], [rise, SUN.rise], [noon, SUN.noon], [set, SUN.set], [DAY, DAY]]
+  const next = Math.max(1, points.findIndex(([at]) => at > hours))
+  const [[from, fromTone], [to, toTone]] = [points[next - 1], points[next]]
+  return fromTone + ((hours - from) / (to - from)) * (toTone - fromTone)
+}
 
 const channel = (color: string, index: number) => parseInt(color.slice(1 + index * 2, 3 + index * 2), 16)
 export const mixColor = (a: string, b: string, t: number) =>
   `rgb(${[0, 1, 2].map((index) => Math.round(channel(a, index) + (channel(b, index) - channel(a, index)) * t)).join(', ')})`
 
-// 空を横切るもの。左の山から昇って、右の山へ沈む（x は画面の幅に対する割合、lift は 0〜1）
-function crossing(hours: number, { rise, set }: { rise: number; set: number }) {
-  const span = (set - rise + DAY) % DAY
-  const passed = (hours - rise + DAY) % DAY
-  if (passed > span) return null
-  const t = passed / span
-  return { x: 0.06 + t * 0.88, lift: Math.sin(Math.PI * t) }
-}
+// 空を横切るもの。左の山から昇って、右の山へ沈む（t は昇ってから沈むまでの 0〜1。x は画面の幅に対する割合、lift は 0〜1）。
+// 真ん中には時計があるので、左右の空をゆっくり、時計のうしろを早めに通る
+const crossing = (t: number) => ({ x: 0.06 + (t - 0.8 * Math.sin(2 * Math.PI * t) / (2 * Math.PI)) * 0.88, lift: Math.sin(Math.PI * t) })
 
-// 部屋の場面で、明かりをつけた夜の絵をどれだけ重ねるか（0〜1）。夕方 16 時半から 18 時半にかけてともり、朝 5 時から 7 時にかけて消える
+// 部屋の場面で、明かりをつけた夜の絵をどれだけ重ねるか（0〜1）。日の入りの前後にともり、日の出の前後に消える
 export function lampAt(now: Date) {
-  const hours = now.getHours() + now.getMinutes() / 60
+  const hours = toneHours(now)
   return hours < 12 ? Math.min(1, Math.max(0, (7 - hours) / 2)) : Math.min(1, Math.max(0, (hours - 16.5) / 2))
 }
 
 export function skyAt(now: Date) {
-  const hours = now.getHours() + now.getMinutes() / 60
+  const hours = toneHours(now)
   let index = SKY_TONES.length - 1
   while (SKY_TONES[index].at > hours) index -= 1
   const from = SKY_TONES[index]
   const to = SKY_TONES[(index + 1) % SKY_TONES.length]
   const length = (to.at - from.at + DAY) % DAY
   const mix = (hours - from.at) / length
+  const sun = (hours - SUN.rise) / (SUN.set - SUN.rise)
+  const moon = moonAt(now)
+  const stars = from.stars + (to.stars - from.stars) * mix
   return {
     from,
     to,
     mix,
     top: mixColor(from.top, to.top, mix),
     floor: mixColor(from.floor, to.floor, mix),
-    stars: from.stars + (to.stars - from.stars) * mix,
-    sun: crossing(hours, SUN),
-    moon: crossing(hours, MOON),
+    stars,
+    sun: sun >= 0 && sun <= 1 ? crossing(sun) : null,
+    // 明るいうちに出ている月は、うっすら白く見える
+    moon: moon.passed === null ? null : { ...crossing(moon.passed), frame: moon.frame, light: 0.42 + 0.58 * Math.min(1, stars / 0.55) },
   }
 }

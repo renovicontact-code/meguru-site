@@ -16,6 +16,7 @@
   --type: clamp(15px, calc(4.4 * var(--dot)), 26px); /* 文字の大きさ */
   --step-time: .96s; /* 8 コマで 1 周。地面はその間に 16 ドット流れる */
   --rise: 0; /* 空と山を持ち上げる高さ（部屋では、窓から地平線が見えるように） */
+  --arc: 108; /* 太陽と月がのぼる高さ */
   --head: 80; /* 相棒のいちばん上（角・葉っぱ・縄などを含む）の高さ。この上に時計や吹き出しを置く */
   --side: 47; /* エコーの真ん中から、横の吹き出しまで */
   position: fixed;
@@ -72,6 +73,12 @@
   background-size: calc(4 * var(--dot)) calc(132 * var(--dot));
 }
 .ws-night { inset: 0; }
+/* 月の影の側に、星が透けて見えないように、月の丸だけ星空をくりぬく（位置は .ws-orb と同じ式） */
+.ws-night.has-moon {
+  --hole: circle calc(8.4 * var(--dot)) at calc(var(--x) * 100%) calc(100% - var(--floor) - (46.5 + var(--rise) + var(--arc) * var(--lift)) * var(--dot));
+  -webkit-mask-image: radial-gradient(var(--hole), transparent 98%, #000);
+  mask-image: radial-gradient(var(--hole), transparent 98%, #000);
+}
 .ws-stars {
   inset: 0;
   background-size: calc(200 * var(--dot)) calc(150 * var(--dot));
@@ -85,12 +92,17 @@
 .ws-orb {
   --size: calc(21 * var(--dot));
   left: calc(var(--x) * 100% - var(--size) / 2);
-  bottom: calc(var(--floor) + (38 + var(--rise) + 108 * var(--lift)) * var(--dot));
+  bottom: calc(var(--floor) + (38 + var(--rise) + var(--arc) * var(--lift)) * var(--dot));
   width: var(--size);
   max-width: none;
   height: var(--size);
 }
-.ws-orb.is-moon { --size: calc(17 * var(--dot)); }
+.ws-orb.is-moon {
+  --size: calc(17 * var(--dot));
+  /* 満ち欠けの 30 枚が横に並んだ絵から、今夜の 1 枚を出す */
+  background-size: calc(var(--size) * 30) var(--size);
+  background-position: calc(var(--size) * var(--frame) * -1) 0;
+}
 
 .ws-strip {
   z-index: 2;
@@ -308,6 +320,8 @@
 
 /* 縦長の画面：吹き出しは頭の上、時計はその上 */
 @media (max-aspect-ratio: 5/4) {
+  /* 縦長の画面では、時計の下を通る低い弧にする（月の形が、時計に隠れないように） */
+  .work-screen:not(.is-room) { --arc: 62; }
   .ws-bubble {
     left: 50%;
     bottom: calc(var(--floor) + (var(--head) + 8) * var(--dot));

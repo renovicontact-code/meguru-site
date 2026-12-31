@@ -3,7 +3,7 @@
 出力（<時> は TONES の名前。1 日を 15 の時間帯に分けた色ちがいで、形はどれも同じ）：
   garden-sky-<時>.png（空の色の移り変わり）・garden-far-<時>.png（遠くの山）・garden-mid-<時>.png（木と茂み）
   garden-ground-<時>.png（草地）・garden-cloud-<時>.png（雲。夜はなし）
-  garden-stars-1/2.png（星）・garden-sun.png・garden-moon.png
+  garden-stars-1/2.png（星）・garden-sun.png（月 garden-moon.png は pixel_moon.py）
 時間帯の時刻と、そのあいだの混ぜ方は src/lib/work-sky.ts にある（隣り合う 2 枚を重ねて、少しずつ入れ替える）
 """
 import math
@@ -221,15 +221,15 @@ def cloud(cols):
     return out
 
 
-def disc(size, cols, bite=None):
-    """太陽と月。bite … 欠けたところの (x, y, 半径)"""
+def disc(size, cols):
+    """太陽"""
     out = np.zeros((size, size, 4), np.uint8)
     c = (size - 1) / 2
     r = size / 2
     for y in range(size):
         for x in range(size):
             d = math.hypot(x - c, y - c)
-            if d > r - .2 or (bite and math.hypot(x - bite[0], y - bite[1]) < bite[2]):
+            if d > r - .2:
                 continue
             shade = (x - c + y - c) / r
             out[y, x] = hexc(cols[0] if shade < -.25 + ((x + y) % 2) * .2 else cols[1] if shade < .75 + ((x + y) % 2) * .2 else cols[2])
@@ -248,7 +248,7 @@ def main(dest):
         print(name, 'top', color['sky'][0], 'floor', color['ground'][7])
     for name, px in {
         'garden-stars-1': stars(rng, 34), 'garden-stars-2': stars(rng, 26),
-        'garden-sun': disc(21, ('#fffbe0', '#ffeaa0', '#ffd27a')), 'garden-moon': disc(17, ('#fffdf0', '#f3ecd2', '#d5cdc4'), (12.4, 4.6, 7.6)),
+        'garden-sun': disc(21, ('#fffbe0', '#ffeaa0', '#ffd27a')),
     }.items():
         Image.fromarray(px).save(dest / f'{name}.png', optimize=True)
 
