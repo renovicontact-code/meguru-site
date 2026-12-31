@@ -1,0 +1,219 @@
+// 立体の学びの書の、紙まわりの絵（ページの束の横・奥付・花布・見返し・影）。その場で描く。
+
+export type InkBand = { colour: string; share: number }
+export type ColophonRow = { label: string; value: string; note?: string; strong?: boolean }
+export type Colophon = { title: string; binding: string | null; rows: ColophonRow[]; seal: string }
+
+function sheet(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('canvas')
+  return [canvas, context]
+}
+
+/** いつも同じ並びの乱数（開くたびに紙の模様が変わらないように） */
+function dice(seed: number) {
+  let s = seed
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 }
+}
+
+/** ページの束の横：一枚ずつの紙の筋と、資産ごとの色。横＝束の厚み（左が表紙側）・縦＝紙にそった向き */
+export function pageEdges(inks: InkBand[], worn: boolean): HTMLCanvasElement {
+  const width = 1024
+  const height = 256
+  const [canvas, context] = sheet(width, height)
+  const random = dice(7)
+  context.fillStyle = worn ? '#c9ae7d' : '#f3e7ca'
+  context.fillRect(0, 0, width, height)
+  // 色の筋：束の 7% から 93% まで。境は、紙 1 枚ぶんずつ少しずれる
+  const total = inks.reduce((sum, ink) => sum + ink.share, 0)
+  if (total > 0) {
+    let at = 0.07
+    context.globalAlpha = worn ? 0.42 : 0.92
+    for (const ink of inks) {
+      const next = at + (ink.share / total) * 0.86
+      context.fillStyle = ink.colour
+      context.beginPath()
+      const wander = (x: number, y: number) => x * width + Math.sin(y * 0.09 + x * 40) * 1.6 + Math.sin(y * 0.031 + x * 90) * 1.8
+      for (let y = 0; y <= height; y += 8) context.lineTo(wander(at, y), y)
+      for (let y = height; y >= 0; y -= 8) context.lineTo(wander(next, y), y)
+      context.fill()
+      at = next
+    }
+    context.globalAlpha = 1
+  }
+  // 紙の一枚一枚
+  let x = 0
+  while (x < width) {
+    const thick = 5 + random() * 6
+    const tone = random()
+    context.fillStyle = tone > 0.5 ? `rgba(255, 250, 232, ${(tone - 0.5) * (worn ? 0.2 : 0.46)})` : `rgba(70, 42, 14, ${(0.5 - tone) * (worn ? 0.44 : 0.26)})`
+    context.fillRect(x, 0, thick, height)
+    context.fillStyle = `rgba(54, 32, 10, ${0.12 + random() * (worn ? 0.34 : 0.2)})`
+    context.fillRect(x + thick - 1.4, 0, 1.4, height)
+    // ところどころ、浮いた紙のすきま
+    if (random() < (worn ? 0.12 : 0.05)) {
+      context.fillStyle = `rgba(40, 22, 6, ${0.22 + random() * 0.2})`
+      const from = random() * height * 0.7
+      context.fillRect(x + thick - 2.2, from, 2.2, height * (0.2 + random() * 0.6))
+    }
+    x += thick
+  }
+  // 紙にそった、ゆるいむら
+  for (let i = 0; i < 26; i += 1) {
+    context.fillStyle = random() > 0.5 ? 'rgba(255, 246, 220, 0.05)' : 'rgba(60, 36, 10, 0.05)'
+    context.fillRect(0, random() * height, width, 6 + random() * 30)
+  }
+  // 板のかげ
+  const shade = context.createLinearGradient(0, 0, width, 0)
+  for (const [at, a] of [[0, 0.62], [0.035, 0.3], [0.1, 0], [0.9, 0], [0.965, 0.3], [1, 0.62]]) shade.addColorStop(at, `rgba(46, 26, 8, ${a})`)
+  context.fillStyle = shade
+  context.fillRect(0, 0, width, height)
+  return canvas
+}
+
+/** 花布：二色の糸の、しま */
+export function bandCloth(a: string, b: string): HTMLCanvasElement {
+  const [canvas, context] = sheet(64, 16)
+  context.fillStyle = a
+  context.fillRect(0, 0, 64, 16)
+  context.fillStyle = b
+  context.fillRect(32, 0, 32, 16)
+  for (let i = 0; i < 64; i += 4) {
+    context.fillStyle = 'rgba(0, 0, 0, 0.16)'
+    context.fillRect(i, 0, 1, 16)
+  }
+  return canvas
+}
+
+/** 見返し（裏表紙の内側に貼った紙）：とじ目のかげと、うすい鱗の地紋 */
+export function endpaper(worn: boolean): HTMLCanvasElement {
+  const [canvas, context] = sheet(700, 980)
+  context.fillStyle = worn ? '#d6be8c' : '#f0e3c2'
+  context.fillRect(0, 0, 700, 980)
+  context.strokeStyle = worn ? 'rgba(110, 76, 30, 0.22)' : 'rgba(176, 134, 62, 0.3)'
+  context.lineWidth = 1.6
+  for (let row = 0; row < 36; row += 1) {
+    for (let c = -1; c < 13; c += 1) {
+      context.beginPath()
+      context.arc(c * 60 + (row % 2) * 30, row * 29, 29, 0, Math.PI)
+      context.stroke()
+    }
+  }
+  const fold = context.createLinearGradient(0, 0, 700, 0)
+  fold.addColorStop(0, 'rgba(70, 42, 14, 0.5)')
+  fold.addColorStop(0.09, 'rgba(70, 42, 14, 0)')
+  context.fillStyle = fold
+  context.fillRect(0, 0, 700, 980)
+  if (worn) stain(context, 700, 980)
+  return canvas
+}
+
+function stain(context: CanvasRenderingContext2D, width: number, height: number) {
+  for (const [x, y, r, a] of [[0.86, 0.12, 0.5, 0.26], [0.06, 0.92, 0.46, 0.3], [0.5, 0.5, 0.9, 0.08]]) {
+    const blot = context.createRadialGradient(x * width, y * height, 0, x * width, y * height, r * width)
+    blot.addColorStop(0, `rgba(112, 74, 28, ${a})`)
+    blot.addColorStop(1, 'rgba(112, 74, 28, 0)')
+    context.fillStyle = blot
+    context.fillRect(0, 0, width, height)
+  }
+}
+
+/** 本の下に落ちる、やわらかい影 */
+export function softShadow(width: number, deep: number): HTMLCanvasElement {
+  const [canvas, context] = sheet(256, 128)
+  const steps = 26
+  // ふちへ向かって、少しずつ薄く
+  for (let i = 0; i < steps; i += 1) {
+    const k = i / (steps - 1)
+    const w = 256 * (0.99 - (1 - width) * k)
+    const h = 128 * (0.98 - (1 - deep) * k)
+    context.fillStyle = `rgba(0, 3, 10, ${0.012 + 0.052 * k})`
+    context.beginPath()
+    context.roundRect((256 - w) / 2, (128 - h) / 2, w, h, Math.min(w, h) * 0.5)
+    context.fill()
+  }
+  return canvas
+}
+
+const SERIF = "'Noto Serif JP', 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif CJK JP', serif"
+
+/** 奥付のページ（340×478 の割りつけを、はっきり読める大きさで描く）。字の並びは、画面に出す奥付（.bt-colophon）と同じ */
+export function colophonPage(colophon: Colophon, worn: boolean, seal: HTMLImageElement | null, wide = 1360): HTMLCanvasElement {
+  const width = 340
+  const height = 478
+  const scale = wide / width
+  const [canvas, context] = sheet(wide, Math.round(height * scale))
+  context.scale(scale, scale)
+  const ground = context.createRadialGradient(width / 2, height * 0.4, 0, width / 2, height * 0.4, height * 0.8)
+  ground.addColorStop(0, worn ? '#e6d2a6' : '#fcf6e4')
+  ground.addColorStop(1, worn ? '#d3ba86' : '#f3e6c6')
+  context.fillStyle = ground
+  context.fillRect(0, 0, width, height)
+  if (worn) stain(context, width, height)
+  const spaced = (text: string, y: number, size: number, weight: number, gap: number, colour: string) => {
+    context.font = `${weight} ${size}px ${SERIF}`
+    context.fillStyle = colour
+    const letters = Array.from(text)
+    const widths = letters.map((letter) => context.measureText(letter).width + gap)
+    let x = (width - widths.reduce((sum, value) => sum + value, -gap)) / 2
+    letters.forEach((letter, i) => { context.fillText(letter, x, y); x += widths[i] })
+  }
+  context.textBaseline = 'alphabetic'
+  spaced('奥付', 43, 12, 600, 6, '#6b4c20')
+  spaced(colophon.title, 82, 28, 600, 5.6, '#3a2a18')
+  let y = 94
+  if (colophon.binding) { spaced(`装丁　${colophon.binding}`, 109, 13, 600, 0, '#553d1c'); y = 118 }
+  y += 14
+  const left = 28
+  const right = width - 28
+  const line = (at: number, thick: number, colour: string) => { context.fillStyle = colour; context.fillRect(left, at, right - left, thick) }
+  line(y, 1, '#a78552')
+  line(y + 2, 1, '#a78552')
+  y += 3
+  const column = left + 2 + 13 * 5.2 + 10
+  colophon.rows.forEach((row, i) => {
+    if (i > 0) line(y, 1, 'rgba(167, 133, 82, 0.32)')
+    const size = row.strong ? 17 : 14
+    const leading = size * 1.55
+    y += 8
+    context.font = `600 13px ${SERIF}`
+    context.fillStyle = '#553d1c'
+    context.fillText(row.label, left + 2, y + leading * 0.7)
+    context.font = `600 ${size}px ${SERIF}`
+    context.fillStyle = '#2b1d0e'
+    let text = ''
+    for (const letter of Array.from(row.value)) {
+      if (text && context.measureText(text + letter).width > right - 2 - column) { context.fillText(text, column, y + leading * 0.7); y += leading; text = letter } else text += letter
+    }
+    context.fillText(text, column, y + leading * 0.7)
+    if (row.note) {
+      const end = column + context.measureText(text).width + 8
+      context.font = `600 12px ${SERIF}`
+      context.fillStyle = '#5f4622'
+      if (end + context.measureText(row.note).width > right) { y += leading; context.fillText(row.note, column, y + leading * 0.7) } else context.fillText(row.note, end, y + leading * 0.7)
+    }
+    y += leading + 8
+  })
+  line(y, 1, '#a78552')
+  if (seal) {
+    // 印：ロゴの形で抜いた朱色
+    const size = Math.min(54, height - y - 30)
+    const px = Math.round(size * scale)
+    const [stamp, ink] = sheet(px, px)
+    const fit = Math.min(px / seal.naturalWidth, px / seal.naturalHeight)
+    ink.drawImage(seal, (px - seal.naturalWidth * fit) / 2, (px - seal.naturalHeight * fit) / 2, seal.naturalWidth * fit, seal.naturalHeight * fit)
+    ink.globalCompositeOperation = 'source-in'
+    ink.fillStyle = 'rgba(180, 58, 42, 0.88)'
+    ink.fillRect(0, 0, px, px)
+    context.drawImage(stamp, (width - size) / 2, y + Math.min(16, (height - y - size) / 2), size, size)
+  }
+  // とじ目と、紙のふちのかげ（裏から見たページなので、とじ目は右）
+  const fold = context.createLinearGradient(width, 0, 0, 0)
+  for (const [at, a] of [[0, 0.52], [0.03, 0.24], [0.1, 0.05], [0.18, 0], [0.97, 0], [1, 0.12]]) fold.addColorStop(at, `rgba(70, 42, 14, ${a})`)
+  context.fillStyle = fold
+  context.fillRect(0, 0, width, height)
+  return canvas
+}

@@ -10,6 +10,13 @@ import type { ArchiveSoundKind } from './lib/sound'
 import BookTurntable from './BookTurntable'
 import type { AssetPages } from './BookTurntable'
 
+/** 立体の本の素材（tools/learning-book/solid-art.py）。古びた本の凹凸はきれいな本と同じで、最初の竜の本だけ別にある */
+function solidArt(id: string, worn: boolean) {
+  const relief = id === 'dragon' && worn ? 'dragon-worn' : id
+  const at = (name: string) => `echo-books/solid/${name}.webp`
+  return { spine: at(`${id}-spine${worn ? '-worn' : ''}`), frontRelief: at(`${relief}-front`), backRelief: at(`${relief}-back`), spineRelief: at('spine') }
+}
+
 // 学びのページ コレクションを開くときの演出。
 // はじめに、手に取って回せる立体の学びの書を置く（BookTurntable.tsx。裏表紙からは奥付が読める）。
 // 本をひらくと、立体の本が正面へ向きなおって閉じた本に重なり、そのまま、学びの書が開く演出へ続く（封がとける → 表紙がひらく → ページがぱらぱらめくれる）。
@@ -34,6 +41,7 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
   useEffect(() => { if (soundOn) preloadBookOpenSound() }, [soundOn])
   useEffect(() => () => window.clearTimeout(timerRef.current), [])
   const onSound = useCallback((kind: ArchiveSoundKind) => { if (soundOn) playSound(kind, soundVolume) }, [soundOn, soundVolume])
+  const solid = useMemo(() => solidArt(book.id, worn), [book.id, worn])
   const landing = useCallback(() => document.querySelector('.opening-storybook.is-learning .opening-cover-ground')?.getBoundingClientRect() ?? null, [])
   const onLanded = useCallback(() => {
     setTable('open')
@@ -55,6 +63,7 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
         <BookTurntable
           cover={art.cover}
           back={`echo-books/back/${book.id}${worn ? '-worn' : ''}.webp`}
+          solid={solid}
           edge={art.edge}
           worn={worn}
           reduced={reduced}

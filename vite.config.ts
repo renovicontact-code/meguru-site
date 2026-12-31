@@ -1,5 +1,7 @@
 import path from "path"
 import fs from "node:fs"
+import { createHash } from "node:crypto"
+import { build as bundle } from "esbuild"
 import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
 import { viteSingleFile } from "vite-plugin-singlefile"
@@ -65,6 +67,43 @@ function sitePages(): Plugin {
   }
 }
 
+// 立体の学びの書（src/archive/book3d/）は、three.js ごと別のファイルにする。学びの書の画面でだけ読みこむので、ほかの画面は重くならない
+// （アプリ本体は 1 枚の HTML に内包するため、ふつうの import() では HTML の中に入ってしまう）。
+// アプリからは virtual:solid-book の loadSolidBook() で読みこむ。
+const SOLID_BOOK = 'virtual:solid-book'
+
+function solidBook(): Plugin {
+  let building = false
+  let file = ''
+  let code: Uint8Array | null = null
+  return {
+    name: 'meguru-solid-book',
+    configResolved(config) { building = config.command === 'build' },
+    async buildStart() {
+      if (!building) return
+      const result = await bundle({
+        entryPoints: [path.resolve(__dirname, 'src/archive/book3d/index.ts')],
+        bundle: true, format: 'esm', minify: true, target: 'es2022', charset: 'utf8', legalComments: 'eof', write: false,
+      })
+      code = result.outputFiles[0].contents
+      file = `meguru/book3d-${createHash('sha256').update(code).digest('hex').slice(0, 10)}.js`
+    },
+    resolveId: (id) => (id === SOLID_BOOK ? '\0' + SOLID_BOOK : undefined),
+    load(id) {
+      if (id !== '\0' + SOLID_BOOK) return
+      return building
+        ? `import { siteUrl } from '@/lib/site-root'\nexport const loadSolidBook = () => import(/* @vite-ignore */ siteUrl(${JSON.stringify(file)}))`
+        : `export const loadSolidBook = () => import('/src/archive/book3d/index.ts')`
+    },
+    closeBundle() {
+      const outDir = path.resolve(__dirname, 'dist')
+      if (!code || !fs.existsSync(outDir)) return
+      fs.mkdirSync(path.resolve(outDir, 'meguru'), { recursive: true })
+      fs.writeFileSync(path.resolve(outDir, file), code)
+    },
+  }
+}
+
 // 動画・音声のファイルの大きさを dist/media-sizes.json に書き出す（キーはサイト内のパス）。
 // Worker は Range リクエスト（iPhone の Safari などの部分読み込み）に、ファイル全体をメモリに読まずに
 // 必要な範囲だけを流して返すため、この大きさを使う（静的アセットの応答からは大きさが分からないことがある）。
@@ -97,7 +136,7 @@ export default defineConfig({
   // 相対パスで出力するので、ドメイン直下でもサブディレクトリでも dist/ をそのまま置ける
   base: './',
   // JS/CSS はすべて HTML に内包する（配信先で dist/assets が欠落しても画面が真っ白にならないように）
-  plugins: [react(), viteSingleFile(), sitePages(), mediaSizes()],
+  plugins: [react(), solidBook(), viteSingleFile(), sitePages(), mediaSizes()],
   server: {
     // Claude Code のプレビューなどが空きポートを PORT で渡してきたら、それに従う
     port: Number(process.env.PORT) || 3000,

@@ -21,6 +21,14 @@
 .bt-book { inset: 0; will-change: transform; }
 .bt-back-board { top: 0; }
 
+/* 本の用意が長引いたときだけ、少したってから出す案内 */
+.bt-wait { position: fixed; z-index: 81; top: 50%; left: 0; right: 0; margin: 0; transform: translateY(-50%); text-align: center; color: rgba(242, 234, 210, 0.78); font: 500 14px/1.6 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif; letter-spacing: 0.08em; pointer-events: none; opacity: 0; animation: bt-fade 0.5s 0.9s ease forwards; }
+.bt-wait.is-reduced { animation-duration: 0.01s; }
+
+/* 立体の本（WebGL）を描くところ */
+.bt-solid { position: absolute; inset: 0; pointer-events: none; }
+.bt-solid canvas { display: block; width: 100%; height: 100%; }
+
 .bt-halo { position: absolute; inset: -42% -62%; border-radius: 50%; background: radial-gradient(closest-side, rgba(242, 210, 138, 0.2), rgba(242, 210, 138, 0.07) 46%, transparent 74%); }
 .bt-shadow { position: absolute; left: -8%; right: -8%; bottom: -7.5%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 4, 12, 0.72), rgba(0, 4, 12, 0.34) 52%, transparent); }
 
@@ -139,8 +147,8 @@
 .is-closing .bt-colophon.is-placed { animation: bt-sheet-out 0.28s ease-in both; }
 .bt-close { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); animation: bt-fade 0.3s 0.25s ease both; }
 .is-closing .bt-close { opacity: 0; animation: none; pointer-events: none; }
-.bt-root.is-colophon:not(.is-in-place) .bt-scene { opacity: 0.28; transition: opacity 0.4s ease; }
-.bt-root.is-closing .bt-scene { transition: opacity 0.25s ease; }
+.bt-root.is-colophon:not(.is-in-place) :is(.bt-scene, .bt-solid) { opacity: 0.28; transition: opacity 0.4s ease; }
+.bt-root.is-closing :is(.bt-scene, .bt-solid) { transition: opacity 0.25s ease; }
 .bt-root.is-worn .bt-colophon { background: radial-gradient(60% 40% at 84% 14%, rgba(120, 82, 36, 0.24), transparent), radial-gradient(50% 36% at 8% 92%, rgba(120, 82, 36, 0.28), transparent), linear-gradient(#e6d2a6, #d8c08e); }
 .bt-root.is-worn .bt-last-page { background: #ddc797; }
 
