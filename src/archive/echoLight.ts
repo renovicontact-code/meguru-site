@@ -1,3 +1,5 @@
+import { bookBuild } from './bookHeft'
+
 // 相棒が光になって、学びの書の形へうつる演出（EchoToBook.tsx）の、光の絵と形の計算。
 
 export type LightPose = { turn: number; tilt: number }
@@ -134,10 +136,10 @@ export function drawShape(shape: ShapeCanvas, from: Float32Array, soft: Float32A
   context.putImageData(pixels, 0, 0)
 }
 
-/** この向きに置いた本の、画面の上での形（本のまん中が原点） */
-export function bookShadow(width: number, height: number, { turn, tilt }: LightPose): { x: number; y: number }[] {
-  const deep = width * 0.23
-  const spine = width * 0.09556
+/** この向きに置いた本の、画面の上での形（本のまん中が原点）。thickness は、表紙の幅に対する厚み（bookHeft.ts） */
+export function bookShadow(width: number, height: number, thickness: number, { turn, tilt }: LightPose): { x: number; y: number }[] {
+  const deep = width * thickness
+  const spine = width * Math.min(0.09556, bookBuild(thickness).bulge)     // 背の丸みの奥行き。薄い冊子では、ほとんど平ら
   const a = (turn * Math.PI) / 180
   const b = (tilt * Math.PI) / 180
   const far = width * 4

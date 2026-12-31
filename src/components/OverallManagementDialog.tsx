@@ -10,6 +10,7 @@ import EchoStageTester from './EchoStageTester'
 import type { GardenDecoration } from '../lib/anniversary'
 import GardenTester from './GardenTester'
 import { testDragonShadow } from '../lib/dragon-shadow'
+import BookTester from './BookTester'
 import VideoLearningSettings from './VideoLearningSettings'
 import { accountsEnabled } from '../lib/account'
 
@@ -28,6 +29,8 @@ type OverallManagementDialogProps = {
   onApplyEchoLook: (look: EchoLook) => void
   onEvolveEchoLook: (look: EchoLook) => void
   garden: GardenDecoration
+  /** 学びのページを開いて、立体の学びの書を手に取る */
+  onOpenBook: () => void
   onResetProgress: () => void
   resetProgressError: string
   onClose: () => void
@@ -48,6 +51,7 @@ export default function OverallManagementDialog({
   onApplyEchoLook,
   onEvolveEchoLook,
   garden,
+  onOpenBook,
   onResetProgress,
   resetProgressError,
   onClose,
@@ -66,7 +70,7 @@ export default function OverallManagementDialog({
               <span className="settings-kicker">OVERALL MANAGEMENT</span>
               <Dialog.Title>全体管理</Dialog.Title>
               <Dialog.Description id="overall-management-description">
-                {shared ? '会員、' : ''}ユーザーの名前とアイコン、動画、管理者表示、学びの書、エコーの進化、庭のアニバーサリーと竜の影をまとめて管理できます。
+                {shared ? '会員、' : ''}ユーザーの名前とアイコン、動画、管理者表示、学びの書、エコーの進化、庭のアニバーサリーと竜の影、学びの書の厚みをまとめて管理できます。
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -166,6 +170,8 @@ export default function OverallManagementDialog({
               </div>
               <p className="settings-admin-note">数秒で通りすぎます。ここで何度見ても、その日に出る1回は減りません。</p>
             </section>
+
+            <BookTester onOpen={onOpenBook} />
 
             <section className="settings-reset-section" aria-labelledby="overall-reset-title">
               <div className="settings-section-heading">

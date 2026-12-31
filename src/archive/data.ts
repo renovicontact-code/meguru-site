@@ -7,6 +7,9 @@ export const GENRES: Record<GenreId, { label: string; english: string; color: st
   experience: { label: '経験資産', english: 'EXPERIENCE', color: '#596783', soft: '#d7dbe8' },
 }
 
+/** 立体の学びの書の、小口の筋の色。それぞれの資産の色を、紙の上で見分けやすい濃さにしたもの */
+export const ASSET_INK: Record<GenreId, string> = { financial: '#d79a1e', human: '#2f9c78', relationship: '#d9584b', experience: '#4a6fc6' }
+
 export const CHEST_DESIGNS: Record<ChestDesignId, { label: string; material: string; aria: string; genre: GenreId }> = {
   'financial-ring': { label: '金環', material: '深緑漆と金', genre: 'financial', aria: '深緑の漆と金の円環、琥珀をあしらった金融資産の宝箱' },
   'financial-harvest': { label: '豊穣', material: '黒胡桃と真鍮', genre: 'financial', aria: '黒胡桃と真鍮の穂模様をあしらった金融資産の宝箱' },

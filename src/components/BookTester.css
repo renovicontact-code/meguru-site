@@ -1,0 +1,7 @@
+/* 全体管理の「学びの書（テスト用）」。並べ方は EchoStageTester.css と同じ */
+.book-tester .echo-tester-choose { grid-template-columns: minmax(0, 240px) minmax(0, 1fr); }
+.book-tester-view { width: 100%; max-width: 220px; }
+
+@media (max-width: 760px) {
+  .book-tester .echo-tester-choose { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1779,6 +1779,7 @@ export default function App() {
           onApplyEchoLook={applyEchoLook}
           onEvolveEchoLook={evolveEchoLook}
           garden={garden}
+          onOpenBook={openArchive}
           onResetProgress={resetProgress}
           resetProgressError={resetProgressError}
           onClose={() => setShowOverallManagement(false)}

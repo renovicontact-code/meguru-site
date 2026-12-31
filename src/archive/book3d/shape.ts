@@ -164,41 +164,53 @@ function flipped(index: number[]): number[] {
   return index
 }
 
-/** 丸い背：表の溝から裏の溝まで、半分の楕円。帯は本当に盛り上がり、上下のはしは丸めて内側へ折り返す */
-export function spineShape(bulge: number, half: number, height: Field, skinWidth: number, chip?: (k: number, end: 0 | 1) => number): { shell: BufferGeometry; lining: BufferGeometry } {
-  const across = 72
-  const along = 420
-  // 楕円の上を、同じ長さずつ進む
+/** 背の断面の寸法：表紙から続く平らなところの幅（strip）・丸みの奥行き（bulge）・厚みの半分（half） */
+export type Ridge = { strip: number; bulge: number; half: number }
+
+/** 背の断面：表のとじ目から平らに出て、半分の楕円で回り、裏のとじ目へもどる。at は、その線の上を 0〜1 で同じ長さずつ進む */
+export function ridgeCurve({ strip, bulge, half }: Ridge): { length: number; at: (k: number) => { x: number; z: number; nx: number; nz: number } } {
   const samples = 720
   const lengths = [0]
-  const on = (t: number) => ({ x: -bulge * Math.sin(t), z: half * Math.cos(t) })
+  const on = (t: number) => ({ x: -strip - bulge * Math.sin(t), z: half * Math.cos(t) })
   for (let i = 1; i <= samples; i += 1) {
     const a = on((Math.PI * (i - 1)) / samples)
     const b = on((Math.PI * i) / samples)
     lengths.push(lengths[i - 1] + Math.hypot(a.x - b.x, a.z - b.z))
   }
-  const total = lengths[samples]
-  const angle = (k: number) => {
-    const goal = k * total
-    let i = 1
-    while (i < samples && lengths[i] < goal) i += 1
-    const part = (goal - lengths[i - 1]) / (lengths[i] - lengths[i - 1] || 1)
-    return (Math.PI * (i - 1 + part)) / samples
+  const round = lengths[samples]
+  const length = round + strip * 2
+  return {
+    length,
+    at: (k) => {
+      const goal = k * length
+      if (goal < strip) return { x: -goal, z: half, nx: 0, nz: 1 }
+      if (goal > length - strip) return { x: goal - length, z: -half, nx: 0, nz: -1 }
+      let i = 1
+      while (i < samples && lengths[i] < goal - strip) i += 1
+      const t = (Math.PI * (i - 1 + (goal - strip - lengths[i - 1]) / (lengths[i] - lengths[i - 1] || 1))) / samples
+      const nx = -Math.sin(t) / bulge
+      const nz = Math.cos(t) / half
+      const n = Math.hypot(nx, nz)
+      return { ...on(t), nx: nx / n, nz: nz / n }
+    },
   }
-  const columns = Array.from({ length: across + 1 }, (_, c) => {
-    // 0＝表側・1＝裏側。絵は背の正面から見た向きなので、表側が絵の右
-    const k = c / across
-    const t = angle(k)
-    const p = on(t)
-    const nx = -Math.sin(t) / bulge
-    const nz = Math.cos(t) / half
-    const n = Math.hypot(nx, nz)
-    return { k, x: p.x, z: p.z, nx: nx / n, nz: nz / n }
-  })
+}
+
+/**
+ * 背：表のとじ目から裏のとじ目まで、ひと続きの革。帯は本当に盛り上がり（rise 倍）、上下のはしは丸めて内側へ折り返す。
+ * 絵は、背の線にそって同じ長さずつ貼る（横につぶれない。絵の幅 skinWidth は、線の長さに合わせて組み立ててある：ridge.ts）
+ */
+export function spineShape(ridge: Ridge, height: Field, skinWidth: number, rise: number, chip?: (k: number, end: 0 | 1) => number): { shell: BufferGeometry; lining: BufferGeometry } {
+  const across = 72
+  const along = 420
+  const curve = ridgeCurve(ridge)
+  // 0＝表側・1＝裏側。絵は背の正面から見た向きなので、表側が絵の右
+  const columns = Array.from({ length: across + 1 }, (_, c) => ({ k: c / across, ...curve.at(c / across) }))
   const p: number[] = []
   const n: number[] = []
   const u: number[] = []
   const top = 5
+  const bevel = 7 * Math.min(1, 0.4 + 0.6 * rise)
   for (let r = 0; r <= along; r += 1) {
     for (const column of columns) {
       // 傷んだ背は、上下のはしがちぎれて短い
@@ -207,8 +219,9 @@ export function spineShape(bulge: number, half: number, height: Field, skinWidth
       const y = head + ((foot - head) * r) / along
       // 上下のはしは、丸く落ちる
       const edge = Math.min(y - head, foot - y)
-      const fall = edge < 7 ? 7 - Math.sqrt(Math.max(0, 49 - (7 - edge) ** 2)) : 0
-      const lift = height.at((1 - column.k) * skinWidth, y) * Math.min(1, column.k * 26, (1 - column.k) * 26) - fall
+      const fall = edge < bevel ? bevel - Math.sqrt(Math.max(0, bevel ** 2 - (bevel - edge) ** 2)) : 0
+      const seam = Math.min(1, (column.k * curve.length) / 9.2, ((1 - column.k) * curve.length) / 9.2)
+      const lift = height.at((1 - column.k) * skinWidth, y) * rise * seam - fall * Math.min(1, rise * 1.4)
       p.push(column.x + column.nx * lift, H - y, column.z + column.nz * lift)
       n.push(column.nx, 0, column.nz)
       u.push(1 - column.k, 1 - y / H)
@@ -219,9 +232,9 @@ export function spineShape(bulge: number, half: number, height: Field, skinWidth
   const lp: number[] = []
   const ln: number[] = []
   const lu: number[] = []
-  for (const [y, shrink] of [[top, 0.985], [top + 1, 0.93], [top + 8, 0.9], [H / 2, 0.9], [H - top - 8, 0.9], [H - top - 1, 0.93], [H - top, 0.985]]) {
+  for (const [y, deep] of [[top, 1.1], [top + 1, 5.2], [top + 8, 7.4], [H / 2, 7.4], [H - top - 8, 7.4], [H - top - 1, 5.2], [H - top, 1.1]]) {
     for (const column of columns) {
-      lp.push(column.x * shrink, H - y, column.z * shrink)
+      lp.push(column.x - column.nx * deep * rise, H - y, column.z - column.nz * deep * rise)
       ln.push(-column.nx, 0, -column.nz)
       lu.push(1 - column.k, y < 40 || y > H - 40 ? 0.965 : 0.5)
     }
@@ -229,51 +242,102 @@ export function spineShape(bulge: number, half: number, height: Field, skinWidth
   return { shell, lining: build(lp, ln, lu, weave(across, 6)) }
 }
 
-export type Block = { fore: BufferGeometry; top: BufferGeometry; bottom: BufferGeometry; back: BufferGeometry; bandTop: BufferGeometry; bandBottom: BufferGeometry }
+export type Block = { fore: BufferGeometry; top: BufferGeometry; bottom: BufferGeometry; back: BufferGeometry; bandTop: BufferGeometry | null; bandBottom: BufferGeometry | null }
 
-/** ページの束：背の側は丸く、小口はゆるくくぼむ。x は背の境（HINGE）を 0 とする */
-export function blockShape(bulge: number, half: number, right: number, hollow: number, inset: number, wear = 0): Block {
+/** 束の中の、紙 1 枚の場所（0＝表紙側・1＝裏表紙側）。lead は、小口がそろわないぶん（px） */
+export type Sheet = { from: number; to: number; lead: number }
+
+/** 紙どうしのすきまを、本当の溝にするのは、この枚数まで（もっと多い本では、溝が画面の 1px より細くなって、絵のほうがなめらかに見える） */
+const GROOVED = 10
+/** 紙の詰まりぐあい。24 枚までは 0（ゆるく重なって、1 本ずつ見分けやすい）、64 枚からは 1（ぴたりと詰まった束） */
+const packed = (count: number) => Math.min(1, Math.max(0, (count - 24) / 40))
+/** 束の両はしにある、色のない見返しの紙の幅（束の厚みを 1 として）。獲得したページではないので、線は引かない。数枚の冊子には、まだない */
+export const flyleaf = (count: number) => 0.07 * packed(count)
+
+/**
+ * 束の紙を、1 枚ずつ並べる。1 枚が、獲得した学びのページ 1 枚（小口の線を数えると、自分のページの数になる）。depth は束の厚み（px）。
+ * 数枚のうちは、紙どうしがはなれて見える。手に取った向きで表紙のふちに隠れないように、表紙側のすきまを広くとる。
+ */
+export function stackSheets(count: number, depth: number): Sheet[] {
+  const random = dice(11)
+  const tight = packed(count)
+  const blank = flyleaf(count)
+  const body = Math.min(4.8, (depth / Math.max(1, count)) * (0.6 + 0.18 * tight))
+  const space = Math.max(0, depth - count * body) / (count + 1.4)
+  const uneven = () => 1 + (random() - 0.5) * (0.14 + 0.2 * tight)
+  // 紙とすきまの幅を順に決めて、合わせて 1 になるように縮める
+  const steps = Array.from({ length: count }, (_, i) => ({ gap: space * (i ? uneven() : 1.7 - 1.2 * tight), wide: body * uneven() }))
+  const total = steps.reduce((sum, step) => sum + step.gap + step.wide, space * 0.7 * (1 - tight))
+  const place = (at: number) => blank + (at / total) * (1 - blank * 2)
+  let at = 0
+  return steps.map(({ gap, wide }) => {
+    const from = at + gap
+    at = from + wide
+    return { from: place(from), to: place(at), lead: (random() - 0.5) * 2.4 }
+  })
+}
+
+/** いつも同じ並びの乱数（開くたびに紙の並びが変わらないように） */
+export function dice(seed: number) {
+  let s = seed
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 }
+}
+
+/** 束を厚みの向きに切る場所。v＝束の中の場所・sink＝すきまの奥へ引っこむ px */
+function slicesOf(sheets: Sheet[], half: number): { v: number; sink: number; lead: number }[] {
+  if (!sheets.length || sheets.length > GROOVED) return Array.from({ length: 41 }, (_, i) => ({ v: (1 - Math.cos((Math.PI * i) / 40)) / 2, sink: 0, lead: 0 }))
+  const cuts = [{ v: 0, sink: 5, lead: 0 }]
+  for (const { from, to, lead } of sheets) {
+    const soft = Math.min(0.5 / half, (to - from) * 0.24)      // 紙のふちの、ごく小さな丸み（両はし 1px まで）
+    const lip = soft * half
+    cuts.push({ v: from, sink: 5, lead }, { v: from, sink: lip, lead }, { v: from + soft, sink: 0, lead }, { v: to - soft, sink: 0, lead }, { v: to, sink: lip, lead }, { v: to, sink: 5, lead })
+  }
+  return [...cuts, { v: 1, sink: 5, lead: 0 }]
+}
+
+/** ページの束：背の側は背の断面にそって丸く、小口はゆるくくぼむ。x は背の境（HINGE）を 0 とする。紙が数枚なら、1 枚ずつ分かれた形にする */
+export function blockShape({ strip, bulge, half }: Ridge, right: number, hollow: number, inset: number, wear: number, sheets: Sheet[]): Block {
   // 傷んだ本：湿気をすったページが波うち（wave）、小口に向かってふくらむ（swell）
   const amount = [0, 3.2, 8.5][wear]
   const puff = PAGE_SWELL[wear]
   const wave = (y: number, z: number) => amount * (0.62 * Math.sin(y * 0.0105 + z * 0.045 + 1.1) + 0.38 * Math.sin(y * 0.027 - z * 0.12) + 0.3 * Math.sin(z * 0.41 + 2))
   const swell = (x: number, z: number) => -half + (z + half) * (1 + puff * Math.max(0, x / right) ** 1.4)
-  const deep = 40
   const wide = 24
-  const spineX = (z: number) => -bulge * Math.sqrt(Math.max(0, 1 - (z / half) ** 2))
+  const spineX = (z: number) => -strip - bulge * Math.sqrt(Math.max(0, 1 - (z / half) ** 2))
   const foreX = (z: number) => right - hollow * (1 - (z / half) ** 2)
   const slope = (z: number) => (2 * hollow * z) / half ** 2
   const yTop = H - inset
   const yBottom = inset
   // 束の厚みの向き：0＝表側・1＝裏側
-  const zs = Array.from({ length: deep + 1 }, (_, i) => half * Math.cos((Math.PI * i) / deep))
-  const v = (z: number) => (half - z) / (2 * half)
+  const cuts = slicesOf(sheets, half).map((cut) => ({ ...cut, z: half - cut.v * 2 * half }))
+  const deep = cuts.length - 1
+  const smooth = !wear && (!sheets.length || sheets.length > GROOVED)
   const fore: { p: number[]; n: number[]; u: number[] } = { p: [], n: [], u: [] }
   const tall = wear ? 72 : 1
   for (let r = 0; r <= tall; r += 1) {
     const y = yTop + ((yBottom - yTop) * r) / tall
-    for (const z of zs) {
+    for (const { v, z, sink, lead } of cuts) {
       const n = Math.hypot(1, slope(z))
-      fore.p.push(foreX(z) + wave(y, z), y, swell(right, z))
+      fore.p.push(foreX(z) + wave(y, z) + lead - sink, y, swell(right, z))
       fore.n.push(1 / n, 0, -slope(z) / n)
-      fore.u.push(v(z), y / H)
+      fore.u.push(v, y / H)
     }
   }
   const flat = (y: number, up: number) => {
     const p: number[] = []
     const n: number[] = []
     const u: number[] = []
-    for (const z of zs) {
+    for (const { v, z, sink, lead } of cuts) {
       for (let c = 0; c <= wide; c += 1) {
-        const x = spineX(z) + ((foreX(z) + wave(y, z) - spineX(z)) * c) / wide
+        const x = spineX(z) + ((foreX(z) + wave(y, z) + lead - sink - spineX(z)) * c) / wide
         // 傷んだ本の天と地は、紙ごとに高さがそろわない
         const uneven = amount ? up * amount * 0.34 * Math.sin(z * 0.33 + x * 0.006) * Math.min(1, Math.max(0, x / 90)) : 0
-        p.push(x, y + uneven, swell(x, z))
+        p.push(x, y + uneven - up * (sink - lead * 0.6), swell(x, z))
         n.push(0, up, 0)
-        u.push(v(z), x / H + 0.1)
+        u.push(v, x / H + 0.1)
       }
     }
-    return build(p, n, u, weave(wide, deep, up > 0))
+    return build(p, smooth || wear ? n : null, u, weave(wide, deep, up > 0))
   }
   // いちばん後ろのページ（奥付）。裏から見るので、絵の左右は逆に置く
   const back = build(
@@ -282,30 +346,32 @@ export function blockShape(bulge: number, half: number, right: number, hollow: n
     [1, 1, 0, 1, 1, 0, 0, 0],
     [0, 1, 2, 1, 3, 2],
   )
-  // 花布（はなぎれ）：束の背の上下に付く、しま模様の細い布
+  // 花布（はなぎれ）：束の背の上下に付く、しま模様の細い布。束が薄いほど細く、紙数枚の冊子には付けない
+  const radius = Math.min(5.5, half * 0.22)
   const band = (y: number, up: number) => {
     const p: number[] = []
     const n: number[] = []
     const u: number[] = []
     const around = 8
-    const radius = 5.5
     const steps = 60
+    const stripes = Math.max(3, Math.round((half + bulge) * 0.11))      // しまの幅は、どの厚みでも同じくらい
     for (let i = 0; i <= steps; i += 1) {
       const t = (Math.PI * i) / steps
-      const cx = -(bulge - 1) * Math.sin(t)
+      const cx = -strip - (bulge - 1) * Math.sin(t)
       const cz = (half - 1) * Math.cos(t)
       const ox = -Math.sin(t)
       const oz = Math.cos(t)
       for (let c = 0; c <= around; c += 1) {
         const a = (2 * Math.PI * c) / around
-        p.push(cx + ox * radius * Math.cos(a), y + up * 1.5 + radius * Math.sin(a), cz + oz * radius * Math.cos(a))
+        p.push(cx + ox * radius * Math.cos(a), y + up * radius * 0.27 + radius * Math.sin(a), cz + oz * radius * Math.cos(a))
         n.push(ox * Math.cos(a), Math.sin(a), oz * Math.cos(a))
-        u.push((i / steps) * 13, c / around)
+        u.push((i / steps) * stripes, c / around)
       }
     }
     return build(p, n, u, weave(around, steps, true))
   }
-  return { fore: build(fore.p, wear ? null : fore.n, fore.u, weave(deep, tall)), top: flat(yTop, 1), bottom: flat(yBottom, -1), back, bandTop: band(yTop, 1), bandBottom: band(yBottom, -1) }
+  const cloth = radius > 1.8      // およそ 3 ページから
+  return { fore: build(fore.p, smooth ? fore.n : null, fore.u, weave(deep, tall)), top: flat(yTop, 1), bottom: flat(yBottom, -1), back, bandTop: cloth ? band(yTop, 1) : null, bandBottom: cloth ? band(yBottom, -1) : null }
 }
 
 /** ページの束が、小口でどれだけふくらむか（傷みの段階ごと） */

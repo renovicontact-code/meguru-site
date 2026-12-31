@@ -37,13 +37,14 @@
 
 .bt-board, .bt-slice, .bt-edge, .bt-cap, .bt-last-page, .bt-endpaper { position: absolute; display: block; }
 .bt-board { top: 0; background-repeat: no-repeat; background-position: 100% 0; }
-.bt-slice { top: 0; background-repeat: no-repeat; }
+.bt-slice { top: 0; overflow: hidden; background-repeat: no-repeat; }
+.bt-leaf { position: absolute; top: 0; height: 100%; background-position: 100% 0; background-repeat: no-repeat; transform-origin: 50% 47.14%; }
 .bt-shade { position: absolute; inset: 0; background: #0a0a14; opacity: 0; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: 100% 0; mask-position: 100% 0; }
 .bt-slice .bt-shade { inset: 0.6% 0; }
 .bt-shine { position: absolute; inset: 0; overflow: hidden; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: 100% 0; mask-position: 100% 0; }
 .bt-shine > i { position: absolute; top: 0; left: 0; width: 400%; height: 100%; background: linear-gradient(112deg, transparent 40%, rgba(255, 248, 222, 0.34) 48%, rgba(255, 236, 182, 0.14) 52%, transparent 58%); }
 .bt-root.is-worn .bt-shine { opacity: 0.35; }
-.bt-cap { border-radius: 100% 0 0 100% / 50% 0 0 50%; background: var(--bt-edge); }
+.bt-cap { background: var(--bt-edge); }
 .bt-endpaper { inset: 1.2% 1% 1.2% 0; border-radius: 0 2.4% 2.4% 0 / 0 1.7% 1.7% 0; background: linear-gradient(90deg, rgba(96, 66, 30, 0.42), transparent 9%), linear-gradient(#f3e6c6, #ead9b2); }
 
 /* ページの束の横 */
@@ -52,7 +53,7 @@
 .bt-ink { background: var(--ink); opacity: 0.9; }
 .bt-lines { background:
   linear-gradient(var(--lines), rgba(70, 42, 14, 0.42), transparent 7%, transparent 93%, rgba(70, 42, 14, 0.42)),
-  repeating-linear-gradient(var(--lines), rgba(255, 249, 232, 0.6) 0 0.8px, transparent 0.8px 2.2px, rgba(74, 48, 18, 0.16) 2.2px 2.8px, transparent 2.8px 3.6px); }
+  repeating-linear-gradient(var(--lines), rgba(255, 249, 232, 0.55) 0 calc(var(--line) * 0.2), transparent calc(var(--line) * 0.3) calc(var(--line) * 0.62), rgba(64, 40, 14, 0.46) calc(var(--line) * 0.82) var(--line)); }
 /* 天と地は、ななめにつぶれて見えるので、細い線はちらつく。太めの、うすい線にする */
 .bt-lines.is-soft { background:
   linear-gradient(var(--lines), rgba(70, 42, 14, 0.34), transparent 7%, transparent 93%, rgba(70, 42, 14, 0.34)),
@@ -64,7 +65,7 @@
 .bt-root.is-worn .bt-edge::after { content: ''; position: absolute; inset: 0; background: radial-gradient(80% 9% at 34% 17%, rgba(76, 46, 18, 0.36), transparent), radial-gradient(90% 13% at 62% 69%, rgba(76, 46, 18, 0.32), transparent), radial-gradient(60% 6% at 50% 91%, rgba(48, 34, 20, 0.34), transparent); }
 .bt-root.is-worn .bt-lines { background:
   linear-gradient(var(--lines), rgba(58, 34, 12, 0.5), transparent 9%, transparent 91%, rgba(58, 34, 12, 0.5)),
-  repeating-linear-gradient(var(--lines), rgba(238, 216, 168, 0.34) 0 0.8px, transparent 0.8px 2.2px, rgba(62, 36, 12, 0.26) 2.2px 2.8px, transparent 2.8px 3.6px); }
+  repeating-linear-gradient(var(--lines), rgba(238, 216, 168, 0.34) 0 calc(var(--line) * 0.2), transparent calc(var(--line) * 0.3) calc(var(--line) * 0.62), rgba(56, 32, 10, 0.54) calc(var(--line) * 0.82) var(--line)); }
 .bt-root.is-worn .bt-lines.is-soft { background:
   linear-gradient(var(--lines), rgba(58, 34, 12, 0.42), transparent 9%, transparent 91%, rgba(58, 34, 12, 0.42)),
   repeating-linear-gradient(var(--lines), rgba(238, 216, 168, 0.16) 0 5px, rgba(62, 36, 12, 0.14) 5px 10px); }
@@ -113,6 +114,10 @@
 }
 .bt-hint { min-height: 18px; font-size: 12px; line-height: 18px; letter-spacing: 0.05em; color: rgba(245, 230, 184, 0.72); transition: opacity 0.4s ease; }
 .bt-hint.is-done { opacity: 0; }
+/* 目を近づけているあいだは、本に重なる文字を消す。大きくなった本の上のはしは、「スキップ」の下で、まっすぐ切れずに消えていく */
+.bt-legend { transition: opacity 0.3s ease; }
+.bt-root.is-near :is(.bt-legend, .bt-hint) { opacity: 0; }
+.bt-root.is-near .bt-table { -webkit-mask-image: linear-gradient(transparent, #000 20px); mask-image: linear-gradient(transparent, #000 20px); }
 
 /* 本のページのまま読む画面では、読み上げのためだけに置く */
 .bt-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

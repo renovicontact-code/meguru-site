@@ -65,7 +65,7 @@ function glide(context: AudioContext, from: number, to: number, start: number, d
 
 // 紙がこすれる・めくれる音（帯域を動かした雑音）
 let noiseBuffer: AudioBuffer | null = null
-function hiss(context: AudioContext, start: number, duration: number, from: number, to: number, volume = 0.03, q = 0.9, filterType: BiquadFilterType = 'bandpass') {
+function hiss(context: AudioContext, start: number, duration: number, from: number, to: number, volume = 0.03, q = 0.9, filterType: BiquadFilterType = 'bandpass', attack = Math.min(0.03, duration * 0.3)) {
   if (!noiseBuffer || noiseBuffer.sampleRate !== context.sampleRate) {
     noiseBuffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.8), context.sampleRate)
     const data = noiseBuffer.getChannelData(0)
@@ -80,7 +80,7 @@ function hiss(context: AudioContext, start: number, duration: number, from: numb
   filter.frequency.setValueAtTime(from, start)
   filter.frequency.exponentialRampToValueAtTime(to, start + duration * 0.85)
   gain.gain.setValueAtTime(0.0001, start)
-  gain.gain.exponentialRampToValueAtTime(volume, start + Math.min(0.03, duration * 0.3))
+  gain.gain.exponentialRampToValueAtTime(volume, start + attack)
   gain.gain.exponentialRampToValueAtTime(0.0001, start + duration)
   source.connect(filter)
   filter.connect(gain)
@@ -237,6 +237,55 @@ export function playSound(kind: ArchiveSoundKind, volume = soundVolume) {
     }
   } catch {
     // Audio is optional; all visual states remain complete without it.
+  }
+}
+
+// 立体の学びの書（BookTurntable.tsx）を動かす音。学びのページが増えて本が重くなるほど、低く、ふくよかに、少し長く鳴る。
+//  turn：裏返す（紙のぱらつき。重い本では、本が空気を押す音がつづく）  swing：いきおいよく回した（空気の音だけ）
+//  take：表紙・裏表紙をひらきにいく  spread：裏表紙がひらいた  close：奥付をとじる  shut：裏表紙が、ぱたんと閉じた
+export type BookMove = 'turn' | 'swing' | 'take' | 'spread' | 'close' | 'shut'
+
+/** 効果音の 5 音の音階（ド・レ・ミ・ソ・ラ）を、低いドから数えて n 番目の高さ */
+const rung = (n: number) => 65.41 * 2 ** (Math.floor(n / 5) + [0, 2, 4, 7, 9][((n % 5) + 5) % 5] / 12)
+
+/** weight：本の重さ（bookHeft.ts の bookWeight。0＝薄い冊子・1＝196 ページの本）。force：swing の強さ（0〜1） */
+export function playBookMove(move: BookMove, weight: number, force = 1, volume = soundVolume) {
+  try {
+    setSoundVolume(volume)
+    const context = getContext()
+    const now = context.currentTime + 0.02
+    const w = Math.min(1.2, Math.max(0, weight))
+    const down = Math.round(5 * w)          // 音階を何段さげるか（5 段で、ちょうど 1 オクターブ）
+    const dull = 2 ** (-0.9 * w)            // 紙の音の、こもりぐあい
+    const long = 1 + 0.8 * w
+    if (move === 'turn') {
+      hiss(context, now, 0.15 * long, 3300 * dull, 950 * dull, 0.048, 0.8)
+      hiss(context, now + 0.09 * long, 0.12 * long, 1550 * dull, 620 * dull, 0.03, 0.8)
+      tone(context, rung(15 - down), now + 0.06, 0.22 * long, 0.015 + 0.012 * w, 'sine', 0.006)
+      if (w > 0.15) {
+        hiss(context, now + 0.2, 0.6, 520 * dull, 300 * dull, 0.075 * w, 0.7, 'bandpass', 0.3)
+        tone(context, rung(10 - down), now + 0.05, 0.3 * long, 0.022 * w, 'triangle', 0.05)
+      }
+    } else if (move === 'swing') {
+      hiss(context, now, 0.26 * long, 1500 * dull * dull, 760 * dull * dull, (0.012 + 0.036 * w) * force, 0.6, 'bandpass', 0.09 * long)
+    } else if (move === 'take') {
+      tone(context, rung(15 - down), now, 0.22 * long, 0.018 + 0.008 * w)
+      tone(context, rung(17 - down), now + 0.08, 0.35 * long, 0.014 + 0.006 * w)
+      if (w > 0.15) tone(context, rung(10 - down), now, 0.32 * long, 0.02 * w, 'triangle', 0.03)
+    } else if (move === 'spread') {
+      hiss(context, now, 0.26 * long, 2200 * dull, 700 * dull, 0.055, 0.7)
+      ;[18, 20, 22].forEach((note, index) => bell(context, rung(note - down), now + 0.06 + index * 0.06, 0.6 * long, 0.024 - index * 0.003))
+      if (w > 0.15) tone(context, rung(10 - down), now + 0.02, 0.34 * long, 0.026 * w, 'triangle', 0.012)
+    } else if (move === 'close') {
+      hiss(context, now, 0.2 * long, 2400 * dull, 700 * dull, 0.038, 0.8)
+      glide(context, rung(18 - down), rung(16 - down), now + 0.02, 0.16 * long, 0.032)
+    } else {
+      // 板が紙の束にあたる、短くこもった音
+      hiss(context, now, 0.09 * long, 900 * dull, 320 * dull, 0.05 + 0.03 * w, 0.7, 'lowpass', 0.006)
+      tone(context, rung(10 - down), now, 0.16 * long, 0.026 + 0.034 * w, 'triangle', 0.006)
+    }
+  } catch {
+    // 音は飾り。鳴らせなくても、本は動く
   }
 }
 

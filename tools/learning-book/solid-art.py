@@ -4,8 +4,9 @@
   public/echo-books/back/<id>[-worn].webp      裏表紙の絵（地は back-cover-art.py が作る。紋章を小さく置く）
   public/echo-books/solid/<id>-front.webp      表紙の凹凸（灰色 1 枚に、左上＝横の傾き・右上＝縦の傾き・左下＝高さ・右下＝金具の場所。下の段は半分の大きさ）
   public/echo-books/solid/<id>-back.webp       裏表紙の凹凸（同じ並び）
-  public/echo-books/solid/<id>-spine[-worn].webp   背の絵（まっすぐ伸ばしたもの）
-  public/echo-books/solid/spine.webp           背の凹凸（どの本も同じ）
+  public/echo-books/solid/<id>-spine[-worn].webp   背の絵（まっすぐ伸ばしたもの）。左の 320px＝鱗の地と帯・右の 126px＝葉だけ（まわりは透ける）
+  public/echo-books/solid/spine.webp           背の凹凸（どの本も同じ。左右の分けかたは背の絵と同じ）
+背の絵を地と葉に分けてあるのは、本の厚みが会員ごとに違うため：背の幅に合わせて、地は真ん中を使い、葉は形を保ったまま大きさを変えて置く（src/archive/book3d/ridge.ts）。
 きれいな本と古びた本は、同じ線画なので凹凸を共有する（最初の竜の本だけは絵が違うので、dragon-worn を別に作る）。
 
 凹凸の作り方：金具（枠・隅の金具・紋章）と羽根の形を取り出して、ふちの丸い盛り上がりにし、鱗や葉脈の細かい彫りは、絵の明るさの細かい変化から足す。
@@ -29,7 +30,9 @@ B = importlib.util.module_from_spec(spec); spec.loader.exec_module(B)
 P, W, H, load, keep, fill_holes = B.P, B.W, B.H, B.load, B.keep, B.fill_holes
 SOLID = P + 'echo-books/solid/'
 SX = 74                     # 背と表紙の板のさかい（絵の左から）
-SPINE_W = 258               # 背をまっすぐ伸ばした幅
+SPINE_W = 258               # 背をまっすぐ伸ばした幅（196 ページの本）
+GROUND_W = 320              # 背の絵の、地の幅（もっと厚くなっても足りるように）
+LEAF_W = 126                # 背の絵の、葉の段の幅（葉と、その影）
 COIN = (399, 407, 94)
 EMBLEM_BOX = (128, 190, 665, 705)
 NORMAL_RANGE = 1.6          # 傾きを 0〜255 に入れるときの幅（±）
@@ -150,14 +153,18 @@ def relief(im, em, fr, wing, small=False, rough=False):
     return blur(big, 2) + swell * .4, big + swell + blur(cut, .7), blur(metal.astype(np.float32), .6)
 
 
-def pack(big, full, metal, path):
+def pack(big, full, metal, path, clear=None):
+    """clear：透けぐあい（0〜1）。背の、葉の段だけで使う"""
     h, w = big.shape
     nx, ny = cv2.Sobel(full, cv2.CV_32F, 1, 0, ksize=3) / 8, cv2.Sobel(full, cv2.CV_32F, 0, 1, ksize=3) / 8
     tone = lambda a: np.clip(a / NORMAL_RANGE * 127 + 128, 0, 255)
     hw, hh = w // 2, h // 2; half = lambda a: cv2.resize(a, (hw, hh), interpolation=cv2.INTER_AREA)
     out = np.full((h + hh, w * 2), 128, np.float32); out[:h, :w] = tone(nx); out[:h, w:] = tone(ny)
     out[h:, :w] = 0; out[h:, w:] = 0; out[h:h + hh, :hw] = half(big) / HEIGHT_RANGE * 255; out[h:h + hh, w:w + hw] = half(metal)
-    Image.fromarray(np.clip(np.round(out), 0, 255).astype(np.uint8)).convert('RGB').save(path, quality=80, method=6)
+    sheet = Image.fromarray(np.clip(np.round(out), 0, 255).astype(np.uint8)).convert('RGB')
+    if clear is not None:
+        a = np.zeros((h + hh, w * 2), np.float32); a[:h, :w] = a[:h, w:] = clear; a[h:, :hw] = a[h:, w:w + hw] = half(clear); sheet.putalpha(Image.fromarray(np.round(a * 255).astype(np.uint8)))
+    sheet.save(path, quality=80, method=6)
     return os.path.getsize(path) // 1024
 
 
@@ -180,58 +187,88 @@ def pad(a):
     return np.pad(a, ((0, 0), (0, W - a.shape[1])) + ((0, 0),) * (a.ndim - 2))
 
 
-LEAF_BOX = (6, 326, 72, 612)      # 背の葉（絵の中の場所）
-def spine_layout():
-    """背の葉を置く場所：帯と帯のあいだの真ん中。絵では横からの見た目で細いので、横に広げる"""
-    x0, y0, x1, y1 = LEAF_BOX; w, h = int((x1 - x0) * 1.62), int((y1 - y0) * 1.06); mid = (BANDS[2][1] + BANDS[3][0]) // 2
-    return (SPINE_W - w) // 2, mid - h // 2, w, h
+LEAF_BOX = (2, 316, 84, 624)      # 背の葉を切り抜くところ（表紙の絵の中。古びた竜の本だけは、30px 下）
+LEAF_AT = (42, 469)               # お手本（financial-2）の、葉のまん中
+LEAF_GROW = (1.62, 1.06)          # 絵では横からの見た目で細いので、背では横に広げる
+LEAF_MID = 470                    # 背の上での、葉のまん中の高さ（帯と帯のあいだ）
+# 古びた竜の本の葉（絵がちがい、汚れで色から切れないので、手でなぞった。LEAF_BOX の左上から。x, y を交互に）
+DRAGON_WORN_LEAF = np.float32("""49.5 14.5 51.6 20 53.6 27 55.6 34 57.4 41 58.7 50 59 58 58.7 66 59 70.5 60.2 71 60.8 76 62.1 82 63 90 62.6 100 61 109 59 116.5 57.6 122 61 123 62.4 125 63.7 131 64.6 138 64.6 145 63.6 153 61.8 161 60 168 59 172.5 60.2 175 60.5 182
+60.2 190 59.6 199 58.3 208 56 217 52.5 225 48.8 232.5 46.4 240 45.4 248 45.3 257 46.2 266 48 273 49.9 279.5 49.6 282 47.4 279 44.4 272 40 263.5 35 254.5 29 246 23.2 238 19 229 16.7 220 15.6 211 15.6 203.5 13.4 196 11.7 188 10.8 179 10.7 170
+10.6 160 10.6 150 11 143.5 13.5 146 16.3 149 16 140 15.3 130 14.9 121 14.6 112 15.2 104 16.6 96 18.4 88 20.2 81 21.2 79 22.6 83 23.8 89 24.9 91 26.6 83 29 75 31.5 68 34.5 63 38 56 41.5 48.5 45 40 46.8 33 47.8 25""".split()).reshape(-1, 2)
+wide = lambda a: np.pad(a, ((0, 0), ((GROUND_W - SPINE_W) // 2,) * 2), 'reflect')      # むらや傷は、左右を折り返して広げる
+
+
+def leaf_shape(im):
+    """背の葉の切り抜き（0〜255。4 倍の大きさ）：お手本の羽根の形のまわりで、革と葉の色のちがいから切る"""
+    x0, y0, x1, y1 = LEAF_BOX; k = 4; wing = _templates[4]; big = lambda a: cv2.resize(a, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC)
+    near = (big(wing[y0:y1, x0:x1]) > 128).astype(np.uint8) * 255; x = np.arange(near.shape[1]) / k + x0
+    gc = np.full(near.shape, cv2.GC_BGD, np.uint8); gc[cv2.dilate(near, disc(8 * k + 1)) > 0] = cv2.GC_PR_BGD; gc[near > 0] = cv2.GC_PR_FGD; gc[cv2.erode(near, disc(7 * k + 1)) > 0] = cv2.GC_FGD; gc[:, (x > 76) | (x < 4)] = cv2.GC_BGD
+    cv2.setRNGSeed(1); cv2.grabCut(big(im[y0:y1, x0:x1, :3].astype(np.uint8)), gc, None, np.zeros((1, 65)), np.zeros((1, 65)), 5, cv2.GC_INIT_WITH_MASK)
+    cut = cv2.morphologyEx(((gc == 1) | (gc == 3)).astype(np.uint8) * 255, cv2.MORPH_OPEN, disc(5)); return cv2.morphologyEx(fill_holes(keep(cut, 4000), 3000), cv2.MORPH_CLOSE, disc(5))
+
+
+_leaf = None
+def leaf_place(shape):
+    """お手本の葉へ重ねる変換。凹凸はどの本も同じ 1 枚なので、描かれた葉のほうを、少しだけ伸ばして合わせる"""
+    global _leaf
+    if _leaf is None: _leaf = leaf_shape(_templates[3])
+    soft = lambda m: blur(m.astype(np.float32) / 255, 6); _, m = cv2.findTransformECC(soft(_leaf), soft(shape), np.eye(2, 3, dtype=np.float32), cv2.MOTION_AFFINE, (3, 200, 1e-7), None, 5); return m
+
+
+def leaf_piece(im, shape, place, low=0):
+    """背の葉の段（LEAF_W×H）：形（0〜1）と、葉の絵"""
+    x0, y0, x1, y1 = LEAF_BOX; k = 4; big = cv2.resize(np.clip(im[y0 + low:y1 + low, x0:x1, :3], 0, 255), None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC); cut = blur(shape.astype(np.float32), 1.4) / 255
+    h, w = shape.shape; fit = lambda a: cv2.warpAffine(a, place, (w, h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+    size = round(w / k * LEAF_GROW[0]), round(h / k * LEAF_GROW[1]); X, Y = round(LEAF_W / 2 - (LEAF_AT[0] - x0) * LEAF_GROW[0]), round(LEAF_MID - (LEAF_AT[1] - y0) * LEAF_GROW[1]); left, right = max(0, X), min(LEAF_W, X + size[0])
+
+    def lay(a):
+        a = cv2.resize(fit(a), size, interpolation=cv2.INTER_AREA); out = np.zeros((H, LEAF_W) + a.shape[2:], np.float32); out[Y:Y + size[1], left:right] = a[:, left - X:right - X]; return out
+    a = np.clip(lay(cut), 0, 1); return a, np.clip(lay(big * cut[..., None]) / np.maximum(a, 1e-3)[..., None], 0, 255)
 
 
 def scales(a):
     """背に敷く鱗：表紙の真ん中の、羽根のかからないところだけを使う。つぎ目は、帯の下に隠れる"""
-    top, tall = 286, 330; out = np.zeros((H, SPINE_W) + a.shape[2:], a.dtype); src = a[top:top + tall, 262:262 + SPINE_W]
-    mids = [0] + [(x + y) // 2 for x, y in BANDS[1:-1]] + [H]
-    for u, v in zip(mids, mids[1:]):
-        for y in range(u, v, tall): out[y:min(v, y + tall)] = src[:min(v, y + tall) - y]
+    out = np.zeros((H, GROUND_W) + a.shape[2:], a.dtype); mids = [0] + [(x + y) // 2 for x, y in BANDS[1:-1]] + [H]
+    for u, v in zip(mids, mids[1:]): out[u:v] = a[286:286 + v - u, 236:236 + GROUND_W]
     return out
 
 
-def spine_art(im, plain, wing, fr, worn, low_leaf=False):
-    """背の絵：鱗の地を背の色にそめて敷き、葉を置き、帯を金具の色にする"""
-    rgb = im[..., :3]; col = np.zeros((H, SPINE_W, 3), np.float32)
+def spine_art(im, plain, leaf, wing, fr, worn):
+    """背の絵：鱗の地を背の色にそめて敷き、帯を金具の色にする。葉（leaf_piece）は、影といっしょに右の段へ分けておく"""
+    rgb = im[..., :3]; col = np.zeros((H, GROUND_W, 3), np.float32)
     bare = np.zeros((H, W), bool)
     for a, b in ((60, 108), (170, 256), (686, 824), (880, 940)): bare[a:b, 14:66] = True
     bare &= (fr < 60) & (wing < 60); tone = np.median(rgb[bare], 0)
     if np.isnan(tone).any(): tone = np.median(rgb[300:640, 20:60].reshape(-1, 3), 0)
-    ground = scales(plain); low = np.dstack([blur(ground[..., c], 34) for c in range(3)])
-    detail = np.clip(ground / np.maximum(low, 1), .55, 1.6); col[:] = tone * detail
-    x0, y0, x1, y1 = LEAF_BOX; X, Y, w, h = spine_layout()
-    if low_leaf: y0, y1 = y0 + 30, y1 + 30
-    leaf = wing[y0:y1, x0:x1].astype(np.float32); leaf[:, :2] = 0
-    if leaf.max() > 100:
-        cut = cv2.resize(rgb[y0:y1, x0:x1] * leaf[..., None] / 255, (w, h), interpolation=cv2.INTER_CUBIC); a = np.clip(cv2.resize(leaf, (w, h), interpolation=cv2.INTER_LINEAR) / 255, 0, 1)
-        sh = np.zeros((H, SPINE_W), np.float32); sh[Y + 4:Y + 4 + h, X:X + w] = a; col *= 1 - .3 * blur(sh, 4)[..., None]
-        col[Y:Y + h, X:X + w] = col[Y:Y + h, X:X + w] * (1 - a[..., None]) + np.clip(cut, 0, 255)
+    ground = scales(plain); under = np.dstack([blur(ground[..., c], 34) for c in range(3)])
+    detail = np.clip(ground / np.maximum(under, 1), .55, 1.6); col[:] = tone * detail
     gold = np.median(rgb[fr > 200], 0)
     for a, b in BANDS:
         t = np.clip((np.arange(H) - a) / (b - a), 0, 1); on = blur(((np.arange(H) >= a) & (np.arange(H) < b)).astype(np.float32).reshape(-1, 1), 1)[..., None]
         line = 1 - .32 * (np.exp(-((t - .2) / .035) ** 2) + np.exp(-((t - .8) / .035) ** 2))
         around = blur(((np.arange(H) >= a - 1) & (np.arange(H) < b + 5)).astype(np.float32).reshape(-1, 1), 4)[..., None]
         col = col * (1 - .4 * around * (1 - on)); col = col * (1 - on) + gold * line[:, None, None] * on
-    if worn: col *= (1 - .16 * np.clip(cv2.resize(np.random.default_rng(7).normal(size=(40, 11)).astype(np.float32), (SPINE_W, H), interpolation=cv2.INTER_CUBIC), 0, 1.5))[..., None]
-    return np.clip(col, 0, 255)
+    age = np.ones((H, SPINE_W), np.float32)
+    if worn: age -= .16 * np.clip(cv2.resize(np.random.default_rng(7).normal(size=(40, 11)).astype(np.float32), (SPINE_W, H), interpolation=cv2.INTER_CUBIC), 0, 1.5)
+    # 葉の段：葉の色と、下に落ちるかげ（黒を、うすく）
+    cut, tint = leaf; part = (SPINE_W - LEAF_W) // 2; tint = tint * age[:, part:part + LEAF_W, None]
+    shade = .3 * blur(np.roll(cut, 4, 0), 4); all_ = cut + shade * (1 - cut); right = np.dstack([tint * (cut / np.maximum(all_, 1e-3))[..., None], all_ * 255])
+    left = np.dstack([col * wide(age)[..., None], np.full((H, GROUND_W), 255, np.float32)])
+    return np.clip(np.hstack([left, right]), 0, 255)
 
 
-def spine_relief(im, plain, wing):
-    ground = scales(plain); X, Y, w, h = spine_layout(); x0, y0, x1, y1 = LEAF_BOX
-    lum = lab(ground)[..., 0]; full = np.clip((lum - blur(lum, 4.5)) / (blur(lum, 4.5) + 40), -.32, .32) * 9.5
-    leaf = np.zeros((H, SPINE_W), np.uint8); cut = wing[y0:y1, x0:x1].copy(); cut[:, :2] = 0; leaf[Y:Y + h, X:X + w] = cv2.resize(cut, (w, h), interpolation=cv2.INTER_LINEAR)
-    ll = cv2.resize(lab(im)[y0:y1, x0:x1, 0], (w, h), interpolation=cv2.INTER_CUBIC); vein = np.zeros((H, SPINE_W), np.float32); vein[Y:Y + h, X:X + w] = np.clip((ll - blur(ll, 5)) / (blur(ll, 5) + 40), -.3, .3) * 9
-    on = leaf > 128; big = dome(leaf, 7, 3.4); full = np.where(on, vein * np.clip(big / 3, 0, 1), full); metal = np.zeros((H, SPINE_W), np.float32); y = np.arange(H, dtype=np.float32)
+def spine_relief(plain, leaf):
+    """背の凹凸（大きな形・彫りまで入れた高さ・金具・葉の段の透けぐあい）。並びは背の絵と同じ"""
+    ground = scales(plain); lum = lab(ground)[..., 0]; full = np.clip((lum - blur(lum, 4.5)) / (blur(lum, 4.5) + 40), -.32, .32) * 9.5
+    big, metal, y = np.zeros((H, GROUND_W), np.float32), np.zeros((H, GROUND_W), np.float32), np.arange(H, dtype=np.float32)
     for a, b in BANDS:
         t = (y - a) / (b - a); up = 9 * np.sqrt(np.clip(1 - np.abs(2 * t - 1) ** 3.2, 0, 1)); groove = -1.6 * (np.exp(-((t - .2) / .04) ** 2) + np.exp(-((t - .8) / .04) ** 2))
         inside = (t >= 0) & (t <= 1); big[inside] = up[inside, None]; full[inside] = groove[inside, None]; metal[inside] = 255
-    big = blur(big, .9); return big, big + blur(full, .7), blur(metal, .6)
+    # 葉：ふちの丸い盛り上がりと、葉脈の彫り
+    cut, tint = leaf; rise = dome(np.round(cut * 255).astype(np.uint8), 7, 3.4); tone = lab(tint)[..., 0] * cut
+    vein = np.clip((tone - blur(tone, 5)) / (blur(tone, 5) + 40), -.3, .3) * 9 * np.clip(rise / 3, 0, 1); rise = blur(rise, .9)
+    big = np.hstack([blur(big, .9), rise]); clear = np.hstack([np.ones((H, GROUND_W), np.float32), np.clip(blur((cut > .5).astype(np.float32), .8) * 1.6 - .3, 0, 1)])
+    return big, big + np.hstack([blur(full, .7), blur(vein, .7)]), np.hstack([blur(metal, .6), np.zeros((H, LEAF_W), np.float32)]), clear
 
 
 def make(i):
@@ -244,14 +281,17 @@ def make(i):
         else: plain = B.erase_lattice(im[..., :3], em)
         art, mark = back_art(im, plain, em)
         Image.fromarray(np.round(art).astype(np.uint8)).save(P + f'echo-books/back/{name}.webp', quality=86, method=6)
-        Image.fromarray(np.round(spine_art(im, plain, wing, fr, worn, i == 'dragon' and worn)).astype(np.uint8)).save(SOLID + f'{i}-spine{"-worn" if worn else ""}.webp', quality=84, method=6)
+        if i == 'dragon' and worn: shape, low = cv2.fillPoly(np.zeros((1232, 328), np.uint8), [np.int32(DRAGON_WORN_LEAF * 64)], 255, cv2.LINE_AA, 4), 30
+        elif not worn: shape, low = leaf_shape(im), 0       # 古びた本の葉も、形はきれいな本と同じ
+        leaf = leaf_piece(im, shape, leaf_place(shape), low)
+        Image.fromarray(np.round(spine_art(im, plain, leaf, wing, fr, worn)).astype(np.uint8)).save(SOLID + f'{i}-spine{"-worn" if worn else ""}.webp', quality=84, method=6)
         if not worn or i == 'dragon':
             size = pack(*relief(im, em, fr, wing, rough=worn), SOLID + f'{name}-front.webp')
             flip = lambda a: pad(a[:, SX:][:, ::-1]); back = pad(art)
             fr2 = flip(fr); fr2[:, W - SX - 6:] = np.where(fr2[:, W - SX - 7:W - SX - 6] > 128, 255, 0)
             size2 = pack(*[a[:, :W - SX] for a in relief(back, pad(mark), fr2, flip(wing), small=True, rough=worn)], SOLID + f'{name}-back.webp')
             out.append(f'{name}: 表 {size} KB・裏 {size2} KB')
-        if i == 'financial-2' and not worn: pack(*spine_relief(im, plain, wing), SOLID + 'spine.webp')
+        if i == 'financial-2' and not worn: big, full, metal, clear = spine_relief(plain, leaf); pack(big, full, metal, SOLID + 'spine.webp', clear)
     return ' / '.join(out)
 
 

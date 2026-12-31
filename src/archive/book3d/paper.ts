@@ -1,3 +1,6 @@
+import { dice, flyleaf } from './shape'
+import type { Sheet } from './shape'
+
 // 立体の学びの書の、紙まわりの絵（ページの束の横・奥付・花布・見返し・影）。その場で描く。
 
 export type InkBand = { colour: string; share: number }
@@ -13,55 +16,73 @@ function sheet(width: number, height: number): [HTMLCanvasElement, CanvasRenderi
   return [canvas, context]
 }
 
-/** いつも同じ並びの乱数（開くたびに紙の模様が変わらないように） */
-function dice(seed: number) {
-  let s = seed
-  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 }
+/** 何枚めの紙が、どの資産のページか。表紙側から順に、割合（または枚数）どおりに分ける */
+function inkOfSheets(inks: InkBand[], count: number): (string | null)[] {
+  const total = inks.reduce((sum, ink) => sum + ink.share, 0)
+  const colours: (string | null)[] = Array(count).fill(null)
+  if (!total) return colours
+  let at = 0
+  let from = 0
+  for (const ink of inks) {
+    at += ink.share
+    const to = Math.round((at / total) * count)
+    colours.fill(ink.colour, from, to)
+    from = to
+  }
+  return colours
 }
 
-/** ページの束の横：一枚ずつの紙の筋と、資産ごとの色。横＝束の厚み（左が表紙側）・縦＝紙にそった向き */
-export function pageEdges(inks: InkBand[], wear: number): HTMLCanvasElement {
+/** 紙が、どれだけ 1 枚ずつはなれて見えるか（1＝薄い冊子・0＝束になった本） */
+export const loose = (count: number) => Math.min(1, Math.max(0, (46 - count) / 34))
+
+/**
+ * ページの束の横：紙 1 枚を 1 本の線で描き、そのページの資産の色で染める。横＝束の厚み（左が表紙側）・縦＝紙にそった向き。depth は束の厚み（px）。
+ * 線は、枚数がいくつでも紙の数だけある。細かくて見分けられない枚数になると、溶け合って、4 色の割合と紙の筋に見える。
+ */
+export function pageEdges(inks: InkBand[], sheets: Sheet[], wear: number, depth: number): HTMLCanvasElement {
   const worn = wear > 0
-  const width = 1024
+  const width = sheets.length > 320 ? 2048 : 1024
   const height = 256
   const [canvas, context] = sheet(width, height)
   const random = dice(7)
-  context.fillStyle = ['#f3e7ca', '#c9ae7d', '#b09163'][wear]
+  const paper = ['#f3e7ca', '#c9ae7d', '#b09163'][wear]
+  context.fillStyle = paper
   context.fillRect(0, 0, width, height)
-  // 色の筋：束の 10% から 90% まで（両はしの紙の色は、表紙の板のかげに入るぶん）。境は、紙 1 枚ぶんずつ少しずれる
-  const total = inks.reduce((sum, ink) => sum + ink.share, 0)
-  if (total > 0) {
-    let at = 0.1
-    context.globalAlpha = [0.92, 0.46, 0.34][wear]
-    for (const ink of inks) {
-      const next = at + (ink.share / total) * 0.8
-      context.fillStyle = ink.colour
-      context.beginPath()
-      const wander = (x: number, y: number) => x * width + Math.sin(y * 0.09 + x * 40) * 1.6 + Math.sin(y * 0.031 + x * 90) * 1.8
-      for (let y = 0; y <= height; y += 8) context.lineTo(wander(at, y), y)
-      for (let y = height; y >= 0; y -= 8) context.lineTo(wander(next, y), y)
-      context.fill()
-      at = next
+  // すきまは、紙がはなれて見える薄い冊子では濃いかげ、束になった本では細い筋
+  const apart = loose(sheets.length)
+  const blank = flyleaf(sheets.length) * width
+  const colours = inkOfSheets(inks, sheets.length)
+  sheets.forEach(({ from, to }, i) => {
+    const x = from * width
+    const next = i < sheets.length - 1 ? sheets[i + 1].from * width : width - blank
+    const end = to * width
+    if (i === 0) { context.fillStyle = `rgba(44, 26, 10, ${0.3 + 0.52 * apart})`; context.fillRect(blank, 0, x - blank, height) }
+    const colour = colours[i]
+    if (colour) {
+      context.globalAlpha = [0.92, 0.46, 0.34][wear]
+      context.fillStyle = colour
+      context.fillRect(x, 0, next - x, height)
+      context.globalAlpha = 1
     }
-    context.globalAlpha = 1
-  }
-  // 紙の一枚一枚
-  let x = 0
-  while (x < width) {
-    const thick = 5 + random() * 6
     const tone = random()
     context.fillStyle = tone > 0.5 ? `rgba(255, 250, 232, ${(tone - 0.5) * (worn ? 0.2 : 0.46)})` : `rgba(70, 42, 14, ${(0.5 - tone) * (worn ? 0.44 : 0.26)})`
-    context.fillRect(x, 0, thick, height)
-    context.fillStyle = `rgba(54, 32, 10, ${0.12 + random() * (worn ? 0.34 : 0.2)})`
-    context.fillRect(x + thick - 1.4, 0, 1.4, height)
-    // ところどころ、浮いた紙のすきま
-    if (random() < [0.05, 0.12, 0.24][wear]) {
-      context.fillStyle = `rgba(40, 22, 6, ${0.22 + random() * 0.2})`
-      const from = random() * height * 0.7
-      context.fillRect(x + thick - 2.2, from, 2.2, height * (0.2 + random() * 0.6))
+    context.fillRect(x, 0, next - x, height)
+    // 1 枚ずつ見える薄い冊子では、紙の片方の角に、染まっていない紙の色が細く残る（金色のページも、金具のふちと見分けられる）
+    if (apart) {
+      context.fillStyle = `rgba(${['255, 246, 222', '222, 198, 152', '196, 170, 122'][wear]}, ${0.86 * apart})`
+      context.fillRect(x, 0, (end - x) * 0.26, height)
     }
-    x += thick
-  }
+    const dark = 0.38 + random() * 0.2
+    context.fillStyle = `rgba(48, 28, 9, ${dark + (0.8 - dark) * apart})`
+    context.fillRect(end, 0, next - end, height)
+    // ところどころ、浮いた紙のすきま
+    if (random() < [0.05, 0.12, 0.24][wear] && i < sheets.length - 1) {
+      context.fillStyle = `rgba(40, 22, 6, ${0.22 + random() * 0.2})`
+      const top = random() * height * 0.7
+      const wide = Math.max(next - end, 1.6)
+      context.fillRect(next - wide, top, wide, height * (0.2 + random() * 0.6))
+    }
+  })
   // 紙にそった、ゆるいむら
   for (let i = 0; i < 26; i += 1) {
     context.fillStyle = random() > 0.5 ? 'rgba(255, 246, 220, 0.05)' : 'rgba(60, 36, 10, 0.05)'
@@ -78,9 +99,11 @@ export function pageEdges(inks: InkBand[], wear: number): HTMLCanvasElement {
     context.fillStyle = blot
     context.fillRect(px - r, py - r, r * 2, r * 2)
   }
-  // 板のかげ
+  // 板のかげ：両はしの 9px ほど。薄い束では、うすく（はしの紙の色も読めるように）
+  const reach = Math.min(0.1, 9 / Math.max(depth, 1))
+  const dim = Math.min(1, depth / 90)
   const shade = context.createLinearGradient(0, 0, width, 0)
-  for (const [at, a] of [[0, 0.62], [0.035, 0.3], [0.1, 0], [0.9, 0], [0.965, 0.3], [1, 0.62]]) shade.addColorStop(at, `rgba(46, 26, 8, ${a})`)
+  for (const [at, a] of [[0, 0.62], [reach * 0.35, 0.3], [reach, 0], [1 - reach, 0], [1 - reach * 0.35, 0.3], [1, 0.62]]) shade.addColorStop(at, `rgba(46, 26, 8, ${a * dim})`)
   context.fillStyle = shade
   context.fillRect(0, 0, width, height)
   return canvas

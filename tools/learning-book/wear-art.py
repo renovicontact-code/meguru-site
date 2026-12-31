@@ -128,8 +128,13 @@ def hurt(im, metal, d, level, gentle, where=None):
     return np.round(out).astype(np.uint8)
 
 
+def spread_out(d):
+    """背の傷を、背の絵と同じ並び（左＝地・右＝葉の段）へ。葉の段には、背のまん中の傷をそのまま使う"""
+    at = (SPINE_W - S.LEAF_W) // 2; return {k: np.hstack([S.wide(v), v[:, at:at + S.LEAF_W]]) for k, v in d.items()}
+
+
 def dig(face, level):
-    d = damage(face, level); full = -2.1 * blur(d['peel'], .9) - 3.0 * blur(d['crack'], .8) - 1.3 * d['cut'] - 3.4 * d['dent'] + .5 * (d['fibre'] - .5) * d['peel'] * 2.4
+    d = damage(face, level); d = spread_out(d) if face == 'spine' else d; full = -2.1 * blur(d['peel'], .9) - 3.0 * blur(d['crack'], .8) - 1.3 * d['cut'] - 3.4 * d['dent'] + .5 * (d['fibre'] - .5) * d['peel'] * 2.4
     flat = np.zeros_like(full); return S.pack(flat, full.astype(np.float32), (d['tarnish'] * 255).astype(np.float32), OUT + f'{face}-{level}.webp')
 
 
@@ -261,11 +266,12 @@ def blur3(a, s):
 
 def make(i):
     sizes = []; relief = 'dragon-worn' if i == 'dragon' else i; gentle = .5 if i == 'dragon' else 1
-    metals = metal_of(f'{relief}-front.webp', W), metal_of(f'{relief}-back.webp', BACK_W), metal_of('spine.webp', SPINE_W)
+    metals = metal_of(f'{relief}-front.webp', W), metal_of(f'{relief}-back.webp', BACK_W), metal_of('spine.webp', S.GROUND_W + S.LEAF_W)
     for level in (1, 2):
         for face, source, metal in zip(('front', 'back', 'spine'), (S.cover_path(i, True), f'echo-books/back/{i}-worn.webp', f'echo-books/solid/{i}-spine-worn.webp'), metals):
-            im = np.asarray(Image.open(P + source).convert('RGB' if face == 'spine' else 'RGBA')).astype(np.float32); path = OUT + f'{i}-{ {"front": "cover"}.get(face, face) }-{level}.webp'
-            Image.fromarray(hurt(im, metal, damage(face, level), level, gentle)).save(path, quality=82, method=6); sizes.append(os.path.getsize(path) // 1024)
+            im = np.asarray(Image.open(P + source).convert('RGBA')).astype(np.float32); path = OUT + f'{i}-{ {"front": "cover"}.get(face, face) }-{level}.webp'; d = damage(face, level); ground = None
+            if face == 'spine': d = spread_out(d); ground = np.arange(im.shape[1])[None] < S.GROUND_W       # 革の色は、葉ではなく地から取る
+            Image.fromarray(hurt(im, metal, d, level, gentle, ground)).save(path, quality=82, method=6); sizes.append(os.path.getsize(path) // 1024)
         for part, source, size in (('open', 'echo-archive/learning-book-open.webp' if i == 'dragon' else f'echo-books/opening/{i}-open-worn.webp', (OW, OH)), ('inside', 'echo-archive/learning-book-inside-worn.webp' if i == 'dragon' else f'echo-books/opening/{i}-inside-worn.webp', (IW, OH))):
             im = np.asarray(Image.open(P + source).convert('RGBA').resize(size, Image.LANCZOS)).astype(np.float32); path = OUT + f'{i}-{part}-{level}.webp'
             Image.fromarray(opened(im, level, part == 'inside', gentle)).save(path, quality=80, method=6); sizes.append(os.path.getsize(path) // 1024)

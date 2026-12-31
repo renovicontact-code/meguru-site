@@ -6,8 +6,8 @@ import { LearningBookOpening } from '@/components/OpeningStorybook'
 import { OPENING_BOOK_ART, OPENING_BOOK_WORN_ART, chosenOpeningBookArt } from '@/lib/opening-assets'
 import { loadSalonProfile } from '@/lib/salon-profile'
 import type { CompanionArt } from '@/lib/companion-art'
-import { playBookOpenSound, playEchoToBook, playSound, preloadBookOpenSound, stopBookOpenSound } from './lib/sound'
-import type { ArchiveSoundKind } from './lib/sound'
+import { playBookMove, playBookOpenSound, playEchoToBook, preloadBookOpenSound, stopBookOpenSound } from './lib/sound'
+import type { BookMove } from './lib/sound'
 import BookTurntable from './BookTurntable'
 import type { AssetPages } from './BookTurntable'
 
@@ -48,7 +48,7 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
   const timerRef = useRef(0)
   useEffect(() => { if (soundOn) preloadBookOpenSound() }, [soundOn])
   useEffect(() => () => window.clearTimeout(timerRef.current), [])
-  const onSound = useCallback((kind: ArchiveSoundKind) => { if (soundOn) playSound(kind, soundVolume) }, [soundOn, soundVolume])
+  const onSound = useCallback((move: BookMove, weight: number, force?: number) => { if (soundOn) playBookMove(move, weight, force, soundVolume) }, [soundOn, soundVolume])
   const onTransform = useCallback((part: 'gather' | 'become') => { if (soundOn) playEchoToBook(part, worn, soundVolume) }, [soundOn, soundVolume, worn])
   const solid = useMemo(() => solidArt(book.id, level), [book.id, level])
   const landing = useCallback(() => document.querySelector('.opening-storybook.is-learning .opening-cover-ground')?.getBoundingClientRect() ?? null, [])

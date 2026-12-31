@@ -22,6 +22,7 @@ import {
 import { learningPages, quizPageUrl, quizStorageKey, stagesUnlocked, type LearningClozeSegment } from '../lib/learning-pages'
 import { persistArchiveState, readArchiveState, usePersistentState } from './hooks/usePersistentState'
 import { accountsEnabled, errorMessage, isAdmin, publishContent } from '../lib/account'
+import { readBookTest, testAssetPages } from '../lib/book-test'
 import { isArchiveSoundKind, playSound, setSoundVolume } from './lib/sound'
 import { vimeoEmbedUrl } from '../lib/video-learning'
 import { localVideoUrl } from '../lib/local-video'
@@ -732,6 +733,8 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const [collectionBookId, setCollectionBookId] = useState<string | undefined>(() => new URLSearchParams(window.location.search).get('page') ?? undefined)
   // 学びの書が開く演出は、このページで最初にコレクションを開いたときだけ再生する。
   const [bookIntro, setBookIntro] = useState<'closed' | 'revealing' | 'done'>(storyLearning ? 'done' : 'closed')
+  // 全体管理の「学びの書（テスト用）」で選んだ本（管理者だけ）
+  const [bookTest] = useState(readBookTest)
   const [readingStage, setReadingStage] = useState<VolumeStage>(1)
   const [readingReturnScreen, setReadingReturnScreen] = useState<'detail' | 'collection'>('detail')
   const [libraryGenre, setLibraryGenre] = useState<GenreId>('financial')
@@ -1074,8 +1077,8 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   }
 
   const showBookIntro = screen === 'collection' && !storyLearning && bookIntro !== 'done'
-  // 立体の学びの書の、ページの束の横に出す 4 色：獲得した初級・中級・上級のページを 1 枚ずつ、資産ごとに数える
-  const assetPages = state.books.reduce((counts, book) => ({ ...counts, [book.genre]: counts[book.genre] + acquiredStage(book) }), { financial: 0, human: 0, relationship: 0, experience: 0 })
+  // 立体の学びの書の厚みと、ページの束の横に出す 4 色：獲得した初級・中級・上級のページを 1 枚ずつ、資産ごとに数える
+  const assetPages = bookTest.pages !== undefined ? testAssetPages(bookTest.pages) : state.books.reduce((counts, book) => ({ ...counts, [book.genre]: counts[book.genre] + acquiredStage(book) }), { financial: 0, human: 0, relationship: 0, experience: 0 })
   const quiet = screen !== 'collection'
   return (
     <WornPagesContext.Provider value={wornPages}>

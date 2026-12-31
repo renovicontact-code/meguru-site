@@ -17,6 +17,8 @@ export type EchoToBookProps = {
   book: { width: number; height: number; x: number; y: number } | null
   /** 本があらわれるときの向き */
   pose: LightPose
+  /** 本の厚み（表紙の幅に対する割合。bookHeft.ts） */
+  thickness: number
   /** 本の用意ができたか */
   ready: boolean
   reduced: boolean
@@ -62,7 +64,7 @@ function bodyBox(image: HTMLImageElement) {
   return x1 > x0 ? { x: x0 / n, y: y0 / n, right: x1 / n, bottom: y1 / n } : box
 }
 
-export default function EchoToBook({ companion, book, pose, ready, reduced, leaving, onShown, onSound, onBook, onDone }: EchoToBookProps) {
+export default function EchoToBook({ companion, book, pose, thickness, ready, reduced, leaving, onShown, onSound, onBook, onDone }: EchoToBookProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const echoRef = useRef<HTMLDivElement>(null)
@@ -140,13 +142,13 @@ export default function EchoToBook({ companion, book, pose, ready, reduced, leav
   }, [step, reduced, go])
 
   // 光：集まる → 形がうつる → 散る（1 枚の canvas に描く）
-  const latest = useRef({ body, book, pose })
-  useEffect(() => { latest.current = { body, book, pose } })
+  const latest = useRef({ body, book, pose, thickness })
+  useEffect(() => { latest.current = { body, book, pose, thickness } })
   const lighting = step === 'light' || step === 'book'
   useEffect(() => {
     const canvas = canvasRef.current
     const context = canvas?.getContext('2d')
-    const { body: from, book: to, pose: end } = latest.current
+    const { body: from, book: to, pose: end, thickness: deep } = latest.current
     const origin = rootRef.current?.getBoundingClientRect()
     if (!lighting || reduced || !canvas || !context || !from || !to || !origin) return
     const wide = window.innerWidth
@@ -164,7 +166,7 @@ export default function EchoToBook({ companion, book, pose, ready, reduced, leav
     const soft = melted(start)
     const goal = melted(distances((c, scale) => {
       c.beginPath()
-      for (const p of bookShadow(to.width, h, end)) c.lineTo((p.x + span / 2) * scale, (p.y + span / 2) * scale)
+      for (const p of bookShadow(to.width, h, deep, end)) c.lineTo((p.x + span / 2) * scale, (p.y + span / 2) * scale)
       c.fill()
     }, span), 2)
     const shape: ShapeCanvas = { canvas: document.createElement('canvas'), pixels: null }

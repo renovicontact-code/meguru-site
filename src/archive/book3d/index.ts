@@ -1,17 +1,20 @@
 import {
   AmbientLight, BackSide, BoxGeometry, DirectionalLight, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping,
-  PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Color, Vector3, WebGLRenderer,
+  PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, SRGBColorSpace, Color, Vector3, WebGLRenderer,
 } from 'three'
 import type { BufferGeometry, Material, Texture } from 'three'
+import { bookBuild, FULL_THICKNESS } from '../bookHeft'
 import { H, HINGE, W, loadRelief, loadSkin, paint } from './art'
-import type { Relief, Skin } from './art'
-import { blockShape, boardShape, looseSheet, outline, PAGE_SWELL, ribbonShape, spineShape, threadShape } from './shape'
+import type { Field, Relief, Skin } from './art'
+import { ridgeArt, ridgeRelief, ridgeSkin } from './ridge'
+import { blockShape, boardShape, looseSheet, outline, PAGE_SWELL, ribbonShape, spineShape, stackSheets, threadShape } from './shape'
 import type { Bend } from './shape'
-import { bandCloth, colophonPage, endpaper, pageEdges, softShadow, tornSheet } from './paper'
+import { bandCloth, colophonPage, endpaper, loose, pageEdges, softShadow, tornSheet } from './paper'
 import type { Colophon, InkBand } from './paper'
 
 // 立体の学びの書（WebGL）。金具・紋章・羽根・鱗は本当に盛り上がり、金具はまわりの明かりを映す。丸い背・ページの束・花布・しおりも形で作る。
 // 手に取る・回す・ひらくの動きと、ボタンや奥付の画面は BookTurntable.tsx が受けもち、ここは「この姿勢で描く」だけを受けもつ。
+// 本の厚みは、獲得したページの数で変わる（寸法は ../bookHeft.ts。薄い冊子から、厚い本まで）。
 // ひらく演出（2 枚の絵の本）へ渡すときは、flat を 0→1 にすると、厚みが消えて元の表紙の絵にぴったり重なる。
 // このファイルは three.js ごと別のファイル（dist/meguru/book3d-*.js）にして、学びの書の画面でだけ読みこむ（vite.config.ts の solidBook）。
 
@@ -31,6 +34,11 @@ export type SolidBookOptions = {
   scars?: [string, string, string]
   /** 形を細かくする（大きく見える画面） */
   fine: boolean
+  /** 本の厚み（表紙の幅を 1 とした長さ。../bookHeft.ts の bookThickness）。なければ、いつもの本の厚み */
+  thickness?: number
+  /** ページの束の紙の数。小口の線が、この数だけ見える。なければ、いつもの本の紙の筋（0 なら、まだ紙のない本） */
+  sheets?: number
+  /** 資産ごとの色と、割合（または枚数）。表紙側から順に並ぶ */
   inks: InkBand[]
   colophon: Colophon
   onLost: () => void
@@ -45,10 +53,9 @@ export type SolidBook = {
   dispose: () => void
 }
 
-const DEEP = 0.23 * W      // 本の厚み
-const BOARD = 17           // 表紙の板の厚み
-const INSET = 18           // 板から、ページの束が引っこんでいるぶん（天・地）
-const INNER = 10           // 同じく小口（深く引っこめると、置いた向きで表紙側の色が隠れて、4 色の割合が読めなくなる）
+const INNER = 10           // 小口で、ページの束が表紙の絵の右はしから引っこんでいるぶん（深く引っこめると、置いた向きで表紙側の色が隠れて、4 色の割合が読めなくなる）
+const USUAL_SHEETS = 128   // 紙の数をわたされないときの、いつもの本の紙の筋
+const RIBBON_FROM = 10     // しおりは、紙がこの枚数になってから付く（数枚の冊子には、はさむところがない）
 const LIFT = [0, 1.3, 3.3]  // 傷んだ本の表紙が、ふくらんだページに押されて浮く角度
 const RAD = Math.PI / 180
 const smooth = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k) }
@@ -87,6 +94,16 @@ function surroundings(renderer: WebGLRenderer): Texture {
 export async function createSolidBook(options: SolidBookOptions): Promise<SolidBook> {
   const { canvas, wear, scars } = options
   const worn = wear > 0
+  // その厚みの本の寸法（表紙の絵の px）。slim は、いつもの本を 1 とした厚みで、薄い本ではみ出す部品を小さくするのに使う
+  const build = bookBuild(options.thickness)
+  const DEEP = build.deep * W
+  const BOARD = build.board * W
+  const INSET = build.inset * W
+  const slim = Math.min(1, build.deep / FULL_THICKNESS)
+  const thinner = (least: number) => least + (1 - least) * slim      // 傷みの大きさ：いちばん薄い冊子では least 倍
+  const lift = LIFT[wear] * thinner(0.3)
+  const ridge = { strip: build.strip * W, bulge: build.bulge * W, half: DEEP / 2 - 3 * build.rise }
+  const ridgePlan = ridgeArt(ridge)
   // 画面を描く部品（GPU）が使えず、計算だけで描く端末では、ここで失敗させる（呼ぶ側が、面を組み立てた軽い本に代える）
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true })
   const gl = renderer.getContext()
@@ -104,13 +121,13 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
   let reliefs: [Relief, Relief, Relief]
   let seal: HTMLImageElement | null
   try {
-    const [cover, back, spine, front, rear, ridge, stamp] = await Promise.all([
-      loadSkin(options.cover), loadSkin(options.back, W - HINGE), loadSkin(options.spine, 258),
-      loadRelief(options.frontRelief, worn, scars?.[0]), loadRelief(options.backRelief, worn, scars?.[1]), loadRelief(options.spineRelief, worn, scars?.[2]),
+    const [cover, back, spine, front, rear, bent, stamp] = await Promise.all([
+      loadSkin(options.cover), loadSkin(options.back, W - HINGE), loadSkin(options.spine, ridgePlan.width, (art) => ridgeSkin(art, ridgePlan)),
+      loadRelief(options.frontRelief, worn, scars?.[0]), loadRelief(options.backRelief, worn, scars?.[1]), loadRelief(options.spineRelief, worn, scars?.[2], (art, clear) => ridgeRelief(art, ridgePlan, clear)),
       sealImage.decode().then(() => sealImage, () => null),
     ])
     skins = [cover, back, spine]
-    reliefs = [front, rear, ridge]
+    reliefs = [front, rear, bent]
     seal = stamp
   } catch (error) {
     renderer.dispose()
@@ -163,8 +180,8 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
   }
   // 金具の色は、絵に描かれた「かげの入った金」なので、映りこみのぶんだけ明るく持ち上げる
   // どの面も、glow のあいだは光の色になる（相棒が光って本に変わった、そのつづき）
-  const shine = { glow: { value: 0 }, span: { value: 1 } }
-  const surface = <T extends MeshStandardMaterial>(material: T, metal = false): T => {
+  const shine = { glow: { value: 0 }, span: { value: 1 }, crisp: { value: 0 }, faint: { value: 0 } }
+  const surface = <T extends MeshStandardMaterial>(material: T, kind: 'plain' | 'metal' | 'edge' = 'plain'): T => {
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uGlow = shine.glow
       shader.uniforms.uSpan = shine.span
@@ -180,29 +197,47 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
           float brim = exp(-pow((up - line) / 0.13, 2.0)) * min(1.0, uGlow * 6.0);
           gl_FragColor.rgb = mix(gl_FragColor.rgb, light, lit) + vec3(0.62, 0.46, 0.2) * brim * (1.0 - lit) + vec3(0.10, 0.07, 0.02) * uGlow * (1.0 - lit);
         }`)
-      if (metal) code = code.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      if (kind === 'edge') {
+        // 小口：紙の線が 1 本ずつ見える大きさのときは、縮めた絵のぼかしを弱くして、線とまわりの差を強める（色の明るさは変わらない）。
+        // 見分けられない大きさのときは、紙の白い角やすきまと混ざって薄まった資産の色を、もとの濃さへもどす
+        shader.uniforms.uCrisp = shine.crisp
+        shader.uniforms.uFaint = shine.faint
+        code = code
+          .replace('#include <common>', `#include <common>
+          uniform float uCrisp;
+          uniform float uFaint;
+          vec4 paperLines(sampler2D art, vec2 at) {
+            vec3 line = texture2D(art, at, -1.1 * uCrisp).rgb;
+            line += (line - texture2D(art, at, 2.5).rgb) * 1.2 * uCrisp + (line - dot(line, vec3(0.3, 0.5, 0.2))) * uFaint;
+            return vec4(clamp(line, 0.0, 1.0), 1.0);
+          }`)
+          .replace('#include <map_fragment>', ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'paperLines( map, vMapUv )'))
+      }
+      if (kind === 'metal') code = code.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         diffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(0.86)) * ${worn ? '1.1' : '1.25'}, metalnessFactor);`)
       shader.fragmentShader = code
     }
-    material.customProgramCacheKey = () => (metal ? 'metal' : 'plain')
+    material.customProgramCacheKey = () => kind
     return material
   }
-  const polish = <T extends MeshStandardMaterial>(material: T): T => surface(material, true)
+  const polish = <T extends MeshStandardMaterial>(material: T): T => surface(material, 'metal')
   const hide = (skin: Skin, relief: Relief) => polish(keep(new MeshPhysicalMaterial({
     map: skin.map, normalMap: relief.normal, metalnessMap: relief.surface, roughnessMap: relief.surface, metalness: 1, roughness: 1,
     clearcoat: worn ? 0 : 0.16, clearcoatRoughness: 0.42,
   })))
   const trim = polish(keep(new MeshStandardMaterial({ vertexColors: true, metalness: worn ? 0.45 : 0.7, roughness: worn ? 0.55 : 0.3 })))
 
-  // 板の内側と、しおりの色：背の地の色から
-  const tone = spine.colour(129, 360).map((value) => Math.round(value * 255))
+  // 板の内側と、しおりの色：背の葉の色から
+  const tone = spine.colour(ridgePlan.leaf.x, 470 - 110 * ridgePlan.leaf.tall).map((value) => Math.round(value * 255))
   const leather = new Color().setRGB(tone[0] / 255, tone[1] / 255, tone[2] / 255, SRGBColorSpace).multiplyScalar(0.5)
   // 表紙・裏表紙
+  // 薄い冊子ほど、浮き彫りも低い
+  const low = (height: Field): Field => ({ ...height, at: (x, y) => height.at(x, y) * build.rise })
   // 板の反り。傷んだ本は、小口の側がゆるく反り、ひどくなると、下の角が折れてめくれる
   const warp = (width: number, outer: (x: number) => number, corner: 'top' | 'bottom'): Bend | undefined => {
     if (!wear) return undefined
-    const bow = [0, 4, 9][wear]
-    const fold = [0, 6, 34][wear]
+    const bow = [0, 4, 9][wear] * thinner(0.6)
+    const fold = [0, 6, 34][wear] * thinner(0.6)
     return (x, y) => {
       const u = Math.max(0, outer(x)) / (width - HINGE)
       const v = (y / H) * 2 - 1
@@ -215,7 +250,7 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
     const front = new Group()
     const [count, rings] = options.fine ? [760, 140] : [580, 108]
     const edge = outline(cover.alpha, W, HINGE + 3, count)
-    const shape = boardShape(edge, W, reliefs[0].height, cover.colour, BOARD, rings, warp(W, (x) => x - HINGE, 'bottom'))
+    const shape = boardShape(edge, W, low(reliefs[0].height), cover.colour, BOARD, rings, warp(W, (x) => x - HINGE, 'bottom'))
     add(front, shape.face, hide(cover, reliefs[0]))
     add(front, shape.rim, trim)
     add(front, shape.inside, surface(keep(new MeshStandardMaterial({ color: leather, roughness: 0.85 }))))
@@ -228,7 +263,7 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
     const wide = W - HINGE
     const mirrored = { ...back.alpha, at: (x: number, y: number) => back.alpha.at(wide - x, y) }
     const traced = outline(mirrored, wide, 3, count).map((p) => ({ x: wide - p.x, y: p.y })).reverse()
-    const rear = boardShape(traced, wide, reliefs[1].height, back.colour, BOARD, rings, warp(W, (x) => wide - x, 'top'))
+    const rear = boardShape(traced, wide, low(reliefs[1].height), back.colour, BOARD, rings, warp(W, (x) => wide - x, 'top'))
     const flip = new Group()
     add(flip, rear.face, hide(back, reliefs[1]))
     add(flip, rear.rim, trim)
@@ -258,22 +293,22 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
 
   // 背
   const spineGroup = new Group()
-  const bulge = HINGE - 9
-  const half = DEEP / 2 - 3
   // ひどく傷んだ背は、上下のはしがちぎれて、中の花布がのぞく
   const ragged = (k: number, end: 0 | 1) => Math.max(0, (end ? 13 : 22) * Math.exp(-(((k - (end ? 0.3 : 0.62)) / 0.17) ** 2)) + 4 * Math.sin(k * 37 + end * 2) * Math.sin(k * 11) + 2.4 * Math.sin(k * 83))
-  const ridge = spineShape(bulge, half, reliefs[2].height, 258, wear > 1 ? ragged : undefined)
-  add(spineGroup, ridge.shell, hide(spine, reliefs[2]))
-  add(spineGroup, ridge.lining, surface(keep(new MeshStandardMaterial({ map: spine.map, metalness: 0.5, roughness: 0.5, side: DoubleSide }))))
+  const leatherBack = spineShape(ridge, reliefs[2].height, ridgePlan.width, build.rise, wear > 1 ? ragged : undefined)
+  add(spineGroup, leatherBack.shell, hide(spine, reliefs[2]))
+  add(spineGroup, leatherBack.lining, surface(keep(new MeshStandardMaterial({ map: spine.map, metalness: 0.5, roughness: 0.5, side: DoubleSide }))))
   spineGroup.position.x = HINGE + 2
   solid.add(spineGroup)
 
-  // ページの束
-  const blockHalf = DEEP / 2 - BOARD - 0.6
+  // ページの束：紙 1 枚が、獲得したページ 1 枚
+  const blockHalf = build.half * W
   const blockRight = W - INNER - HINGE
-  const block = blockShape(bulge * 0.72, blockHalf, blockRight, 5, INSET, wear)
-  const edges = keep(paint(pageEdges(options.inks, wear)))
-  const edgeMaterial = surface(keep(new MeshStandardMaterial({ map: edges, bumpMap: edges, bumpScale: [3, 5, 8][wear], roughness: 0.74 })))
+  const count = options.sheets ?? USUAL_SHEETS
+  const stack = stackSheets(count, blockHalf * 2)
+  const block = blockShape({ strip: ridge.strip, bulge: ridge.bulge * 0.72, half: blockHalf }, blockRight, 5 * slim, INSET, wear, stack)
+  const edges = keep(paint(pageEdges(options.inks, stack, wear, blockHalf * 2)))
+  const edgeMaterial = surface(keep(new MeshStandardMaterial({ map: edges, bumpMap: edges, bumpScale: [3, 5, 8][wear], roughness: 0.74 })), 'edge')
   const pages = new Group()
   add(pages, block.fore, edgeMaterial)
   add(pages, block.top, edgeMaterial)
@@ -282,19 +317,21 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
   const cloth = keep(paint(bandCloth(`rgb(${tone.map((value) => Math.round(value * 0.82)).join()})`, gold)))
   cloth.wrapS = 1000
   const clothMaterial = surface(keep(new MeshStandardMaterial({ map: cloth, roughness: 0.8 })))
-  add(pages, block.bandTop, clothMaterial, false)
-  add(pages, block.bandBottom, clothMaterial, false)
+  for (const band of [block.bandTop, block.bandBottom]) if (band) add(pages, band, clothMaterial, false)
   await document.fonts?.ready
   const colophon = keep(paint(colophonPage(options.colophon, worn, seal)))
   add(pages, block.back, surface(keep(new MeshStandardMaterial({ map: colophon, roughness: 0.95 }))), false)
   pages.position.x = HINGE
   solid.add(pages)
-  // とじ目がゆるんで、束からはみ出したページ。[厚みの中の場所（0＝裏・1＝表）, 右へ, 上へ, かたむき, めくれ]
+  // とじ目がゆるんで、束からはみ出したページ。[厚みの中の場所（0＝裏・1＝表）, 右へ, 上へ, かたむき, めくれ, 紙が何枚になったらはみ出すか]
   const slipped = new Group()
-  const slips = [[], [[0.9, 8, 7, 0.7, 9], [0.22, 13, -5, -0.7, -6]], [[0.97, 11, 14, 1.5, 30], [0.72, 15, -8, -1.9, 16], [0.5, 9, 18, 2.6, 10], [0.24, 26, -11, -2.3, -20], [0.07, 22, 9, 1.5, -12]]][wear]
+  const slips = [[], [[0.9, 8, 7, 0.7, 9, 6], [0.22, 13, -5, -0.7, -6, 20]], [[0.97, 11, 14, 1.5, 30, 3], [0.72, 15, -8, -1.9, 16, 15], [0.5, 9, 18, 2.6, 10, 25], [0.24, 26, -11, -2.3, -20, 8], [0.07, 22, 9, 1.5, -12, 40]]][wear].filter(([, , , , , from]) => count >= from)
   const sheets = slips.length ? [3, 8].map((seed) => surface(keep(new MeshStandardMaterial({ map: keep(paint(tornSheet(seed, wear))), alphaTest: 0.5, roughness: 0.92, side: DoubleSide })))) : []
-  slips.forEach(([at, right, up, lean, curl], i) => {
-    const page = add(slipped, looseSheet(blockRight - 6, H - INSET * 2 - 6, curl, i), sheets[i % sheets.length])
+  slips.forEach(([place, right, up, lean, curl], i) => {
+    // 束の中の、その紙の線のところから出す（線の数は、ページの数のまま）
+    const line = stack[Math.round((1 - place) * (count - 1))]
+    const at = 1 - (line.from + line.to) / 2
+    const page = add(slipped, looseSheet(blockRight - 6, H - INSET * 2 - 6, curl * thinner(0.35), i), sheets[i % sheets.length])
     page.position.set(right, INSET + 3 + up, -blockHalf + 2 * blockHalf * at * (1 + PAGE_SWELL[wear] * 0.5))
     // 小口に向かって束がふくらむぶん、紙も手前へ開く
     page.rotation.set(0, -Math.atan((2 * blockHalf * at * PAGE_SWELL[wear] * 0.5) / blockRight), lean * RAD)
@@ -306,8 +343,9 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
   const ribbonColour = new Color().setRGB(tone[0] / 255, tone[1] / 255, tone[2] / 255, SRGBColorSpace)
   const hsl = ribbonColour.getHSL({ h: 0, s: 0, l: 0 })
   ribbonColour.setHSL(hsl.h, Math.min(0.8, hsl.s * 1.25 + 0.05), Math.min(0.42, Math.max(0.16, hsl.l * 0.72)))
-  const ribbon = add(solid, ribbonShape([20, 19, 15][wear], [100, 84, 58][wear], wear > 1 ? 1 : 0), surface(keep(new MeshPhysicalMaterial({ color: ribbonColour, roughness: 0.46, sheen: worn ? 0 : 0.7, sheenRoughness: 0.4, sheenColor: new Color(0xfff0dc), side: DoubleSide }))))
-  ribbon.position.set(HINGE + 168, INSET + 1, -8)
+  const ribbon = add(solid, ribbonShape([20, 19, 15][wear] * thinner(0.45), [100, 84, 58][wear] * thinner(0.6), wear > 1 ? 1 : 0), surface(keep(new MeshPhysicalMaterial({ color: ribbonColour, roughness: 0.46, sheen: worn ? 0 : 0.7, sheenRoughness: 0.4, sheenColor: new Color(0xfff0dc), side: DoubleSide }))))
+  ribbon.position.set(HINGE + 168, INSET + 1, -8 * slim)
+  const marked = count >= RIBBON_FROM
   // ほつれた糸：しおりの先と、背の下のとじ糸
   const threads = new Group()
   if (wear) {
@@ -316,7 +354,7 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
     const strands: [number, number, number, number, number, Material][] = wear > 1
       ? [[HINGE + 163, -36, -8, 44, -9, yarn], [HINGE + 169, -40, -7, 58, 12, yarn], [HINGE + 174, -34, -9, 36, 17, yarn], [HINGE - 34, 12, 12, 74, -16, twine], [HINGE - 26, 12, -6, 52, 9, twine], [HINGE - 40, 14, 30, 38, -7, twine]]
       : [[HINGE + 164, -60, -8, 26, -5, yarn], [HINGE + 172, -62, -7, 20, 7, yarn]]
-    strands.forEach(([x, y, z, long, lean, material], i) => add(threads, threadShape(long, lean, i + 1), material).position.set(x, y, z))
+    strands.filter(([, , , , , material]) => marked || material !== yarn).forEach(([x, y, z, long, lean, material], i) => add(threads, threadShape(long * thinner(0.6), lean, i + 1), material).position.set(x, y * (y < 0 ? thinner(0.6) : 1), z * slim))
     solid.add(threads)
   }
 
@@ -330,7 +368,7 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
   // 本の下の影
   const shade = keep(paint(softShadow(0.72, 0.36)))
   const shadowMaterial = keep(new MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false, toneMapped: false, opacity: 0.9 }))
-  const ground = add(world, new PlaneGeometry(W * 1.24, DEEP * 2.5), shadowMaterial, false, false)
+  const ground = add(world, new PlaneGeometry(W * 1.24, DEEP * 2.2 + 54), shadowMaterial, false, false)
   ground.rotation.order = 'YXZ'
   ground.renderOrder = -1
 
@@ -360,30 +398,45 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
     const size = frame.width / W
     shine.glow.value = pose.glow ?? 0
     shine.span.value = frame.height * pose.scale * 1.12
+    shine.crisp.value = smooth(1.3, 2.2, ((blockHalf * 2) / Math.max(1, count)) * size * pose.scale * ratio)
+    shine.faint.value = [0.75, 0.4, 0.28][wear] * loose(count) ** 2 * (1 - shine.crisp.value)
     const press = 1 - 0.97 * smooth(0.55, 1, pose.flat)
     world.scale.setScalar(size)
     body.rotation.set(-pose.tilt * RAD, pose.turn * RAD, 0)
     body.scale.set(1, 1, press)
     // 本は、表紙の面が z=0 に来るように置く（正面を向いたとき、表紙の絵が画面の大きさのまま見える）
     body.position.z = (-DEEP / 2) * press
-    // 傷んだ本の表紙は、少し浮いている。ひらく演出へ渡すときは、元の絵に重なるように閉じる
+    // 傷んだ本の表紙は、少し浮いている。ひらく演出へ渡すときは、元の絵に重なるように閉じる。
+    // ふくらんだページと、はみ出してめくれた紙は、表紙を突きぬけないように、いっしょにしまう
     const calm = 1 - smooth(0, 0.6, pose.flat)
-    frontBoard.rotation.y = -LIFT[wear] * calm * RAD
-    slipped.position.x = HINGE - 46 * (1 - calm)
+    frontBoard.rotation.y = -lift * calm * RAD
+    const tuck = 1 / (1 + PAGE_SWELL[wear] * (1 - calm))
+    pages.scale.z = tuck
+    pages.position.z = -blockHalf * (1 - tuck)
+    const within = 1 - 0.09 * (1 - calm)
+    slipped.scale.set(within, within, 0.15 + 0.85 * calm ** 2)
+    slipped.position.y = (H / 2) * (1 - within)
     threads.visible = pose.flat < 0.3
-    backBoard.rotation.y = (pose.open * 168 + 0.35 * LIFT[wear] * (1 - pose.open) * calm) * RAD
+    backBoard.rotation.y = (pose.open * 168 + 0.35 * lift * (1 - pose.open) * calm) * RAD
     // 裏表紙が真横をこえてひらくと、背は板のかげに隠れる
     const cover3d = pose.flat < 0.999
     solid.visible = cover3d
     flatMaterial.opacity = smooth(0.72, 0.98, pose.flat)
     picture.visible = pose.flat > 0.7
     ribbon.scale.y = 1 - smooth(0, 0.6, pose.flat)
-    ribbon.visible = pose.flat < 0.6
+    ribbon.visible = marked && pose.flat < 0.6
     ground.position.set(0, -H / 2 - 98, -DEEP / 2)
     ground.rotation.set(-Math.PI / 2, pose.turn * RAD, 0)
     shadowMaterial.opacity = 0.9 * (1 - 0.5 * Math.min(1, Math.abs(pose.tilt) / 46)) * (1 - pose.flat) * (1 - 0.8 * (pose.glow ?? 0))
     ground.visible = pose.flat < 0.999
     renderer.render(scene, camera)
+  }
+
+  // 大きさや細かさを変えると、描いた絵は消えるので、すぐに描き直す
+  const fit = () => {
+    renderer.setPixelRatio(ratio)
+    renderer.setSize(frame.roomWidth, frame.roomHeight, false)
+    if (last) draw(last)
   }
 
   // はじめの 1 枚で引っかからないように、描く準備を済ませてから渡す
@@ -392,9 +445,7 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
   return {
     resize: (next) => {
       frame = next
-      renderer.setPixelRatio(ratio)
-      renderer.setSize(next.roomWidth, next.roomHeight, false)
-      if (last) draw(last)
+      fit()
     },
     draw,
     page: () => {
@@ -412,8 +463,7 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
       key.shadow.mapSize.set(1024, 1024)
       key.shadow.map?.dispose()
       key.shadow.map = null
-      renderer.setPixelRatio(ratio)
-      renderer.setSize(frame.roomWidth, frame.roomHeight, false)
+      fit()
     },
     dispose: () => {
       canvas.removeEventListener('webglcontextlost', lost)

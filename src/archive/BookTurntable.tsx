@@ -4,16 +4,20 @@ import { createPortal } from 'react-dom'
 import { loadSolidBook } from 'virtual:solid-book'
 import { siteUrl } from '@/lib/site-root'
 import { echoPrintings, printedDate } from '@/lib/echo-printings'
-import { GENRES } from './data'
+import { ASSET_INK, GENRES } from './data'
 import type { GenreId } from './types'
-import type { ArchiveSoundKind } from './lib/sound'
+import type { BookMove } from './lib/sound'
 import type { SolidBook } from './book3d'
 import EchoToBook from './EchoToBook'
+import { bookBuild, bookHandling, bookThickness, bookWeight, chase, coast } from './bookHeft'
+import { farAway, lookAt, stepNear } from './bookNear'
 import type { CompanionArt } from '@/lib/companion-art'
 import './book-turntable.css'
 
 // 手に取って回せる、立体の学びの書。学びの書を開く演出（BookOpeningIntro）の、閉じた本のところに置く。
 //   ・指（マウス）で左右に動かすと本が回り、上下に動かすと少しかたむく。はなすと、いきおいのぶんだけ回って止まる。
+//   ・獲得したページの数だけ、本は厚く、重くなる（bookHeft.ts）。薄い冊子は指にぴたりとついてきて、厚い本は少し遅れて、長く回る。
+//   ・2 本の指でひらくと（パソコンではホイールで）、本に目を近づけられる。小口の線は、獲得したページの数とちょうど同じ本数ある。
 //   ・表が見えているときに本をタップ（または「本をひらく」）すると、正面へ向きなおって、これまでの「学びの書がひらく演出」へ渡す。
 //   ・裏が見えているときは「奥付をひらく」：裏表紙がひらいて、いちばん後ろのページ（奥付）が読める。
 //   ・ページの束の横（小口・天・地）には、獲得した学びのページの資産の割合が、4 色の筋で見える。
@@ -23,9 +27,8 @@ import './book-turntable.css'
 // 「動きを減らす」では、あらわれるときの回転・ゆれ・いきおいをなくし、ボタンで向きがすぐに変わる。
 
 const SPINE = 0.09556          // 表紙の絵の左の、背の幅（表紙の絵の幅に対する割合）
-const THICKNESS = 0.23         // 本の厚み（表紙の絵の幅に対する割合）
-const BOARD = 0.013            // 表紙の板の厚み
-const SPINE_SLICES = 11        // 丸い背を、細い面いくつで作るか
+const PAPER_BOARD = 0.6        // 面を組み立てた本の、表紙の板の厚み（立体の本の板の何倍か）
+const SKIN = [320, 446, 105]   // 背の絵（solid/<本>-spine.webp）の、革の幅・全体の幅・羽根の幅（表紙の絵の px）
 const COVER_RATIO = 777 / 997
 const FRONT_REST = -37         // 手に取ったときの向き（小口の 4 色が見える角度）
 const BACK_REST = -143
@@ -34,8 +37,6 @@ const TURN_PER_PX = 0.42       // 1px で何度回るか
 const TAP_SLOP = 9
 const SEAL = `url("${siteUrl('meguru/scene3/assets/emblem-gold.png')}")`
 const ASSETS = Object.keys(GENRES) as GenreId[]
-// 小口の筋の色。それぞれの資産の色を、紙の上で見分けやすい濃さにしたもの
-const ASSET_INK: Record<GenreId, string> = { financial: '#d79a1e', human: '#2f9c78', relationship: '#d9584b', experience: '#4a6fc6' }
 
 export type AssetPages = Record<GenreId, number>
 
@@ -43,6 +44,8 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 const easeOut = (p: number) => 1 - (1 - p) ** 3
 const easeInOut = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2)
 const radians = (degrees: number) => (degrees * Math.PI) / 180
+/** 2 本の指の、あいだの長さと、まん中 */
+const spread = ([a, b]: Finger[]) => ({ gap: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 
 /** 合わせて 100 になるように丸めた割合（端数の大きい資産から 1 ずつ足す） */
 export function assetShares(pages: AssetPages): Record<GenreId, number> {
@@ -63,25 +66,21 @@ export function assetShares(pages: AssetPages): Record<GenreId, number> {
 function edgeInk(pages: AssetPages, direction: string): string {
   const total = ASSETS.reduce((sum, id) => sum + pages[id], 0)
   if (!total) return 'none'
-  const first = 7
-  const width = 86
-  let at = first
-  const stops = [`transparent ${first}%`]
-  for (const id of ASSETS) {
-    if (!pages[id]) continue
-    const next = at + (pages[id] / total) * width
-    stops.push(`${ASSET_INK[id]} ${at.toFixed(2)}% ${next.toFixed(2)}%`)
-    at = next
-  }
-  stops.push(`transparent ${at.toFixed(2)}%`)
+  let at = 0
+  const stops = ASSETS.filter((id) => pages[id]).map((id) => {
+    const from = at
+    at += (pages[id] / total) * 100
+    return `${ASSET_INK[id]} ${from.toFixed(2)}% ${at.toFixed(2)}%`
+  })
   return `linear-gradient(${direction}, ${stops.join(', ')})`
 }
 
 // flat：開く演出へ渡すとき、立体の本を、元の表紙の絵へ重ねていく（0＝立体・1＝絵のまま）
 type Pose = { turn: number; tilt: number; open: number; x: number; y: number; scale: number; flat: number }
 type Tween = { from: Pose; to: Pose; at: number; ms: number; ease: (p: number) => number; done?: () => void }
-type Drag = { id: number; x: number; y: number; turn: number; tilt: number; moved: boolean; samples: { x: number; at: number }[] }
+type Drag = { id: number; x: number; y: number; turn: number; tilt: number; /** 指が、本をどの向きにしたいか */ goal: { turn: number; tilt: number }; moved: boolean; samples: { x: number; at: number }[] }
 type Size = { width: number; height: number; x: number; y: number }
+type Finger = { id: number; x: number; y: number }
 
 const IDLE: Pose = { turn: FRONT_REST, tilt: TILT_REST, open: 0, x: 0, y: 0, scale: 1, flat: 0 }
 // 相棒が変わった本の、はじめの向き。ここから、表紙を見せながら手に取った向きへ回る
@@ -120,7 +119,7 @@ function ColophonText({ author, joined, bookName }: { author: string; joined: st
 }
 
 /** 面を組み立てた本に、姿勢を書く：面の向き・明るさ・下の影 */
-function paperWriter(book: HTMLElement | null, scene: HTMLElement, size: Size): (pose: Pose) => void {
+function paperWriter(book: HTMLElement | null, scene: HTMLElement, size: Size, thickness: number): (pose: Pose) => void {
   if (!book) return () => undefined
   const faces = Array.from(book.querySelectorAll<HTMLElement>('[data-normal]')).map((el) => ({
     el,
@@ -132,7 +131,7 @@ function paperWriter(book: HTMLElement | null, scene: HTMLElement, size: Size): 
   const board = book.querySelector<HTMLElement>('.bt-back-board')
   const spineParts = Array.from(book.querySelectorAll<HTMLElement>('.bt-slice, .bt-cap'))
   const shadow = scene.querySelector<HTMLElement>('.bt-shadow')
-  const deep = size.width * THICKNESS
+  const deep = size.width * thickness
   return ({ turn, tilt, open }) => {
     book.style.transform = `translateZ(${(-deep / 2).toFixed(2)}px) rotateX(${tilt.toFixed(3)}deg) rotateY(${turn.toFixed(3)}deg)`
     if (board) board.style.transform = `rotateY(${(open * 168).toFixed(3)}deg)`
@@ -147,7 +146,7 @@ function paperWriter(book: HTMLElement | null, scene: HTMLElement, size: Size): 
     }
     // 裏表紙が真横をこえてひらくと、背は板のかげに隠れる（重なりの近い面どうしが、ちらついて見えないように消す）
     if (open * 168 > 98) for (const part of spineParts) part.style.visibility = 'hidden'
-    if (shadow) shadow.style.transform = `scaleX(${(0.3 + 0.7 * (Math.abs(Math.cos(radians(turn))) + Math.abs(Math.sin(radians(turn))) * THICKNESS)).toFixed(3)})`
+    if (shadow) shadow.style.transform = `scaleX(${(0.3 + 0.7 * (Math.abs(Math.cos(radians(turn))) + Math.abs(Math.sin(radians(turn))) * thickness)).toFixed(3)})`
   }
 }
 
@@ -171,7 +170,8 @@ type BookTurntableProps = {
   bookName: string | null
   /** 開く演出の、閉じた本の位置（ここへぴったり重なってから渡す） */
   landing: () => DOMRect | null
-  onSound: (kind: ArchiveSoundKind) => void
+  /** weight：本の重さ（bookHeft.ts）。重いほど、低くてふくよかな音にする。force：いきおいよく回したときの強さ（0〜1） */
+  onSound: (move: BookMove, weight: number, force?: number) => void
   /** 正面へ向きなおって、閉じた本に重なったとき */
   onLanded: () => void
   /** 飛ばしたとき：本ごと薄れる */
@@ -207,6 +207,16 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const tweenRef = useRef<Tween | null>(null)
   const dragRef = useRef<Drag | null>(null)
   const spinRef = useRef(0)
+  const leanRef = useRef(0)                          // かたむきの速さ
+  const pushRef = useRef<number | null>(null)       // 指がはなれたあと、これから乗る速さ
+  const nearRef = useRef(farAway())                 // 目の近さ（bookNear.ts）
+  const fingersRef = useRef<Finger[]>([])
+  const pinchRef = useRef<{ gap: number; goal: number } | null>(null)
+  const tableRef = useRef<HTMLDivElement>(null)
+  // いつもより大きく見えているか（本に重なる、下の文字を消す）。homeRef は、いつもの大きさ
+  const [isNear, setIsNear] = useState(false)
+  const isNearRef = useRef(false)
+  const homeRef = useRef(1)
   const swayRef = useRef(!reduced)
   const swayNowRef = useRef(0)
   const frontRef = useRef(true)
@@ -218,6 +228,11 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const goStage = useCallback((next: typeof stage) => { stageRef.current = next; setStage(next) }, [])
   const shares = useMemo(() => assetShares(pages), [pages])
   const total = ASSETS.reduce((sum, id) => sum + pages[id], 0)
+  // ページの数だけ、厚く、重く
+  const thickness = bookThickness(total)
+  const weight = bookWeight(total)
+  const hand = useMemo(() => bookHandling(weight), [weight])
+  const sound = useCallback((move: BookMove, force?: number) => onSound(move, weight, force), [onSound, weight])
 
   // 立体の本（WebGL）を用意する。使えないとき・間に合わないときは、面を組み立てた本（paper）で始める
   const stageBoxRef = useRef<HTMLDivElement>(null)
@@ -236,7 +251,6 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       setLook('paper')
     }
     const timer = window.setTimeout(paper, SOLID_WAIT)
-    const total = ASSETS.reduce((sum, id) => sum + pages[id], 0)
     // 絵は、描く部品（JS）と同時に読みはじめる
     for (const path of [cover, back, ...Object.values(solid).flat()]) new Image().src = siteUrl(path)
     void loadSolidBook().then(({ createSolidBook }) => createSolidBook({
@@ -246,7 +260,8 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       wear,
       scars: solid.scars && [siteUrl(solid.scars[0]), siteUrl(solid.scars[1]), siteUrl(solid.scars[2])],
       fine: Math.min(window.innerWidth, window.innerHeight) >= 600,
-      inks: total ? ASSETS.filter((id) => pages[id]).map((id) => ({ colour: ASSET_INK[id], share: pages[id] / total })) : [],
+      thickness, sheets: total,
+      inks: ASSETS.filter((id) => pages[id]).map((id) => ({ colour: ASSET_INK[id], share: pages[id] })),
       colophon: colophonContent(author, joined, bookName),
       // 描くところを失ったら、面を組み立てた本に代える
       onLost: () => { solidRef.current = null; canvas.remove(); setLook('paper') },
@@ -303,12 +318,29 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
 
   const moveTo = useCallback((to: Partial<Pose>, ms: number, ease: Tween['ease'], done?: () => void) => {
     spinRef.current = 0
+    leanRef.current = 0
+    pushRef.current = null
     poseRef.current.turn += swayNowRef.current
     swayNowRef.current = 0
     swayRef.current = false
     const from = { ...poseRef.current }
-    tweenRef.current = { from, to: { ...from, ...to }, at: performance.now(), ms: reduced ? 0 : ms, ease, done }
-  }, [reduced])
+    tweenRef.current = { from, to: { ...from, ...to }, at: performance.now(), ms: reduced ? 0 : ms * hand.pace, ease, done }
+  }, [hand, reduced])
+
+  // 目を近づける・離す（x・y は、見つめる画面の場所）。面を組み立てた本には、近づいて見るほど細かいところがないので、そのまま
+  const comeNear = useCallback((goal: number, x: number, y: number, follow?: boolean) => {
+    const root = rootRef.current?.getBoundingClientRect()
+    const book = sizeRef.current
+    if (!root || !book || !solidRef.current) return
+    lookAt(nearRef.current, goal, { x: x - root.x - book.x, y: y - root.y - book.y }, book.width, follow)
+  }, [])
+  // 目を近づけたまま本をひらくときは、その大きさと場所から、いつもの大きさへもどりながら動く
+  const lookAway = useCallback(() => {
+    const { x, y, now } = nearRef.current
+    const pose = poseRef.current
+    Object.assign(pose, { x: pose.x + x, y: pose.y + y, scale: pose.scale * now })
+    nearRef.current = farAway()
+  }, [])
 
   // 近いほうへ回ったときの、その向きの角度
   const nearest = (angle: number) => angle + 360 * Math.round((poseRef.current.turn - angle) / 360)
@@ -333,7 +365,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       solidBook?.draw({ ...IDLE, ...BORN, glow: 1 })
       return
     }
-    const write = solidBook ? (pose: Pose, glow: number) => solidBook.draw({ ...pose, glow }) : paperWriter(bookRef.current, scene, size)
+    const write = solidBook ? (pose: Pose, glow: number) => solidBook.draw({ ...pose, glow }) : paperWriter(bookRef.current, scene, size, thickness)
     if (!introRef.current && !reduced && echoShown) {
       // 相棒が変わった本：光ったまま、表紙を見せて、手に取った向きへ
       bornRef.current = performance.now()
@@ -362,6 +394,9 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       last = now
       const pose = poseRef.current
       const tween = tweenRef.current
+      const near = nearRef.current
+      const pinching = pinchRef.current !== null
+      if (pinching || near.now !== near.goal) stepNear(near, size, seconds, pinching || reduced)
       if (tween) {
         const p = tween.ms ? clamp((now - tween.at) / tween.ms, 0, 1) : 1
         const k = tween.ease(p)
@@ -371,23 +406,47 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
           swayFrom = now
           tween.done?.()
         }
-      } else if (!dragRef.current && stageRef.current === 'table') {
-        pose.turn += spinRef.current * seconds
-        spinRef.current *= Math.exp(-seconds * 2.4)
-        if (Math.abs(spinRef.current) < 3) spinRef.current = 0
-        pose.tilt += (TILT_REST - pose.tilt) * (reduced ? 1 : 1 - Math.exp(-seconds * 4))
+      } else if (stageRef.current === 'table' && !pinching) {
+        const goal = dragRef.current?.goal
+        if (goal && reduced) {
+          pose.turn = goal.turn
+          pose.tilt = goal.tilt
+        } else if (goal) {
+          // 指についてくる（重い本ほど、少し遅れて）
+          ;[pose.turn, spinRef.current] = chase(pose.turn, spinRef.current, goal.turn, hand.follow, seconds)
+          ;[pose.tilt, leanRef.current] = chase(pose.tilt, leanRef.current, goal.tilt, hand.follow, seconds)
+        } else {
+          // はなしたあとは、指の速さに乗ってから、まさつで静かに止まる
+          const from = spinRef.current
+          const push = pushRef.current
+          if (push === null) spinRef.current = coast(from, hand, seconds)
+          else {
+            spinRef.current += (push - from) * (1 - Math.exp(-seconds * hand.gather))
+            if (Math.abs(push - spinRef.current) < 12) pushRef.current = null
+          }
+          pose.turn += ((from + spinRef.current) / 2) * seconds
+          if (reduced) pose.tilt = TILT_REST
+          else [pose.tilt, leanRef.current] = chase(pose.tilt, leanRef.current, TILT_REST, hand.level * 1.6, seconds)
+        }
       }
       // まだふれていないあいだは、ごくゆっくり左右にゆれて、立体であることを知らせる
-      const sway = swayRef.current && !tweenRef.current ? 5 * Math.sin((now - swayFrom) / 1500) : 0
+      const sway = swayRef.current && !tweenRef.current ? hand.sway * Math.sin((now - swayFrom) / hand.beat) : 0
       swayNowRef.current = sway
       const turn = pose.turn + sway
       // 止まっているあいだは、描き直さない
       const glow = bornRef.current ? 1 - clamp((now - bornRef.current - 120) / GLOW_MS, 0, 1) : 0
-      const next = [turn, pose.tilt, pose.open, pose.x, pose.y, pose.scale, pose.flat, glow].map((value) => value.toFixed(3)).join()
+      const seen = { ...pose, turn, x: pose.x + near.x, y: pose.y + near.y, scale: pose.scale * near.now }
+      const next = [...Object.values(seen), glow].map((value) => value.toFixed(3)).join()
       if (next === drawn) { counted = 0; slow = 0; return }
       drawn = next
+      const isLarge = seen.scale > homeRef.current * 1.02
+      if (isLarge !== isNearRef.current) {
+        isNearRef.current = isLarge
+        setIsNear(isLarge)
+      }
+      // うしろの明かりは、目を近づけても、そのまま
       scene.style.transform = `translate3d(${pose.x.toFixed(2)}px, ${pose.y.toFixed(2)}px, 0) scale(${pose.scale.toFixed(4)})`
-      write({ ...pose, turn }, glow)
+      write(seen, glow)
       if (!solidBook) scene.style.filter = glow > 0 ? `brightness(${(1 + 2.6 * glow * glow).toFixed(3)})` : ''
       root.dataset.turn = turn.toFixed(1)        // いまの向き（動きの確認に使う）
       if (solidBook && eased < 2) {
@@ -407,60 +466,64 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     }
     frame = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(frame)
-  }, [size, ready, look, reduced, arrival, echoShown])
+  }, [size, ready, look, reduced, arrival, echoShown, hand, thickness])
 
   // 本をひらく：正面へ向きなおりながら、開く演出の閉じた本の位置へ
   const openFront = useCallback(() => {
     if (stageRef.current !== 'table' || !sizeRef.current) return
     goStage('landing')
     setTouched(true)
-    onSound('paper')
+    lookAway()
+    sound('take')
     const now = sizeRef.current
     const root = rootRef.current?.getBoundingClientRect()
     const spot = landing()
     const target = spot && root && spot.width > 40
       ? { x: spot.x + spot.width / 2 - root.x - now.x, y: spot.y + spot.height / 2 - root.y - now.y, scale: spot.width / now.width }
       : { x: 0, y: 0, scale: 1 }
+    homeRef.current = Math.max(1, target.scale)
     const turn = nearest(0)
     const far = Math.abs(turn - poseRef.current.turn)
     moveTo({ turn, tilt: 0, flat: 1, ...target }, 420 + far * 2.2, easeInOut, onLanded)
-  }, [goStage, landing, moveTo, onLanded, onSound])
+  }, [goStage, landing, lookAway, moveTo, onLanded, sound])
 
   // 裏表紙をひらいて、奥付を読む
   const openBack = useCallback(() => {
     if (stageRef.current !== 'table' || !sizeRef.current) return
     goStage('back')
     setTouched(true)
-    onSound('paper')
+    lookAway()
+    sound('take')
     // 広い画面では、見開き（奥付のページと見返し）を画面のまん中へ。せまい画面では、奥付のページを
     const { width } = sizeRef.current
     const shift = -width * ((rootRef.current?.clientWidth ?? 0) > width * 2.1 ? 0.5 - SPINE * 0.62 : 0.03)
-    moveTo({ turn: nearest(-180), tilt: 0 }, 520, easeInOut, () => {
-      moveTo({ open: 1, x: shift }, 900, easeInOut, () => { onSound('card'); goStage('colophon') })
+    moveTo({ turn: nearest(-180), tilt: 0, x: 0, y: 0, scale: 1 }, 520, easeInOut, () => {
+      moveTo({ open: 1, x: shift }, 900, easeInOut, () => { sound('spread'); goStage('colophon') })
     })
-  }, [goStage, moveTo, onSound])
+  }, [goStage, lookAway, moveTo, sound])
 
   const closeBack = useCallback(() => {
     if (stageRef.current !== 'colophon') return
     goStage('closing')
-    onSound('back')
+    sound('close')
     window.setTimeout(() => {
       moveTo({ open: 0, x: 0 }, 760, easeInOut, () => {
+        if (!reduced) sound('shut')
         moveTo({ turn: nearest(BACK_REST), tilt: TILT_REST }, 520, easeOut, () => goStage('table'))
       })
     }, reduced || !sheetRef.current ? 0 : 260)
-  }, [goStage, moveTo, onSound, reduced])
+  }, [goStage, moveTo, reduced, sound])
 
   const turnOver = useCallback(() => {
     if (stageRef.current !== 'table') return
     setTouched(true)
-    onSound('flip')
+    sound('turn')
     // どちらへも、小口（4 色の筋）が前を通る向きに回る
     const now = poseRef.current.turn
     const goal = frontRef.current ? BACK_REST : FRONT_REST
     const turn = goal + 360 * Math.round((now - goal) / 360)
     moveTo({ turn, tilt: TILT_REST }, 1100, easeInOut)
-  }, [moveTo, onSound])
+  }, [moveTo, sound])
 
   // キーボード：左右で回す・Enter で見えている側をひらく・Esc は奥付をとじる（奥付でなければ、うしろの演出の「スキップ」）
   useEffect(() => {
@@ -491,20 +554,64 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     return () => window.removeEventListener('keydown', onKey, true)
   }, [closeBack, moveTo, openBack, openFront])
 
-  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (stageRef.current !== 'table' || dragRef.current || !ready) return
-    if (event.pointerType === 'mouse' && event.button !== 0) return
+  // ホイールで、目を近づける・離す（ページの拡大縮小のかわりに受けとるので、React のしくみを通さない）
+  useEffect(() => {
+    const table = tableRef.current
+    const onWheel = (event: WheelEvent) => {
+      if (stageRef.current !== 'table' || arrivalRef.current === 'echo') return
+      event.preventDefault()
+      const px = event.deltaY * (event.deltaMode === 1 ? 32 : 1)
+      comeNear(nearRef.current.goal * Math.exp(-clamp(px, -160, 160) * (event.ctrlKey ? 0.012 : 0.0022)), event.clientX, event.clientY)
+    }
+    table?.addEventListener('wheel', onWheel, { passive: false })
+    return () => table?.removeEventListener('wheel', onWheel)
+  }, [comeNear])
+
+  // 本が大きく見えているほど、同じ指の動きで回る角度を小さくする（本の幅だけ動かすと、およそ半回転）
+  const turnPerPx = () => (TURN_PER_PX * clamp(330 / (sizeRef.current?.width ?? 330), 0.8, 1.7)) / nearRef.current.now
+  const grab = ({ id, x, y }: Finger, at: number, moved: boolean) => {
     const pose = poseRef.current
     // ゆれている途中でつかんだら、その向きのまま
     pose.turn += swayNowRef.current
     swayNowRef.current = 0
     swayRef.current = false
     tweenRef.current = null
-    spinRef.current = 0
-    dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, turn: pose.turn, tilt: pose.tilt, moved: false, samples: [{ x: event.clientX, at: event.timeStamp }] }
+    pushRef.current = null
+    // 回っている本をつかむと、重い本ほど、手の中で少しだけ行きすぎてから止まる
+    if (reduced) spinRef.current = 0
+    dragRef.current = { id, x, y, turn: pose.turn, tilt: pose.tilt, goal: { turn: pose.turn, tilt: pose.tilt }, moved, samples: [{ x, at }] }
+  }
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const fingers = fingersRef.current
+    if (stageRef.current !== 'table' || !ready || fingers.length > 1) return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    fingers.push({ id: event.pointerId, x: event.clientX, y: event.clientY })
     try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* つかめなくても、動きは受けとれる */ }
+    if (fingers.length === 1) {
+      grab(fingers[0], event.timeStamp, false)
+      return
+    }
+    // 2 本めの指：本を回すのをやめて、目を近づける
+    dragRef.current = null
+    spinRef.current = 0
+    leanRef.current = 0
+    const { gap, x, y } = spread(fingers)
+    const { now } = nearRef.current
+    pinchRef.current = { gap, goal: now }
+    comeNear(now, x, y)
+    setTouched(true)
   }
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const finger = fingersRef.current.find(({ id }) => id === event.pointerId)
+    if (!finger) return
+    finger.x = event.clientX
+    finger.y = event.clientY
+    const pinch = pinchRef.current
+    if (pinch) {
+      const { gap, x, y } = spread(fingersRef.current)
+      if (stageRef.current === 'table') comeNear((pinch.goal * gap) / pinch.gap, x, y, true)
+      return
+    }
     const drag = dragRef.current
     if (!drag || drag.id !== event.pointerId) return
     const dx = event.clientX - drag.x
@@ -516,19 +623,31 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     }
     drag.samples.push({ x: event.clientX, at: event.timeStamp })
     if (drag.samples.length > 5) drag.samples.shift()
-    // 本が大きいほど、同じ指の動きで回る角度を小さくする（本の幅だけ動かすと、およそ半回転）
-    const per = TURN_PER_PX * clamp(330 / (sizeRef.current?.width ?? 330), 0.8, 1.7)
-    poseRef.current.turn = drag.turn + dx * per
-    poseRef.current.tilt = clamp(drag.tilt - dy * 0.22, -46, 34)
+    drag.goal = { turn: drag.turn + dx * turnPerPx(), tilt: clamp(drag.tilt - (dy * 0.22) / nearRef.current.now, -46, 34) }
   }
   const onPointerEnd = (event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const fingers = fingersRef.current
+    const at = fingers.findIndex(({ id }) => id === event.pointerId)
+    if (at < 0) return
+    fingers.splice(at, 1)
+    if (pinchRef.current) {
+      pinchRef.current = null
+      if (nearRef.current.goal < 1.08) nearRef.current.goal = 1
+      // 残った指で、そのまま回せる
+      if (fingers.length && stageRef.current === 'table') grab(fingers[0], event.timeStamp, true)
+      return
+    }
     const drag = dragRef.current
     if (!drag || drag.id !== event.pointerId) return
     dragRef.current = null
     if (drag.moved) {
       const first = drag.samples[0]
       const ms = event.timeStamp - first.at
-      if (!reduced && !cancelled && ms > 0 && ms < 160) spinRef.current = clamp(((event.clientX - first.x) / ms) * 1000 * TURN_PER_PX, -900, 900)
+      if (!reduced && !cancelled && ms > 0 && ms < 160) {
+        const speed = clamp(((event.clientX - first.x) / ms) * 1000 * turnPerPx() * hand.carry, -900, 900)
+        pushRef.current = speed
+        if (Math.abs(speed) > 240) sound('swing', Math.min(1, Math.abs(speed) / 700))
+      }
       return
     }
     if (cancelled) return
@@ -536,7 +655,8 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     const area = sizeRef.current
     const root = rootRef.current?.getBoundingClientRect()
     if (!area || !root) return
-    const inside = Math.abs(event.clientX - root.x - area.x) <= area.width / 2 + 12 && Math.abs(event.clientY - root.y - area.y) <= area.height / 2 + 14
+    const near = nearRef.current
+    const inside = Math.abs(event.clientX - root.x - area.x - near.x) <= (area.width * near.now) / 2 + 12 && Math.abs(event.clientY - root.y - area.y - near.y) <= (area.height * near.now) / 2 + 14
     if (!inside) return
     if (frontRef.current) openFront()
     else openBack()
@@ -559,36 +679,49 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const w = size?.width ?? 0
   const h = size?.height ?? 0
   const spine = w * SPINE
-  const deep = w * THICKNESS
-  const board = Math.max(2, w * BOARD)
+  const build = bookBuild(thickness)
+  const deep = w * build.deep
+  const board = Math.max(1, w * PAPER_BOARD * build.board)
   const top = h * 0.018            // 板から、ページの束が引っこんでいるぶん（天・地）
   const inner = w * 0.024          // 同じく小口
-  const blockLeft = spine * 0.62   // ページの束は、丸い背の中まで入っている
+  const bulge = build.strip > 0.004 ? w * build.bulge : spine     // 背の丸み。薄い冊子では、表紙から続く平らなところのあとの、小さな折り目
+  const blockLeft = bulge * 0.62   // ページの束は、丸い背の中まで入っている
   const blockWidth = w - inner - blockLeft
-  const blockDeep = deep - board * 2
+  const blockDeep = Math.max(1, deep - board * 2)
+  // 小口の線は、1 ページに 1 本。1 本ずつ見分けられないほど細かくなったら、紙の目だけにする
+  const line = total && blockDeep / total >= 1.6 ? blockDeep / total : 3.6
   const coverUrl = `url("${siteUrl(cover)}")`
   const backUrl = `url("${siteUrl(back)}")`
   const boardStyle = (z: number): CSSProperties => ({ left: spine, width: w - spine, height: h, backgroundImage: coverUrl, backgroundSize: `${w}px ${h}px`, transform: `translateZ(${z.toFixed(2)}px)` })
   const backStyle = (z: number): CSSProperties => ({ inset: 0, backgroundImage: backUrl, backgroundSize: '100% 100%', transform: `translateZ(${z.toFixed(2)}px) rotateY(180deg)` })
-  const slices = Array.from({ length: SPINE_SLICES }, (_, index) => {
-    const point = (k: number) => {
-      const angle = (Math.PI * k) / SPINE_SLICES
-      return { x: spine - spine * Math.sin(angle), z: (deep / 2) * Math.cos(angle) }
-    }
-    const a = point(index)
-    const b = point(index + 1)
+  // 背の絵は、つぶさずに、まん中から要るぶんだけ使う（革は端から端まで続き、羽根は背のまん中に置く）
+  const [skin, sheet, leaf] = SKIN.map((px) => (px / 777) * w)
+  const skinUrl = `url("${siteUrl(solid.spine)}")`
+  const count = Math.round(clamp(deep / 7, 4, 13))
+  const curve = Array.from({ length: count + 1 }, (_, k) => ({ x: bulge - bulge * Math.sin((Math.PI * k) / count), z: (deep / 2) * Math.cos((Math.PI * k) / count) }))
+  const arc = curve.slice(1).reduce((sum, p, k) => sum + Math.hypot(p.x - curve[k].x, p.z - curve[k].z), 0)
+  const leafWide = Math.min(1, (arc * 0.66) / leaf)     // 背が細い本では、羽根も小さく（たての長さは、それほど縮めない）
+  const leafTall = leafWide ** 0.66
+  const withLeaf = arc >= w * 0.12
+  let passed = 0
+  const slices = curve.slice(1).map((b, k) => {
+    const a = curve[k]
     const length = Math.hypot(a.x - b.x, a.z - b.z)
     const angle = (Math.atan2(a.z - b.z, a.x - b.x) * 180) / Math.PI
-    // 絵の背（左のはしの 9.556%）を、表側から裏側へ、右から左の順に貼る
-    const strip = SPINE_SLICES - 1 - index
+    // 表側から裏側へ、絵の右から左へ
+    const from = arc / 2 - passed - length      // この面の左のはしの、背のまん中からの位置
+    passed += length
     const wide = length + 0.8
     return {
       normal: -angle,
       style: {
-        left: (a.x + b.x) / 2 - wide / 2, width: wide, height: h, backgroundImage: coverUrl,
-        backgroundSize: `${(length * SPINE_SLICES) / SPINE}px ${h}px`, backgroundPosition: `${(-strip * length).toFixed(2)}px 0`,
+        left: (a.x + b.x) / 2 - wide / 2, width: wide, height: h, backgroundImage: skinUrl,
+        backgroundSize: `${sheet}px ${h}px`, backgroundPosition: `${(-skin / 2 - from).toFixed(2)}px 0`,
         transform: `translateZ(${((a.z + b.z) / 2).toFixed(2)}px) rotateY(${(-angle).toFixed(2)}deg)`,
       } as CSSProperties,
+      leaf: withLeaf && from < (leaf * leafWide) / 2 && from + length > (-leaf * leafWide) / 2
+        ? { left: (-leaf * leafWide) / 2 - from, width: leaf * leafWide, backgroundImage: skinUrl, backgroundSize: `${sheet * leafWide}px ${h}px`, transform: `scaleY(${leafTall})` } as CSSProperties
+        : null,
     }
   })
   const legend = ASSETS.filter((id) => pages[id] > 0)
@@ -600,8 +733,8 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   return createPortal(
     <>
     {!ready && !leaving && !echoShown && <p className={`bt-wait${reduced ? ' is-reduced' : ''}`} role="status">学びの書を取り出しています</p>}
-    <div ref={rootRef} className={`bt-root${reduced ? ' is-reduced' : ''}${worn ? ' is-worn' : ''}${wear === 2 ? ' is-tattered' : ''}${ready && size && arrival === 'book' ? ' is-ready' : ''}${companion && echoShown ? ' is-born' : ''}${leaving ? ' is-leaving' : ''}${inPlace ? ' is-in-place' : ''}${look === 'solid' ? ' is-solid' : ''} is-${stage}`} style={{ '--bt-edge': edge ?? 'linear-gradient(90deg, #fbe3c2, #eab7c6 30%, #d495ab 70%, #b97d96)' } as CSSProperties}>
-      <div className="bt-table" role="presentation" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={(event) => onPointerEnd(event, false)} onPointerCancel={(event) => onPointerEnd(event, true)} onLostPointerCapture={(event) => onPointerEnd(event, true)}>
+    <div ref={rootRef} className={`bt-root${reduced ? ' is-reduced' : ''}${worn ? ' is-worn' : ''}${wear === 2 ? ' is-tattered' : ''}${ready && size && arrival === 'book' ? ' is-ready' : ''}${companion && echoShown ? ' is-born' : ''}${leaving ? ' is-leaving' : ''}${inPlace ? ' is-in-place' : ''}${look === 'solid' ? ' is-solid' : ''}${isNear ? ' is-near' : ''} is-${stage}`} style={{ '--bt-edge': edge ?? 'linear-gradient(90deg, #fbe3c2, #eab7c6 30%, #d495ab 70%, #b97d96)' } as CSSProperties}>
+      <div ref={tableRef} className="bt-table" role="presentation" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={(event) => onPointerEnd(event, false)} onPointerCancel={(event) => onPointerEnd(event, true)} onLostPointerCapture={(event) => onPointerEnd(event, true)}>
         {size && (
           <div ref={sceneRef} className="bt-scene" aria-hidden="true" style={{ left: size.x - w / 2, top: size.y - h / 2, width: w, height: h, perspective: `${(w * 4).toFixed(0)}px` }}>
             <i className="bt-halo" />
@@ -611,11 +744,12 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
               <i className="bt-board" style={boardStyle(deep / 2 - board)} />
               <i className="bt-board" style={boardStyle(deep / 2 - board / 2)} />
               <div className="bt-board" data-normal="0" style={boardStyle(deep / 2)}><i className="bt-shade is-front" style={{ WebkitMaskImage: coverUrl, maskImage: coverUrl, WebkitMaskSize: `${w}px ${h}px`, maskSize: `${w}px ${h}px` }} /><span className="bt-shine is-front" style={{ WebkitMaskImage: coverUrl, maskImage: coverUrl, WebkitMaskSize: `${w}px ${h}px`, maskSize: `${w}px ${h}px` }}><i /></span></div>
-              {/* 丸い背と、その上下のふた */}
-              {[0, 1].map((bottom) => <i key={bottom} className="bt-cap" data-normal={bottom} data-flat="true" style={{ left: 0, width: spine * 1.06, height: deep, top: (bottom ? h - top * 0.25 : top * 0.25) - deep / 2, transform: `rotateX(${bottom ? -90 : 90}deg)` }} />)}
-              {slices.map((slice, index) => <div key={index} className="bt-slice" data-normal={slice.normal} style={slice.style}><i className="bt-shade" /></div>)}
+              {/* 背：表紙から続く平らなところ（薄い冊子だけ）と、丸み。上下のふた */}
+              {[0, 1].map((bottom) => <i key={bottom} className="bt-cap" data-normal={bottom} data-flat="true" style={{ left: 0, width: spine * 1.06, height: deep, top: (bottom ? h - top * 0.25 : top * 0.25) - deep / 2, borderRadius: `${bulge}px 0 0 ${bulge}px / 50% 0 0 50%`, transform: `rotateX(${bottom ? -90 : 90}deg)` }} />)}
+              {bulge < spine && [0, 180].map((side) => <div key={side} className="bt-slice" data-normal={side} style={{ left: bulge - 0.4, width: spine - bulge + 0.8, height: h, backgroundImage: coverUrl, backgroundSize: `${w}px ${h}px`, backgroundPosition: `${(0.4 - bulge).toFixed(2)}px 0`, transform: `translateZ(${(side ? -deep / 2 : deep / 2).toFixed(2)}px)` }}><i className="bt-shade" /></div>)}
+              {slices.map((slice, index) => <div key={index} className="bt-slice" data-normal={slice.normal} style={slice.style}>{slice.leaf && <i className="bt-leaf" style={slice.leaf} />}<i className="bt-shade" /></div>)}
               {/* ページの束：小口・天・地。資産の割合が 4 色の筋で見える */}
-              <div className="bt-edge" data-normal="90" style={{ left: w - inner - blockDeep / 2, top, width: blockDeep, height: h - top * 2, transform: 'rotateY(90deg)', '--ink': edgeInk(pages, '90deg'), '--lines': '90deg' } as CSSProperties}><i className="bt-ink" /><i className="bt-lines" /><i className="bt-shade" /></div>
+              <div className="bt-edge" data-normal="90" style={{ left: w - inner - blockDeep / 2, top, width: blockDeep, height: h - top * 2, transform: 'rotateY(90deg)', '--ink': edgeInk(pages, '90deg'), '--lines': '90deg', '--line': `${line.toFixed(3)}px` } as CSSProperties}><i className="bt-ink" /><i className="bt-lines" /><i className="bt-shade" /></div>
               <div className="bt-edge" data-normal="0" data-flat="true" style={{ left: blockLeft, top: top - blockDeep / 2, width: blockWidth, height: blockDeep, transform: 'rotateX(90deg)', '--ink': edgeInk(pages, '0deg'), '--lines': '0deg' } as CSSProperties}><i className="bt-ink" /><i className="bt-lines is-soft" /><i className="bt-shade" /></div>
               <div className="bt-edge" data-normal="1" data-flat="true" style={{ left: blockLeft, top: h - top - blockDeep / 2, width: blockWidth, height: blockDeep, transform: 'rotateX(-90deg)', '--ink': edgeInk(pages, '180deg'), '--lines': '180deg' } as CSSProperties}><i className="bt-ink" /><i className="bt-lines is-soft" /><i className="bt-shade" /></div>
               {/* いちばん後ろのページ（奥付）。裏表紙がひらくと見える */}
@@ -661,7 +795,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
         </div>
       )}
     </div>
-    {companion && !echoGone && <EchoToBook companion={companion} book={size} pose={BORN} ready={ready} reduced={reduced} leaving={leaving} onShown={showEcho} onSound={onTransform} onBook={showBook} onDone={dropEcho} />}
+    {companion && !echoGone && <EchoToBook companion={companion} book={size} pose={BORN} thickness={thickness} ready={ready} reduced={reduced} leaving={leaving} onShown={showEcho} onSound={onTransform} onBook={showBook} onDone={dropEcho} />}
     </>,
     document.body,
   )

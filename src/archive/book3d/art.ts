@@ -62,9 +62,11 @@ export function paint(canvas: HTMLCanvasElement, colour = true): Texture {
 }
 
 /** 凹凸の絵（傾き 2 枚・高さ・金具の場所を 1 枚にまとめたもの）を、光の計算に使う形へ直す。
- *  scars：傷の凹凸（tools/learning-book/wear-art.py。並びは同じで、金具の場所のかわりに、金具のくすみ） */
-export async function loadRelief(url: string, worn: boolean, scars?: string): Promise<Relief> {
-  const [{ data }, hurt] = await Promise.all([pixels(url), scars ? pixels(scars) : null])
+ *  scars：傷の凹凸（tools/learning-book/wear-art.py。並びは同じで、金具の場所のかわりに、金具のくすみ）
+ *  fit：読んだ絵を、使う前に組み立て直す（背の絵を、本の厚みに合わせる：ridge.ts。clear は、葉のまわりの透けぐあいを持つ絵） */
+export async function loadRelief(url: string, worn: boolean, scars?: string, fit: (sheet: ImageData, clear: ImageData) => ImageData = (sheet) => sheet): Promise<Relief> {
+  const [{ data: drawn }, hurt] = await Promise.all([pixels(url), scars ? pixels(scars) : null])
+  const data = fit(drawn, drawn)
   const width = data.width / 2
   const half = Math.floor(width / 2)
   const tall = Math.round((data.height * 2) / 3)
@@ -72,7 +74,7 @@ export async function loadRelief(url: string, worn: boolean, scars?: string): Pr
   const source = data.data
   const at = (x: number, y: number) => source[(y * data.width + x) * 4]
   // 傷の絵は、ふちの 1〜2px だけ大きさがちがうことがあるので、はしをこえたら傷なしとする
-  const scar = hurt?.data
+  const scar = hurt && fit(hurt.data, drawn)
   const scarWidth = scar ? scar.width / 2 : 0
   const scarTall = scar ? Math.round((scar.height * 2) / 3) : 0
   const cut = (x: number, y: number, right: boolean, none: number) => (scar && x < scarWidth && y < scar.height ? scar.data[(y * scar.width + x + (right ? scarWidth : 0)) * 4] : none)
@@ -122,9 +124,15 @@ export async function loadRelief(url: string, worn: boolean, scars?: string): Pr
   }
 }
 
-/** 絵を読みこみ、絵の外（透けているところ）へふちの色をのばして、ふちが黒くにじまないようにする */
-export async function loadSkin(url: string, width = W): Promise<Skin> {
-  const { canvas, data } = await pixels(url)
+/** 絵を読みこみ、絵の外（透けているところ）へふちの色をのばして、ふちが黒くにじまないようにする。fit は loadRelief と同じ */
+export async function loadSkin(url: string, width = W, fit?: (sheet: ImageData) => ImageData): Promise<Skin> {
+  const { canvas, data: drawn } = await pixels(url)
+  const data = fit ? fit(drawn) : drawn
+  if (fit) {
+    canvas.width = data.width
+    canvas.height = data.height
+    canvas.getContext('2d')?.putImageData(data, 0, 0)
+  }
   const scale = canvas.width / width
   const alpha = field(data.data, data.width, data.height, scale, 1 / 255, 4, 3)
   const spread = document.createElement('canvas')
