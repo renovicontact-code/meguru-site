@@ -1071,6 +1071,8 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   }
 
   const showBookIntro = screen === 'collection' && !storyLearning && bookIntro !== 'done'
+  // 立体の学びの書の、ページの束の横に出す 4 色：獲得した初級・中級・上級のページを 1 枚ずつ、資産ごとに数える
+  const assetPages = state.books.reduce((counts, book) => ({ ...counts, [book.genre]: counts[book.genre] + acquiredStage(book) }), { financial: 0, human: 0, relationship: 0, experience: 0 })
   const quiet = screen !== 'collection'
   return (
     <WornPagesContext.Provider value={wornPages}>
@@ -1079,7 +1081,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
       <Atmosphere quiet={quiet} />
       {!storyLearning && <Header screen={screen} soundOn={state.soundOn} onSound={toggleSound} onLibrary={openLibrary} onManage={() => openManage(canManage ? undefined : 'gifts')} onSettings={() => { setSettingsOpen(true); setConfirmReset(false) }} onExit={exitToTop} canManage={canManage} />}
       {renderScreen()}
-      {showBookIntro && <BookOpeningIntro reduced={reduced} soundOn={state.soundOn} soundVolume={state.soundVolume} onReveal={() => setBookIntro('revealing')} onDone={() => setBookIntro('done')} onSkipButton={(point) => { sound('tap'); if (point && shellElement && !reduced) addTouchRing(shellElement, point.x, point.y, false) }} />}
+      {showBookIntro && <BookOpeningIntro reduced={reduced} soundOn={state.soundOn} soundVolume={state.soundVolume} pages={assetPages} onReveal={() => setBookIntro('revealing')} onDone={() => setBookIntro('done')} onSkipButton={(point) => { sound('tap'); if (point && shellElement && !reduced) addTouchRing(shellElement, point.x, point.y, false) }} />}
       {tutorialOpen && screen === 'collection' && bookIntro === 'done' && (
         <ArchiveTutorial
           reduced={reduced}

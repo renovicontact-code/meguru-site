@@ -68,6 +68,7 @@ import { isSanctuaryTheme } from './lib/sanctuary'
 import { metEchoIds } from './lib/echo-met'
 import { loadSalonProfile, SALON_PROFILE_REGISTRATION_KEY, SALON_PROFILE_STORAGE_KEY, withMetEchoes } from './lib/salon-profile'
 import { storedEchoBookFields } from './lib/echo-book'
+import { storedEvolutionDates } from './lib/echo-printings'
 import { hasVideoPlaybackResume } from './lib/video-learning'
 import { previewWorkCompanion, workCompanion } from './lib/work-companion'
 import { endOffTime, offCompanionForm, previewOffTime } from './lib/echo-off-time'
@@ -959,6 +960,8 @@ export default function App() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         // シーン8で選んだ本の姿は、保存されている値をそのまま残す（src/lib/echo-book.ts）
         ...storedEchoBookFields(),
+        // 進化した日時（学びの書の奥付の「第2刷」「第3刷」。src/lib/echo-printings.ts）
+        ...storedEvolutionDates(evolutionStage),
         books, memories, stats,
         evolved: evolutionStage > 0,
         evolutionStage, evolutionForm, eggReceived, dragonCompanion,

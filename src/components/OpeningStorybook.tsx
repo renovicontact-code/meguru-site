@@ -2440,9 +2440,13 @@ type LearningBookOpeningProps = {
   onOpenStart?: (delay: number) => void
   /** 飛ばしたとき（スキップのボタン・Esc）：鳴っている音を消す */
   onSkipped?: () => void
+  /** 閉じた本のかわりに、手に取って回せる立体の本（src/archive/BookTurntable.tsx）を手前に置いているとき。
+   *  'waiting' … 閉じた本と文字は隠し、タップ・スライド・Enter も受けない（背景とスキップだけ出す）
+   *  'open' … 立体の本がこの閉じた本に重なったので、すぐに出して、ひらく */
+  table?: 'waiting' | 'open'
 }
 
-export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, onSkipButton, onOpenStart, onSkipped }: LearningBookOpeningProps) {
+export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, onSkipButton, onOpenStart, onSkipped, table }: LearningBookOpeningProps) {
   const hold = reduced ? LEARNING_REDUCED_HOLD : LEARNING_HOLD
   const until = reduced ? LEARNING_REDUCED_UNTIL : LEARNING_UNTIL
   const [view, setView] = useState<BookView>(() => deriveBookView(hold, reduced, null))
@@ -2455,6 +2459,7 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
   const viewRef = useRef(view)
   const timeRef = useRef(hold)
   const readyRef = useRef(false)
+  const tableRef = useRef(table)
   const clockRef = useRef<LearningClock>({ phase: 'hold' })
   const pointerRef = useRef<LearningPointer | null>(null)
   // 終わり（または飛ばしたとき）に薄れはじめた時刻・薄れる秒・そのときの不透明度
@@ -2497,17 +2502,26 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
 
   // ひらく：いまの時刻（閉じた姿、または指で持ちあげたところ）から、ふつうの速さで進める
   const open = useCallback(() => {
-    if (!readyRef.current || exitRef.current || clockRef.current.phase === 'play') return
+    if (!readyRef.current || exitRef.current || clockRef.current.phase === 'play' || tableRef.current === 'waiting') return
     clockRef.current = { phase: 'play', from: timeRef.current, at: performance.now() }
     setOpening(true)
     // 物語と同じく、封がとける瞬間に表紙がひらく音（このあと時計はふつうの速さで進むので、残りの秒がそのまま待つ秒）
     callbacks.current.onOpenStart?.(OPEN_UNLOCK - timeRef.current)
   }, [])
 
+  // 立体の本が閉じた本に重なったら、ひらく
+  useLayoutEffect(() => {
+    tableRef.current = table
+    if (table !== 'open') return
+    readyRef.current = true
+    setReady(true)
+    open()
+  }, [table, open])
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') skip()
-      else if (event.key === 'Enter' || event.key === ' ') {
+      else if ((event.key === 'Enter' || event.key === ' ') && !tableRef.current) {
         // スキップのボタンを選んでいるときは、ボタンのほうを押す
         const target = event.target instanceof Element ? event.target : null
         if (target && rootRef.current?.contains(target) && target.closest('button')) return
@@ -2558,7 +2572,7 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
       const els = elsRef.current ?? collectFrameEls(root)
       elsRef.current = els
       writeFrame(els, t, reduced, 0, -1)
-      const shown = startedAt === null ? 0 : easeOut(clamp01((now - startedAt) / 1000 / LEARNING_FADE_IN))
+      const shown = tableRef.current ? Number(tableRef.current === 'open') : startedAt === null ? 0 : easeOut(clamp01((now - startedAt) / 1000 / LEARNING_FADE_IN))
       put(root.querySelector<HTMLElement>('.opening-stage'), 'opacity', shown.toFixed(3))
       put(root.querySelector<HTMLElement>('.opening-captions'), 'opacity', shown.toFixed(3))
       if (clock.phase === 'play' && t >= until) leave(LEARNING_FADE_OUT)
@@ -2585,7 +2599,7 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     // ほかの指がふれているあいだの二本めの指は受けない（新しくふれた最初の指なら、前の指の続きは捨てる）
-    if (!readyRef.current || exitRef.current || (pointerRef.current && !event.isPrimary) || clockRef.current.phase === 'play') return
+    if (!readyRef.current || tableRef.current || exitRef.current || (pointerRef.current && !event.isPrimary) || clockRef.current.phase === 'play') return
     if (event.pointerType === 'mouse' && event.button !== 0) return
     pointerRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false, samples: [{ x: event.clientX, at: event.timeStamp }] }
     try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* つかめなくても、動きは受けとれる */ }
@@ -2685,12 +2699,12 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
         </div>
 
         <div className="opening-captions" aria-hidden="true">
-          {ready && caption && (
+          {ready && caption && !table && (
             <p className="opening-caption is-in" style={{ '--opening-caption-chars': captionLongestLine(caption) } as CSSProperties}>
               {caption}
             </p>
           )}
-          {ready && (
+          {ready && !table && (
             <p className="opening-open-hint">
               <span>タップ、または左へスライドしてひらく</span>
               <i />

@@ -341,7 +341,9 @@
     const previousRaw = localStorage.getItem(MAIN_STORAGE_KEY)
     try {
       const latest = mainState()
-      localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify({ ...latest, evolved: true, evolutionStage: 2, evolutionForm: currentForm(), echoRebelType: rebelType }))
+      localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify({ ...latest, evolved: true, evolutionStage: 2, evolutionForm: currentForm(), echoRebelType: rebelType,
+        // 進化した日時（学びの書の奥付の「第2刷」。src/lib/echo-printings.ts）
+        ...(Number(latest.evolutionStage) >= 2 ? {} : { echoEvolvedAt: { ...(latest.echoEvolvedAt || {}), 2: new Date().toISOString() } }) }))
       main = mainState()
       if (!writeProgress({ evolutionSaved: true, evolutionSavedAt: new Date().toISOString() })) throw new Error('save')
       return true

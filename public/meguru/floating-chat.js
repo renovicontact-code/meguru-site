@@ -398,11 +398,14 @@
     if (pendingToastId === latest.messageId) return
     window.clearTimeout(toastDelay)
     pendingToastId = latest.messageId
-    toastDelay = window.setTimeout(() => {
+    const show = () => {
+      // 立体の学びの書を回しているあいだは、本のボタンに重なるので、終わるまで待つ（src/archive/BookTurntable.tsx）
+      if (document.body.classList.contains('has-turning-book')) { toastDelay = window.setTimeout(show, 1000); return }
       pendingToastId = ''
       if (open || dock.hidden || toastedIds().includes(latest.messageId)) return
       showToast(latest)
-    }, 1600)
+    }
+    toastDelay = window.setTimeout(show, 1600)
   }
 
   // ---------- 出す・隠す ----------

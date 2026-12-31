@@ -50,6 +50,8 @@
       const current = Number(main.evolutionStage) || 0
       // 孵化していないエコーや、すでに進化を終えた段階は書き換えない（同じ進化をもう一度見たときは、そのまま）
       if (current < 1 || current < toStage - 1 || current > toStage) return
+      // 進化した日時（学びの書の奥付の「第2刷」「第3刷」。src/lib/echo-printings.ts）
+      if (current < toStage) main.echoEvolvedAt = { ...(main.echoEvolvedAt || {}), [toStage]: new Date().toISOString() }
       main.evolutionStage = toStage
       main.evolved = true
       main.evolutionForm = artForm

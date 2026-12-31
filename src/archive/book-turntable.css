@@ -1,0 +1,166 @@
+/* 手に取って回せる、立体の学びの書（BookTurntable.tsx）。うしろの夜の色は、開く演出（.opening-storybook.is-learning）のもの */
+.bt-root {
+  position: fixed;
+  z-index: 81;
+  inset: calc(56px + env(safe-area-inset-top)) 0 0;
+  display: flex;
+  flex-direction: column;
+  color: #f2ead2;
+  font-family: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.bt-root.is-ready { opacity: 1; }
+.bt-root.is-leaving { opacity: 0; transition-duration: 0.22s; pointer-events: none; }
+.bt-table { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.bt-table:active { cursor: grabbing; }
+.bt-scene { position: absolute; perspective-origin: 50% 50%; pointer-events: none; will-change: transform; }
+.bt-book, .bt-back-board { position: absolute; transform-style: preserve-3d; }
+.bt-book { inset: 0; will-change: transform; }
+.bt-back-board { top: 0; }
+
+.bt-halo { position: absolute; inset: -42% -62%; border-radius: 50%; background: radial-gradient(closest-side, rgba(242, 210, 138, 0.2), rgba(242, 210, 138, 0.07) 46%, transparent 74%); }
+.bt-shadow { position: absolute; left: -8%; right: -8%; bottom: -7.5%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 4, 12, 0.72), rgba(0, 4, 12, 0.34) 52%, transparent); }
+
+.bt-board, .bt-slice, .bt-edge, .bt-cap, .bt-last-page, .bt-endpaper { position: absolute; display: block; }
+.bt-board { top: 0; background-repeat: no-repeat; background-position: 100% 0; }
+.bt-slice { top: 0; background-repeat: no-repeat; }
+.bt-shade { position: absolute; inset: 0; background: #0a0a14; opacity: 0; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+.bt-slice .bt-shade { inset: 0.6% 0; }
+.bt-shine { position: absolute; inset: 0; overflow: hidden; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+.bt-shine > i { position: absolute; top: 0; left: 0; width: 400%; height: 100%; background: linear-gradient(112deg, transparent 40%, rgba(255, 248, 222, 0.34) 48%, rgba(255, 236, 182, 0.14) 52%, transparent 58%); }
+.bt-root.is-worn .bt-shine { opacity: 0.35; }
+.bt-cap { border-radius: 100% 0 0 100% / 50% 0 0 50%; background: var(--bt-edge); }
+.bt-endpaper { inset: 1.2% 1% 1.2% 0; border-radius: 0 2.4% 2.4% 0 / 0 1.7% 1.7% 0; background: linear-gradient(90deg, rgba(96, 66, 30, 0.42), transparent 9%), linear-gradient(#f3e6c6, #ead9b2); }
+
+/* ページの束の横 */
+.bt-edge { overflow: hidden; background: #f4e9cd; }
+.bt-edge > i { position: absolute; inset: 0; }
+.bt-ink { background: var(--ink); opacity: 0.9; }
+.bt-lines { background:
+  linear-gradient(var(--lines), rgba(70, 42, 14, 0.42), transparent 7%, transparent 93%, rgba(70, 42, 14, 0.42)),
+  repeating-linear-gradient(var(--lines), rgba(255, 249, 232, 0.6) 0 0.8px, transparent 0.8px 2.2px, rgba(74, 48, 18, 0.16) 2.2px 2.8px, transparent 2.8px 3.6px); }
+/* 天と地は、ななめにつぶれて見えるので、細い線はちらつく。太めの、うすい線にする */
+.bt-lines.is-soft { background:
+  linear-gradient(var(--lines), rgba(70, 42, 14, 0.34), transparent 7%, transparent 93%, rgba(70, 42, 14, 0.34)),
+  repeating-linear-gradient(var(--lines), rgba(255, 249, 232, 0.24) 0 5px, rgba(74, 48, 18, 0.1) 5px 10px); }
+.bt-root.is-worn .bt-edge { background: #c3a877; }
+.bt-root.is-worn .bt-ink { opacity: 0.55; }
+.bt-last-page { overflow: hidden; background: #f7eed6; }
+
+/* 下の案内とボタン */
+.bt-panel {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 11px;
+  margin-top: auto;
+  padding: 0 16px calc(20px + env(safe-area-inset-bottom));
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.bt-root:not(.is-table) .bt-panel { opacity: 0; }
+.bt-legend { display: grid; justify-items: center; gap: 5px; font-size: 12px; line-height: 1.5; color: rgba(242, 234, 210, 0.86); text-align: center; }
+.bt-legend p, .bt-hint { margin: 0; }
+.bt-legend ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 14px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.bt-legend li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.bt-legend li::before { content: ''; width: 5px; height: 15px; border-radius: 1.5px; background: var(--ink); box-shadow: 0 0 0 1px rgba(255, 246, 220, 0.4); }
+.bt-legend b { color: #fff6dc; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bt-actions { display: flex; gap: 10px; }
+.bt-actions button, .bt-close {
+  min-width: 122px;
+  min-height: 46px;
+  padding: 0 20px;
+  border: 1px solid rgba(242, 210, 138, 0.5);
+  border-radius: 999px;
+  background: rgba(9, 28, 50, 0.82);
+  color: #f7e9bf;
+  font: inherit;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.bt-actions button.is-main { border-color: transparent; background: linear-gradient(#f6dc9a, #dcb25a); color: #33220a; font-weight: 600; }
+.bt-actions button:focus-visible, .bt-close:focus-visible { outline: 2px solid #fff1c4; outline-offset: 3px; }
+.bt-actions button:disabled { cursor: default; }
+@media (hover: hover) {
+  .bt-actions button:not(:disabled):hover, .bt-close:hover { filter: brightness(1.1); }
+}
+.bt-hint { min-height: 18px; font-size: 12px; line-height: 18px; letter-spacing: 0.05em; color: rgba(245, 230, 184, 0.72); transition: opacity 0.4s ease; }
+.bt-hint.is-done { opacity: 0; }
+
+/* 本のページのまま読む画面では、読み上げのためだけに置く */
+.bt-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* 奥付 */
+.bt-reader { position: absolute; z-index: 2; inset: 0; }
+.bt-colophon {
+  position: relative;
+  box-sizing: border-box;
+  width: 340px;
+  min-height: 440px;
+  padding: 30px 28px 24px;
+  background: radial-gradient(120% 90% at 50% 40%, #fbf4e0, #f3e6c6);
+  color: #3a2a18;
+  font-family: 'Noto Serif JP', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  text-align: center;
+}
+.bt-colophon.is-print { position: absolute; left: 0; top: 0; min-height: 0; height: 470px; transform-origin: 0 0; }
+.bt-colophon p { margin: 0; }
+.bt-colophon-kicker { font-size: 12px; letter-spacing: 0.5em; text-indent: 0.5em; color: #8a6a3a; }
+.bt-colophon-title { margin-top: 8px !important; font-size: 28px; font-weight: 600; letter-spacing: 0.2em; text-indent: 0.2em; line-height: 1.4; }
+.bt-colophon-binding { margin-top: 4px !important; font-size: 13px; color: #6d5330; }
+.bt-colophon dl { margin: 16px 0 0; border-top: 3px double #a78552; border-bottom: 1px solid #a78552; text-align: left; }
+.bt-colophon dl > div { display: grid; grid-template-columns: 5.2em 1fr; gap: 10px; align-items: baseline; padding: 8px 2px; font-size: 13px; }
+.bt-colophon dl > div + div { border-top: 1px solid rgba(167, 133, 82, 0.32); }
+.bt-colophon dt { font-size: 13px; color: #6d5330; white-space: nowrap; }
+.bt-colophon dd { margin: 0; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.bt-colophon dd.is-author { font-size: 17px; font-weight: 600; }
+.bt-colophon dd small { display: inline-block; margin-left: 0.6em; font-size: 12px; color: #7c6340; }
+/* 印：ロゴの形で抜いた朱色 */
+.bt-colophon-seal { display: block; width: 54px; height: 54px; margin: 16px auto 0; background: #b43a2a; opacity: 0.88; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.bt-colophon.is-sheet {
+  position: absolute;
+  inset: 0 0 74px;
+  margin: auto;
+  width: min(360px, calc(100vw - 36px));
+  height: fit-content;
+  max-height: calc(100% - 82px);
+  overflow-y: auto;
+  border-radius: 3px;
+  box-shadow: 0 24px 60px rgba(0, 4, 12, 0.6);
+  opacity: 0;
+}
+.bt-colophon.is-placed { opacity: 1; animation: bt-sheet-in 0.46s cubic-bezier(0.22, 0.8, 0.3, 1) both; }
+.is-closing .bt-colophon.is-placed { animation: bt-sheet-out 0.28s ease-in both; }
+.bt-close { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); animation: bt-fade 0.3s 0.25s ease both; }
+.is-closing .bt-close { opacity: 0; animation: none; pointer-events: none; }
+.bt-root.is-colophon:not(.is-in-place) .bt-scene { opacity: 0.28; transition: opacity 0.4s ease; }
+.bt-root.is-closing .bt-scene { transition: opacity 0.25s ease; }
+.bt-root.is-worn .bt-colophon { background: radial-gradient(60% 40% at 84% 14%, rgba(120, 82, 36, 0.24), transparent), radial-gradient(50% 36% at 8% 92%, rgba(120, 82, 36, 0.28), transparent), linear-gradient(#e6d2a6, #d8c08e); }
+.bt-root.is-worn .bt-last-page { background: #ddc797; }
+
+@keyframes bt-sheet-in { from { transform: var(--from); } to { transform: none; } }
+@keyframes bt-sheet-out { from { transform: none; opacity: 1; } 70% { opacity: 1; } to { transform: var(--from); opacity: 0; } }
+@keyframes bt-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.bt-root.is-reduced, .bt-root.is-reduced * { transition-duration: 0.001ms !important; }
+.bt-root.is-reduced .bt-colophon.is-placed, .bt-root.is-reduced .bt-close { animation: bt-fade 0.2s ease both; }
+
+/* スマホ：右下のチャットのボタンに、本のボタンが重ならない高さまで上げる */
+@media (max-width: 700px) {
+  .bt-panel { padding-bottom: calc(52px + env(safe-area-inset-bottom)); }
+}
+/* 横向きのスマホなど、低い画面：割合とボタンを一列に。奥付は、題と中身を左右に分ける */
+@media (max-height: 520px) {
+  .bt-panel { grid-auto-flow: column; justify-content: center; align-items: center; gap: 18px; padding: 0 90px calc(14px + env(safe-area-inset-bottom)) 16px; }
+  .bt-hint { display: none; }
+  .bt-colophon.is-sheet { display: grid; grid-template-columns: 168px 1fr; column-gap: 26px; align-content: center; inset: 0 214px 12px 0; width: min(560px, calc(100vw - 246px)); min-height: 0; max-height: calc(100% - 12px); padding: 20px 26px; }
+  .bt-colophon.is-sheet > * { grid-column: 1; }
+  .bt-colophon.is-sheet > dl { grid-column: 2; grid-row: 1 / span 5; align-self: center; margin: 0; }
+  .bt-close { left: auto; right: calc(88px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); transform: none; min-width: 116px; padding: 0 14px; }
+}
