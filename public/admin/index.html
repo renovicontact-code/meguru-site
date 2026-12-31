@@ -73,7 +73,7 @@
           <ol class="member-steps">
             <li>確認コードの送信に使う Gmail を決めて、その Google アカウントの「セキュリティ」で「2 段階認証プロセス」をオンにします。</li>
             <li><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">アプリ パスワードの画面</a>で、名前を「めぐるマネーサロン」などにして作ります。16文字のパスワードが一度だけ表示されます。</li>
-            <li>Cloudflare の管理画面で、このサイトの Worker を開き、「設定」→「変数とシークレット」→「追加」に進みます。種類はどちらも「シークレット」にします。<br><code>MAIL_USER</code> … Gmail のアドレス<br><code>MAIL_PASSWORD</code> … 2 で作った16文字</li>
+            <li>Cloudflare の管理画面で、このサイトの Worker を開き、「設定」のいちばん上にある「変数とシークレット」で「追加」を押します（下のほうの「ビルド」の中にも同じ名前の欄がありますが、そちらに入れてもサイトには届きません）。種類はどちらも「シークレット」にします。<br><code>MAIL_USER</code> … Gmail のアドレス<br><code>MAIL_PASSWORD</code> … 2 で作った16文字</li>
             <li>この画面を読み込み直すと、確認コードを試しに送る欄が出ます。</li>
           </ol>
           <p class="member-hint">この2つの値は、チャットやメールには貼らず、Cloudflare の画面にだけ入力してください。</p>
