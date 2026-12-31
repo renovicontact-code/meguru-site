@@ -114,7 +114,7 @@ export async function logout(): Promise<void> {
   try {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' })
   } catch { /* 通信できなくても、ログイン画面へ移る */ }
-  window.location.replace('/login/')
+  window.location.replace(currentMember()?.role === 'admin' ? '/admin/login/' : '/login/')
 }
 
 // 同じ内容の保存は、送った順にサーバーへ届くよう 1 件ずつ送る（前の保存が後から届いて、新しい内容を上書きしないように）

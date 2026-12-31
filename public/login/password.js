@@ -1,4 +1,4 @@
-// 会員のページ（ログイン・アカウント・会員管理）で共通に使う道具。window.MeguruAuth
+// 会員のページ（会員登録・会員ログイン・管理者ログイン・アカウント・会員管理）で共通に使う道具。window.MeguruAuth
 //   ・パスワードから「鍵」を作る（PBKDF2-SHA256・60万回）。パスワードそのものはサーバーへ送らない。
 //     無料プランの Worker は 1 リクエストの CPU が 10 ms までで、サーバーでは重い計算ができないため、ブラウザで行う。
 //     サーバーはこの鍵に HMAC を 1 回かけて照合するだけ（worker/accounts.js）。
@@ -14,6 +14,8 @@
   const SALT_PREFIX = 'meguru-site/pw/v1/'
   const ITERATIONS = 600000
   const LOGIN_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{2,31}$/
+  // メールアドレスの形（サーバーの worker/accounts.js の EMAIL_PATTERN と同じ）
+  const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}$/
   const PASSWORD_MIN = 8
   const PASSWORD_MAX = 128
   const encoder = new TextEncoder()
@@ -25,6 +27,14 @@
   const normalizeLoginId = (value) => (typeof value === 'string' ? value.normalize('NFKC').trim().toLowerCase() : '')
   const validLoginId = (value) => LOGIN_ID_PATTERN.test(normalizeLoginId(value))
   const LOGIN_ID_RULE = '半角英数字と . _ - の3〜32文字'
+
+  const normalizeEmail = (value) => (typeof value === 'string' ? value.normalize('NFKC').trim().toLowerCase() : '')
+  // メールアドレスの確認。問題がなければ空文字
+  function emailProblem(value) {
+    const email = normalizeEmail(value)
+    if (!email) return 'メールアドレスを入力してください。'
+    return email.length <= 200 && EMAIL_PATTERN.test(email) ? '' : 'メールアドレスの形が正しくありません。もう一度確かめてください。'
+  }
 
   // 新しく決めるパスワードの確認。問題がなければ空文字
   function passwordProblem(password, confirmation) {
@@ -88,7 +98,7 @@
   function safeNext(value) {
     if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return ''
     if (!/^[\x21-\x7e]+$/.test(value) || value.indexOf('\\') >= 0) return ''
-    if (/^\/login(?:[/?#]|$)/i.test(value)) return ''
+    if (/^\/(?:login|register|admin\/login)(?:[/?#]|$)/i.test(value)) return ''
     return value.slice(0, 1000)
   }
 
@@ -295,6 +305,116 @@
     })
   }
 
+  // ─── メールの確認コード（ログイン・登録・会員管理の 2 段階認証に共通） ───
+  // nodes … { emailForm, emailInput, emailError, emailButton, codeForm, codeInput, codeError, codeButton, to, resend, edit }
+  // options.verify(id, code) … コードを送って確かめる（失敗したら Error を投げる）。options.gone() … 時間切れのとき
+  function codeStep(nodes, options) {
+    let current = null
+    let sentAt = 0
+    let timer = 0
+    const RESEND_WAIT = 30 * 1000
+    const resendLabel = nodes.resend.textContent
+
+    function tick() {
+      window.clearTimeout(timer)
+      const left = Math.ceil((sentAt + RESEND_WAIT - Date.now()) / 1000)
+      nodes.resend.disabled = left > 0
+      nodes.resend.textContent = left > 0 ? `${resendLabel}（あと${left}秒）` : resendLabel
+      if (left > 0) timer = window.setTimeout(tick, 500)
+    }
+
+    // データは、サーバーの返事 { verify: { id, to, needEmail, editable }, mailError }
+    function show(reply) {
+      current = reply.verify
+      const asking = Boolean(current.needEmail)
+      nodes.emailForm.hidden = !asking
+      nodes.codeForm.hidden = asking
+      nodes.edit.hidden = !current.editable
+      nodes.emailError.textContent = ''
+      nodes.codeError.textContent = reply.mailError || ''
+      nodes.to.textContent = current.to
+      nodes.to.parentNode.hidden = Boolean(reply.mailError) // 送れなかったときに「送りました」とは出さない
+      nodes.codeInput.value = ''
+      if (options.onShow) options.onShow(current)
+      if (asking) {
+        nodes.emailInput.focus()
+        return
+      }
+      sentAt = Date.now()
+      tick()
+      nodes.codeInput.focus()
+    }
+
+    function failed(error, errorNode) {
+      if (error.status === 410 && options.gone) options.gone(error)
+      else errorNode.textContent = error.message
+    }
+
+    nodes.edit.addEventListener('click', () => {
+      nodes.emailForm.hidden = false
+      nodes.codeForm.hidden = true
+      nodes.emailInput.focus()
+    })
+
+    nodes.emailForm.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      if (!current) return
+      nodes.emailError.textContent = ''
+      const email = normalizeEmail(nodes.emailInput.value)
+      nodes.emailInput.value = email
+      const problem = emailProblem(email)
+      if (problem) { invalid(nodes.emailInput, nodes.emailError, problem); return }
+      const state = busy(nodes.emailButton, '送っています…', nodes.emailForm)
+      try {
+        const reply = await api('/api/auth/code/send', { body: { id: current.id, email } })
+        state.done()
+        show(reply)
+      } catch (error) {
+        state.done()
+        failed(error, nodes.emailError)
+      }
+    })
+
+    nodes.resend.addEventListener('click', async () => {
+      if (!current) return
+      nodes.codeError.textContent = ''
+      const state = busy(nodes.resend, '送っています…')
+      try {
+        const reply = await api('/api/auth/code/send', { body: { id: current.id } })
+        state.done()
+        show(reply)
+        if (!reply.mailError) toast('確認コードをもう一度送りました。')
+      } catch (error) {
+        state.done()
+        failed(error, nodes.codeError)
+      }
+    })
+
+    async function submit() {
+      if (!current || nodes.codeButton.disabled) return
+      nodes.codeError.textContent = ''
+      const code = nodes.codeInput.value.normalize('NFKC').replace(/[^0-9]/g, '')
+      if (code.length !== 6) { invalid(nodes.codeInput, nodes.codeError, 'メールに書かれている6けたの数字を入力してください。'); return }
+      const state = busy(nodes.codeButton, '確認しています…', nodes.codeForm)
+      try {
+        await options.verify(current.id, code, state)
+      } catch (error) {
+        state.done()
+        tick()
+        failed(error, nodes.codeError)
+        nodes.codeInput.focus()
+        nodes.codeInput.select()
+      }
+    }
+    nodes.codeForm.addEventListener('submit', (event) => { event.preventDefault(); void submit() })
+    // 6 けたそろったら、ボタンを押さなくても確かめる（メールからの自動入力・貼り付けも）
+    nodes.codeInput.addEventListener('input', () => {
+      if (nodes.codeInput.value.normalize('NFKC').replace(/[^0-9]/g, '').length === 6) void submit()
+    })
+
+    return { show, stop() { current = null; window.clearTimeout(timer) } }
+  }
+
   // 文字をコピーする（使えないブラウザでは、選んだ状態にして手でコピーしてもらう）
   async function copyText(text, fallbackInput) {
     try {
@@ -342,11 +462,13 @@
   window.MeguruAuth = Object.freeze({
     normalizeLoginId,
     validLoginId,
+    normalizeEmail,
+    emailProblem,
     deriveKey,
     api,
     safeNext,
     LOGIN_ID_RULE,
     passwordProblem,
-    ui: Object.freeze({ el, icon, busy, invalid, announce, toast, confirmDialog, copyText, setupPasswordToggles, day, dayTime, relative }),
+    ui: Object.freeze({ el, icon, busy, invalid, announce, toast, confirmDialog, copyText, codeStep, setupPasswordToggles, day, dayTime, relative }),
   })
 })()

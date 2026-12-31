@@ -13,7 +13,9 @@
   const account = window.MeguruAccount || null
   let me = null
 
-  const goLogin = () => window.location.replace(`/login/?next=${encodeURIComponent('/account/')}`)
+  // 管理者ログインで見ていた人は、管理者ログインの画面へ
+  const door = () => ((me || (account && account.member) || {}).role === 'admin' ? '/admin/login/' : '/login/')
+  const goLogin = () => window.location.replace(`${door()}?next=${encodeURIComponent('/account/')}`)
   const roleLabel = (role) => (role === 'admin' ? '管理者' : '一般')
   const initial = (name) => Array.from(String(name || '').trim())[0] || '?'
 
@@ -43,6 +45,7 @@
     role.hidden = false
     $('me-role-text').textContent = me.role === 'admin' ? '管理者（会員管理・全体管理を使えます）' : '一般'
     $('me-created').textContent = me.createdAt ? ui.day(me.createdAt, true) : '―'
+    $('me-email').textContent = me.email ? `${me.email}${me.emailVerified ? '（確認済み）' : ''}` : '未登録'
     $('admin-link').hidden = me.role !== 'admin'
     $('password-username').value = me.loginId
     const input = $('name-input')
@@ -199,7 +202,7 @@
     }
     // 会員情報の埋め込みがない場合（ふつうは起きない）
     try { await auth.api('/api/auth/logout', { body: {} }) } catch (error) { /* クッキーが残っていても、ログイン画面へ移る */ }
-    window.location.replace('/login/')
+    window.location.replace(door())
   })
 
   // ほかのタブでログアウトした・ログインが切れたとき（account-sync.js から）

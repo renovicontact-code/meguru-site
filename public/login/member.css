@@ -203,6 +203,8 @@ code { padding: 1px 6px; border-radius: 5px; background: rgba(242, 210, 138, .1)
 .member-input:disabled { opacity: .7; }
 .member-input.is-code { font-family: var(--mono); letter-spacing: .12em; text-transform: uppercase; }
 .member-input.is-id { font-family: var(--mono); letter-spacing: .02em; }
+/* メールの確認コード（6 けた） */
+.member-input.is-otp { min-height: 60px; padding-left: calc(14px + .34em); font-family: var(--mono); font-size: 26px; font-weight: 600; letter-spacing: .34em; text-align: center; }
 input[type="search"].member-input { -webkit-appearance: none; appearance: none; }
 .member-password { position: relative; }
 .member-password .member-input { padding-right: 56px; }
@@ -308,6 +310,7 @@ input[type="search"].member-input { -webkit-appearance: none; appearance: none; 
 .member-facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .member-facts dt { flex: none; color: var(--muted); font-size: 13px; }
 .member-facts dd { min-width: 0; font-size: 15px; text-align: right; overflow-wrap: anywhere; }
+.member-facts > .is-wide { grid-column: 1 / -1; }
 
 /* ─── 一覧 ─── */
 
@@ -332,7 +335,29 @@ input[type="search"].member-input { -webkit-appearance: none; appearance: none; 
 .member-code-actions > button { flex: 1 1 auto; }
 @keyframes member-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
+/* ─── 管理者ログイン（会員ログインと見分けられるように、紫の夜にする） ─── */
+
+body.member-page.is-admin { background: radial-gradient(ellipse 120% 640px at 50% -60px, rgba(98, 62, 150, .46), transparent 70%) no-repeat, #0e0a1c; }
+.is-admin .member-card { border-color: rgba(196, 170, 255, .28); background: linear-gradient(160deg, rgba(42, 30, 74, .96), rgba(24, 17, 48, .96)); }
+.is-admin .member-hero-sub { color: #d3c3f5; }
+.is-admin .member-input { background: #0d0920; }
+
 /* ─── 会員管理 ─── */
+
+.member-setting { display: grid; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--inset); }
+.member-setting-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
+.member-setting-head h3 { font-size: 16px; font-weight: 700; }
+.member-setting-link .member-input { min-height: 44px; }
+.member-setting-link > button { min-height: 44px; padding: 6px 16px; font-size: 14px; }
+.member-steps { display: grid; gap: 10px; margin: 0 0 12px; padding: 0 0 0 1.4em; font-size: 14px; line-height: 1.85; }
+.member-steps a { color: var(--gold); }
+.member-input.member-email { flex: 1 1 130px; width: 100%; min-width: 0; min-height: 42px; padding: 6px 10px; }
+.member-kv dd:has(> .member-joined > .member-email) { flex: 1 1 auto; min-width: 0; } /* アドレスの欄は、カードの幅に収める */
+.member-joined:has(> .member-email) { display: flex; flex-wrap: nowrap; }
+.member-joined:has(> .member-email) > button { flex: none; }
+@media (max-width: 559px) {
+  .member-kv > div:has(.member-email) { display: grid; gap: 6px; } /* スマホでは、見出しの下に1行で */
+}
 
 .member-toolbar { display: grid; gap: 10px; }
 .member-chips { display: flex; flex-wrap: wrap; gap: 6px; }

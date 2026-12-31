@@ -13,21 +13,27 @@
 //
 // 持つもの（表）:
 //   kv        設定値。pepper（HMAC の秘密の値。最初に必要になったときにここで作る）、content_rev（全体の内容の版）
-//   members   会員（ログインID・名前・種類・状態・照合用の値・学習の記録の版と要約）
-//   sessions  ログイン中の端末（クッキーの値そのものは保存せず、ハッシュだけ）
+//   members   会員（ログインID・名前・メールアドレス・種類・状態・照合用の値・学習の記録の版と要約）
+//   sessions  ログイン中の端末（クッキーの値そのものは保存せず、ハッシュだけ）。kind … 'member'（会員ログイン）か 'admin'（管理者ログイン）
+//   challenges メールの確認コードを待っているログイン・登録（コードも画面の控えも、ハッシュだけ。長くて 30 分）
 //   links     招待リンク・パスワード再設定リンク（コードそのものは保存せず、ハッシュだけ）
 //   （ログインやコード入力の失敗は、表には書かずに DO のメモリーで数える。下の「総当たり対策」）
 //   progress  会員ごとの学習の記録（端末の localStorage と同じキーと値。v が NULL は「消した」印）
 //   content   全員に配る内容（動画会員サイト・学びのページの一覧・シーン2の動画 URL）
 
+// ログインは 2 種類に分かれている（会員ログイン /login/・管理者ログイン /admin/login/）。管理者の ID は会員ログインでは使えず、
+// 一般の ID は管理者ログインでは使えない。管理の API は、管理者ログインで作られたログイン（sessions.kind = 'admin'）だけを受け付ける。
+// メールの 2 段階認証は、送信の設定（worker/mail.js のシークレット）があり、管理者が会員管理で一度確認を済ませると、両方のログインで働く。
+
 import { DurableObject } from 'cloudflare:workers'
+import { mailConfigured } from './mail.js'
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
 // 端末側の public/meguru/account-sync.js との約束の版。あちらの読み込み URL（?v=）にも使う
-export const SYNC_VERSION = 7
+export const SYNC_VERSION = 8
 export const SESSION_TTL = 60 * DAY // 最後に使ってから 60 日でログアウト
 const SESSION_TOUCH = HOUR // ログインの有効期限の延長は 1 時間に 1 回まで（書き込みを減らす）
 const MEMBER_TOUCH = MINUTE // 会員の「最終利用」の更新は 1 分に 1 回まで
@@ -40,6 +46,18 @@ const LOGIN_IP_LIMIT = 30 // 同じ接続元から 15 分に 30 回まで
 const LINK_IP_LIMIT = 10 // リンクのコード・初期設定コードは、同じ接続元から 15 分に 10 回まで
 const SETUP_LIMIT = 30 // 初期設定コードは、接続元を問わず全体で 15 分に 30 回まで（接続元を変えながらの総当たりを防ぐ）
 const SETUP_KEY = 'setup'
+// ─ メールの確認コード・会員登録 ─
+const CHALLENGE_TTL = 30 * MINUTE // パスワードの確認（または登録の入力）から、コードの入力を終えるまで
+const CODE_TTL = 10 * MINUTE // 1 つのコードが使える長さ
+const CODE_TRIES = 5 // 1 つのコードで間違えられる回数
+const CODE_RESEND_WAIT = 30 * 1000 // 送り直しまでの間
+const CODE_LIMIT = 10 // コードの間違いは、同じ会員（登録ではメールアドレス）・同じ接続元で 15 分に 10 回まで
+const MAIL_TO_LIMIT = 5 // 同じ宛先への確認メールは 15 分に 5 通まで
+const MAIL_IP_LIMIT = 15 // 同じ接続元からの確認メールは 15 分に 15 通まで
+const SIGNUP_IP_LIMIT = 10 // 会員登録の送信は、同じ接続元から 15 分に 10 回まで
+const SIGNUP_ALL_LIMIT = 60 // 会員登録の送信は、全体で 15 分に 60 回まで
+const SIGNUP_ALL_KEY = 'signup'
+const SIGNUP_MAIL_DAY = 250 // 会員登録の確認メールは 1 日 250 通まで（Gmail の 1 日 500 通を、登録だけで使い切らない）
 export const INVITE_DAYS = [7, 14, 30]
 const DEFAULT_INVITE_DAYS = 14
 const RESET_TTL = 3 * DAY
@@ -77,6 +95,8 @@ export const CONTENT_NAMES = ['video-site', 'learning-books', 'learning-books-pu
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 // 登録されていないログインIDでも、照合の手間と時間を同じにするための値（どの照合値とも一致しない）
 const DUMMY_VERIFIER = 'A'.repeat(43)
+// メールアドレス。改行・空白・かっこ・引用符などは受け付けない（送信の命令に別のものを混ぜられないように）
+const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}$/
 // 制御文字と、文字の向きを変える見えない文字（名前の表示が乱れる原因になる）
 const INVISIBLE_CHARS = new RegExp(`[\\x00-\\x1f\\x7f${String.fromCharCode(0x202a)}-${String.fromCharCode(0x202e)}${String.fromCharCode(0x2066)}-${String.fromCharCode(0x2069)}]`, 'g')
 
@@ -93,6 +113,15 @@ const MESSAGES = {
   wrongCurrent: '今のパスワードが違います。',
   memberNotFound: '会員が見つかりません。画面を読み込み直してください。',
   badFormat: '送信の形式が正しくありません。',
+  useAdminLogin: 'このIDは管理者用です。管理者ログインの画面から入ってください。',
+  useMemberLogin: 'このIDは一般の会員用です。会員ログインの画面から入ってください。',
+  signupClosed: 'ただいま、新しい会員登録は受け付けていません。',
+  signupLocked: '登録の操作が続いたため、しばらく時間をおいてからお試しください。',
+  mailLocked: '確認メールの送信が続いたため、しばらく時間をおいてからお試しください。',
+  badEmail: 'メールアドレスの形が正しくありません。もう一度確かめてください。',
+  challengeGone: '時間がたったため、はじめからやり直してください。',
+  wrongCode: '確認コードが違います。メールの6けたの数字を確かめてください。',
+  codeExpired: 'この確認コードは使えなくなりました。「もう一度送る」を押してください。',
 }
 
 const SCHEMA = `
@@ -112,7 +141,10 @@ CREATE TABLE IF NOT EXISTS members (
   progress_rev INTEGER NOT NULL DEFAULT 0,
   summary TEXT,
   summary_at INTEGER,
-  joined_on TEXT
+  joined_on TEXT,
+  email TEXT,
+  email_verified_at INTEGER,
+  via TEXT
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
@@ -120,7 +152,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at INTEGER,
   last_seen_at INTEGER,
   expires_at INTEGER,
-  ua TEXT
+  ua TEXT,
+  kind TEXT
 );
 CREATE INDEX IF NOT EXISTS sessions_member ON sessions(member_id);
 CREATE TABLE IF NOT EXISTS links (
@@ -137,6 +170,20 @@ CREATE TABLE IF NOT EXISTS links (
   used_at INTEGER,
   used_by TEXT,
   revoked_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS challenges (
+  id_hash TEXT PRIMARY KEY,
+  purpose TEXT NOT NULL,
+  realm TEXT NOT NULL,
+  member_id TEXT,
+  data TEXT,
+  email TEXT,
+  email_editable INTEGER NOT NULL DEFAULT 0,
+  code_hash TEXT,
+  tries INTEGER NOT NULL DEFAULT 0,
+  sent_at INTEGER,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
 );
 DROP TABLE IF EXISTS failures;
 CREATE TABLE IF NOT EXISTS progress (
@@ -213,6 +260,22 @@ export const formatLinkCode = (code) => code.match(/.{1,4}/g).join('-')
 // 全角で打った英数字も半角と同じに扱う（NFKC）。ログイン画面（public/login/password.js）と同じ手順
 export const normalizeLoginId = (value) => (typeof value === 'string' ? value.normalize('NFKC').trim().toLowerCase() : '')
 
+// 確認コード（6 けた）。偏りが出ないよう、100 万の倍数を超えた乱数は引き直す
+function newMailCode() {
+  const limit = 4294000000
+  let value = limit
+  while (value >= limit) [value] = crypto.getRandomValues(new Uint32Array(1))
+  return String(value % 1000000).padStart(6, '0')
+}
+
+// 画面に出す宛先（例: h•••••@example.com）。全部は見せない
+function maskEmail(email) {
+  const at = email.lastIndexOf('@')
+  return `${email.slice(0, 1)}•••••${email.slice(at)}`
+}
+
+const hashChallenge = (id) => sha256Text(`challenge:${id}`)
+
 // 長さが同じなら、中身によらず同じ時間で比べる
 export function sameText(a, b) {
   const left = encoder.encode(String(a))
@@ -254,6 +317,9 @@ function failureLimit(key) {
   if (key.startsWith('login-id:')) return LOGIN_ID_LIMIT
   if (key.startsWith('login-ip:')) return LOGIN_IP_LIMIT
   if (key === SETUP_KEY) return SETUP_LIMIT
+  if (key === SIGNUP_ALL_KEY) return SIGNUP_ALL_LIMIT
+  if (key.startsWith('mail-to:')) return MAIL_TO_LIMIT
+  if (key.startsWith('mail-ip:')) return MAIL_IP_LIMIT
   return LINK_IP_LIMIT
 }
 // 接続元。IPv6 は同じ /64（ふつうは1つの家・1つの回線）を同じ接続元とみなす（アドレスを変えながらの総当たりを防ぐ）
@@ -292,6 +358,15 @@ function cleanLoginId(value) {
   if (!LOGIN_ID_PATTERN.test(loginId)) throw fail(400, MESSAGES.badLoginId)
   return loginId
 }
+
+function cleanEmail(value) {
+  const email = (typeof value === 'string' ? value : '').normalize('NFKC').trim().toLowerCase()
+  if (!email) throw fail(400, 'メールアドレスを入力してください。')
+  if (email.length > 200 || !EMAIL_PATTERN.test(email)) throw fail(400, MESSAGES.badEmail)
+  return email
+}
+
+const cleanRealm = (value) => (value === 'admin' ? 'admin' : 'member')
 
 function cleanRole(value) {
   if (value !== 'admin' && value !== 'member') throw fail(400, '種類（一般・管理者）の指定が正しくありません。')
@@ -431,6 +506,8 @@ function memberView(row) {
     status: row.status,
     createdAt: row.created_at ?? null,
     joinedOn: row.joined_on ?? null,
+    email: row.email ?? null,
+    emailVerified: Boolean(row.email && row.email_verified_at),
     pwChangedAt: row.pw_changed_at ?? null,
     lastLoginAt: row.last_login_at ?? null,
     lastSeenAt: row.last_seen_at ?? null,
@@ -464,7 +541,7 @@ function linkView(row, now) {
 }
 
 const SESSION_QUERY = `
-  SELECT s.member_id, s.last_seen_at AS session_seen_at, s.expires_at,
+  SELECT s.member_id, s.last_seen_at AS session_seen_at, s.expires_at, s.kind,
          m.login_id, m.name, m.role, m.status, m.progress_rev, m.last_seen_at AS member_seen_at, m.joined_on
   FROM sessions s JOIN members m ON m.id = s.member_id
   WHERE s.token_hash = ?`
@@ -487,6 +564,7 @@ async function prepareSession() {
   return { token, tokenHash: await hashSessionToken(token) }
 }
 
+
 export class AccountHub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env)
@@ -500,6 +578,16 @@ export class AccountHub extends DurableObject {
         for (const row of this.all('SELECT id, created_at FROM members WHERE created_at IS NOT NULL')) {
           this.sql.exec('UPDATE members SET joined_on = ? WHERE id = ?', japanDay(row.created_at), row.id)
         }
+      }
+      // メールアドレスの欄ができる前からの保存先。via … どこから登録したか（setup・invite・self）
+      const memberColumns = new Set(this.all('PRAGMA table_info(members)').map((column) => column.name))
+      if (!memberColumns.has('email')) this.sql.exec('ALTER TABLE members ADD COLUMN email TEXT')
+      if (!memberColumns.has('email_verified_at')) this.sql.exec('ALTER TABLE members ADD COLUMN email_verified_at INTEGER')
+      if (!memberColumns.has('via')) this.sql.exec('ALTER TABLE members ADD COLUMN via TEXT')
+      // ログインを会員用と管理者用に分ける前からのログインは、その会員の種類のものとして引き継ぐ（いまの管理者を締め出さない）
+      if (!this.all('PRAGMA table_info(sessions)').some((column) => column.name === 'kind')) {
+        this.sql.exec('ALTER TABLE sessions ADD COLUMN kind TEXT')
+        this.sql.exec('UPDATE sessions SET kind = (SELECT role FROM members WHERE members.id = sessions.member_id)')
       }
     })
   }
@@ -544,6 +632,11 @@ export class AccountHub extends DurableObject {
   // ブラウザが作った鍵から、保存・照合に使う値を作る（HMAC-SHA256。鍵の形が違えば null）
   async verifierFor(key) {
     if (typeof key !== 'string' || !KEY_PATTERN.test(key)) return null
+    return this.hmac(b64urlDecode(key))
+  }
+
+  // サーバーの中の秘密の値（pepper）をかけた値
+  async hmac(bytes) {
     if (!this.hmacKey) {
       let pepper = this.kvGet('pepper')
       if (!pepper) {
@@ -552,7 +645,24 @@ export class AccountHub extends DurableObject {
       }
       this.hmacKey = await crypto.subtle.importKey('raw', b64urlDecode(pepper), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
     }
-    return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', this.hmacKey, b64urlDecode(key))))
+    return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', this.hmacKey, bytes)))
+  }
+
+  // ─── 設定（会員管理で変えるもの） ───
+
+  // 会員登録の受付。会員管理で一度も変えていなければ、環境の初期値（wrangler.jsonc の SIGNUP_DEFAULT。書いていなければ止めておく）
+  signupOpen() {
+    const saved = this.kvGet('signup')
+    return (saved ?? (this.env.SIGNUP_DEFAULT === 'open' ? 'open' : 'closed')) === 'open'
+  }
+
+  // メールの 2 段階認証が働いているか。シークレットを Cloudflare から消すと止まる（メールが送れなくなったときに、締め出されないように）
+  twoStep() {
+    return mailConfigured(this.env) && this.kvGet('two_step') === 'on'
+  }
+
+  settings() {
+    return { signupOpen: this.signupOpen(), mailReady: mailConfigured(this.env), twoStep: this.twoStep() }
   }
 
   // ─── 総当たり対策 ───
@@ -669,7 +779,8 @@ export class AccountHub extends DurableObject {
     if (typeof tokenHash !== 'string' || !HASH_PATTERN.test(tokenHash)) throw fail(401, MESSAGES.loginRequired)
     const row = this.one(SESSION_QUERY, tokenHash)
     if (!row) throw fail(401, MESSAGES.loginRequired)
-    if (row.expires_at <= now || row.status !== 'active') {
+    // ログインの種類（会員ログイン・管理者ログイン）が、いまの会員の種類と違うものは使えない
+    if (row.expires_at <= now || row.status !== 'active' || row.kind !== row.role) {
       this.touch('DELETE FROM sessions WHERE token_hash = ?', tokenHash)
       throw fail(401, MESSAGES.loginRequired)
     }
@@ -698,11 +809,12 @@ export class AccountHub extends DurableObject {
     if (!me.seenAt || now - me.seenAt >= MEMBER_TOUCH) this.touch('UPDATE members SET last_seen_at = ? WHERE id = ?', now, me.id)
   }
 
-  insertSession(prepared, memberId, ua, now) {
+  // kind … 'member'（会員ログイン）か 'admin'（管理者ログイン）。会員の種類と同じもの
+  insertSession(prepared, memberId, kind, ua, now) {
     if (Math.random() < 0.05) this.sql.exec('DELETE FROM sessions WHERE expires_at < ?', now)
     this.sql.exec(
-      'INSERT INTO sessions (token_hash, member_id, created_at, last_seen_at, expires_at, ua) VALUES (?, ?, ?, ?, ?, ?)',
-      prepared.tokenHash, memberId, now, now, now + SESSION_TTL, cleanLabel(ua),
+      'INSERT INTO sessions (token_hash, member_id, created_at, last_seen_at, expires_at, ua, kind) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      prepared.tokenHash, memberId, now, now, now + SESSION_TTL, cleanLabel(ua), kind,
     )
   }
 
@@ -739,18 +851,21 @@ export class AccountHub extends DurableObject {
 
   // ─── 誰でも呼べるもの（Worker の /api/auth/ から） ───
 
-  // 管理者がいるか。tokenHash があれば、ログイン中の会員も返す（ログイン画面の表示に使う）
-  status(tokenHash = null, now = Date.now()) {
-    const hasAdmin = this.activeAdminCount() > 0
-    let member = null
-    if (tokenHash) {
+  // ログイン・登録の画面の表示に使う。会員ログイン（memberHash）と管理者ログイン（adminHash）を別々に返す。
+  // 種類を分ける前のログインは会員のクッキーに入っているので、見つかった会員の種類で振り分ける
+  status(memberHash = null, adminHash = null, now = Date.now()) {
+    now = clock(now)
+    const found = { member: null, admin: null }
+    for (const hash of [adminHash, memberHash]) {
+      if (!hash) continue
       try {
-        member = memberPublic(this.session(tokenHash, clock(now)))
+        const me = this.session(hash, now)
+        if (!found[me.role]) found[me.role] = memberPublic(me)
       } catch (error) {
         if (!parseStoreError(error)) throw error
       }
     }
-    return { hasAdmin, member }
+    return { hasAdmin: this.activeAdminCount() > 0, ...found, signupOpen: this.signupOpen(), twoStep: this.twoStep() }
   }
 
   // ページを開いたとき（HTML）。会員の確認に加え、端末に足りない学習の記録と全体の内容を返す。
@@ -814,40 +929,258 @@ export class AccountHub extends DurableObject {
     return { member: memberPublic(me), body: row ? scriptSafeJson(row.body) : null, rev: row ? Number(row.rev) : null }
   }
 
+  // 会員管理のページ（/admin/）を開いたとき。学習の記録は埋め込まない
+  // （同じブラウザで一般の会員としても見ているとき、その会員の記録を管理者のもので書きかえないように）
+  adminPage(tokenHash, now) {
+    now = clock(now)
+    const me = this.admin(tokenHash, now)
+    this.touchMember(me, now)
+    const video = this.one("SELECT rev FROM content WHERE name = 'video-site'")
+    return { member: memberPublic(me), videoSiteRev: video ? Number(video.rev) : null }
+  }
+
   // スクリプト・動画などを返す前の確認（Worker が 60 秒覚えておく）
   auth(tokenHash, now) {
     return { member: memberPublic(this.session(tokenHash, clock(now))) }
   }
 
-  async login(loginId, key, ip, ua, now) {
+  // realm … 'member'（会員ログイン /login/）か 'admin'（管理者ログイン /admin/login/）
+  async login(loginId, key, realm, ip, ua, now) {
     now = clock(now)
+    realm = cleanRealm(realm)
     const id = normalizeLoginId(loginId).slice(0, 64)
     const verifier = await this.verifierFor(key)
     const prepared = await prepareSession()
+    const challenge = await this.prepareChallenge()
     // ここから先は await しない（照合から書き込みまでを、ほかのリクエストに割り込まれずに行う）
     const idKey = `login-id:${id}`
     const ipKey = `login-ip:${cleanIp(ip)}`
     this.checkLimit(idKey, LOGIN_ID_LIMIT, MESSAGES.loginLocked, now)
     this.checkLimit(ipKey, LOGIN_IP_LIMIT, MESSAGES.loginLocked, now)
     // 登録のない ID・形の違う鍵・利用停止中でも、同じ手順と同じ返事にする（ID があるかどうかを悟られない）
-    const row = LOGIN_ID_PATTERN.test(id) ? this.one('SELECT id, verifier, status FROM members WHERE login_id = ?', id) : null
+    const row = LOGIN_ID_PATTERN.test(id) ? this.one('SELECT id, role, verifier, status FROM members WHERE login_id = ?', id) : null
     const matched = sameText(row ? row.verifier : DUMMY_VERIFIER, verifier || DUMMY_VERIFIER)
     if (!row || !verifier || !matched || row.status !== 'active') {
       this.noteFailure(idKey, now, Boolean(row))
       this.noteFailure(ipKey, now)
       throw fail(401, MESSAGES.wrongLogin)
     }
+    // 入口が違うとき（パスワードが合っている本人にだけ伝わる）。ログインはさせない
+    if (row.role !== realm) throw fail(403, realm === 'admin' ? MESSAGES.useMemberLogin : MESSAGES.useAdminLogin)
+    return this.startSession(prepared, challenge, row.id, ip, ua, now)
+  }
+
+  // パスワード（または再設定リンク）を確かめたあと。2 段階認証が働いていれば確認コードを待ち、なければそのままログインする
+  startSession(prepared, challenge, memberId, ip, ua, now) {
+    const row = this.one('SELECT id, role, email, email_verified_at, pw_changed_at FROM members WHERE id = ?', memberId)
+    if (this.twoStep()) {
+      // メールアドレスがまだない会員は、次の画面で登録する（このときだけ、宛先を画面から決められる）
+      return this.openChallenge(challenge, {
+        purpose: 'login', realm: row.role, memberId: row.id, email: row.email || null, editable: !row.email, data: { pw: row.pw_changed_at ?? null },
+      }, ip, now)
+    }
     return this.ctx.storage.transactionSync(() => {
       this.sql.exec('UPDATE members SET last_login_at = ?, last_seen_at = ? WHERE id = ?', now, now, row.id)
-      this.insertSession(prepared, row.id, ua, now)
+      this.insertSession(prepared, row.id, row.role, ua, now)
       return this.signedIn(prepared, row.id)
     })
   }
 
+  // ─── メールの確認コード ───
+  // 画面には「控え」（id。32 バイトの乱数）だけを渡し、メールで届いた 6 けたのコードと合わせて送ってもらう。
+  // メールを送るのは Worker（返事の mail の宛先とコードを使う。画面には返さない）
+
+  async prepareChallenge() {
+    const id = randomToken(32)
+    const code = newMailCode()
+    return { id, code, idHash: await hashChallenge(id), codeHash: await this.hmac(encoder.encode(`mail-code:${id}:${code}`)) }
+  }
+
+  async challengeHashes(id, code) {
+    const cleanId = typeof id === 'string' && TOKEN_PATTERN.test(id) ? id : ''
+    const digits = String(typeof code === 'string' ? code : '').normalize('NFKC').replace(/[^0-9]/g, '').slice(0, 12)
+    return { idHash: await hashChallenge(cleanId), codeHash: await this.hmac(encoder.encode(`mail-code:${cleanId}:${digits}`)) }
+  }
+
+  // 送ってよいか確かめ、送った数を数える（同じ宛先・同じ接続元・会員登録の 1 日分）
+  countMail(email, purpose, ip, now) {
+    const toKey = `mail-to:${email}`
+    const ipKey = `mail-ip:${cleanIp(ip)}`
+    this.checkLimit(toKey, MAIL_TO_LIMIT, MESSAGES.mailLocked, now)
+    this.checkLimit(ipKey, MAIL_IP_LIMIT, MESSAGES.mailLocked, now)
+    if (purpose === 'register') {
+      const today = japanDay(now)
+      const [day, count] = String(this.kvGet('signup_mail') || '').split(':')
+      const sent = day === today ? Number(count) || 0 : 0
+      if (sent >= SIGNUP_MAIL_DAY) throw fail(429, '今日の会員登録の受付は、上限に達しました。明日またお試しください。')
+      this.kvSet('signup_mail', `${today}:${sent + 1}`)
+    }
+    this.noteFailure(toKey, now)
+    this.noteFailure(ipKey, now)
+  }
+
+  openChallenge(prepared, { purpose, realm, memberId = null, email, editable, data = {} }, ip, now) {
+    if (email) this.countMail(email, purpose, ip, now)
+    this.sql.exec('DELETE FROM challenges WHERE expires_at < ?', now)
+    this.sql.exec(
+      `INSERT INTO challenges (id_hash, purpose, realm, member_id, data, email, email_editable, code_hash, tries, sent_at, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      prepared.idHash, purpose, realm, memberId, JSON.stringify(data), email, editable ? 1 : 0, email ? prepared.codeHash : null, email ? now : null, now, now + CHALLENGE_TTL,
+    )
+    return this.challengeReply(prepared, { purpose, realm, email, editable })
+  }
+
+  challengeReply(prepared, { purpose, realm, email, editable }) {
+    return {
+      verify: { id: prepared.id, to: email ? maskEmail(email) : '', needEmail: !email, editable: Boolean(editable), realm },
+      mail: email ? { to: email, code: prepared.code, purpose, realm } : null,
+    }
+  }
+
+  // コードを送り直す。メールアドレスがまだない会員・登録の途中・書き間違えたときは、宛先も受け取る
+  async sendChallenge(id, email, ip, now) {
+    now = clock(now)
+    const code = newMailCode()
+    const cleanId = typeof id === 'string' && TOKEN_PATTERN.test(id) ? id : ''
+    const idHash = await hashChallenge(cleanId)
+    const codeHash = await this.hmac(encoder.encode(`mail-code:${cleanId}:${code}`))
+    const row = this.one('SELECT * FROM challenges WHERE id_hash = ?', idHash)
+    if (!row || row.expires_at <= now) throw fail(410, MESSAGES.challengeGone)
+    const editable = row.email_editable === 1
+    let to = row.email
+    if (email) {
+      const next = cleanEmail(email)
+      // すでに登録のある会員の宛先は、画面からは変えられない（パスワードを知った他人が、自分のアドレスへ送らせないように）
+      if (!editable && next !== row.email) throw fail(403, 'メールアドレスの変更は、管理者にお問い合わせください。')
+      to = next
+    }
+    if (!to) throw fail(400, 'メールアドレスを入力してください。')
+    if (to === row.email && row.sent_at && now - row.sent_at < CODE_RESEND_WAIT) throw fail(429, '送ったばかりです。30秒ほど待ってから、もう一度お試しください。')
+    this.countMail(to, row.purpose, ip, now)
+    this.sql.exec('UPDATE challenges SET email = ?, code_hash = ?, tries = 0, sent_at = ? WHERE id_hash = ?', to, codeHash, now, idHash)
+    return this.challengeReply({ id: cleanId, code }, { purpose: row.purpose, realm: row.realm, email: to, editable })
+  }
+
+  // コードを照合する。合っていれば控えの行を返す（まだ消さない）。違えば回数を数えて断る
+  matchChallenge(idHash, codeHash, ip, now) {
+    const ipKey = `code-ip:${cleanIp(ip)}`
+    this.checkLimit(ipKey, CODE_LIMIT, MESSAGES.codeLocked, now)
+    const row = this.one('SELECT * FROM challenges WHERE id_hash = ?', idHash)
+    if (!row || row.expires_at <= now) throw fail(410, MESSAGES.challengeGone)
+    const whoKey = `code-id:${row.member_id || row.email}`
+    this.checkLimit(whoKey, CODE_LIMIT, MESSAGES.codeLocked, now)
+    if (!row.code_hash || !row.sent_at || now - row.sent_at > CODE_TTL || row.tries >= CODE_TRIES) throw fail(400, MESSAGES.codeExpired)
+    if (!sameText(row.code_hash, codeHash)) {
+      this.sql.exec('UPDATE challenges SET tries = tries + 1 WHERE id_hash = ?', idHash)
+      this.noteFailure(ipKey, now)
+      this.noteFailure(whoKey, now, Boolean(row.member_id))
+      throw fail(400, row.tries + 1 >= CODE_TRIES ? MESSAGES.codeExpired : MESSAGES.wrongCode)
+    }
+    return row
+  }
+
+  // 確認コードの入力（ログイン・登録）
+  async verifyChallenge(id, code, ip, ua, now) {
+    now = clock(now)
+    const { idHash, codeHash } = await this.challengeHashes(id, code)
+    const prepared = await prepareSession()
+    const row = this.matchChallenge(idHash, codeHash, ip, now)
+    let data = {}
+    try { data = JSON.parse(row.data || '{}') } catch { data = {} }
+    if (row.purpose === 'register') {
+      this.checkNewMember(data, row.email, true, now)
+      return this.ctx.storage.transactionSync(() => {
+        this.sql.exec('DELETE FROM challenges WHERE id_hash = ?', idHash)
+        return this.createMember(prepared, data, row.email, true, ua, now)
+      })
+    }
+    if (row.purpose !== 'login') throw fail(400, MESSAGES.challengeGone)
+    const member = this.memberRow(row.member_id)
+    // コードを待っているあいだに、利用停止・種類の変更・パスワードの変更があれば、はじめから
+    if (!member || member.status !== 'active' || member.role !== row.realm || (member.pw_changed_at ?? null) !== (data.pw ?? null)) throw fail(410, MESSAGES.challengeGone)
+    return this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM challenges WHERE id_hash = ?', idHash)
+      this.sql.exec(
+        'UPDATE members SET email = ?, email_verified_at = COALESCE(email_verified_at, ?), last_login_at = ?, last_seen_at = ? WHERE id = ?',
+        row.email, now, now, now, member.id,
+      )
+      this.insertSession(prepared, member.id, member.role, ua, now)
+      return this.signedIn(prepared, member.id)
+    })
+  }
+
+  // ─── 新しい会員 ───
+
+  // 入力（名前・ログインID・パスワードの鍵・メールアドレス）を確かめて、登録の控えにする
+  async newMemberData(name, loginId, key) {
+    const cleanedName = cleanName(name)
+    const id = cleanLoginId(loginId)
+    const verifier = await this.verifierFor(key)
+    if (!verifier) throw fail(400, MESSAGES.badKey)
+    return { name: cleanedName, loginId: id, verifier }
+  }
+
+  // 登録してよいか（送信のときと、確認コードを入力したときの 2 回確かめる）
+  checkNewMember(data, email, verified, now) {
+    if (data.via === 'setup' && this.activeAdminCount() > 0) throw fail(409, '管理者はすでに登録されています。ログインしてください。')
+    if (data.via === 'self' && !this.signupOpen()) throw fail(403, MESSAGES.signupClosed)
+    if (data.via === 'invite') {
+      const link = this.one('SELECT code_hash FROM links WHERE id = ?', data.linkId)
+      if (!link || !this.usableLink(link.code_hash, now)) throw fail(400, MESSAGES.badLink)
+    }
+    if (this.one('SELECT id FROM members WHERE login_id = ?', data.loginId)) throw fail(409, MESSAGES.loginIdTaken)
+    // 同じメールアドレスの一般の会員がいるとき。アドレスの持ち主だと確かめられた人にだけ伝える（登録の有無を他人に調べられないように）
+    if (verified && data.via === 'self' && this.one("SELECT id FROM members WHERE email = ? AND role = 'member' AND email_verified_at IS NOT NULL", email)) {
+      throw fail(409, 'このメールアドレスは、すでに登録されています。会員ログインの画面から入ってください。')
+    }
+  }
+
+  createMember(prepared, data, email, verified, ua, now) {
+    const memberId = randomToken(16)
+    const role = data.role === 'admin' ? 'admin' : 'member'
+    this.sql.exec(
+      `INSERT INTO members (id, login_id, name, role, status, verifier, created_at, created_by, pw_changed_at, last_login_at, last_seen_at, joined_on, email, email_verified_at, via)
+       VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      memberId, data.loginId, data.name, role, data.verifier, now, data.createdBy ?? null, now, now, now, japanDay(now), email, verified ? now : null, data.via,
+    )
+    if (data.linkId) this.sql.exec('UPDATE links SET used_at = ?, used_by = ? WHERE id = ?', now, memberId, data.linkId)
+    this.insertSession(prepared, memberId, role, ua, now)
+    return this.signedIn(prepared, memberId)
+  }
+
+  // 登録の送信（初期設定・招待・登録画面に共通）。2 段階認証が働いていれば、アドレスの確認が済んでから会員になる
+  startRegistration(prepared, challenge, data, email, ip, ua, now) {
+    this.checkNewMember(data, email, false, now)
+    if (this.twoStep()) {
+      return this.openChallenge(challenge, { purpose: 'register', realm: data.role === 'admin' ? 'admin' : 'member', email, editable: true, data }, ip, now)
+    }
+    return this.ctx.storage.transactionSync(() => this.createMember(prepared, data, email, false, ua, now))
+  }
+
+  // 登録画面（/register/）から、招待なしで一般の会員になる
+  async register(input, ip, ua, now) {
+    now = clock(now)
+    const source = isPlainObject(input) ? input : {}
+    if (!this.signupOpen()) throw fail(403, MESSAGES.signupClosed)
+    const ipKey = `signup-ip:${cleanIp(ip)}`
+    this.checkLimit(ipKey, SIGNUP_IP_LIMIT, MESSAGES.signupLocked, now)
+    this.checkLimit(SIGNUP_ALL_KEY, SIGNUP_ALL_LIMIT, MESSAGES.signupLocked, now)
+    const data = await this.newMemberData(source.name, source.loginId, source.key)
+    const email = cleanEmail(source.email)
+    const prepared = await prepareSession()
+    const challenge = await this.prepareChallenge()
+    // 送信の数を数える（ログインIDが使われているかの問い合わせも含む。ほかの会員のIDを調べ続けられないように）
+    this.checkLimit(ipKey, SIGNUP_IP_LIMIT, MESSAGES.signupLocked, now)
+    this.noteFailure(ipKey, now)
+    this.noteFailure(SIGNUP_ALL_KEY, now, true)
+    return this.startRegistration(prepared, challenge, { ...data, role: 'member', via: 'self' }, email, ip, ua, now)
+  }
+
   // 最初の管理者を登録する（有効な管理者が 1 人もいないときだけ）。初期設定コード（ADMIN_SETUP_CODE）は Worker が照合し、
   // 結果（codeOk）だけが届く。失敗が続いた接続元は、正しいコードでも、ほかの入力を調べる前に断る（総当たりの手がかりを出さない）
-  async setupAdmin(codeOk, name, loginId, key, ip, ua, now) {
+  async setupAdmin(codeOk, input, ip, ua, now) {
     now = clock(now)
+    const source = isPlainObject(input) ? input : {}
     const limitKey = `link-ip:${cleanIp(ip)}`
     this.checkLimit(limitKey, LINK_IP_LIMIT, MESSAGES.codeLocked, now)
     this.checkLimit(SETUP_KEY, SETUP_LIMIT, MESSAGES.codeLocked, now)
@@ -856,23 +1189,11 @@ export class AccountHub extends DurableObject {
       this.noteFailure(SETUP_KEY, now, true)
       throw fail(403, '初期設定コードが違います。')
     }
-    const cleanedName = cleanName(name)
-    const id = cleanLoginId(loginId)
-    const verifier = await this.verifierFor(key)
-    if (!verifier) throw fail(400, MESSAGES.badKey)
+    const data = await this.newMemberData(source.name, source.loginId, source.key)
+    const email = cleanEmail(source.email)
     const prepared = await prepareSession()
-    return this.ctx.storage.transactionSync(() => {
-      if (this.activeAdminCount() > 0) throw fail(409, '管理者はすでに登録されています。ログインしてください。')
-      if (this.one('SELECT id FROM members WHERE login_id = ?', id)) throw fail(409, MESSAGES.loginIdTaken)
-      const memberId = randomToken(16)
-      this.sql.exec(
-        `INSERT INTO members (id, login_id, name, role, status, verifier, created_at, created_by, pw_changed_at, last_login_at, last_seen_at, joined_on)
-         VALUES (?, ?, ?, 'admin', 'active', ?, ?, NULL, ?, ?, ?, ?)`,
-        memberId, id, cleanedName, verifier, now, now, now, now, japanDay(now),
-      )
-      this.insertSession(prepared, memberId, ua, now)
-      return this.signedIn(prepared, memberId)
-    })
+    const challenge = await this.prepareChallenge()
+    return this.startRegistration(prepared, challenge, { ...data, role: 'admin', via: 'setup' }, email, ip, ua, now)
   }
 
   // 招待・再設定リンクのコードを調べる（ログイン画面が、登録・再設定の画面を出す前に呼ぶ）
@@ -890,13 +1211,13 @@ export class AccountHub extends DurableObject {
   }
 
   // 招待リンクから会員になる
-  async redeemInvite(codeHash, name, loginId, key, ip, ua, now) {
+  async redeemInvite(codeHash, input, ip, ua, now) {
     now = clock(now)
-    const cleanedName = cleanName(name)
-    const id = cleanLoginId(loginId)
-    const verifier = await this.verifierFor(key)
-    if (!verifier) throw fail(400, MESSAGES.badKey)
+    const source = isPlainObject(input) ? input : {}
+    const data = await this.newMemberData(source.name, source.loginId, source.key)
+    const email = cleanEmail(source.email)
     const prepared = await prepareSession()
+    const challenge = await this.prepareChallenge()
     const limitKey = `link-ip:${cleanIp(ip)}`
     this.checkLimit(limitKey, LINK_IP_LIMIT, MESSAGES.codeLocked, now)
     const link = this.usableLink(codeHash, now)
@@ -905,30 +1226,22 @@ export class AccountHub extends DurableObject {
       throw fail(400, MESSAGES.badLink)
     }
     // 使われているIDかどうかの問い合わせも失敗として数える（招待リンクで、ほかの会員のIDを調べ続けられないように）
-    if (this.one('SELECT id FROM members WHERE login_id = ?', id)) {
+    if (this.one('SELECT id FROM members WHERE login_id = ?', data.loginId)) {
       this.noteFailure(limitKey, now)
       throw fail(409, MESSAGES.loginIdTaken)
     }
-    return this.ctx.storage.transactionSync(() => {
-      if (this.one('SELECT id FROM members WHERE login_id = ?', id)) throw fail(409, MESSAGES.loginIdTaken)
-      const memberId = randomToken(16)
-      this.sql.exec(
-        `INSERT INTO members (id, login_id, name, role, status, verifier, created_at, created_by, pw_changed_at, last_login_at, last_seen_at, joined_on)
-         VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`,
-        memberId, id, cleanedName, link.role === 'admin' ? 'admin' : 'member', verifier, now, link.created_by, now, now, now, japanDay(now),
-      )
-      this.sql.exec('UPDATE links SET used_at = ?, used_by = ? WHERE id = ?', now, memberId, link.id)
-      this.insertSession(prepared, memberId, ua, now)
-      return this.signedIn(prepared, memberId)
-    })
+    const role = link.role === 'admin' ? 'admin' : 'member'
+    return this.startRegistration(prepared, challenge, { ...data, role, via: 'invite', linkId: link.id, createdBy: link.created_by }, email, ip, ua, now)
   }
 
   // 再設定リンクで新しいパスワードにする。ほかの端末のログインはすべて終わらせ、この端末だけログインする
+  // （2 段階認証が働いていれば、確認コードを入力してからログイン）
   async redeemReset(codeHash, key, ip, ua, now) {
     now = clock(now)
     const verifier = await this.verifierFor(key)
     if (!verifier) throw fail(400, MESSAGES.badKey)
     const prepared = await prepareSession()
+    const challenge = await this.prepareChallenge()
     const limitKey = `link-ip:${cleanIp(ip)}`
     this.checkLimit(limitKey, LINK_IP_LIMIT, MESSAGES.codeLocked, now)
     const link = this.usableLink(codeHash, now)
@@ -937,15 +1250,15 @@ export class AccountHub extends DurableObject {
       throw fail(400, MESSAGES.badLink)
     }
     const member = link.member
-    return this.ctx.storage.transactionSync(() => {
-      this.sql.exec('UPDATE members SET verifier = ?, pw_changed_at = ?, last_login_at = ?, last_seen_at = ? WHERE id = ?', verifier, now, now, now, member.id)
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('UPDATE members SET verifier = ?, pw_changed_at = ? WHERE id = ?', verifier, now, member.id)
       this.sql.exec('DELETE FROM sessions WHERE member_id = ?', member.id)
+      this.sql.exec('DELETE FROM challenges WHERE member_id = ?', member.id)
       this.sql.exec('UPDATE links SET used_at = ?, used_by = ? WHERE id = ?', now, member.id, link.id)
-      // 本人と確かめられたので、このIDのログインの失敗の記録は消す（すぐにログインできるように）
-      this.clearFailures(`login-id:${member.login_id}`)
-      this.insertSession(prepared, member.id, ua, now)
-      return this.signedIn(prepared, member.id)
     })
+    // 本人と確かめられたので、このIDのログインの失敗の記録は消す（すぐにログインできるように）
+    this.clearFailures(`login-id:${member.login_id}`)
+    return this.startSession(prepared, challenge, member.id, ip, ua, now)
   }
 
   logout(tokenHash) {
@@ -1073,9 +1386,15 @@ export class AccountHub extends DurableObject {
   // ─── 管理者だけのもの（/api/admin/） ───
 
   // 会員一覧・発行したリンク。要約は保存してある JSON の文字列をそのまま埋め込む（読み直さない）
-  adminOverview(tokenHash, now) {
+  // siteHash … 同じブラウザで、一般の会員としてもログインしているとき（サイトはそちらの会員として開くので、画面で知らせる）
+  adminOverview(tokenHash, siteHash, now) {
     now = clock(now)
     const me = this.admin(tokenHash, now)
+    let siteMember = null
+    if (siteHash && siteHash !== tokenHash) {
+      try { siteMember = memberPublic(this.session(siteHash, now)) } catch (error) { if (!parseStoreError(error)) throw error }
+    }
+    const own = this.memberRow(me.id)
     const since = now - 30 * DAY
     const members = this.all(
       `SELECT m.*, c.name AS created_by_name,
@@ -1087,6 +1406,7 @@ export class AccountHub extends DurableObject {
       const view = JSON.stringify({
         ...memberView(row),
         createdBy: row.created_by_name ?? '',
+        via: row.via ?? null,
         summaryAt: row.summary_at ?? null,
         sessionCount: Number(row.session_count),
       })
@@ -1101,7 +1421,52 @@ export class AccountHub extends DurableObject {
        LIMIT 300`,
       now, since, since, since, now,
     ).map((row) => linkView(row, now))
-    return `{"me":${JSON.stringify(memberPublic(me))},"members":[${members.join(',')}],"links":${JSON.stringify(links)}}`
+    const head = JSON.stringify({
+      me: { ...memberPublic(me), email: own.email ?? null, emailVerified: Boolean(own.email && own.email_verified_at) },
+      siteMember,
+      settings: this.settings(),
+    })
+    return `${head.slice(0, -1)},"members":[${members.join(',')}],"links":${JSON.stringify(links)}}`
+  }
+
+  // 会員登録の受付を始める・止める（/register/）
+  adminSetSignup(tokenHash, open, now) {
+    this.admin(tokenHash, clock(now))
+    if (typeof open !== 'boolean') throw fail(400, MESSAGES.badFormat)
+    this.kvSet('signup', open ? 'open' : 'closed')
+    return { settings: this.settings() }
+  }
+
+  // 2 段階認証を始める前の確認。管理者本人のアドレスにコードを送る（届くことを確かめてから始めるので、締め出されない）。
+  // 始めたあとに使えば、自分のメールアドレスの変更になる
+  async adminStartTwoStep(tokenHash, email, ip, now) {
+    now = clock(now)
+    const address = cleanEmail(email)
+    const prepared = await this.prepareChallenge()
+    const me = this.admin(tokenHash, now)
+    if (!mailConfigured(this.env)) throw fail(400, '送信用のメールがまだ設定されていません。Cloudflare の管理画面で MAIL_USER と MAIL_PASSWORD を設定してください。')
+    return this.openChallenge(prepared, { purpose: 'twostep', realm: 'admin', memberId: me.id, email: address, editable: true }, ip, now)
+  }
+
+  async adminConfirmTwoStep(tokenHash, id, code, ip, now) {
+    now = clock(now)
+    const { idHash, codeHash } = await this.challengeHashes(id, code)
+    const me = this.admin(tokenHash, now)
+    const row = this.matchChallenge(idHash, codeHash, ip, now)
+    if (row.purpose !== 'twostep' || row.member_id !== me.id) throw fail(400, MESSAGES.challengeGone)
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM challenges WHERE id_hash = ?', idHash)
+      this.sql.exec('UPDATE members SET email = ?, email_verified_at = ? WHERE id = ?', row.email, now, me.id)
+      this.kvSet('two_step', 'on')
+    })
+    return { settings: this.settings() }
+  }
+
+  // 2 段階認証を止める（ログインは ID とパスワードだけに戻る）
+  adminStopTwoStep(tokenHash, now) {
+    this.admin(tokenHash, clock(now))
+    this.kvSet('two_step', 'off')
+    return { settings: this.settings() }
   }
 
   // 招待リンク。コードは Worker が作り、ここにはハッシュと末尾 4 文字（見分け用）だけを残す
@@ -1122,7 +1487,7 @@ export class AccountHub extends DurableObject {
        VALUES (?, ?, ?, 'invite', ?, ?, NULL, ?, ?, ?)`,
       id, codeHash, normalized.slice(-4), name, role, me.id, now, expiresAt,
     )
-    return { id, expiresAt }
+    return { id, role, expiresAt }
   }
 
   // パスワード再設定リンク（3 日間）。同じ会員の、まだ使っていない再設定リンクは取り消す（最新の 1 つだけ使える）
@@ -1147,7 +1512,7 @@ export class AccountHub extends DurableObject {
          VALUES (?, ?, ?, 'reset', ?, ?, ?, ?, ?, ?)`,
         id, codeHash, normalized.slice(-4), target.name, target.role, target.id, me.id, now, expiresAt,
       )
-      return { id, expiresAt }
+      return { id, role: target.role, expiresAt }
     })
   }
 
@@ -1174,18 +1539,28 @@ export class AccountHub extends DurableObject {
     }
     const name = input.name === undefined ? undefined : cleanName(input.name)
     const joinedOn = input.joinedOn === undefined ? undefined : cleanJoinedOn(input.joinedOn, now)
+    // 空にすると、次のログインのときに本人が登録し直す
+    const email = input.email === undefined ? undefined : input.email === '' ? '' : cleanEmail(input.email)
     return this.ctx.storage.transactionSync(() => {
       const target = this.memberRow(memberId)
       if (!target) throw fail(404, MESSAGES.memberNotFound)
       if (target.id === me.id && ((role && role !== target.role) || (status && status !== target.status))) {
         throw fail(400, 'ご自身の種類や利用状態は変更できません。ほかの管理者に頼んでください。')
       }
-      if (role) this.sql.exec('UPDATE members SET role = ? WHERE id = ?', role, target.id)
+      // 自分のアドレスは、確認コードが届くことを確かめてから変える（書き間違いで、自分が入れなくならないように）
+      if (target.id === me.id && email !== undefined) throw fail(400, 'ご自身のメールアドレスは「メールの2段階認証」の欄で変えてください。')
+      if (role && role !== target.role) {
+        this.sql.exec('UPDATE members SET role = ? WHERE id = ?', role, target.id)
+        // 会員用と管理者用でログインが分かれているので、種類が変わったらログインし直してもらう
+        this.sql.exec('DELETE FROM sessions WHERE member_id = ?', target.id)
+        this.sql.exec('DELETE FROM challenges WHERE member_id = ?', target.id)
+      }
       if (status) {
         this.sql.exec('UPDATE members SET status = ? WHERE id = ?', status, target.id)
         // 利用を止めたら、その会員のログインをすべて終わらせ、その会員あての再設定リンクも無効にする
         if (status === 'disabled') {
           this.sql.exec('DELETE FROM sessions WHERE member_id = ?', target.id)
+          this.sql.exec('DELETE FROM challenges WHERE member_id = ?', target.id)
           this.revokeResetLinks(target.id, now)
         }
       }
@@ -1193,6 +1568,10 @@ export class AccountHub extends DurableObject {
       if (target.role === 'admin' && (role === 'member' || status === 'disabled')) this.revokeLinksBy(target.id, now)
       if (name) this.sql.exec('UPDATE members SET name = ? WHERE id = ?', name, target.id)
       if (joinedOn) this.sql.exec('UPDATE members SET joined_on = ? WHERE id = ?', joinedOn, target.id)
+      if (email !== undefined && email !== (target.email ?? '')) {
+        this.sql.exec('UPDATE members SET email = ?, email_verified_at = NULL WHERE id = ?', email || null, target.id)
+        this.sql.exec('DELETE FROM challenges WHERE member_id = ?', target.id)
+      }
       if (this.activeAdminCount() === 0) throw fail(409, '管理者が1人もいなくなるため、変更できません。')
       return { member: memberView(this.memberRow(target.id)) }
     })
@@ -1207,6 +1586,7 @@ export class AccountHub extends DurableObject {
       if (!target) throw fail(404, MESSAGES.memberNotFound)
       if (target.id === me.id) throw fail(400, 'ご自身は削除できません。ほかの管理者に頼んでください。')
       this.sql.exec('DELETE FROM sessions WHERE member_id = ?', target.id)
+      this.sql.exec('DELETE FROM challenges WHERE member_id = ?', target.id)
       this.sql.exec('DELETE FROM progress WHERE member_id = ?', target.id)
       this.sql.exec('DELETE FROM links WHERE member_id = ?', target.id)
       this.revokeLinksBy(target.id, now)

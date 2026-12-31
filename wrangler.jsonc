@@ -48,6 +48,9 @@
       ],
       // durable_objects は環境ごとに書く必要がある（最上位の設定は引き継がれない）。本番はまだ使わない
       // 初期設定コード ADMIN_SETUP_CODE は秘密の値なので、ここには書かない（Cloudflare の管理画面で「シークレット」として設定する）
+      // メールの確認コードを送る Gmail（MAIL_USER・MAIL_PASSWORD）も同じく、管理画面の「シークレット」にだけ設定する
+      // SIGNUP_DEFAULT … 会員登録ページ（/register/）の受付の初期値。会員管理で変えると、そちらが優先される
+      "vars": { "SIGNUP_DEFAULT": "open" },
       "durable_objects": {
         "bindings": [
           { "name": "NOTIFY", "class_name": "NotifyHub" },

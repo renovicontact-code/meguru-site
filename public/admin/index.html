@@ -8,11 +8,11 @@
   <title>会員管理｜めぐるマネーサロン</title>
   <link rel="icon" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/login/member.css?v=20261229-joined">
-  <script src="/login/password.js?v=20261211-accounts" defer></script>
+  <link rel="stylesheet" href="/login/member.css?v=20261231-entrance">
+  <script src="/login/password.js?v=20261231-entrance" defer></script>
   <!-- 動画の課題 → 分野 → 資産の対応に使う（全体管理で保存した最新の内容を Worker が返す） -->
   <script src="/meguru/video-site-data.js" defer></script>
-  <script src="/admin/admin.js?v=20261229-joined" defer></script>
+  <script src="/admin/admin.js?v=20261231-entrance" defer></script>
 </head>
 <body class="member-page">
   <a class="member-skip" href="#main">本文へ移動</a>
@@ -35,8 +35,87 @@
     </div>
     <noscript><p class="member-notice">このページを使うには、ブラウザの JavaScript を有効にしてください。</p></noscript>
     <p class="member-error" id="page-error" role="alert"></p>
+    <!-- 同じブラウザで、一般の会員としてもログインしているとき -->
+    <p class="member-notice is-sky" id="site-member" hidden></p>
 
-    <!-- 1. 会員を招待する -->
+    <!-- 会員登録の受付と、メールの2段階認証 -->
+    <section class="member-card" aria-labelledby="entrance-title">
+      <h2 id="entrance-title">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>登録とログイン
+      </h2>
+      <div class="member-setting">
+        <div class="member-setting-head">
+          <h3>会員登録ページ</h3>
+          <span class="member-badge is-muted" id="signup-state">確認中</span>
+        </div>
+        <p class="member-hint" id="signup-note"></p>
+        <div class="member-row member-setting-link" id="signup-link">
+          <input class="member-input member-code-url" id="signup-url" type="text" readonly aria-label="会員登録ページのアドレス">
+          <button type="button" class="member-secondary" id="signup-copy"><span data-label>コピー</span></button>
+        </div>
+        <div class="member-actions">
+          <button type="button" class="member-secondary member-small" id="signup-toggle" disabled><span data-label>受付を止める</span></button>
+        </div>
+      </div>
+      <div class="member-setting">
+        <div class="member-setting-head">
+          <h3>メールの2段階認証</h3>
+          <span class="member-badge is-muted" id="twostep-state">確認中</span>
+        </div>
+        <p class="member-hint" id="twostep-note"></p>
+        <!-- 送信用の Gmail が、まだ設定されていないとき -->
+        <details class="member-disclosure" id="twostep-guide" hidden>
+          <summary>
+            <span>はじめるための設定</span>
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <ol class="member-steps">
+            <li>確認コードの送信に使う Gmail を決めて、その Google アカウントの「セキュリティ」で「2 段階認証プロセス」をオンにします。</li>
+            <li><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">アプリ パスワードの画面</a>で、名前を「めぐるマネーサロン」などにして作ります。16文字のパスワードが一度だけ表示されます。</li>
+            <li>Cloudflare の管理画面で、このサイトの Worker を開き、「設定」→「変数とシークレット」→「追加」に進みます。種類はどちらも「シークレット」にします。<br><code>MAIL_USER</code> … Gmail のアドレス<br><code>MAIL_PASSWORD</code> … 2 で作った16文字</li>
+            <li>この画面を読み込み直すと、確認コードを試しに送る欄が出ます。</li>
+          </ol>
+          <p class="member-hint">この2つの値は、チャットやメールには貼らず、Cloudflare の画面にだけ入力してください。</p>
+        </details>
+        <!-- 自分のアドレスに届くことを確かめてから始める（始めたあとは、自分のアドレスの変更に使う） -->
+        <form class="member-form" id="twostep-start" novalidate hidden>
+          <div class="member-field">
+            <label for="twostep-email" id="twostep-email-label">あなたのメールアドレス</label>
+            <input class="member-input" id="twostep-email" name="email" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" required>
+          </div>
+          <p class="member-error" id="twostep-start-error" role="alert"></p>
+          <button type="submit" class="member-primary" id="twostep-start-button"><span data-label>確認コードを送る</span></button>
+        </form>
+        <div id="twostep-verify" hidden>
+          <form class="member-form" id="twostep-email-form" novalidate hidden>
+            <div class="member-field">
+              <label for="twostep-email2">あなたのメールアドレス</label>
+              <input class="member-input" id="twostep-email2" name="email" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" required>
+            </div>
+            <p class="member-error" id="twostep-email-error" role="alert"></p>
+            <button type="submit" class="member-primary" id="twostep-email-button"><span data-label>確認コードを送る</span></button>
+          </form>
+          <form class="member-form" id="twostep-code-form" novalidate hidden>
+            <p class="member-lead"><b id="twostep-to"></b> に、6けたの確認コードを送りました。</p>
+            <div class="member-field">
+              <label for="twostep-code">確認コード</label>
+              <input class="member-input is-otp" id="twostep-code" name="one-time-code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="000000" required>
+              <span class="member-field-note">10分間使えます。届かないときは、迷惑メールのフォルダも確かめてください。</span>
+            </div>
+            <p class="member-error" id="twostep-code-error" role="alert"></p>
+            <button type="submit" class="member-primary" id="twostep-code-button"><span data-label>確認する</span></button>
+            <button type="button" class="member-secondary" id="twostep-resend">もう一度送る</button>
+            <button type="button" class="member-link" id="twostep-edit" hidden>メールアドレスを書き直す</button>
+          </form>
+        </div>
+        <div class="member-actions" id="twostep-actions" hidden>
+          <button type="button" class="member-secondary member-small" id="twostep-change">自分のメールアドレスを変える</button>
+          <button type="button" class="member-secondary member-small member-danger" id="twostep-stop"><span data-label>2段階認証を止める</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 会員を招待する -->
     <section class="member-card" aria-labelledby="invite-title">
       <h2 id="invite-title">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>会員を招待する
@@ -70,7 +149,7 @@
       <div id="invite-result"></div>
     </section>
 
-    <!-- 2. 会員一覧 -->
+    <!-- 会員一覧 -->
     <section class="member-card" aria-labelledby="members-title">
       <div class="member-section-head">
         <h2 class="member-section-title" id="members-title" tabindex="-1">
@@ -88,9 +167,9 @@
           <button type="button" class="member-chip" data-filter="disabled" aria-pressed="false">停止中 <b id="count-disabled">0</b></button>
         </div>
         <div class="member-search">
-          <label class="sr-only" for="member-search">名前・IDで探す</label>
+          <label class="sr-only" for="member-search">名前・ID・メールアドレスで探す</label>
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z"/><path d="m20 20-4-4"/></svg>
-          <input class="member-input" id="member-search" type="search" placeholder="名前・IDで探す" autocomplete="off" autocapitalize="none" spellcheck="false">
+          <input class="member-input" id="member-search" type="search" placeholder="名前・ID・メールで探す" autocomplete="off" autocapitalize="none" spellcheck="false">
         </div>
         <p class="member-count" id="member-count" aria-live="polite"></p>
       </div>
@@ -99,7 +178,7 @@
       </ul>
     </section>
 
-    <!-- 3. 発行したリンク -->
+    <!-- 発行したリンク -->
     <section class="member-card" aria-labelledby="links-title">
       <h2 id="links-title">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>発行したリンク
@@ -115,6 +194,14 @@
         </summary>
         <ul class="member-list" id="link-history-list"></ul>
       </details>
+    </section>
+
+    <!-- 管理者のログアウト -->
+    <section class="member-card" aria-labelledby="logout-title">
+      <h2 id="logout-title">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></svg>管理者ログアウト
+      </h2>
+      <button type="button" class="member-secondary member-danger" id="logout-button"><span data-label>管理者ログアウト</span></button>
     </section>
   </main>
 

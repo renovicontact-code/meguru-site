@@ -811,7 +811,7 @@
       }
       wipeLocal()
       deleteCookie()
-      window.location.replace('/login/')
+      window.location.replace(member.role === 'admin' ? '/admin/login/' : '/login/') // 会員ログインと管理者ログインは別の画面
       return true
     })()
     return leaving

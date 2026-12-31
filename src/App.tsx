@@ -434,7 +434,7 @@ function AccountSignedOutNotice({ onClose }: { onClose: () => void }) {
       <span>ログインが切れたため、学びの記録を保存できません。もう一度ログインしてください。</span>
       <span style={{ display: 'inline-flex', flexShrink: 0, alignItems: 'center', gap: 4 }}>
         <a
-          href={`/login/?next=${encodeURIComponent(next)}`}
+          href={`${isAdmin() ? '/admin/login/' : '/login/'}?next=${encodeURIComponent(next)}`}
           style={{ display: 'inline-flex', minHeight: 44, alignItems: 'center', padding: '8px 12px', borderRadius: 3, background: 'var(--gold)', color: 'var(--night)', fontSize: 12, fontWeight: 700, textDecoration: 'none' }}
         >ログインする</a>
         <button type="button" onClick={onClose} aria-label="お知らせを閉じる" style={{ minHeight: 44, padding: '8px 10px', border: 0, background: 'transparent', color: 'var(--light-muted)', cursor: 'pointer' }}>×</button>

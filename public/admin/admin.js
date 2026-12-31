@@ -1,8 +1,10 @@
-// 会員管理の画面（/admin/。管理者だけ。一般の会員は Worker がすみかへ戻す）。
-//   1. 会員を招待する … 招待リンク（1回だけ使える）を作り、本人に送ってもらう
-//   2. 会員一覧 … 種類・状態での絞り込みと検索。各会員の進み具合（account-sync.js が送る要約）と操作
-//      （管理者にする・利用を止める・パスワード再設定リンク・進み具合のリセット・削除）
-//   3. 発行したリンク … まだ使われていないリンクの取り消しと、使い終わったものの記録
+// 会員管理の画面（/admin/。管理者ログイン（/admin/login/）で入った人だけ。それ以外の人は Worker が管理者ログインへ案内する）。
+//   ・登録とログイン … 会員登録ページの受付、メールの2段階認証（自分のアドレスに届くことを確かめてから始める）
+//   ・会員を招待する … 招待リンク（1回だけ使える）を作り、本人に送ってもらう
+//   ・会員一覧 … 種類・状態での絞り込みと検索。各会員の進み具合（account-sync.js が送る要約）と操作
+//      （メールアドレスを直す・管理者にする・利用を止める・パスワード再設定リンク・進み具合のリセット・削除）
+//   ・発行したリンク … まだ使われていないリンクの取り消しと、使い終わったものの記録
+// サイトの会員情報は埋め込まれない（window.MeguruAccount はない）。同じブラウザで一般の会員としてもログインできる。
 // 操作のたびに一覧を読み直す（/api/admin/overview）。画面の文字はすべて textContent で入れる（ui.el）。
 (() => {
   'use strict'
@@ -42,16 +44,18 @@
   const badge = (text, tone) => el('span', { className: `member-badge${tone ? ` is-${tone}` : ''}` }, text)
   const count = (value) => (Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0)
   const today = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}` }
+  // ログインの画面（種類ごとに別）
+  const door = (role) => (role === 'admin' ? '/admin/login/' : '/login/')
   const fold = (value) => String(value || '').normalize('NFKC').toLowerCase()
 
   // ─── 失敗の扱い ───
 
   function handleError(error) {
     if (error.status === 401) {
-      window.location.replace(`/login/?next=${encodeURIComponent('/admin/')}`)
+      window.location.replace('/admin/login/')
       return
     }
-    if (error.status === 403) $('page-error').textContent = `${error.message}（すみかへ戻ってください）`
+    if (error.status === 403) $('page-error').textContent = error.message
     ui.toast(error.message, 'error')
   }
 
@@ -255,10 +259,39 @@
     return el('span', { className: 'member-joined' }, input, button)
   }
 
-  function accountBlock(member) {
+  // メールアドレス。本人が確認コードを受け取れないとき（書き間違いなど）は、ここで直す
+  function emailField(member, me) {
+    if (member.id === me.id) return member.email || '―'
+    const input = el('input', { type: 'email', className: 'member-input member-email', value: member.email || '', placeholder: '未登録', maxlength: '200', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': `${member.name}さんのメールアドレス` })
+    const button = el('button', { type: 'button', className: 'member-secondary member-small', 'data-key': `${member.id}:email`, disabled: true }, el('span', { 'data-label': true }, '保存'))
+    const typed = () => auth.normalizeEmail(input.value)
+    input.addEventListener('input', () => { button.disabled = typed() === (member.email || '') })
+    button.addEventListener('click', () => {
+      const email = typed()
+      const problem = email ? auth.emailProblem(email) : ''
+      if (problem) { ui.toast(problem, 'error'); input.focus(); return }
+      void act(button, {
+        busy: '保存しています…',
+        request: () => auth.api(memberPath(member), { method: 'PATCH', body: { email } }),
+        success: email ? `${member.name}さんのメールアドレスを保存しました。` : `${member.name}さんのメールアドレスを消しました。`,
+      })
+    })
+    return el('span', { className: 'member-joined' }, input, button)
+  }
+
+  // どこから登録したか
+  function routeText(member) {
+    if (member.via === 'self') return '（会員登録ページから）'
+    if (member.createdBy) return `（${member.createdBy}さんの招待）`
+    return member.via === 'setup' ? '（最初の管理者）' : ''
+  }
+
+  function accountBlock(member, me) {
     return block('アカウント', kv([
+      ['メールアドレス', emailField(member, me)],
+      ['メールの確認', member.emailVerified ? '確認済み' : member.email ? 'まだ（確認コードでログインすると、確認済みになります）' : 'まだ'],
       ['入会日', joinedField(member)],
-      ['登録日', `${ui.day(member.createdAt, true)}${member.createdBy ? `（${member.createdBy}さんの招待）` : ''}`],
+      ['登録日', `${ui.day(member.createdAt, true)}${routeText(member)}`],
       ['最終ログイン', member.lastLoginAt ? `${ui.dayTime(member.lastLoginAt)}（${ui.relative(member.lastLoginAt)}）` : '―'],
       ['ログイン中の端末', `${count(member.sessionCount)}台`],
       ['最終同期', member.summaryAt ? `${ui.dayTime(member.summaryAt)}（${ui.relative(member.summaryAt)}）` : 'まだ'],
@@ -341,8 +374,8 @@
     const toAdmin = member.role !== 'admin'
     return act(button, {
       confirm: toAdmin
-        ? { title: `${member.name}さんを管理者にしますか？`, message: '会員管理（招待・利用停止・削除など）と全体管理（動画や学びのページの編集）を使えるようになります。', confirmLabel: '管理者にする' }
-        : { title: `${member.name}さんを一般にしますか？`, message: '会員管理と全体管理は使えなくなります。学習の記録はそのまま残ります。', confirmLabel: '一般にする' },
+        ? { title: `${member.name}さんを管理者にしますか？`, message: '会員管理（招待・利用停止・削除など）と全体管理（動画や学びのページの編集）を使えるようになります。ログイン中の端末はログアウトされ、次からは管理者ログインの画面から入ります。', confirmLabel: '管理者にする' }
+        : { title: `${member.name}さんを一般にしますか？`, message: '会員管理と全体管理は使えなくなります。ログイン中の端末はログアウトされ、次からは会員ログインの画面から入ります。学習の記録はそのまま残ります。', confirmLabel: '一般にする' },
       busy: '変更しています…',
       request: () => auth.api(memberPath(member), { method: 'PATCH', body: { role: toAdmin ? 'admin' : 'member' } }),
       success: `${member.name}さんを${toAdmin ? '管理者' : '一般'}にしました。`,
@@ -374,7 +407,7 @@
         state.open.add(member.id)
         state.resetLinks.set(member.id, {
           code: result.code,
-          url: `${window.location.origin}/login/?reset=${encodeURIComponent(result.code)}`,
+          url: `${window.location.origin}${door(member.role)}?reset=${encodeURIComponent(result.code)}`,
           expiresAt: result.expiresAt,
         })
       },
@@ -445,7 +478,7 @@
       urlInput,
       el('div', { className: 'member-code-actions' }, copyButton, shareButton),
       el('div', {},
-        el('p', { className: 'member-code-label' }, 'コード（リンクを開けないときは、ログイン画面の「招待・再設定のコードをお持ちの方」に入力します）'),
+        el('p', { className: 'member-code-label' }, `コード（リンクを開けないときは、${options.admin ? '管理者ログイン' : 'ログイン'}の画面の「招待・再設定のコードをお持ちの方」に入力します）`),
         el('p', { className: 'member-code-value' }, options.code)),
       el('p', { className: 'member-hint' }, options.note))
   }
@@ -464,6 +497,7 @@
     return block('操作',
       reset ? linkBox({
         heading: `${member.name}さんのパスワード再設定リンク`,
+        admin: member.role === 'admin',
         url: reset.url,
         code: reset.code,
         shareText: `${member.name}さん、めぐるマネーサロンのパスワード再設定リンクです。開いて新しいパスワードを決めてください。`,
@@ -483,7 +517,7 @@
       warning,
       summary ? [storyBlock(summary), echoBlock(summary, now), videoBlock(summary), pagesBlock(summary), habitBlock(summary)]
         : el('p', { className: 'member-nodata' }, '進み具合はまだ届いていません。この会員がサイトを使うと、自動で届きます。'),
-      accountBlock(member),
+      accountBlock(member, me),
       keysBlock(member),
       opsBlock(member, me))
   }
@@ -520,6 +554,7 @@
             disabled ? badge('停止中', 'off') : badge('利用中', 'muted')),
           el('p', { className: 'member-person-meta' },
             el('span', { className: 'member-id' }, `ID: ${member.loginId}`),
+            member.email ? el('span', { className: 'member-id' }, member.email) : null,
             el('span', {}, activity)))),
       summary ? statTiles(summary, now) : el('p', { className: 'member-nodata' }, '進み具合はまだ届いていません'),
       toggle,
@@ -569,7 +604,7 @@
     if (state.filter === 'member' && member.role !== 'member') return false
     if (state.filter === 'disabled' && member.status !== 'disabled') return false
     const query = fold(state.query).trim()
-    return !query || fold(member.name).includes(query) || fold(member.loginId).includes(query)
+    return !query || [member.name, member.loginId, member.email].some((value) => fold(value).includes(query))
   }
 
   function render() {
@@ -595,11 +630,13 @@
     const shown = members.filter(matches)
     const list = $('member-list')
     list.removeAttribute('aria-busy')
-    if (!members.length) list.replaceChildren(el('li', { className: 'member-empty' }, '会員はまだいません。上の「会員を招待する」から招待してください。'))
+    if (!members.length) list.replaceChildren(el('li', { className: 'member-empty' }, '会員はまだいません。会員登録ページのアドレスを送るか、「会員を招待する」から招待してください。'))
     else if (!shown.length) list.replaceChildren(el('li', { className: 'member-empty' }, '条件に合う会員はいません。'))
     else list.replaceChildren(...shown.map((member, index) => memberCard(member, me, now, index)))
     $('member-count').textContent = shown.length === members.length ? `${members.length}人` : `${members.length}人中 ${shown.length}人を表示`
     $('summary-note').textContent = `${members.length}人の会員・${ui.dayTime(state.loadedAt)}時点`
+
+    renderEntrance(overview)
 
     const links = Array.isArray(overview.links) ? overview.links : []
     const pending = links.filter((link) => link.state === 'active')
@@ -611,6 +648,149 @@
 
     if (focusKey) restoreFocus(focusKey)
   }
+
+  // ─── 登録とログイン（会員登録ページの受付・メールの2段階認証） ───
+
+  let changingEmail = false // 「自分のメールアドレスを変える」を開いている
+  let verifying = false // 確認コードの入力を待っている
+
+  function setBadge(node, text, tone) {
+    node.textContent = text
+    node.className = `member-badge${tone ? ` is-${tone}` : ''}`
+  }
+
+  function renderEntrance(overview) {
+    const settings = isObject(overview.settings) ? overview.settings : {}
+    const me = overview.me
+    const site = overview.siteMember
+    $('site-member').hidden = !site
+    if (site) {
+      $('site-member').textContent = `このブラウザでは、サイト（すみか・アカウント）は${site.name}さん（${roleLabel(site.role)}）として開きます。管理者として見るときは、「アカウント」の画面で${site.name}さんをログアウトしてください。`
+    }
+
+    setBadge($('signup-state'), settings.signupOpen ? '受付中' : '停止中', settings.signupOpen ? 'ok' : 'muted')
+    $('signup-note').textContent = settings.signupOpen
+      ? 'このアドレスを開いた人は、だれでも一般の会員として登録できます。登録すると、下の会員一覧に加わります。'
+      : '新しい登録は止まっています。招待リンクからの登録はできます。'
+    $('signup-link').hidden = !settings.signupOpen
+    $('signup-url').value = `${window.location.origin}/register/`
+    const toggle = $('signup-toggle')
+    toggle.disabled = false
+    toggle.querySelector('[data-label]').textContent = settings.signupOpen ? '受付を止める' : '受付を始める'
+
+    const on = settings.twoStep === true
+    setBadge($('twostep-state'), on ? '使用中' : settings.mailReady ? '停止中' : '準備中', on ? 'ok' : 'muted')
+    $('twostep-note').textContent = on
+      ? `会員ログインでも管理者ログインでも、パスワードのあとに、メールで届く6けたの確認コードを入力します。あなたのアドレス：${me.email || '未登録'}`
+      : settings.mailReady
+        ? 'まず、あなたのアドレスに確認コードが届くことを確かめます。コードを入力すると、会員ログイン・管理者ログイン・会員登録のすべてで始まります。'
+        : 'いまは、ログインIDとパスワードだけでログインできます。確認コードを送るための Gmail を設定すると始められます。'
+    $('twostep-guide').hidden = settings.mailReady === true
+    $('twostep-verify').hidden = !verifying
+    $('twostep-start').hidden = verifying || !settings.mailReady || (on && !changingEmail)
+    $('twostep-email-label').textContent = on ? 'あなたの新しいメールアドレス' : 'あなたのメールアドレス'
+    if (!on && !$('twostep-email').value && me.email) $('twostep-email').value = me.email
+    $('twostep-actions').hidden = !on || verifying
+    $('twostep-change').hidden = changingEmail
+  }
+
+  $('signup-copy').addEventListener('click', async () => {
+    const ok = await ui.copyText($('signup-url').value, $('signup-url'))
+    ui.toast(ok ? '会員登録ページのアドレスをコピーしました。' : '自動でコピーできませんでした。アドレスを長押しして、手でコピーしてください。', ok ? undefined : 'error')
+  })
+
+  $('signup-toggle').addEventListener('click', (event) => {
+    const open = !(state.overview && state.overview.settings.signupOpen)
+    void act(event.currentTarget, {
+      confirm: open
+        ? { title: '会員登録の受付を始めますか？', message: '登録ページのアドレスを知っている人は、だれでも一般の会員になれます。', confirmLabel: '受付を始める' }
+        : null,
+      busy: '変更しています…',
+      request: () => auth.api('/api/admin/signup', { method: 'PUT', body: { open } }),
+      success: open ? '会員登録の受付を始めました。' : '会員登録の受付を止めました。',
+    })
+  })
+
+  const codeStep = ui.codeStep({
+    emailForm: $('twostep-email-form'), emailInput: $('twostep-email2'), emailError: $('twostep-email-error'), emailButton: $('twostep-email-button'),
+    codeForm: $('twostep-code-form'), codeInput: $('twostep-code'), codeError: $('twostep-code-error'), codeButton: $('twostep-code-button'),
+    to: $('twostep-to'), resend: $('twostep-resend'), edit: $('twostep-edit'),
+  }, {
+    async verify(id, code, busy) {
+      const wasOn = state.overview.settings.twoStep
+      await auth.api('/api/admin/two-step/confirm', { body: { id, code } })
+      busy.done()
+      endVerify()
+      await load()
+      ui.toast(wasOn ? 'あなたのメールアドレスを変えました。' : 'メールの2段階認証を始めました。')
+    },
+    gone(error) {
+      endVerify()
+      render()
+      ui.toast(error.message, 'error')
+    },
+  })
+
+  function endVerify() {
+    codeStep.stop()
+    verifying = false
+    changingEmail = false
+    $('twostep-email').value = ''
+  }
+
+  $('twostep-start').addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const input = $('twostep-email')
+    const errorNode = $('twostep-start-error')
+    errorNode.textContent = ''
+    const email = auth.normalizeEmail(input.value)
+    input.value = email
+    const problem = auth.emailProblem(email)
+    if (problem) return ui.invalid(input, errorNode, problem)
+    const busy = ui.busy($('twostep-start-button'), '送っています…', form)
+    try {
+      const reply = await auth.api('/api/admin/two-step', { body: { email } })
+      busy.done()
+      verifying = true
+      $('twostep-email2').value = email
+      render()
+      codeStep.show(reply)
+    } catch (error) {
+      busy.done()
+      if (error.status === 401 || error.status === 403) handleError(error)
+      else errorNode.textContent = error.message
+    }
+  })
+
+  $('twostep-change').addEventListener('click', () => {
+    changingEmail = true
+    render()
+    $('twostep-email').focus()
+  })
+
+  $('twostep-stop').addEventListener('click', (event) => {
+    void act(event.currentTarget, {
+      confirm: { title: 'メールの2段階認証を止めますか？', message: '会員ログインも管理者ログインも、ログインIDとパスワードだけで入れるようになります。', confirmLabel: '止める', danger: true },
+      busy: '止めています…',
+      request: () => auth.api('/api/admin/two-step', { method: 'DELETE' }),
+      after: () => { changingEmail = false },
+      success: 'メールの2段階認証を止めました。',
+    })
+  })
+
+  // ─── 管理者ログアウト（一般の会員としてのログインは残る） ───
+
+  $('logout-button').addEventListener('click', async (event) => {
+    const busy = ui.busy(event.currentTarget, 'ログアウトしています…')
+    try {
+      await auth.api('/api/auth/logout', { body: { realm: 'admin' } })
+      window.location.replace('/admin/login/')
+    } catch (error) {
+      busy.done()
+      ui.toast(error.message, 'error')
+    }
+  })
 
   function load() {
     if (state.loading) return state.loading
@@ -652,9 +832,10 @@
     try {
       const result = await auth.api('/api/admin/invites', { body: { name, role, days } })
       busy.done()
-      const url = `${window.location.origin}/login/?invite=${encodeURIComponent(result.code)}`
+      const url = `${window.location.origin}${door(role)}?invite=${encodeURIComponent(result.code)}`
       const box = linkBox({
         heading: `${name}さんへの招待リンク（${roleLabel(role)}）`,
+        admin: role === 'admin',
         url,
         code: result.code,
         shareText: `${name}さん、めぐるマネーサロンへの招待リンクです。開いてログインIDとパスワードを決めてください。`,
@@ -692,7 +873,7 @@
   })
   // ほかのタブやアプリから戻ってきたとき、少し時間がたっていれば読み直す
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && Date.now() - state.loadedAt > 30 * 1000) void load()
+    if (document.visibilityState === 'visible' && Date.now() - state.loadedAt > 5 * 1000) void load()
   })
 
   void load()

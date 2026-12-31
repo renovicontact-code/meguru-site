@@ -2,6 +2,9 @@
 //
 // 1. サイト全体を、ログインした会員だけが見られるようにする
 //    ・ページ・スクリプト・動画と音声は、ログイン中の会員にだけ返す。ログインしていない人のページは /login/ へ案内する。
+//    ・会員登録（/register/）・会員ログイン（/login/）・管理者ログイン（/admin/login/）は、だれでも開ける。
+//    ・会員管理（/admin/）と管理の API は、管理者ログインで入った人だけ。クッキーも会員ログインとは別
+//      （同じブラウザで、管理者として会員管理を開いたまま、一般の会員としてサイトを見られる）。
 //    ・画像・CSS・フォントは wrangler.jsonc の assets.run_worker_first で Worker を通さず直接配信する（無料・無制限）。
 //    ・会員の記録は Durable Object「AccountHub」（worker/accounts.js）にある。1 回の HTTP リクエストで呼ぶのは 1 回だけ
 //      （無料プランは DO の呼び出しが 1 日 10 万回まで）。スクリプトなどの確認結果は、この Worker の中で 60 秒覚えておく。
@@ -9,7 +12,8 @@
 //      端末側の public/meguru/account-sync.js が、ページのスクリプトより先に localStorage へ反映する。
 //    ・本番（最上位の設定）にはまだ AccountHub がない。そのあいだは会員向けのページに「準備中」（503）を返す。
 //
-// 2. 会員の API（/api/auth/・/api/account・/api/sync・/api/admin/）。下の handleApi を参照
+// 2. 会員の API（/api/auth/・/api/account・/api/sync・/api/admin/）。下の handleApi を参照。
+//    メールの確認コードは、DO が作って覚え、ここから送る（worker/mail.js。接続を待つあいだ DO を動かしたままにしない）
 //
 // 3. 動画・音声ファイルの「部分読み込み（Range リクエスト）」に 206 で応える
 //    Cloudflare の静的アセット配信は Range に対応しておらず、常に 200 でファイル全体を返す。
@@ -18,6 +22,7 @@
 //
 // 4. /api/push/ は通知（worker/notify.js）の窓口。朝と夜の通知は Cron（scheduled）から送る。
 
+import { codeMail, sendMail } from './mail.js'
 import { handlePushApi, sendScheduledEcho } from './notify.js'
 import {
   SYNC_VERSION, TOKEN_PATTERN, deviceLabel, formatLinkCode, hashLinkCode, hashSessionToken, newLinkCode, parseStoreError,
@@ -26,7 +31,8 @@ import {
 export { NotifyHub } from './notify.js'
 export { AccountHub } from './accounts.js'
 
-const SESSION_COOKIE = '__Host-meguru_session'
+const SESSION_COOKIE = '__Host-meguru_session' // 会員ログイン
+const ADMIN_COOKIE = '__Host-meguru_admin' // 管理者ログイン
 const SYNC_COOKIE = '__Host-meguru_sync'
 const SESSION_MAX_AGE = 60 * 24 * 60 * 60 // クッキーも 60 日（サーバー側の有効期限は、使うたびに延びる）
 const AUTH_CACHE_TTL = 60 * 1000
@@ -39,6 +45,12 @@ const RANGE_PATTERN = /^bytes=(\d*)-(\d*)$/
 const MEDIA_PATTERN = /\.(mp4|webm|mp3)$/i
 const MEMBER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 const PUBLIC_FILES = new Set(['/sw.js', '/manifest.webmanifest'])
+// だれでも開けるページ（登録・ログイン）と、その部品
+const ENTRANCES = [
+  { path: '/login', realm: 'member', home: '/' },
+  { path: '/register', realm: 'member', home: '/' },
+  { path: '/admin/login', realm: 'admin', home: '/admin/' },
+]
 const VIDEO_SITE_DATA = '/meguru/video-site-data.js'
 
 const MESSAGES = {
@@ -46,6 +58,10 @@ const MESSAGES = {
   serverError: 'サーバーで問題が起きました。時間をおいてもう一度お試しください。',
   loginRequired: 'ログインが必要です。もう一度ログインしてください。',
   adminOnly: '管理者だけが使える機能です。',
+  adminLoginRequired: '管理者ログインが必要です。管理者ログインの画面から、もう一度入ってください。',
+  mailFailed: '確認コードのメールを送れませんでした。時間をおいて「もう一度送る」を押してください。',
+  mailAddress: 'このメールアドレスには送れませんでした。書き間違いがないか確かめてください。',
+  mailSetting: '送信用のメールにログインできませんでした。Cloudflare の MAIL_USER（Gmail のアドレス）と MAIL_PASSWORD（アプリ パスワード）を確かめてください。',
   badFormat: '送信の形式が正しくありません。',
   tooLarge: '送信の内容が大きすぎます。',
   otherSite: 'このサイトの画面から操作してください。',
@@ -65,7 +81,8 @@ export default {
     const url = new URL(request.url)
     try {
       if (url.pathname.startsWith('/api/')) return await handleApi(request, env, url)
-      if (url.pathname === '/login' || url.pathname.startsWith('/login/')) return await serveLogin(request, env, url)
+      const entrance = ENTRANCES.find(({ path }) => url.pathname === path || url.pathname.startsWith(`${path}/`))
+      if (entrance) return await serveEntrance(request, env, url, entrance)
       if (PUBLIC_FILES.has(url.pathname)) return finish(await env.ASSETS.fetch(request), request)
       if (!env.ACCOUNTS) return notReady(request)
       return await serveGated(request, env, url)
@@ -93,10 +110,17 @@ function readCookie(request, name) {
   return ''
 }
 
-function sessionToken(request) {
-  const token = readCookie(request, SESSION_COOKIE)
+function cookieToken(request, name) {
+  const token = readCookie(request, name)
   return TOKEN_PATTERN.test(token) ? token : ''
 }
+const memberToken = (request) => cookieToken(request, SESSION_COOKIE)
+const adminToken = (request) => cookieToken(request, ADMIN_COOKIE)
+// サイト（すみか・学び・アカウント）で使うログイン。会員ログインがあればそれ、なければ管理者ログイン
+const siteToken = (request) => memberToken(request) || adminToken(request)
+// 管理（会員管理・全体管理の保存）で使うログイン。ログインを分ける前からの管理者は会員用のクッキーに入っているので、それも見る
+// （管理者かどうかは DO が確かめる。一般の会員のログインでは通らない）
+const manageToken = (request) => adminToken(request) || memberToken(request)
 
 // 端末が持っている記録の版（account-sync.js が書く __Host-meguru_sync=<会員ID>.<記録の版>.<内容の版>.<種類>）
 function readSyncCookie(request) {
@@ -160,11 +184,12 @@ function safeNext(value) {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return ''
   // 制御文字・空白・バックスラッシュ・ASCII 以外を含むものは使わない（ブラウザが別の URL に読み替えるおそれがある）
   if (!/^[\x21-\x7e]+$/.test(value) || value.includes('\\')) return ''
-  if (/^\/login(?:[/?#]|$)/i.test(value)) return ''
+  if (/^\/(?:login|register|admin\/login)(?:[/?#]|$)/i.test(value)) return ''
   return value.slice(0, 1000)
 }
 
-const loginUrl = (url) => `/login/?next=${encodeURIComponent(url.pathname + url.search)}`
+// ログインの画面。管理のページと、管理者ログインで見ていた人は、管理者の入口へ
+const loginUrl = (url, admin = isAdminPath(url.pathname)) => `${admin ? '/admin/login/' : '/login/'}?next=${encodeURIComponent(url.pathname + url.search)}`
 
 function redirect(location, cookies = []) {
   const response = new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store' } })
@@ -172,14 +197,15 @@ function redirect(location, cookies = []) {
   return response
 }
 
-const sessionCookie = (token) => `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`
-const clearedSessionCookie = () => `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
+const tokenCookie = (name, token) => `${name}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`
+const clearedCookie = (name) => `${name}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
+// ログインできたときのクッキー（管理者は管理者用、一般の会員は会員用）
+const signedInCookie = (result) => tokenCookie(result.member.role === 'admin' ? ADMIN_COOKIE : SESSION_COOKIE, result.token)
 const clearedSyncCookie = () => `${SYNC_COOKIE}=; Path=/; Secure; SameSite=Lax; Max-Age=0`
 
 // ログインしていない人：ページならログイン画面へ。スクリプトや動画なら 401
 function unauthorized(request, url) {
   if (isPageRequest(request)) return finish(redirect(loginUrl(url)), request)
-  if (url.pathname.startsWith('/api/')) return finish(json({ error: MESSAGES.loginRequired }, 401), request)
   return finish(textResponse('ログインが必要です。', 401), request)
 }
 
@@ -201,20 +227,23 @@ function messagePage(request, status, title, detail) {
 
 // ─── ファイルの配信 ───
 
-// ログイン画面（/login/ 以下は誰でも見られる）。ログイン済みの人は、招待・再設定・初期設定のとき以外は元のページへ戻す
-async function serveLogin(request, env, url) {
-  const isPage = url.pathname === '/login/' || url.pathname === '/login/index.html'
-  const cookies = []
-  if (isPage && env.ACCOUNTS && request.method === 'GET' && !['invite', 'reset', 'setup'].some((name) => url.searchParams.has(name))) {
-    const token = sessionToken(request)
-    if (token) {
+// 登録・ログインの画面（だれでも見られる）。ログインの画面は、もうその入口で入っている人なら、招待・再設定・初期設定のとき以外は
+// 元のページへ戻す（会員の入口では会員ログイン、管理者の入口では管理者ログインだけを見る）
+async function serveEntrance(request, env, url, { path, realm, home }) {
+  const isPage = url.pathname === `${path}/` || url.pathname === `${path}/index.html`
+  let cookies = []
+  if (isPage && env.ACCOUNTS && request.method === 'GET') {
+    const [member, admin] = [memberToken(request), adminToken(request)]
+    if (member || admin) {
       try {
-        await accounts(env).auth(await hashSessionToken(token), Date.now())
-        return finish(redirect(safeNext(url.searchParams.get('next')) || '/'), request)
+        const status = await accounts(env).status(member ? await hashSessionToken(member) : null, admin ? await hashSessionToken(admin) : null, Date.now())
+        // 登録・ログインで会員用のクッキーが置きかわる前に、ログインを分ける前からの管理者を管理者用のクッキーへ移しておく
+        if (member && !status.member) cookies = !admin && status.admin ? movedAdminCookies(request, status.admin, member) : [clearedCookie(SESSION_COOKIE)]
+        if (admin && !status.admin) cookies.push(clearedCookie(ADMIN_COOKIE))
+        const linked = ['invite', 'reset', 'setup'].some((name) => url.searchParams.has(name))
+        if (status[realm] && !linked && path !== '/register') return finish(redirect(safeNext(url.searchParams.get('next')) || home, cookies), request)
       } catch (error) {
-        // 切れたログインのクッキーは消しておく。DO の不調などのときも、ログイン画面はそのまま見せる
-        if (parseStoreError(error)?.status === 401) cookies.push(clearedSessionCookie())
-        else console.error(error)
+        console.error(error) // DO の不調などのときも、ログイン画面はそのまま見せる
       }
     }
   }
@@ -225,28 +254,78 @@ async function serveLogin(request, env, url) {
     response.headers.set('X-Frame-Options', 'DENY')
     response.headers.delete('ETag')
   }
-  for (const cookie of cookies) response.headers.append('Set-Cookie', cookie)
-  return finish(response, request)
+  return finish(withCookies(response, cookies), request)
 }
 
 async function serveGated(request, env, url) {
-  const token = sessionToken(request)
+  const manage = isAdminPath(url.pathname)
+  const token = manage ? manageToken(request) : siteToken(request)
   if (!token) return unauthorized(request, url)
   const tokenHash = await hashSessionToken(token)
   if (url.pathname === SHARED_BOOKS) return serveSharedBooks(request, env, url, tokenHash)
-  if (isPageRequest(request) && !MEDIA_PATTERN.test(url.pathname)) return servePage(request, env, url, tokenHash)
+  if (isPageRequest(request) && !MEDIA_PATTERN.test(url.pathname)) {
+    return manage ? serveAdminPage(request, env, url, token, tokenHash) : servePage(request, env, url, token, tokenHash)
+  }
   const member = await cachedMember(env, tokenHash)
   if (!member) return unauthorized(request, url)
   return serveFile(request, env, url, member)
 }
 
-// ページ（HTML）。毎回 DO でログインを確かめ（利用停止がすぐ効くように）、会員の情報と記録を埋め込む
-async function servePage(request, env, url, tokenHash) {
-  // ページは毎回まるごと返す（304 にしない）ので、ブラウザの If-None-Match などは静的アセットに渡さない
+// ログインを分ける前からの管理者のログイン（会員用のクッキーに入っている）を、管理者用のクッキーへ移す。
+// 移しておけば、同じブラウザで一般の会員としてログインしても、管理者のログインは残る
+function movedAdminCookies(request, member, token) {
+  if (member.role !== 'admin' || token !== memberToken(request)) return []
+  return [clearedCookie(SESSION_COOKIE), ...(adminToken(request) ? [] : [tokenCookie(ADMIN_COOKIE, token)])]
+}
+
+// 静的アセットのページ（HTML）。毎回まるごと返す（304 にしない）ので、ブラウザの If-None-Match などは渡さない
+async function fetchPage(request, env) {
   const headers = new Headers(request.headers)
   headers.delete('If-None-Match')
   headers.delete('If-Modified-Since')
-  const asset = await env.ASSETS.fetch(new Request(request.url, { method: 'GET', headers, redirect: 'manual' }))
+  return env.ASSETS.fetch(new Request(request.url, { method: 'GET', headers, redirect: 'manual' }))
+}
+
+// 会員管理（/admin/）。管理者ログインの人だけ。学習の記録は埋め込まない
+// （同じブラウザで一般の会員としてもログインしているとき、端末にあるその会員の記録を書きかえないように）
+async function serveAdminPage(request, env, url, token, tokenHash) {
+  const asset = await fetchPage(request, env)
+  let result
+  try {
+    result = await accounts(env).adminPage(tokenHash, Date.now())
+  } catch (error) {
+    await asset.body?.cancel()
+    const status = parseStoreError(error)?.status
+    if (status !== 401 && status !== 403) throw error
+    authCache.delete(tokenHash)
+    // 切れた管理者ログインのクッキーは消す。一般の会員のログイン（403）はそのままにして、管理者ログインへ案内する
+    return finish(redirect(loginUrl(url), status === 401 && adminToken(request) ? [clearedCookie(ADMIN_COOKIE)] : []), request)
+  }
+  rememberMember(tokenHash, result.member)
+  if (asset.status !== 200 || !isHtml(asset)) {
+    await asset.body?.cancel()
+    return serveFile(request, env, url, result.member)
+  }
+  const response = new Response(asset.body, asset)
+  response.headers.set('Cache-Control', 'no-store')
+  response.headers.set('X-Frame-Options', 'DENY')
+  response.headers.delete('ETag')
+  response.headers.delete('Last-Modified')
+  withCookies(response, movedAdminCookies(request, result.member, token))
+  // 全体管理で保存した動画一覧（課題の名前の表示に使う）を、版ごとの URL にする
+  return finish(withVideoSiteRev(new HTMLRewriter(), result.videoSiteRev).transform(response), request)
+}
+
+// 全体管理で保存した動画一覧は、版ごとの URL にする（ページを開くたびに確かめに来ない）
+function withVideoSiteRev(rewriter, rev) {
+  if (!Number.isSafeInteger(rev)) return rewriter
+  const src = `${VIDEO_SITE_DATA}?rev=${rev}`
+  return rewriter.on('script[src*="video-site-data.js"]', { element(element) { element.setAttribute('src', src) } })
+}
+
+// ページ（HTML）。毎回 DO でログインを確かめ（利用停止がすぐ効くように）、会員の情報と記録を埋め込む
+async function servePage(request, env, url, token, tokenHash) {
+  const asset = await fetchPage(request, env)
 
   if (asset.status !== 200 || !isHtml(asset)) {
     // HTML 以外（404・フォルダへの転送・スクリプトを直接開いた場合など）は、ふつうのファイルと同じ確認と配信にする
@@ -263,16 +342,14 @@ async function servePage(request, env, url, tokenHash) {
     await asset.body?.cancel()
     if (parseStoreError(error)?.status === 401) {
       authCache.delete(tokenHash)
-      return finish(redirect(loginUrl(url), [clearedSessionCookie()]), request)
+      // 会員ログインが切れていても、管理者ログインが残っていれば、そちらで同じページを開き直す
+      const asMember = token === memberToken(request)
+      const location = asMember && adminToken(request) ? url.pathname + url.search : loginUrl(url, !asMember)
+      return finish(redirect(location, [clearedCookie(asMember ? SESSION_COOKIE : ADMIN_COOKIE)]), request)
     }
     throw error
   }
   rememberMember(tokenHash, boot.member)
-  // 会員管理（/admin/）は管理者だけ。一般の会員は、すみか（トップ）へ
-  if (isAdminPath(url.pathname) && boot.member.role !== 'admin') {
-    await asset.body?.cancel()
-    return finish(redirect('/'), request)
-  }
 
   // 全員共通の学びのページは、版ごとの URL の別のスクリプトにする（ブラウザが覚えておくので、版が変わったときだけ届く）。
   // account-sync.js のすぐあと・ページのスクリプトより前に読み込まれ、学びの書に入れる
@@ -293,6 +370,7 @@ async function servePage(request, env, url, tokenHash) {
   response.headers.delete('Content-Length')
   response.headers.delete('ETag')
   response.headers.delete('Last-Modified')
+  withCookies(response, movedAdminCookies(request, boot.member, token))
   // 会員の記録とスクリプトは、ロード画面（<head> のはじめの meguru-site-loader-boot）のすぐあとに入れる。
   // 先にロード画面（ことばも）が出て、記録やスクリプトを読むあいだも見えている。ページのほかのスクリプトよりは前。
   // ロード画面のないページは、<head> のはじめ（<meta charset> のあと）に入れる
@@ -305,15 +383,10 @@ async function servePage(request, env, url, tokenHash) {
       else element.before(injected, { html: true })
     },
   }
-  let rewriter = new HTMLRewriter()
+  const rewriter = new HTMLRewriter()
     .on('head > *', place)
     .on('head', { element(element) { element.onEndTag((end) => { if (!placed) { placed = true; end.before(injected, { html: true }) } }) } })
-  // 全体管理で保存した動画一覧も、版ごとの URL にする（ページを開くたびに確かめに来ない）
-  if (Number.isSafeInteger(boot.videoSiteRev)) {
-    const src = `${VIDEO_SITE_DATA}?rev=${boot.videoSiteRev}`
-    rewriter = rewriter.on('script[src*="video-site-data.js"]', { element(element) { element.setAttribute('src', src) } })
-  }
-  return finish(rewriter.transform(response), request)
+  return finish(withVideoSiteRev(rewriter, boot.videoSiteRev).transform(response), request)
 }
 
 // 全員共通の学びのページ（管理者には下書きを含む一覧）。account-sync.js の MeguruAccount.receiveBooks に渡すスクリプト。
@@ -595,6 +668,8 @@ async function readJson(request, limit = SMALL_BODY) {
 
 // 文字列でない値・長すぎる値は空にする（DO の側で「入力してください」などと答える）
 const text = (value, max = 1000) => (typeof value === 'string' && value.length <= max ? value : '')
+// 登録の入力（会員登録・招待・初期設定に共通）
+const newMember = (body) => ({ name: text(body.name), loginId: text(body.loginId, 200), email: text(body.email, 300), key: text(body.key, 100) })
 const clientIp = (request) => request.headers.get('CF-Connecting-IP') || 'local'
 const setupCode = (env) => (typeof env.ADMIN_SETUP_CODE === 'string' ? env.ADMIN_SETUP_CODE.trim() : '')
 
@@ -608,10 +683,31 @@ async function sameSecret(a, b) {
   return crypto.subtle.timingSafeEqual(left, right)
 }
 
-async function requireTokenHash(request) {
-  const token = sessionToken(request)
-  if (!token) throw new ApiError(MESSAGES.loginRequired, 401)
+// 管理の API は管理者ログイン、それ以外はサイトで使っているログイン
+async function requireTokenHash(request, manage) {
+  const token = manage ? manageToken(request) : siteToken(request)
+  if (!token) throw new ApiError(manage ? MESSAGES.adminLoginRequired : MESSAGES.loginRequired, 401)
   return hashSessionToken(token)
+}
+
+// DO が作った確認コードを、メールで送る（mail は画面に返さない）。送れなかったら、画面に出すことばを返す
+async function deliverCode(env, mail) {
+  if (!mail) return ''
+  try {
+    await sendMail(env, codeMail(mail))
+    return ''
+  } catch (error) {
+    // 宛先・コード・パスワードは記録に残さない
+    console.error('確認コードのメールを送れませんでした:', error.reason, error.message)
+    if (error.reason === 'address') return MESSAGES.mailAddress
+    return error.reason === 'auth' && mail.realm === 'admin' ? MESSAGES.mailSetting : MESSAGES.mailFailed
+  }
+}
+
+// ログイン・登録の返事。確認コードを待つときは、画面用の控え（verify）だけを返す。ログインできたらクッキーを付ける
+async function signInReply(env, result) {
+  if (result.verify) return json({ verify: result.verify, mailError: await deliverCode(env, result.mail) })
+  return signInOut(json({ member: result.member }), [signedInCookie(result)])
 }
 
 async function handleApi(request, env, url) {
@@ -620,7 +716,7 @@ async function handleApi(request, env, url) {
     if (url.pathname.startsWith('/api/push/')) {
       // 通知の窓口は、会員だけ（確認は覚えている結果でよい）。本番で会員機能がまだないあいだは、これまでどおり
       if (env.ACCOUNTS) {
-        const token = sessionToken(request)
+        const token = siteToken(request)
         if (!token || !await cachedMember(env, await hashSessionToken(token))) throw new ApiError(MESSAGES.loginRequired, 401)
       }
       return finish(await handlePushApi(request, env), request)
@@ -653,21 +749,31 @@ async function routeApi(request, env, url) {
   // ── ログイン・登録（ログインしていなくても使える） ──
 
   if (path === '/api/auth/session' && method === 'GET') {
-    const token = sessionToken(request)
-    const status = await stub.status(token ? await hashSessionToken(token) : null, now)
+    const [member, admin] = [memberToken(request), adminToken(request)]
+    const status = await stub.status(member ? await hashSessionToken(member) : null, admin ? await hashSessionToken(admin) : null, now)
     const configured = setupCode(env).length >= 8
     return json({
       member: status.member,
+      admin: status.admin,
       hasAdmin: status.hasAdmin,
+      signupOpen: status.signupOpen,
+      twoStep: status.twoStep,
       setupAvailable: configured && !status.hasAdmin,
       setupConfigured: configured,
     })
   }
 
+  // realm … 'member'（会員ログイン）か 'admin'（管理者ログイン）。入口の違う ID ではログインできない
   if (path === '/api/auth/login' && method === 'POST') {
     const body = await readJson(request)
-    const result = await stub.login(text(body.loginId, 200), text(body.key, 100), ip, ua, now)
-    return signInOut(json({ member: result.member }), [sessionCookie(result.token)])
+    return signInReply(env, await stub.login(text(body.loginId, 200), text(body.key, 100), body.realm === 'admin' ? 'admin' : 'member', ip, ua, now))
+  }
+
+  if (path === '/api/auth/register' && method === 'POST') {
+    const body = await readJson(request)
+    // 画面には見えない欄。自動で書き込むプログラムは埋めてくる
+    if (text(body.website) !== '') throw new ApiError(MESSAGES.badFormat)
+    return signInReply(env, await stub.register(newMember(body), ip, ua, now))
   }
 
   if (path === '/api/auth/setup' && method === 'POST') {
@@ -676,8 +782,7 @@ async function routeApi(request, env, url) {
     if (expected.length < 8) throw new ApiError('初期設定コードがまだ設定されていません。Cloudflare の管理画面で ADMIN_SETUP_CODE を設定してください。', 403)
     // 照合の結果だけを DO に渡す。DO は、失敗が続いた接続元かを最初に確かめる（正しいコードでも、止めている間は受け付けない）
     const codeOk = await sameSecret(text(body.setupCode, 1000).trim(), expected)
-    const result = await stub.setupAdmin(codeOk, text(body.name), text(body.loginId, 200), text(body.key, 100), ip, ua, now)
-    return signInOut(json({ member: result.member }), [sessionCookie(result.token)])
+    return signInReply(env, await stub.setupAdmin(codeOk, newMember(body), ip, ua, now))
   }
 
   if (path === '/api/auth/link' && method === 'POST') {
@@ -687,31 +792,45 @@ async function routeApi(request, env, url) {
 
   if (path === '/api/auth/invite' && method === 'POST') {
     const body = await readJson(request)
-    const result = await stub.redeemInvite(
-      await hashLinkCode(text(body.code, 200)), text(body.name), text(body.loginId, 200), text(body.key, 100), ip, ua, now,
-    )
-    return signInOut(json({ member: result.member }), [sessionCookie(result.token)])
+    return signInReply(env, await stub.redeemInvite(await hashLinkCode(text(body.code, 200)), newMember(body), ip, ua, now))
   }
 
   if (path === '/api/auth/reset' && method === 'POST') {
     const body = await readJson(request)
-    const result = await stub.redeemReset(await hashLinkCode(text(body.code, 200)), text(body.key, 100), ip, ua, now)
-    return signInOut(json({ member: result.member }), [sessionCookie(result.token)])
+    return signInReply(env, await stub.redeemReset(await hashLinkCode(text(body.code, 200)), text(body.key, 100), ip, ua, now))
   }
 
+  // 確認コード：送り直す（メールアドレスの登録・書き直しを含む）／入力する
+  if (path === '/api/auth/code/send' && method === 'POST') {
+    const body = await readJson(request)
+    return signInReply(env, await stub.sendChallenge(text(body.id, 100), text(body.email, 300), ip, now))
+  }
+
+  if (path === '/api/auth/code/verify' && method === 'POST') {
+    const body = await readJson(request)
+    return signInReply(env, await stub.verifyChallenge(text(body.id, 100), text(body.code, 40), ip, ua, now))
+  }
+
+  // realm が 'admin' なら管理者ログイン、なければサイトで使っているログインを終える
   if (path === '/api/auth/logout' && method === 'POST') {
-    const token = sessionToken(request)
+    const body = await readJson(request)
+    const token = body.realm === 'admin' ? manageToken(request) : siteToken(request)
+    const cookies = []
     if (token) {
       const tokenHash = await hashSessionToken(token)
       await stub.logout(tokenHash)
       authCache.delete(tokenHash)
+      if (token === memberToken(request)) cookies.push(clearedCookie(SESSION_COOKIE))
+      if (token === adminToken(request)) cookies.push(clearedCookie(ADMIN_COOKIE))
     }
-    return signInOut(json({ ok: true }), [clearedSessionCookie(), clearedSyncCookie()])
+    // 会員としても見ているときは、そちらの記録の控えは残す
+    if (body.realm !== 'admin' || !memberToken(request) || token === memberToken(request)) cookies.push(clearedSyncCookie())
+    return signInOut(json({ ok: true }), cookies)
   }
 
   // ── ここから先は、ログインしている会員だけ（確認は DO の各メソッドの中で行う） ──
 
-  const tokenHash = await requireTokenHash(request)
+  const tokenHash = await requireTokenHash(request, path.startsWith('/api/admin/'))
   const cachedId = authCache.get(tokenHash)?.member.id
 
   if (path === '/api/account' && method === 'GET') return json(await stub.account(tokenHash, now))
@@ -743,7 +862,27 @@ async function routeApi(request, env, url) {
 
   // ── 管理者だけ（確認は DO が行い、一般の会員には 403） ──
 
-  if (path === '/api/admin/overview' && method === 'GET') return json(await stub.adminOverview(tokenHash, now))
+  if (path === '/api/admin/overview' && method === 'GET') {
+    const site = memberToken(request)
+    return json(await stub.adminOverview(tokenHash, site ? await hashSessionToken(site) : null, now))
+  }
+
+  if (path === '/api/admin/signup' && method === 'PUT') {
+    const body = await readJson(request)
+    return json(await stub.adminSetSignup(tokenHash, body.open, now))
+  }
+
+  // メールの 2 段階認証：自分のアドレスにコードを送る → 入力できたら始まる ／ 止める
+  if (path === '/api/admin/two-step' && method === 'POST') {
+    const body = await readJson(request)
+    const result = await stub.adminStartTwoStep(tokenHash, text(body.email, 300), ip, now)
+    return json({ verify: result.verify, mailError: await deliverCode(env, result.mail) })
+  }
+  if (path === '/api/admin/two-step/confirm' && method === 'POST') {
+    const body = await readJson(request)
+    return json(await stub.adminConfirmTwoStep(tokenHash, text(body.id, 100), text(body.code, 40), ip, now))
+  }
+  if (path === '/api/admin/two-step' && method === 'DELETE') return json(await stub.adminStopTwoStep(tokenHash, now))
 
   if (path === '/api/admin/invites' && method === 'POST') {
     const body = await readJson(request)
@@ -751,7 +890,7 @@ async function routeApi(request, env, url) {
     const role = body.role === undefined ? undefined : text(body.role, 20)
     const result = await stub.adminCreateInvite(tokenHash, { name: text(body.name), role, days: Number(body.days) || 0 }, code, now)
     const formatted = formatLinkCode(code)
-    return json({ id: result.id, code: formatted, url: `${url.origin}/login/?invite=${formatted}`, expiresAt: result.expiresAt })
+    return json({ id: result.id, code: formatted, url: `${url.origin}${result.role === 'admin' ? '/admin/login/' : '/login/'}?invite=${formatted}`, expiresAt: result.expiresAt })
   }
 
   if (path === '/api/admin/content' && method === 'PUT') {
@@ -774,6 +913,7 @@ async function routeApi(request, env, url) {
       if (body.status !== undefined) changes.status = text(body.status, 20)
       if (body.name !== undefined) changes.name = text(body.name)
       if (body.joinedOn !== undefined) changes.joinedOn = text(body.joinedOn, 10)
+      if (body.email !== undefined) changes.email = text(body.email, 300)
       const result = await stub.adminUpdateMember(tokenHash, memberId, changes, now)
       forgetMember(memberId)
       return json(result)
@@ -787,7 +927,7 @@ async function routeApi(request, env, url) {
       const code = newLinkCode()
       const result = await stub.adminCreateReset(tokenHash, memberId, code, now)
       const formatted = formatLinkCode(code)
-      return json({ id: result.id, code: formatted, url: `${url.origin}/login/?reset=${formatted}`, expiresAt: result.expiresAt })
+      return json({ id: result.id, code: formatted, url: `${url.origin}${result.role === 'admin' ? '/admin/login/' : '/login/'}?reset=${formatted}`, expiresAt: result.expiresAt })
     }
     if (action === 'reset-progress' && method === 'POST') return json(await stub.adminResetProgress(tokenHash, memberId, now))
     if (action === 'progress' && method === 'GET') return json(await stub.adminMemberProgress(tokenHash, memberId, now))
