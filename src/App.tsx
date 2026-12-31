@@ -478,7 +478,7 @@ export default function App() {
     }
   })
   // シーン4（最初のページを物語でエコーに与える場面）を見終えているか。見終えたあとは、学びの書からもページを与えられる。
-  const [scene4Gift] = useState(() => {
+  const [scene4Gift, setScene4Gift] = useState(() => {
     const fallbackId = window.MeguruLearningPages?.INITIAL_LEARNING_BOOK_ID ?? 'ECHO-V1201818908-01'
     try {
       const scene4 = JSON.parse(localStorage.getItem('meguru-scene4-progress-v1') || '{}')
@@ -844,9 +844,9 @@ export default function App() {
     document.documentElement.dataset.meguruChat = floatingChatOn ? 'on' : 'off'
   }, [floatingChatOn])
 
-  // 作業用画面（スリープモード）は、シーン4を見終えてから使える。卵を受け取ったあと・孵化したあとは、シーン4より先なので使える。
+  // 作業用画面（スリープモード）は、シーン5を見終えてから使える。卵を受け取ったあと・孵化したあとは、シーン5より先なので使える。
   // 確認用のリンク（?work=preview）は、管理者ならいつでも開ける
-  const workScreenUnlocked = scene4Gift.ready || eggReceived || evolutionStage > 0 || (workScreenPreview && isAdmin())
+  const workScreenUnlocked = scene4Gift.scene5Completed || eggReceived || evolutionStage > 0 || (workScreenPreview && isAdmin())
   // トップページだけが見えている状態で、1分間なにも操作がなければ切り替える。BGM は流れたまま。
   // チャットの小窓は別の枠（iframe）で、中の操作がここに届かないので、開いているあいだは数えない
   const openWorkScreen = useCallback(() => {
@@ -1521,6 +1521,8 @@ export default function App() {
         localStorage.setItem('meguru-scene5-progress-v1', JSON.stringify({ ...current, version: 1, stage: 'done', lineIndex: 0, completed: true, completedAt: current.completedAt || now, tutorialCompletedAt: now, updatedAt: now }))
         localStorage.removeItem('meguru-active-scene-v1')
       } catch { /* 保存できなくても、案内は閉じる */ }
+      // 一覧に残ったあとは、読み込み直さずにすみかへ戻れるので、ここでも見終えたことにする
+      setScene4Gift((current) => ({ ...current, scene5Completed: true }))
     }
     if (where === 'home') { window.location.assign(siteUrl('')); return }
     // 一覧に残る場合は、再読み込みで案内が始まらないように URL から外す
