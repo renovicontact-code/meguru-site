@@ -11,22 +11,38 @@ export const HINGE = 74
 const NORMAL_RANGE = 1.6
 const HEIGHT_RANGE = 24
 const ANISOTROPY = 8
+// ふちの色をのばす仕事を、何分の 1 の大きさの絵でするか
+const SPREAD = 4
 
 export type Field = { width: number; height: number; at: (x: number, y: number) => number }
 export type Relief = { normal: Texture; surface: Texture; height: Field; metal: Field }
-export type Skin = { map: Texture; alpha: Field; colour: (x: number, y: number) => [number, number, number] }
+export type Skin = { map: Texture; /** 読んだままの絵 */ plain: HTMLCanvasElement | null; alpha: Field; colour: (x: number, y: number) => [number, number, number] }
+/** 用意の区切り。続けて働きすぎていたら、ここでいったん順番をゆずる（index.ts の SolidBookOptions の rest）。left：用意ぜんたいのうち、残っている割合（分かる区切りでだけ、わたす） */
+export type Rest = (left?: number) => Promise<void> | void
 
-async function pixels(url: string, width?: number, height?: number): Promise<{ canvas: HTMLCanvasElement; data: ImageData; image: HTMLImageElement }> {
+/** 絵の出どころ：置き場所か、別に読んでいる中身（動いている絵の中へ出す本。絵をほどく仕事が、画面とは別のところで進む） */
+export type Source = string | Promise<Blob>
+
+async function picture(source: Source): Promise<HTMLImageElement | ImageBitmap> {
+  if (typeof source !== 'string') return createImageBitmap(await source)
   const image = new Image()
-  image.src = url
+  image.src = source
   await image.decode()
+  return image
+}
+
+async function pixels(source: Source, rest?: Rest): Promise<{ canvas: HTMLCanvasElement; data: ImageData }> {
+  const image = await picture(source)
   const canvas = document.createElement('canvas')
-  canvas.width = width ?? image.naturalWidth
-  canvas.height = height ?? image.naturalHeight
+  canvas.width = image.width
+  canvas.height = image.height
   const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) throw new Error('canvas')
+  if (rest) await rest()
   context.drawImage(image, 0, 0, canvas.width, canvas.height)
-  return { canvas, data: context.getImageData(0, 0, canvas.width, canvas.height), image }
+  if ('close' in image) image.close()
+  if (rest) await rest()
+  return { canvas, data: context.getImageData(0, 0, canvas.width, canvas.height) }
 }
 
 /** 升目の値を、あいだもなめらかに読む */
@@ -61,11 +77,32 @@ export function paint(canvas: HTMLCanvasElement, colour = true): Texture {
   return finish(texture)
 }
 
+/** 横の傾き × 縦の傾き（絵の値 0〜255）→ 面の向き。4 バイトを 1 つの数にまとめて持つ */
+let facingTable: Uint32Array | null = null
+function facings(): Uint32Array {
+  if (facingTable) return facingTable
+  const bytes = new Uint8Array(65536 * 4)
+  for (let a = 0, to = 0; a < 256; a += 1) {
+    const nx = -((a - 128) / 127) * NORMAL_RANGE
+    for (let b = 0; b < 256; b += 1, to += 4) {
+      const ny = ((b - 128) / 127) * NORMAL_RANGE
+      const k = 127.5 / Math.sqrt(nx * nx + ny * ny + 1)
+      bytes[to] = nx * k + 127.5
+      bytes[to + 1] = ny * k + 127.5
+      bytes[to + 2] = k + 127.5
+      bytes[to + 3] = 255
+    }
+  }
+  facingTable = new Uint32Array(bytes.buffer)
+  return facingTable
+}
+
 /** 凹凸の絵（傾き 2 枚・高さ・金具の場所を 1 枚にまとめたもの）を、光の計算に使う形へ直す。
  *  scars：傷の凹凸（tools/learning-book/wear-art.py。並びは同じで、金具の場所のかわりに、金具のくすみ）
  *  fit：読んだ絵を、使う前に組み立て直す（背の絵を、本の厚みに合わせる：ridge.ts。clear は、葉のまわりの透けぐあいを持つ絵） */
-export async function loadRelief(url: string, worn: boolean, scars?: string, fit: (sheet: ImageData, clear: ImageData) => ImageData = (sheet) => sheet): Promise<Relief> {
-  const [{ data: drawn }, hurt] = await Promise.all([pixels(url), scars ? pixels(scars) : null])
+export async function loadRelief(from: Source, worn: boolean, scars?: string, fit: (sheet: ImageData, clear: ImageData) => ImageData = (sheet) => sheet, rest?: Rest): Promise<Relief> {
+  const [{ data: drawn }, hurt] = await Promise.all([pixels(from, rest), scars ? pixels(scars, rest) : null])
+  if (rest) await rest()
   const data = fit(drawn, drawn)
   const width = data.width / 2
   const half = Math.floor(width / 2)
@@ -80,12 +117,24 @@ export async function loadRelief(url: string, worn: boolean, scars?: string, fit
   const cut = (x: number, y: number, right: boolean, none: number) => (scar && x < scarWidth && y < scar.height ? scar.data[(y * scar.width + x + (right ? scarWidth : 0)) * 4] : none)
   // 傾き → 面の向き（絵は下向きの y、立体は上向きの y）
   const normals = new Uint8Array(width * tall * 4)
-  for (let y = 0; y < tall; y += 1) {
+  if (!scar) {
+    // 傷のない本では、2 つの傾き（256 通りずつ）の組み合わせごとの答えを、先に表にしておく（何倍も速く、できる値は下の式と 1 つも変わらない）
+    const turned = facings()
+    const out = new Uint32Array(normals.buffer)
+    for (let y = 0; y < tall; y += 1) {
+      if (rest && y % 256 === 0) await rest()
+      const line = y * data.width * 4
+      const to = (tall - 1 - y) * width
+      for (let x = 0; x < width; x += 1) out[to + x] = turned[source[line + x * 4] * 256 + source[line + (x + width) * 4]]
+    }
+  }
+  for (let y = 0; scar && y < tall; y += 1) {
+    if (rest && y % 64 === 0) await rest()
     for (let x = 0; x < width; x += 1) {
       // 金具の上では、革のひびは浅く
-      const soft = scar ? 1 - 0.7 * (at(width + Math.min(half - 1, x >> 1), Math.min(data.height - 1, tall + (y >> 1))) / 255) : 0
-      const nx = -((at(x, y) - 128 + (scar ? (cut(x, y, false, 128) - 128) * soft : 0)) / 127) * NORMAL_RANGE
-      const ny = ((at(x + width, y) - 128 + (scar ? (cut(x, y, true, 128) - 128) * soft : 0)) / 127) * NORMAL_RANGE
+      const soft = 1 - 0.7 * (at(width + Math.min(half - 1, x >> 1), Math.min(data.height - 1, tall + (y >> 1))) / 255)
+      const nx = -((at(x, y) - 128 + (cut(x, y, false, 128) - 128) * soft) / 127) * NORMAL_RANGE
+      const ny = ((at(x + width, y) - 128 + (cut(x, y, true, 128) - 128) * soft) / 127) * NORMAL_RANGE
       const k = 127.5 / Math.hypot(nx, ny, 1)
       const to = ((tall - 1 - y) * width + x) * 4
       normals[to] = nx * k + 127.5
@@ -98,6 +147,7 @@ export async function loadRelief(url: string, worn: boolean, scars?: string, fit
   const metals = new Uint8Array(half * low)
   const surface = new Uint8Array(half * low * 4)
   for (let y = 0; y < low; y += 1) {
+    if (rest && y % 64 === 0) await rest()
     for (let x = 0; x < half; x += 1) {
       const i = y * half + x
       heights[i] = at(x, y + tall)
@@ -125,8 +175,9 @@ export async function loadRelief(url: string, worn: boolean, scars?: string, fit
 }
 
 /** 絵を読みこみ、絵の外（透けているところ）へふちの色をのばして、ふちが黒くにじまないようにする。fit は loadRelief と同じ */
-export async function loadSkin(url: string, width = W, fit?: (sheet: ImageData) => ImageData): Promise<Skin> {
-  const { canvas, data: drawn } = await pixels(url)
+export async function loadSkin(from: Source, width = W, fit?: (sheet: ImageData) => ImageData, rest?: Rest): Promise<Skin> {
+  const { canvas, data: drawn } = await pixels(from, rest)
+  if (rest) await rest()
   const data = fit ? fit(drawn) : drawn
   if (fit) {
     canvas.width = data.width
@@ -135,17 +186,26 @@ export async function loadSkin(url: string, width = W, fit?: (sheet: ImageData) 
   }
   const scale = canvas.width / width
   const alpha = field(data.data, data.width, data.height, scale, 1 / 255, 4, 3)
-  const spread = document.createElement('canvas')
-  spread.width = canvas.width
-  spread.height = canvas.height
-  const context = spread.getContext('2d')
-  if (!context) throw new Error('canvas')
-  context.drawImage(canvas, 0, 0)
-  context.globalCompositeOperation = 'destination-over'
-  for (const step of [2, 5, 10, 18]) {
-    const d = step * scale
-    for (const [x, y] of [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, d], [d, -d], [-d, -d]]) context.drawImage(canvas, x, y)
+  // 色をのばすのは、小さくした絵の上でする（もとの大きさで 32 回重ねると、そのあいだ画面が止まる。できあがりは、見分けがつかない）
+  const sheet = (by: number) => {
+    const made = document.createElement('canvas')
+    made.width = Math.ceil(canvas.width / by)
+    made.height = Math.ceil(canvas.height / by)
+    const context = made.getContext('2d')
+    if (!context) throw new Error('canvas')
+    context.drawImage(canvas, 0, 0, canvas.width / by, canvas.height / by)
+    context.globalCompositeOperation = 'destination-over'
+    return { made, context }
   }
+  const small = sheet(SPREAD)
+  const once = sheet(SPREAD).made
+  for (const step of [2, 5, 10, 18]) {
+    const d = (step * scale) / SPREAD
+    for (const [x, y] of [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, d], [d, -d], [-d, -d]]) small.context.drawImage(once, x, y)
+  }
+  if (rest) await rest()
+  const { made: spread, context } = sheet(1)
+  context.drawImage(small.made, 0, 0, small.made.width * SPREAD, small.made.height * SPREAD)
   const [r, g, b] = [0, 1, 2].map((c) => field(data.data, data.width, data.height, scale, 1 / 255, 4, c))
-  return { map: paint(spread), alpha, colour: (x, y) => [r.at(x, y), g.at(x, y), b.at(x, y)] }
+  return { map: paint(spread), plain: canvas, alpha, colour: (x, y) => [r.at(x, y), g.at(x, y), b.at(x, y)] }
 }

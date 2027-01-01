@@ -643,13 +643,14 @@
   backface-visibility: hidden;
 }
 
-/* 表：表紙の絵を背ごと置き、背のぶん（左の 9.556%）は切って隠す（背は別に描く） */
+/* 表：表紙の絵を背ごと置き、背のぶん（左の 9.556%）は切って隠す（背は別に描く）。
+   1px だけ背にかさねる（ぴったりだと、つなぎ目に暗い線が見える） */
 .opening-cover-front {
   left: -10.566%;
   top: 0;
   width: 110.566%;
   height: 100%;
-  clip-path: inset(-30% -30% -30% 9.556%);
+  clip-path: inset(-30% -30% -30% calc(9.556% - 1px));
 }
 
 .opening-cover-front > img {
@@ -800,18 +801,26 @@
   background: linear-gradient(90deg, rgba(18, 10, 6, 0.6), rgba(18, 10, 6, 0.25));
 }
 
-/* 表紙の板の厚み：ふちから本のほうへ直角に立てる（真上を向いたとき、ふちが細い帯に見える） */
+/* 表紙の板の厚み：ふちから本のほうへ直角に立てる（真上を向いたとき、ふちが細い帯に見える）。
+   表紙の絵の右には 1% ほどのすきまがあるので、そのぶん内へ寄せる（箱のはしに立てると、表紙から離れた細い線に見える）。上下は、丸い角からはみ出さない長さに */
 .opening-cover-edge {
   position: absolute;
-  left: 100%;
-  top: 1.6%;
+  left: 98.9%;
+  top: 3%;
   width: 1.1cqw;
-  height: 96.8%;
+  height: 94%;
   transform-origin: 0 50%;
   transform: rotateY(90deg);
   will-change: opacity;
   border-radius: 0.3cqw;
   background: var(--opening-cover-edge, linear-gradient(90deg, #fbe3c2, #eab7c6 30%, #d495ab 70%, #b97d96));
+}
+
+/* 丸い角のぶん：角の丸みにそって少し内がわに、もう 1 枚（真上を向いたとき、帯の上と下に、表紙の角だけがとがって残らないように） */
+.opening-cover-edge.is-corner {
+  left: 96.4%;
+  top: 1.2%;
+  height: 97.7%;
 }
 
 /* 「動きを減らす」：表紙は回さず、閉じた本の位置（真ん中）に置いてフェードで消す */
@@ -1030,12 +1039,94 @@
   background: linear-gradient(270deg, rgba(92, 60, 18, 0.36), rgba(110, 76, 30, 0.16));
 }
 
+/* ---------- 立体の学びの書（はじめの 4 つのテロップのあいだ） ---------- */
+
+/* 中身（canvas と、金具のきらめき）は opening-solid.ts が入れて、場所と大きさも書く。絵の本の手前、降りてくるきらめきの奥 */
+.opening-solid {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+}
+
+.opening-solid > canvas,
+.opening-solid-stars {
+  position: absolute;
+  display: block;
+  max-width: none;
+}
+
+.opening-solid-stars i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 26px;
+  height: 26px;
+  background: radial-gradient(circle, #fffbef 0 20%, #ffe9ad 42%, #f2c463 72%);
+  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
+}
+
+.opening-solid-stars i.is-emblem {
+  width: 46px;
+  height: 46px;
+}
+
+/* 触れたところの光。画面の位置で置くので、本の箱（container-type を持つ）の外に置く */
+.opening-touches {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.opening-touch {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255, 253, 244) 0 6%, rgba(255, 239, 196, 0.92) 13%, rgba(255, 220, 146, 0.66) 22%, rgba(255, 207, 122, 0.42) 32%, rgba(255, 201, 112, 0.24) 42%, rgba(255, 200, 112, 0.11) 53%, rgba(255, 204, 118, 0.04) 62%, transparent 70%);
+  transform-origin: 0 0;
+}
+
+.opening-touch.is-tail {
+  background: radial-gradient(circle, rgba(255, 243, 208, 0.74) 0 10%, rgba(255, 212, 130, 0.36) 32%, transparent 66%);
+}
+
+.opening-touch.is-ring {
+  background: radial-gradient(circle, transparent 0 52%, rgba(255, 236, 186, 0.75) 60%, rgba(255, 224, 156, 0.25) 66%, transparent 71%);
+}
+
+/* 指で回せるあいだは、画面のスクロールやズームにしない。表紙に集まる光の粒は、本のほうが光るので出さない */
+.opening-storybook[data-solid] {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 下の「タップで次へ」の、指のカーソルより強く */
+.opening-storybook.is-stage-movie[data-solid='over'] {
+  cursor: grab;
+}
+
+.opening-storybook.is-stage-movie[data-solid='held'] {
+  cursor: grabbing;
+}
+
+.opening-storybook[data-solid] .opening-intro-motes {
+  visibility: hidden;
+}
+
 /* ---------- 降りてくる本のきらめき ---------- */
 
+/* まん中は、閉じた表紙のまん中（立体の本に合わせて大きくするときの、もとになる点） */
 .opening-fall-sparkles {
   position: absolute;
   z-index: 3;
   inset: 0;
+  transform-origin: 50% 51%;
   pointer-events: none;
 }
 

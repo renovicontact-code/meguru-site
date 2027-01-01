@@ -17,7 +17,8 @@ import type { AssetPages } from './BookTurntable'
  *  傷んだ本（wear 1・2）は、傷を重ねた絵と、傷の凹凸を使う（tools/learning-book/wear-art.py） */
 function solidArt(id: string, wear: 0 | 1 | 2) {
   const relief = id === 'dragon' && wear ? 'dragon-worn' : id
-  const at = (name: string) => `echo-books/solid/${name}.webp`
+  // 番号は、物語のはじめの本（opening-assets.ts の OPENING_SOLID_ART）とそろえる（同じ絵を、2 回読まない）
+  const at = (name: string) => `echo-books/solid/${name}.webp?v=1`
   const hurt = (name: string) => `echo-books/wear/${name}-${wear}.webp`
   const scars: [string, string, string] | undefined = wear ? [hurt('front'), hurt('back'), hurt('spine')] : undefined
   return { spine: wear ? hurt(`${id}-spine`) : at(`${id}-spine`), frontRelief: at(`${relief}-front`), backRelief: at(`${relief}-back`), spineRelief: at('spine'), scars }

@@ -133,6 +133,15 @@ const EFFECT_LEAD_MAX = 0.3
 // ふつうに読めば鳴りおえているが、早めにタップして進めると、光る音（3.8 秒）や資産の音（2.0 秒）の終わりが、めくる音や次の見開きにかかるため
 const PAGE_TURN_FADE = 0.3
 
+// 立体の学びの書（opening-solid.ts）の音。回るときの風・降りて止まるとき（settle）・横たわって絵に渡すとき（lay）。
+// どれも空気と紙と革の、高さのない音なので、調は合わせない。効果音と同じ道を通り、セリフを読んでいるあいだは半分の大きさにする
+const AIR = { quiet: 25, full: 700, level: 0.05, low: 380, perDegree: 2.2, high: 1600, smooth: 0.06 }
+// [ふるいの種類, はじめの高さ, 終わりの高さ（Hz）, 長さ, 立ちあがり（秒）, 大きさ]
+const RUSTLES = {
+  settle: [['bandpass', 900, 380, 0.5, 0.09, 0.05]],
+  lay: [['highpass', 1400, 1400, 0.11, 0.012, 0.045], ['bandpass', 260, 180, 0.12, 0.02, 0.03]],
+} as const
+
 // ムービーの曲は、いまから 0.08 秒後に鳴り始めるように置く
 const START_LEAD = 0.08
 // ムービーの曲のファイルは、物語の −3.0 秒から始まる（本がゆっくり降りてくる前奏 1 小節）。
@@ -146,6 +155,8 @@ const SUSPEND_GRACE_MS = 1500
 const RETRY_GRACE_MS = 5000
 // ループ曲の複製は、少し先（1.5 秒先）まで音の時計の上に並べておく
 const PUMP_AHEAD = 1.5
+// 名前のループ曲がまだ読めていないとき、受け渡しの何秒前から、急いで読むか
+const LOOP_ASK_AHEAD = 20
 const PUMP_INTERVAL_MS = 400
 
 type WebkitWindow = Window & { webkitAudioContext?: typeof AudioContext }
@@ -261,17 +272,31 @@ function unlock(ctx: AudioContext) {
   }
 }
 
-/** 入口の画面を開いたときに呼ぶ：3曲と効果音・セリフの声のファイルだけを先に取ってくる（再生の準備はタップのあと） */
-export function preloadOpeningAudio() {
-  TRACKS.forEach((track) => { void fetchTrack(track) })
+// 物語のはじめの一行に要るもの（これがそろうまで、物語は待つ）
+const FIRST: readonly OpeningAudioTrack[] = ['movie', 'voice']
+// 物語を読みおえてから要るもの
+const LAST: readonly OpeningAudioTrack[] = ['loop', 'welcome']
+
+/** 入口の画面を開いたときに呼ぶ：はじめに要る、ムービーの曲とセリフの声のファイルを取ってくる（再生の準備はタップのあと）。
+ *  返す約束は、どちらも取りおえたとき（取れなかったときも）に果たされる */
+export function preloadOpeningAudio(): Promise<unknown> {
+  return Promise.all(FIRST.map(fetchTrack))
 }
 
-/** 「サロンに参加する」のタップの中で呼ぶ：音を鳴らせる状態にして、3曲と効果音・セリフの声のデコードを始める */
+/** 立体の学びの書のファイルのあとで呼ぶ：効果音、そのあとで、名前の場面の曲と歓迎の曲を取ってくる（もうタップされていれば、デコードもしておく） */
+export async function preloadOpeningAudioRest(): Promise<void> {
+  await fetchTrack('sfx')
+  for (const track of LAST) void (context ? decodeTrack(track) : fetchTrack(track))
+}
+
+/** 「サロンに参加する」のタップの中で呼ぶ：音を鳴らせる状態にして、デコードを始める。
+ *  ムービーの曲・声・効果音は、まだなら取ってくるところから（効果音は、表紙がひらくときに欠けないように、ほかを待たない）。
+ *  名前の場面と歓迎の曲は、もう取りはじめているときだけ（まだなら、preloadOpeningAudioRest か、使うときに） */
 export function prepareOpeningAudio() {
   const ctx = ensureContext()
   if (!ctx) return
   unlock(ctx)
-  TRACKS.forEach((track) => { void decodeTrack(track) })
+  for (const track of TRACKS) if (rawFiles.has(track) || !LAST.includes(track)) void decodeTrack(track)
 }
 
 /** その曲のデコードが終わったか（失敗した場合も「終わった」とみなす） */
@@ -346,6 +371,10 @@ export type OpeningAudioSession = {
   lineBusy: () => boolean
   /** 鳴らした音が耳に届くまでの遅れ（秒）。効果音のきっかけを、このぶん早めに鳴らす（音が鳴っていなければ 0） */
   effectLead: () => number
+  /** 立体の学びの書が回る、風の音。毎フレーム呼ぶ。speed：1 秒に回る角度（速いほど大きく高い。0 なら静かになる・null なら、おしまい） */
+  air: (speed: number | null) => void
+  /** 立体の学びの書が、降りて止まる（settle）・横たわる（lay）ときの、紙と革の音 */
+  rustle: (kind: keyof typeof RUSTLES) => void
   /** 名前を決めたとき：ループ曲を 1.2 秒で消し、歓迎の曲を鳴らす */
   playWelcome: () => void
   /** すべての音を seconds 秒で消す（このあとは鳴らさない） */
@@ -365,6 +394,7 @@ export type OpeningAudioSession = {
 // effect：効果音の声なら、どの効果音か
 type Voice = { gain: GainNode; sources: Set<AudioBufferSourceNode>; stopped: boolean; timer: number; effect?: OpeningEffect }
 type LoopVoice = Voice & { anchor: number; from: number; next: number }
+type Noise = { voice: Voice; source: AudioBufferSourceNode; filter: BiquadFilterNode; level: GainNode }
 
 export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnapshot) => void): OpeningAudioSession {
   const settings = readSoundSettings()
@@ -402,6 +432,9 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
   let linePendingGen = 0
   let linePendingUntil = 0
   let loopVoice: LoopVoice | null = null
+  // 雑音（紙・革・風の音のもと）と、いま鳴っている風
+  let hiss: AudioBuffer | null = null
+  let air: Noise & { heard: number; at: number } | null = null
   const voices = new Set<Voice>()
   const effectVoices = new Set<Voice>()
   const sources = new Set<AudioBufferSourceNode>()
@@ -547,13 +580,51 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
     lineVoice = null
   }
 
+  /** ムービーのあいだ、音の時計で鳴っていれば、その AudioContext */
+  const sounding = () => (
+    !disposed && !ending && started && stage === 'movie' && status === 'playing' && clock === 'audio' && !document.hidden && context?.state === 'running' ? context : null
+  )
+
+  /** 雑音を、ふるい（filter）に通して鳴らす。大きさ（level）は 0 から。seconds がなければ、止めるまで */
+  const playNoise = (ctx: AudioContext, type: BiquadFilterType, hertz: number, seconds?: number): Noise => {
+    if (!hiss) {
+      hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+      const data = hiss.getChannelData(0)
+      for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1
+    }
+    const voice = makeVoice(ctx, 'effects')
+    effectVoices.add(voice)
+    const source = ctx.createBufferSource()
+    source.buffer = hiss
+    source.loop = true
+    const filter = ctx.createBiquadFilter()
+    filter.type = type
+    filter.frequency.value = hertz
+    filter.Q.value = 0.7
+    const level = ctx.createGain()
+    level.gain.value = 0
+    source.connect(filter)
+    filter.connect(level)
+    level.connect(voice.gain)
+    voice.sources.add(source)
+    sources.add(source)
+    source.onended = () => {
+      sources.delete(source)
+      source.disconnect()
+      stopVoice(voice, 0)
+    }
+    source.start(ctx.currentTime, Math.random() * 1.9)
+    if (seconds) source.stop(ctx.currentTime + seconds)
+    return { voice, source, filter, level }
+  }
+
   // ループ曲：複製を 12.0 秒ごとに音の時計の上へ置き、末尾の 0.6 秒で次の複製へ受け渡す（ceremony-audio.js と同じ）
   const pumpLoop = (ctx: AudioContext, voice: LoopVoice) => {
     if (voice.stopped || disposed || ctx.state !== 'running') return
     const buffer = buffers.get('loop')
     if (!buffer) {
-      // デコードが終わったら、次の呼び出しで並べる
-      void decodeTrack('loop')
+      // デコードが終わったら、次の呼び出しで並べる（受け渡しがまだ遠いうちは、はじめに要るファイルの読みこみをじゃましない）
+      if (voice.anchor - ctx.currentTime < LOOP_ASK_AHEAD) void decodeTrack('loop')
       return
     }
     const overlap = OPENING_NAME_LOOP_OVERLAP
@@ -927,6 +998,44 @@ export function createOpeningAudioSession(onChange?: (snapshot: OpeningAudioSnap
       let lag = ctx.currentTime - audioNow(ctx)
       if (!(lag > 0.001)) lag = (ctx.outputLatency || 0) + (ctx.baseLatency || 0)
       return Math.min(EFFECT_LEAD_MAX, Math.max(0, lag))
+    },
+    air(speed) {
+      const ctx = sounding()
+      if (air && (!ctx || air.voice.stopped || speed === null)) {
+        stopVoice(air.voice, 0.1)
+        air = null
+      }
+      if (!ctx || speed === null) return
+      const k = Math.min(1, Math.max(0, speed - AIR.quiet) / (AIR.full - AIR.quiet))
+      const heard = AIR.level * k ** 1.3 * (session.lineBusy() ? 0.5 : 1)
+      if (!air) {
+        if (heard < 0.0005) return
+        air = { ...playNoise(ctx, 'bandpass', AIR.low), heard: 0, at: 0 }
+      }
+      // 回っていないまま 1.5 秒たったら、止めておく
+      if (heard >= 0.0005) air.at = ctx.currentTime
+      else if (ctx.currentTime - air.at > 1.5) {
+        stopVoice(air.voice, 0.05)
+        air = null
+        return
+      }
+      if (Math.abs(heard - air.heard) < 0.0004) return
+      air.heard = heard
+      air.level.gain.setTargetAtTime(heard, ctx.currentTime, AIR.smooth)
+      air.filter.frequency.setTargetAtTime(Math.min(AIR.high, AIR.low + AIR.perDegree * speed), ctx.currentTime, AIR.smooth)
+    },
+    rustle(kind) {
+      const ctx = sounding()
+      if (!ctx) return
+      const now = ctx.currentTime
+      RUSTLES[kind].forEach(([type, from, to, seconds, rise, loud]) => {
+        const { filter, level } = playNoise(ctx, type, from, seconds + 0.05)
+        filter.frequency.setValueAtTime(from, now)
+        filter.frequency.exponentialRampToValueAtTime(to, now + seconds)
+        level.gain.setValueAtTime(0, now)
+        level.gain.linearRampToValueAtTime(loud * (session.lineBusy() ? 0.5 : 1), now + rise)
+        level.gain.setTargetAtTime(0, now + rise, (seconds - rise) / 4)
+      })
     },
     playWelcome() {
       if (disposed || !started || stage === 'welcome') return

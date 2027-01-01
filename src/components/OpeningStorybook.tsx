@@ -43,6 +43,7 @@ import {
   type OpeningEffect,
   type OpeningLine,
 } from '@/lib/opening-audio'
+import { dropOpeningBook } from '@/lib/opening-book3d'
 import {
   OPENING_BOOK_ART,
   OPENING_BOOK_OPEN,
@@ -58,6 +59,7 @@ import {
   preloadOpeningSpread,
   type OpeningBookArt,
 } from '@/lib/opening-assets'
+import { createOpeningSolid, type OpeningSolid } from './opening-solid'
 import './OpeningStorybook.css'
 
 type OpeningStorybookProps = {
@@ -149,7 +151,8 @@ const TAP_DEBOUNCE_MS = 350
 const NAME_ARM_MS = 700
 
 // t：物語の時刻、next：次に止まるテロップ（OPENING_CAPTIONS の番号）、passing：止まる前にタップされて、早送りで通りすぎるところ
-type StoryClock = { t: number; lastNow: number | null; next: number; passing: boolean }
+// held：立体の本が正面を向くのを待っているあいだ、あと何秒待つか（負の秒）
+type StoryClock = { t: number; lastNow: number | null; next: number; passing: boolean; held?: number }
 
 function firstHoldFrom(t: number): number {
   const index = OPENING_CAPTIONS.findIndex((caption) => caption.hold >= t)
@@ -169,8 +172,9 @@ function waitingClock(from: number, elapsed: number): { t: number; boost: number
   return { t, boost: tb - t }
 }
 
-// 1 フレームぶん進める。画面が隠れていたあとなどで間があいても、0.1 秒より多くは進めない（飛ばない）
-function stepStoryClock(clock: StoryClock, now: number): { t: number; waiting: boolean } {
+// 1 フレームぶん進める。画面が隠れていたあとなどで間があいても、0.1 秒より多くは進めない（飛ばない）。
+// gate：立体の本（opening-solid.ts）が正面を向くまで、時計を待たせるところ
+function stepStoryClock(clock: StoryClock, now: number, gate?: OpeningSolid['gate']): { t: number; waiting: boolean } {
   const dt = clock.lastNow === null ? 0 : Math.min(0.1, Math.max(0, (now - clock.lastNow) / 1000))
   clock.lastNow = now
   const hold = OPENING_CAPTIONS[clock.next]?.hold
@@ -183,6 +187,13 @@ function stepStoryClock(clock: StoryClock, now: number): { t: number; waiting: b
     } else {
       t = hold
     }
+  }
+  if (gate && clock.t <= gate.at && t > gate.at) {
+    // 着くのがコマのあいだだったぶん（late）も時計へ足して、封がとける時刻を曲の拍からずらさない。
+    // 0.001 は、門をこえたしるし（ちょうど着いたコマで 0 のままだと、次のコマでまた門にかかる）
+    const late = gate.open()
+    if (late !== null) t = gate.at + (late < 0 ? 0 : Math.min(0.1, Math.max(0.001, late)))
+    clock.held = late !== null && late < 0 ? late : undefined
   }
   clock.t = t
   // 早送りで止まり場所を通りすぎたときは、もう次の止まり場所で比べる（通りすぎた所で一瞬「待ち」にしない）
@@ -606,6 +617,7 @@ type FrameEls = {
   insideLight: HTMLElement | null
   insideShade: HTMLElement | null
   edge: HTMLElement | null
+  corner: HTMLElement | null
   spine: HTMLElement | null
   spineShade: HTMLElement | null
   ground: HTMLElement | null
@@ -656,6 +668,7 @@ function collectFrameEls(root: HTMLElement): FrameEls {
     insideLight: one('.opening-cover-inside-light'),
     insideShade: one('.opening-cover-inside-shade'),
     edge: one('.opening-cover-edge'),
+    corner: one('.opening-cover-edge.is-corner'),
     spine: one('.opening-cover-spine'),
     spineShade: one('.opening-cover-spine-shade'),
     ground: one('.opening-cover-ground'),
@@ -779,7 +792,7 @@ function drawCover(els: FrameEls, angle: number, slide: number, light: number) {
   fade(els.insideShade, angle > 88 ? 0.42 * sin ** 1.6 : 0)
   // 板の厚み：立っているあいだだけ（寝ているときは真横から見ることになり、細い線に見えるので消す）。
   // 厚みは表紙の絵のふちにあり、見返しの側（真上を過ぎてから）では見返しのふちより外に離れた線に見えるので、真上を過ぎたらすぐ消す
-  fade(els.edge, sin ** 0.7 * (angle <= 90 ? 1 : clamp01((96 - angle) / 6)))
+  for (const edge of [els.edge, els.corner]) fade(edge, sin ** 0.7 * (angle <= 90 ? 1 : clamp01((96 - angle) / 6)))
   // 左へ倒れるにつれて、ひらいた本の左半分と同じ影を落とす
   fade(els.shadow, clamp01((angle - 120) / 60) ** 2)
   // 背は、板が持ちあがるにつれて本の下へまわりこむ
@@ -809,7 +822,7 @@ function writeClose(els: FrameEls, s: number, reduced: boolean) {
   const slide = easeInOut(clamp01((angle - 20) / 140))
   drawCover(els, angle, slide, 0.3)
   // 板の厚みは、閉じる直前（30° より下）に消す。寝かけた表紙では、表紙のふちから離れた細い線に見えるため
-  if (angle < 30) fade(els.edge, Math.sin((angle * Math.PI) / 180) ** 0.7 * clamp01((angle - 4) / 26))
+  if (angle < 30) for (const edge of [els.edge, els.corner]) fade(edge, Math.sin((angle * Math.PI) / 180) ** 0.7 * clamp01((angle - 4) / 26))
   put(els.book, 'opacity', '1')
   put(els.book, 'transform', `translate3d(${(-COVER_CENTER_SHIFT * (1 - slide)).toFixed(3)}%, 0, 0)`)
   // ひらいた本の右半分は、表紙がかぶさってくるにつれて暗く消していく（表紙が 82° から 32° まで倒れるあいだ）。
@@ -1550,7 +1563,7 @@ function CoverBox({ reduced, carry }: { reduced: boolean; carry?: ReactNode }) {
             </div>
           </div>
         </div>
-        {!reduced && <i className="opening-cover-edge" />}
+        {!reduced && <><i className="opening-cover-edge" /><i className="opening-cover-edge is-corner" /></>}
       </div>
       {!reduced && (
         <span ref={glintsRef} className="opening-cover-glints">
@@ -1802,6 +1815,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const soundFromRef = useRef(Number.POSITIVE_INFINITY)
   const soundDoneRef = useRef(new Set<number>())
   const firedRef = useRef<FiredEffect[]>([])
+  // 立体の学びの書の動き（「動きを減らす」と ?openingAt では、絵の本だけ）
+  const solidRef = useRef<OpeningSolid | null>(null)
 
   useEffect(() => {
     finishedRef.current = onFinished
@@ -1888,26 +1903,33 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         // 曲を待つあいだ：閉じた本が光の輪とともにあらわれる
         const wait = fromTop ? waitingClock(0, (performance.now() - revealedAtRef.current) / 1000) : { t: startOffset, boost: 0 }
         lastTimeRef.current = wait.t
+        solidRef.current?.frame({ now: performance.now(), t: wait.t, tb: wait.t + wait.boost, line: -1, waiting: false, ready: false })
         writeFrame(els, wait.t, reduced, wait.boost, -1)
         return
       }
       if (stageRef.current !== 'movie') return
       // このフレームで絵本の時計が進む速さ（早送り中は TAP_FAST 倍）
       const rate = clockRef.current.passing ? TAP_FAST : 1
-      const step = stepStoryClock(clockRef.current, performance.now())
+      const step = stepStoryClock(clockRef.current, performance.now(), solidRef.current?.gate)
       const t = step.t
       lastTimeRef.current = t
       // 表紙がひらく・ページをめくる・学びのページが立ちのぼる・資産があらわれる・学びのページが光る音と、テロップのセリフの声（絵本の時計がきっかけを通ったとき）。
       // 早めに鳴らす秒（lead）も、遅れた秒（t − fireAt）も、ここでは物語の秒なので、早送り中は rate で割って実際の秒にする
       // （1 フレームほどの遅れは頭から鳴らし、遅れすぎたものは playEffect が鳴らさない。学びのページの 2・3 枚目は早送りで通ることがある）
       const lead = session.effectLead()
+      // 立体の本が正面を向くのを待っているあいだは、着く時刻が先に分かっているので、封がとける音だけは、時計が止まっていても早めに鳴らせる
+      const { held } = clockRef.current
       cues.forEach((cue, index) => {
         if (cue.at <= soundFromRef.current || soundDoneRef.current.has(index)) return
-        const fireAt = cueFireAt(cue, lead * rate)
-        if (t < fireAt) return
+        const soon = held !== undefined && cue.at === OPEN_UNLOCK
+        const at = soon ? t + held : t
+        const fireAt = soon ? cue.at - lead * rate : cueFireAt(cue, lead * rate)
+        if (at < fireAt) return
         soundDoneRef.current.add(index)
-        if ('line' in cue) session.playLine(cue.line, (t - fireAt) / rate)
-        else session.playEffect(cue.effect, (t - fireAt) / rate)
+        if ('line' in cue) {
+          const heard = session.playLine(cue.line, (at - fireAt) / rate) && !session.snapshot().muted
+          solidRef.current?.voice(cue.line, heard ? performance.now() + lead * 1000 : null)
+        } else session.playEffect(cue.effect, (at - fireAt) / rate)
         if (import.meta.env.DEV) {
           firedRef.current.push('line' in cue
             ? { line: cue.line, at: cue.at, fireAt, t, lead, rate }
@@ -1925,6 +1947,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         viewRef.current = next
         setView(next)
       }
+      const line = clockRef.current.next
+      solidRef.current?.frame({ now: performance.now(), t, tb: t + boostRef.current, line: t >= (OPENING_CAPTIONS[line]?.start ?? t) ? line : line - 1, waiting: step.waiting, ready })
       writeFrame(els, t, reduced, boostRef.current, viewRef.current.flip)
       if (t >= OPENING_BOOKPLATE_AT) {
         // 読みおえた：曲がまだムービーの曲なら、名前のループ曲へ受け渡す（もう渡っていれば、そのまま）
@@ -1959,13 +1983,44 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     setTaps((count) => count + 1)
   }, [])
 
+  // タップ・「次へ」・キー：先へ進め、立体の本をひと回しする（声を読んでいるあいだは、本が回るだけ）
+  const turn = useCallback((x?: number, y?: number) => {
+    advance()
+    solidRef.current?.tap(x, y)
+  }, [advance])
+
+  // 立体の学びの書：入口の画面で用意した本を受けとって、物語の時計で動かす
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root || reduced || !fromTop) {
+      dropOpeningBook()
+      return
+    }
+    const playing = () => {
+      const session = sessionRef.current
+      return session?.clockSource() === 'audio' && !session.snapshot().muted ? session : null
+    }
+    const solid = createOpeningSolid(root, {
+      clock: () => clockRef.current,
+      tapped: turn,
+      air: (speed) => sessionRef.current?.air(speed),
+      rustle: (kind) => sessionRef.current?.rustle(kind),
+      music: () => playing()?.time() ?? null,
+    })
+    solidRef.current = solid
+    return () => {
+      solid.stop()
+      if (solidRef.current === solid) solidRef.current = null
+    }
+  }, [reduced, fromTop, turn])
+
   // 「次へ」のボタンをキーボードで押したときは、次のテロップでボタンがまた出たところへ選択を戻す
   // （押すとボタンが消えて、選択が画面のいちばん上へ飛んでしまうため）
   const cueKeyboardRef = useRef(false)
   const pressCue = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     cueKeyboardRef.current = event.detail === 0
-    advance()
-  }, [advance])
+    turn()
+  }, [turn])
   const cueRef = useCallback((element: HTMLButtonElement | null) => {
     if (!element || !cueKeyboardRef.current) return
     const active = document.activeElement
@@ -1981,11 +2036,11 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       // ボタン（音・次へ）を選んでいるときの Enter・スペースは、そのボタンのもの。→ と PageDown はいつでも次へ
       if ((event.key === 'Enter' || event.key === ' ') && target?.closest('button, a')) return
       event.preventDefault()
-      if (!event.repeat) advance()
+      if (!event.repeat) turn()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [advance])
+  }, [turn])
 
   // 見ている見開きの次の絵を、先に読みこんでおく
   useEffect(() => {
@@ -2120,7 +2175,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         time: () => (sessionRef.current?.isStarted() ? clockRef.current.t : lastTimeRef.current),
         get phase() { return phaseRef.current },
         waiting: () => waitingRef.current,
-        advance,
+        advance: turn,
         musicTime: () => sessionRef.current?.time() ?? 0,
         audioState: () => openingAudioContextState(),
         activeSources: () => sessionRef.current?.activeSources() ?? 0,
@@ -2132,7 +2187,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         if (window.__openingDebug === handle) delete window.__openingDebug
       }
     }
-  }, [startOffset, advance])
+  }, [startOffset, turn])
 
   const soundOn = !audio.muted
   const soundActive = soundOn && audio.status !== 'silent'
@@ -2192,10 +2247,10 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       className={`opening-storybook is-stage-${stage}${reduced ? ' is-reduced' : ''}${glowing ? ' is-glowing' : ''}${revealed ? ' is-revealed' : ''}`}
       style={ROOT_STYLE}
       onClick={(event) => {
-        // 絵本の上のどこをタップしても次へ（ボタンや蔵書票の上は除く）
-        if (stage !== 'movie') return
+        // 絵本の上のどこをタップしても次へ（ボタンや蔵書票の上は除く）。曲を待っているあいだも、降りてきた本は回せる
+        if (stage !== 'movie' && stage !== 'loading') return
         if ((event.target as HTMLElement).closest('button, a, input, textarea, select, form')) return
-        advance()
+        turn(event.clientX, event.clientY)
       }}
     >
       <div className="opening-backdrop" aria-hidden="true">
@@ -2259,6 +2314,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
             {stage === 'movie' && view.sparks !== null && <OpenSparks t0={view.sparks} />}
             {stage === 'movie' && view.burst !== null && <i className="opening-flash" />}
           </div>
+          {/* 立体の学びの書（中身は opening-solid.ts が入れる） */}
+          <div className="opening-solid" />
         </div>
       </div>
 
@@ -2358,6 +2415,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         </button>
       )}
 
+      {/* 触れたところの光（中身は opening-solid.ts が入れる） */}
+      <div className="opening-touches" aria-hidden="true" />
       <div className="opening-glow" aria-hidden="true" />
     </div>
   )

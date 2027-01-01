@@ -756,7 +756,9 @@ export default function App() {
   }, [evolutionStage, echoAvatarForm, echoRebelType, echoAdolescentAsset])
 
   // 初回表示が終わるまでは遷移先を読まず、トップのHTMLと背景を最優先にする。
+  // オープニングのあいだも読まない（曲と、立体の学びの書が先）
   useEffect(() => {
+    if (openingVisible) return
     const sources = [
       siteUrl('meguru/assets/wall-emblem-monitor.webp'),
       siteUrl('quadrant2/second-quadrant-garden.webp'),
@@ -783,7 +785,7 @@ export default function App() {
       window.removeEventListener('meguru:site-loader-hidden', schedule)
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [])
+  }, [openingVisible])
 
   useEffect(() => {
     // account-sync.js が、ログインが切れて記録を保存できなくなったときに知らせる

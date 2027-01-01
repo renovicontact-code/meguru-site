@@ -1,6 +1,6 @@
-import { BufferGeometry, Float32BufferAttribute } from 'three'
+import { BufferAttribute, BufferGeometry, Float32BufferAttribute } from 'three'
 import { H } from './art'
-import type { Field } from './art'
+import type { Field, Rest } from './art'
 
 // 立体の学びの書の形。長さは表紙の絵の px。x は右、y は上、z は手前。
 
@@ -35,42 +35,46 @@ function weave(columns: number, rows: number, flip = false): number[] {
   return index
 }
 
-/** 板の外まわり：絵のふち（透けはじめるところ）を、外から中心へたどって拾う。背の側の 2 つの角は、丸く落とす */
-export function outline(alpha: Field, width: number, hingeLeft: number, count: number): Point[] {
-  const right = width
-  const cx = (hingeLeft + right) / 2
+/** 板の外まわりの点。上（左→右）nx 点・右（上→下）ny 点・下（右→左）nx 点・左（下→上）ny 点の順に、ぐるりと並ぶ */
+export type Edge = { points: Point[]; nx: number; ny: number; left: number; right: number }
+
+/** 板の外まわり：絵のふち（透けはじめるところ）を、外から中心へたどって拾う。背の側（left か right）の 2 つの角は、丸く落とす。tall は、縦の点の数 */
+export function outline(alpha: Field, left: number, right: number, spine: 'left' | 'right', tall: number): Edge {
+  const cx = (left + right) / 2
   const cy = H / 2
-  const hw = (right - hingeLeft) / 2
+  const hw = (right - left) / 2
   const hh = H / 2
+  const nx = Math.round((tall * hw) / hh)
+  const ny = tall
+  const count = 2 * (nx + ny)
   const corner = 17
   const solid = (x: number, y: number) => {
     // 背の側の角
-    const dx = hingeLeft + corner - x
+    const inward = spine === 'left' ? x - left : right - x
+    const dx = corner - inward
     const dy = Math.max(corner + 4 - y, y - (H - corner - 4))
-    if (x < hingeLeft) return 0
+    if (inward < 0) return 0
     if (dx > 0 && dy > 0 && Math.hypot(dx, dy) > corner) return 0
     return alpha.at(x, y)
   }
-  const points: Point[] = []
-  const round = 2 * (2 * hw + 2 * hh)
-  for (let i = 0; i < count; i += 1) {
+  const points = Array.from({ length: count }, (_, i): Point => {
     // 四角いふちの上に、同じ間隔で置いた点から、中心へ向かう
-    let s = (i / count) * round
-    let px: number
-    let py: number
-    if (s < 2 * hw) { px = -hw + s; py = -hh } else if ((s -= 2 * hw) < 2 * hh) { px = hw; py = -hh + s } else if ((s -= 2 * hh) < 2 * hw) { px = hw - s; py = hh } else { s -= 2 * hw; px = -hw; py = hh - s }
-    const far = Math.hypot(px, py)
+    const [px, py] = i < nx ? [-hw + (2 * hw * i) / nx, -hh]
+      : i < nx + ny ? [hw, -hh + (2 * hh * (i - nx)) / ny]
+        : i < 2 * nx + ny ? [hw - (2 * hw * (i - nx - ny)) / nx, hh]
+          : [-hw, hh - (2 * hh * (i - 2 * nx - ny)) / ny]
+    const step = 0.5 / Math.hypot(px, py)
     let k = 1.004
-    const step = 0.5 / far
     while (k > 0.8 && solid(cx + px * k, cy + py * k) < 0.5) k -= step
-    points.push({ x: cx + px * k, y: cy + py * k })
-  }
+    return { x: cx + px * k, y: cy + py * k }
+  })
   // 絵のぎざぎざを、少しならす
-  return points.map((p, i) => {
-    const a = points[(i + count - 1) % count]
-    const b = points[(i + 1) % count]
+  const calm = (from: Point[]) => from.map((p, i) => {
+    const a = from[(i + count - 1) % count]
+    const b = from[(i + 1) % count]
     return { x: p.x * 0.5 + (a.x + b.x) * 0.25, y: p.y * 0.5 + (a.y + b.y) * 0.25 }
   })
+  return { points: calm(calm(points)), nx, ny, left, right }
 }
 
 export type Board = { face: BufferGeometry; rim: BufferGeometry; inside: BufferGeometry }
@@ -78,90 +82,149 @@ export type Board = { face: BufferGeometry; rim: BufferGeometry; inside: BufferG
 /**
  * 表紙（裏表紙）の板。外を向く面は z=0 から手前へ、凹凸の高さだけ本当に盛り上げる。ふちは丸く、厚み thick。
  * 座標は、板の左上を原点にした絵の px（y は上向きに直す）。
+ * 面は、どこも同じ細かさの升目にする：中心から広がる輪では、紋章のふちが輪とななめに交わって、くしの歯のようにほつれて見えた。
  */
-export function boardShape(edge: Point[], width: number, height: Field, colour: (x: number, y: number) => [number, number, number], thick: number, rings: number, bend?: Bend): Board {
+export async function boardShape(edge: Edge, width: number, height: Field, colour: (x: number, y: number) => [number, number, number], thick: number, bend?: Bend, rest?: Rest): Promise<Board> {
+  const { points, nx, ny, left, right } = edge
+  const count = points.length
   const lifted = (x: number, y: number) => (bend ? bend(x, y) : 0)
-  const slope = (x: number, y: number) => {
-    if (!bend) return [0, 0, 1]
-    const dx = (bend(x + 1, y) - bend(x - 1, y)) / 2
-    const dy = (bend(x, y + 1) - bend(x, y - 1)) / 2
-    const n = Math.hypot(dx, dy, 1)
-    return [-dx / n, dy / n, 1 / n]
+  const cx = (left + right) / 2
+  const cy = H / 2
+  const hw = (right - left) / 2
+  const hh = H / 2
+  const columns = nx + 1
+  const total = columns * (ny + 1)
+  const positions = new Float32Array(total * 3)
+  const normals = new Float32Array(total * 3)
+  const uvs = new Float32Array(total * 2)
+  // ふちから 2 割までの升目は、絵のふちの形へ、少しずつ寄せる
+  const near = 0.8
+  // 四角いふちの上の場所（点の番号。端数つき）から、絵のふちまでのずれ
+  const offX = new Float32Array(count)
+  const offY = new Float32Array(count)
+  for (let i = 0; i < count; i += 1) {
+    offX[i] = points[i].x - (i < nx ? left + (2 * hw * i) / nx : i < nx + ny ? right : i < 2 * nx + ny ? right - (2 * hw * (i - nx - ny)) / nx : left)
+    offY[i] = points[i].y - (i < nx ? 0 : i < nx + ny ? (H * (i - nx)) / ny : i < 2 * nx + ny ? H : H - (H * (i - 2 * nx - ny)) / ny)
   }
-  const count = edge.length
-  const cx = edge.reduce((sum, p) => sum + p.x, 0) / count
-  const cy = edge.reduce((sum, p) => sum + p.y, 0) / count
-  const uv = (x: number, y: number) => [x / width, 1 - y / H]
-  const positions: number[] = []
-  const normals: number[] = []
-  const uvs: number[] = []
-  const index: number[] = []
-  // 中心から外へ、輪を広げる（ふちに近いほど細かく）
-  for (let r = 0; r <= rings; r += 1) {
-    const k = 1 - (1 - r / rings) ** 1.12
-    for (let i = 0; i < count; i += 1) {
-      const x = cx + (edge[i].x - cx) * k
-      const y = cy + (edge[i].y - cy) * k
-      positions.push(x, H - y, height.at(x, y) + lifted(x, y))
-      normals.push(...slope(x, y))
-      uvs.push(...uv(x, y))
+  for (let r = 0, i = 0; r <= ny; r += 1) {
+    if (rest && r % 80 === 0) await rest()
+    const b = (2 * r) / ny - 1
+    for (let c = 0; c <= nx; c += 1, i += 1) {
+      const a = (2 * c) / nx - 1
+      const far = Math.max(Math.abs(a), Math.abs(b))
+      let x = cx + a * hw
+      let y = cy + b * hh
+      if (far > near) {
+        const u = (a / far + 1) / 2
+        const v = (b / far + 1) / 2
+        const at = Math.abs(b) >= Math.abs(a) ? (b < 0 ? u * nx : nx + ny + (1 - u) * nx) : a > 0 ? nx + v * ny : 2 * nx + ny + (1 - v) * ny
+        const from = Math.floor(at + 1e-4)
+        const part = Math.max(0, at - from)
+        const p = from % count
+        const q = (from + 1) % count
+        const pull = (far - near) / (1 - near)
+        x += (offX[p] * (1 - part) + offX[q] * part) * pull
+        y += (offY[p] * (1 - part) + offY[q] * part) * pull
+      }
+      positions[i * 3] = x
+      positions[i * 3 + 1] = H - y
+      positions[i * 3 + 2] = height.at(x, y) + lifted(x, y)
+      uvs[i * 2] = x / width
+      uvs[i * 2 + 1] = 1 - y / H
+      if (bend) {
+        const dx = (bend(x + 1, y) - bend(x - 1, y)) / 2
+        const dy = (bend(x, y + 1) - bend(x, y - 1)) / 2
+        const n = Math.hypot(dx, dy, 1)
+        normals[i * 3] = -dx / n
+        normals[i * 3 + 1] = dy / n
+        normals[i * 3 + 2] = 1 / n
+      } else normals[i * 3 + 2] = 1
     }
   }
-  for (let r = 0; r < rings; r += 1) {
-    for (let i = 0; i < count; i += 1) {
-      const a = r * count + i
-      const b = r * count + (i + 1) % count
-      index.push(a, a + count, b, b, a + count, b + count)
+  if (rest) await rest()
+  const index = new Uint32Array(nx * ny * 6)
+  for (let r = 0, i = 0; r < ny; r += 1) {
+    for (let c = 0; c < nx; c += 1, i += 6) {
+      const a = r * columns + c
+      const b = a + 1
+      const d = a + columns
+      const e = d + 1
+      // 升目は、高さの近い 2 つの角をむすんで折る。盛り上がりのふちに折り目がそって、ななめのふちも、ぎざぎざにならない
+      const along = Math.abs(positions[a * 3 + 2] - positions[e * 3 + 2]) < Math.abs(positions[b * 3 + 2] - positions[d * 3 + 2])
+      index[i] = a
+      index[i + 1] = d
+      index[i + 2] = along ? e : b
+      index[i + 3] = along ? a : b
+      index[i + 4] = along ? e : d
+      index[i + 5] = along ? b : e
     }
   }
-  const face = build(positions, normals, uvs, flipped(index))
+  const face = plate(positions, normals, uvs, index)
 
-  // 丸いふち。色は、すぐ内側の枠の色を、ふちにそってならしたもの
+  if (rest) await rest()
+
+  // 丸いふち。色は、枠のいちばん外の濃い金（もう少し内側は、描かれたつやで白かったり、革の色だったりする）を、ふちにそってならしたもの
   const reach = Math.round(count / 90)
-  const near = edge.map((p) => colour(p.x + (cx - p.x) * 0.02, p.y + (cy - p.y) * 0.02))
-  const tint = near.map((_, i) => [0, 1, 2].map((c) => {
-    let sum = 0
-    for (let j = -reach; j <= reach; j += 1) sum += near[(i + j + count) % count][c]
-    return (sum / (reach * 2 + 1)) ** 2.2
-  }))
-  const tints: number[] = []
+  const outward = points.map((_, i): Point => {
+    const a = points[(i + count - 1) % count]
+    const b = points[(i + 1) % count]
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    return { x: (b.y - a.y) / length, y: -(b.x - a.x) / length }
+  })
+  const beside = points.map((p, i) => [1.6, 2.6, 3.6].map((deep) => colour(p.x - outward[i].x * deep, p.y - outward[i].y * deep)))
   const steps = 8
+  const row = count + 1
+  const place = new Float32Array(row * (steps + 1) * 3)
+  const facing = new Float32Array(row * (steps + 1) * 3)
+  const spots = new Float32Array(row * (steps + 1) * 2)
+  const tints = new Float32Array(row * (steps + 1) * 3)
   const out = Math.min(5, thick * 0.3)
-  const side: { p: number[]; n: number[]; u: number[]; i: number[] } = { p: [], n: [], u: [], i: [] }
-  for (let s = 0; s <= steps; s += 1) {
-    const t = (Math.PI * s) / steps
-    for (let i = 0; i <= count; i += 1) {
-      const p = edge[i % count]
-      const a = edge[(i + count - 1) % count]
-      const b = edge[(i + 1) % count]
-      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1
-      const nx = (b.y - a.y) / length
-      const ny = -(b.x - a.x) / length
-      const lift = s === 0 ? height.at(p.x, p.y) : 0
-      side.p.push(p.x + nx * out * Math.sin(t), H - (p.y + ny * out * Math.sin(t)), lift + lifted(p.x, p.y) - (thick * (1 - Math.cos(t))) / 2)
-      side.n.push(nx * Math.sin(t), -ny * Math.sin(t), Math.cos(t))
-      side.u.push(...uv(p.x, p.y))
-      tints.push(...tint[i % count])
+  for (let i = 0; i < row; i += 1) {
+    const p = points[i % count]
+    const { x: nx2, y: ny2 } = outward[i % count]
+    const base = lifted(p.x, p.y)
+    const top = height.at(p.x, p.y)
+    const tint = [0, 1, 2].map((c) => {
+      let sum = 0
+      for (let j = -reach; j <= reach; j += 1) for (const seen of beside[(i + j + count) % count]) sum += seen[c]
+      return (sum / (reach * 2 + 1) / 3) ** 2.2
+    })
+    for (let s = 0; s <= steps; s += 1) {
+      const t = (Math.PI * s) / steps
+      const k = s * row + i
+      place[k * 3] = p.x + nx2 * out * Math.sin(t)
+      place[k * 3 + 1] = H - (p.y + ny2 * out * Math.sin(t))
+      place[k * 3 + 2] = base + (top - thick) / 2 + ((top + thick) / 2) * Math.cos(t)
+      facing[k * 3] = nx2 * Math.sin(t)
+      facing[k * 3 + 1] = -ny2 * Math.sin(t)
+      facing[k * 3 + 2] = Math.cos(t)
+      spots[k * 2] = p.x / width
+      spots[k * 2 + 1] = 1 - p.y / H
+      tints.set(tint, k * 3)
     }
   }
-  side.i.push(...weave(count, steps, true))
-  const rim = build(side.p, side.n, side.u, side.i)
-  rim.setAttribute('color', new Float32BufferAttribute(tints, 3))
+  const rim = plate(place, facing, spots, new Uint32Array(weave(count, steps, true)))
+  rim.setAttribute('color', new BufferAttribute(tints, 3))
 
   // 内側の面
   const back: { p: number[]; n: number[]; u: number[]; i: number[] } = { p: [cx, H - cy, lifted(cx, cy) - thick], n: [0, 0, -1], u: [0.5, 0.5], i: [] }
-  edge.forEach((p, i) => {
+  points.forEach((p, i) => {
     back.p.push(p.x, H - p.y, lifted(p.x, p.y) - thick)
     back.n.push(0, 0, -1)
-    back.u.push(...uv(p.x, p.y))
+    back.u.push(p.x / width, 1 - p.y / H)
     back.i.push(0, 1 + i, 1 + (i + 1) % count)
   })
   return { face, rim, inside: build(back.p, back.n, back.u, back.i) }
 }
 
-function flipped(index: number[]): number[] {
-  for (let i = 0; i < index.length; i += 3) [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]]
-  return index
+/** 数の並び（型つき）から、そのまま形を作る */
+function plate(positions: Float32Array, normals: Float32Array, uvs: Float32Array, index: Uint32Array): BufferGeometry {
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
+  geometry.setAttribute('normal', new BufferAttribute(normals, 3))
+  geometry.setIndex(new BufferAttribute(index, 1))
+  return geometry
 }
 
 /** 背の断面の寸法：表紙から続く平らなところの幅（strip）・丸みの奥行き（bulge）・厚みの半分（half） */
@@ -228,7 +291,7 @@ export function spineShape(ridge: Ridge, height: Field, skinWidth: number, rise:
     }
   }
   const shell = build(p, n, u, weave(across, along, true))
-  // 内側（天と地から少しだけ見える、背の裏）
+  // 内側（天と地のすきまから少しだけ見える、背の裏）。絵は貼らない（外の鱗や帯が、裏にも写って見えてしまう）
   const lp: number[] = []
   const ln: number[] = []
   const lu: number[] = []
@@ -236,13 +299,13 @@ export function spineShape(ridge: Ridge, height: Field, skinWidth: number, rise:
     for (const column of columns) {
       lp.push(column.x - column.nx * deep * rise, H - y, column.z - column.nz * deep * rise)
       ln.push(-column.nx, 0, -column.nz)
-      lu.push(1 - column.k, y < 40 || y > H - 40 ? 0.965 : 0.5)
+      lu.push(column.k, 1 - y / H)
     }
   }
   return { shell, lining: build(lp, ln, lu, weave(across, 6)) }
 }
 
-export type Block = { fore: BufferGeometry; top: BufferGeometry; bottom: BufferGeometry; back: BufferGeometry; bandTop: BufferGeometry | null; bandBottom: BufferGeometry | null }
+export type Block = { fore: BufferGeometry; top: BufferGeometry; bottom: BufferGeometry; front: BufferGeometry; back: BufferGeometry; bandTop: BufferGeometry | null; bandBottom: BufferGeometry | null }
 
 /** 束の中の、紙 1 枚の場所（0＝表紙側・1＝裏表紙側）。lead は、小口がそろわないぶん（px） */
 export type Sheet = { from: number; to: number; lead: number }
@@ -346,6 +409,18 @@ export function blockShape({ strip, bulge, half }: Ridge, right: number, hollow:
     [1, 1, 0, 1, 1, 0, 0, 0],
     [0, 1, 2, 1, 3, 2],
   )
+  // いちばん上の紙。表紙が浮いたすきまから、束の中がからっぽに見えないように、ふたをする（絵は、とじ目が左はし）
+  const face = { p: [] as number[], u: [] as number[] }
+  const upper = sheets.length && sheets.length <= GROOVED ? half * (1 - 2 * sheets[0].from) : half
+  const [high, broad] = wear ? [tall, wide] : [1, 1]
+  for (let r = 0; r <= high; r += 1) {
+    const y = yTop - amount * 0.34 + ((yBottom - yTop + amount * 0.68) * r) / high
+    for (let c = 0; c <= broad; c += 1) {
+      const x = -strip + ((foreX(upper) + wave(y, upper) - 0.4 + strip) * c) / broad
+      face.p.push(x, y, swell(x, upper) + 0.2)
+      face.u.push(Math.max(0, x / right), y / H)
+    }
+  }
   // 花布（はなぎれ）：束の背の上下に付く、しま模様の細い布。束が薄いほど細く、紙数枚の冊子には付けない
   const radius = Math.min(5.5, half * 0.22)
   const band = (y: number, up: number) => {
@@ -371,7 +446,7 @@ export function blockShape({ strip, bulge, half }: Ridge, right: number, hollow:
     return build(p, n, u, weave(around, steps, true))
   }
   const cloth = radius > 1.8      // およそ 3 ページから
-  return { fore: build(fore.p, smooth ? fore.n : null, fore.u, weave(deep, tall)), top: flat(yTop, 1), bottom: flat(yBottom, -1), back, bandTop: cloth ? band(yTop, 1) : null, bandBottom: cloth ? band(yBottom, -1) : null }
+  return { fore: build(fore.p, smooth ? fore.n : null, fore.u, weave(deep, tall)), top: flat(yTop, 1), bottom: flat(yBottom, -1), front: build(face.p, null, face.u, weave(broad, high)), back, bandTop: cloth ? band(yTop, 1) : null, bandBottom: cloth ? band(yBottom, -1) : null }
 }
 
 /** ページの束が、小口でどれだけふくらむか（傷みの段階ごと） */

@@ -69,7 +69,8 @@ function sitePages(): Plugin {
 
 // 立体の学びの書（src/archive/book3d/）は、three.js ごと別のファイルにする。学びの書の画面でだけ読みこむので、ほかの画面は重くならない
 // （アプリ本体は 1 枚の HTML に内包するため、ふつうの import() では HTML の中に入ってしまう）。
-// アプリからは virtual:solid-book の loadSolidBook() で読みこむ。
+// アプリからは virtual:solid-book の loadSolidBook() で読みこむ。fetchSolidBook() は、動かさずに、ファイルだけを先に端末へ取ってくる。
+// （?v= は、端末に残してよいという印。worker/index.js の withFileCache。中身が変われば、ファイルの名前が変わる）
 const SOLID_BOOK = 'virtual:solid-book'
 
 function solidBook(): Plugin {
@@ -92,8 +93,8 @@ function solidBook(): Plugin {
     load(id) {
       if (id !== '\0' + SOLID_BOOK) return
       return building
-        ? `import { siteUrl } from '@/lib/site-root'\nexport const loadSolidBook = () => import(/* @vite-ignore */ siteUrl(${JSON.stringify(file)}))`
-        : `export const loadSolidBook = () => import('/src/archive/book3d/index.ts')`
+        ? `import { siteUrl } from '@/lib/site-root'\nconst url = siteUrl(${JSON.stringify(`${file}?v=1`)})\nexport const loadSolidBook = () => import(/* @vite-ignore */ url)\nexport const fetchSolidBook = () => fetch(url).then((response) => response.arrayBuffer())`
+        : `export const loadSolidBook = () => import('/src/archive/book3d/index.ts')\nexport const fetchSolidBook = () => Promise.resolve()`
     },
     closeBundle() {
       const outDir = path.resolve(__dirname, 'dist')

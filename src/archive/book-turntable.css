@@ -191,6 +191,10 @@
 @media (max-width: 700px) {
   .bt-panel { padding-bottom: calc(52px + env(safe-area-inset-bottom)); }
 }
+/* とてもせまい画面（文字を大きくした iPhone など）：案内の言葉の終わりが、チャットの丸いボタンにかかるので、少し左へ寄せる */
+@media (max-width: 340px) {
+  .bt-hint { margin-right: 28px; }
+}
 /* 横向きのスマホなど、低い画面：割合とボタンを一列に。奥付は、題と中身を左右に分ける */
 @media (max-height: 520px) {
   .bt-panel { grid-auto-flow: column; justify-content: center; align-items: center; gap: 18px; padding: 0 90px calc(14px + env(safe-area-inset-bottom)) 16px; }

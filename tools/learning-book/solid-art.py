@@ -131,16 +131,37 @@ def shapes(i, worn):
     return im, em2, fr2, np.where((em2 > 90) | (fr2 > 90), 0, lf).astype(np.uint8)
 
 
-def dome(mask, r, h):
-    """ふちの丸い盛り上がり：ふちから r px で、高さ h まで上がる"""
-    big = cv2.resize(mask, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)      # ふちをなめらかに測る
-    d = cv2.resize(cv2.distanceTransform((big > 128).astype(np.uint8), cv2.DIST_L2, 5), (mask.shape[1], mask.shape[0]), interpolation=cv2.INTER_AREA) / 2
-    k = np.clip(d / r, 0, 1); return h * np.sqrt(np.clip(1 - (1 - k) ** 2, 0, 1))
+def dragon_form(im, em):
+    """竜の本の紋章の、凹凸に使う形：お手本からはみ出したところと、金具のすきまにのぞく桃色の革を、金具から外す（革まで金属にすると、くずのように光る）"""
+    own = B.dragon_emblem(); more = cv2.morphologyEx(cv2.bitwise_and(em, cv2.bitwise_not(own)), cv2.MORPH_OPEN, disc(5))      # 白い照りで抜けた穴を、お手本から足す
+    m = cv2.morphologyEx(cv2.bitwise_or(own, more), cv2.MORPH_CLOSE, disc(5)); g = lab(im)
+    pink = ((blur(g[..., 2], .8) < 20) & (blur(g[..., 1], .8) > 7)).astype(np.uint8) * 255
+    return cv2.morphologyEx(cv2.bitwise_and(m, cv2.bitwise_not(pink)), cv2.MORPH_OPEN, disc(7))
 
 
-def relief(im, em, fr, wing, small=False, rough=False):
-    """高さ（大きな形）と、細かい彫りまで入れた高さ"""
-    lum = lab(im)[..., 0]; metal = np.maximum(em, fr)
+def tidy(mask):
+    """形のふちの、画素のぎざぎざをならす（ふちが波うっていると、立てた壁が、ななめから見てほつれて見える）"""
+    big = blur(cv2.resize(mask, None, fx=4, fy=4, interpolation=cv2.INTER_CUBIC).astype(np.float32), 6.4)
+    return np.round(cv2.resize(np.clip((big - 127.5) * 4 + 127.5, 0, 255), (mask.shape[1], mask.shape[0]), interpolation=cv2.INTER_AREA)).astype(np.uint8)
+
+
+def inward(mask):
+    """形のふちから内側への長さ（px）。絵のはしも、ふちとみなす"""
+    big = cv2.copyMakeBorder(cv2.resize(mask, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC), 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)      # ふちをなめらかに測る
+    return cv2.resize(cv2.distanceTransform((big > 128).astype(np.uint8), cv2.DIST_L2, 5)[1:-1, 1:-1], (mask.shape[1], mask.shape[0]), interpolation=cv2.INTER_AREA) / 2
+
+
+def dome(mask, r, h, foot=0):
+    """ふちの丸い盛り上がり：ふちから foot px 入ったところから、r px で、高さ h まで上がる"""
+    k = np.clip((inward(mask) - foot) / r, 0, 1); return h * np.sqrt(np.clip(1 - (1 - k) ** 2, 0, 1))
+
+
+def relief(im, em, fr, wing, small=False, rough=False, seam=slice(SX, SX + 2)):
+    """板の形に使う高さ（大きな形）と、光の計算に使う、細かい彫りまで入れた高さ"""
+    # 板のふち（絵の外と、背とのさかい）でも、枠は丸く落とす。ふちまで高いままだと、板の横に、色も向きもおかしな壁が立つ
+    board = np.where(im[..., 3] > 200, 255, 0).astype(np.uint8); board[:, seam] = 0
+    fr = np.where(board > 0, np.where((inward(board) < 7) & (cv2.dilate(fr, disc(15)) > 128), 255, fr), 0).astype(np.uint8)
+    em, fr, wing = tidy(em), tidy(fr), tidy(wing); lum = lab(im)[..., 0]; metal = np.maximum(em, fr)
     if rough: lum = blur(lum, 1.6)                  # 汚れの粒まで彫らない
     big = dome(fr, 10, 7.5) + dome(wing, 7, 3.4)
     big = np.maximum(big, dome(em, 6 if small else 12, 5.5 if small else 10.5))
@@ -150,7 +171,10 @@ def relief(im, em, fr, wing, small=False, rough=False):
     cut = cut * np.clip(edge * 2 - 1, 0, 1)
     big = blur(big, .9)
     swell = blur(dome(em, 16 if small else 46, 2.6 if small else 7.5) + dome(fr, 24, 3), 3)      # 金具の面の、ゆるい丸み（光の濃淡が出る）
-    return blur(big, 2) + swell * .4, big + swell + blur(cut, .7), blur(metal.astype(np.float32), .6)
+    # 板の壁は、金具や羽根の内側に、升目（2.7px）で追える坂で立てる。形のふちから立てると、すそに地の革がのぼって、ふちがほつれて見える
+    up = dome(fr, 11, 7.5, 2.6) + dome(wing, 8, 3.4, 1.6)
+    up = np.maximum(up, dome(em, 7 if small else 13, 5.5 if small else 10.5, 1.8 if small else 2.8))
+    return blur(up, 1.7 if small else 2.3) + swell * .4, big + swell + blur(cut, .7), blur(metal.astype(np.float32), .6)
 
 
 def pack(big, full, metal, path, clear=None):
@@ -243,6 +267,9 @@ def spine_art(im, plain, leaf, wing, fr, worn):
     ground = scales(plain); under = np.dstack([blur(ground[..., c], 34) for c in range(3)])
     detail = np.clip(ground / np.maximum(under, 1), .55, 1.6); col[:] = tone * detail
     gold = np.median(rgb[fr > 200], 0)
+    if not worn:
+        # きれいな本の帯は、表紙に描かれた帯の、つやでもかげでもない濃い金で（金具ぜんたいのまん中の色では、描かれたつやが混ざって、うすい肌色になる）
+        band = np.concatenate([rgb[a + 8:b - 8, 18:60].reshape(-1, 3) for a, b in BANDS]); order = np.argsort(lab(band[None])[0, :, 0]); gold = band[order[len(band) // 5:len(band) * 9 // 20]].mean(0)
     for a, b in BANDS:
         t = np.clip((np.arange(H) - a) / (b - a), 0, 1); on = blur(((np.arange(H) >= a) & (np.arange(H) < b)).astype(np.float32).reshape(-1, 1), 1)[..., None]
         line = 1 - .32 * (np.exp(-((t - .2) / .035) ** 2) + np.exp(-((t - .8) / .035) ** 2))
@@ -286,10 +313,10 @@ def make(i):
         leaf = leaf_piece(im, shape, leaf_place(shape), low)
         Image.fromarray(np.round(spine_art(im, plain, leaf, wing, fr, worn)).astype(np.uint8)).save(SOLID + f'{i}-spine{"-worn" if worn else ""}.webp', quality=84, method=6)
         if not worn or i == 'dragon':
-            size = pack(*relief(im, em, fr, wing, rough=worn), SOLID + f'{name}-front.webp')
+            size = pack(*relief(im, em if worn or i != 'dragon' else dragon_form(im, em), fr, wing, rough=worn), SOLID + f'{name}-front.webp')
             flip = lambda a: pad(a[:, SX:][:, ::-1]); back = pad(art)
             fr2 = flip(fr); fr2[:, W - SX - 6:] = np.where(fr2[:, W - SX - 7:W - SX - 6] > 128, 255, 0)
-            size2 = pack(*[a[:, :W - SX] for a in relief(back, pad(mark), fr2, flip(wing), small=True, rough=worn)], SOLID + f'{name}-back.webp')
+            size2 = pack(*[a[:, :W - SX] for a in relief(back, pad(mark), fr2, flip(wing), small=True, rough=worn, seam=slice(0, 0))], SOLID + f'{name}-back.webp')
             out.append(f'{name}: 表 {size} KB・裏 {size2} KB')
         if i == 'financial-2' and not worn: big, full, metal, clear = spine_relief(plain, leaf); pack(big, full, metal, SOLID + 'spine.webp', clear)
     return ' / '.join(out)

@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight } from 'lucide-react'
 import { playDigitalPop } from '../lib/digital-audio'
-import { preloadOpeningAudio, prepareOpeningAudio } from '../lib/opening-audio'
+import { preloadOpeningAudio, preloadOpeningAudioRest, prepareOpeningAudio } from '../lib/opening-audio'
 import { preloadOpeningEntry } from '../lib/opening-assets'
+import { awaitOpeningBook, holdOpeningBook, openingBookFiles, paceOpeningBook } from '../lib/opening-book3d'
 import OpeningStorybook from './OpeningStorybook'
 
 type PlayerNameRegistrationProps = {
@@ -16,6 +17,11 @@ type PlayerNameRegistrationProps = {
 }
 
 const SCENE1_URL = 'meguru/scene2/index.html?start=scene1'
+// まっ暗な時間（ミリ秒）と、立体の学びの書が組み上がりそうなときにだけ足す、いちばん長い時間（合わせて 1.6 秒まで）
+const DARK_MS = 1000
+const BOOK_WAIT_MS = 600
+// 立体の学びの書のファイルがなかなか届かないとき、のこりの音を読みはじめるまで（はじめに要るものを読みおえてから、ミリ秒）
+const REST_AFTER_MS = 4000
 
 // 入口（サロンに参加する）→ 暗転 → 学びの書のオープニング（絵本のムービー → 蔵書票に名前） → 暗転 → シーン1
 export default function PlayerNameRegistration({ initialName, error, onRegister, preview = false }: PlayerNameRegistrationProps) {
@@ -29,10 +35,15 @@ export default function PlayerNameRegistration({ initialName, error, onRegister,
   const revealed = phase === 'opening' && (joinStage === 'fade-in' || joinStage === 'idle')
   const destination = preview ? '' : SCENE1_URL
 
-  // 入口の画面を開いたときから、学びの書の絵と曲を読みこんでおく
+  // 入口の画面を開いたときから、物語に要るものを、要る順に読んでおく：はじめの絵・曲・声 → 立体の学びの書 → 効果音 → 名前の場面と歓迎の曲
   useEffect(() => {
-    preloadOpeningAudio()
-    preloadOpeningEntry()
+    let live = true
+    let timer = 0
+    const first = Promise.all([preloadOpeningEntry(), preloadOpeningAudio()])
+    const release = holdOpeningBook(first)
+    const late = first.then(() => new Promise<void>((go) => { if (live) timer = window.setTimeout(go, REST_AFTER_MS) }))
+    void Promise.race([first.then(openingBookFiles), late]).then(() => { if (live) void preloadOpeningAudioRest() })
+    return () => { live = false; window.clearTimeout(timer); release() }
   }, [])
 
   useEffect(() => {
@@ -107,13 +118,20 @@ export default function PlayerNameRegistration({ initialName, error, onRegister,
         })
       })
       if (!active) return
+      // 立体の本の組み立ては、暗くなっていくあいだは 1 コマに少しずつ、まっ暗なあいだに急いで進め、明けていくあいだは止めておく
+      paceOpeningBook('gentle')
       await animateOpacity(0, 1, 600)
       if (!active) return
       // 完全に黒くなったフレームのあとで、背面だけをオープニングへ切り替える。
       setPhase('opening')
       setJoinStage('hold')
-      await new Promise<void>((resolve) => { holdTimer = window.setTimeout(resolve, 1000) })
+      paceOpeningBook('hurry')
+      const dark = performance.now()
+      await new Promise<void>((resolve) => { holdTimer = window.setTimeout(resolve, DARK_MS) })
+      // 立体の学びの書が、足す時間のうちに組み上がる見こみのときだけ、もう少し待つ（読みこみは待たない）
+      if (active) await awaitOpeningBook(dark + DARK_MS + BOOK_WAIT_MS - performance.now())
       if (!active) return
+      paceOpeningBook('still')
       setJoinStage('fade-in')
       await animateOpacity(1, 0, 600)
       if (active) setJoinStage('idle')
@@ -136,6 +154,8 @@ export default function PlayerNameRegistration({ initialName, error, onRegister,
       setPhase('opening')
       return
     }
+    // 暗くなりはじめる最初の 1 枚が、本の組み立てに待たされないように、始まるまで手を止める
+    paceOpeningBook('still')
     setJoinStage('fade-out')
   }
 

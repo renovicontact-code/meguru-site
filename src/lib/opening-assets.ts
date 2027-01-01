@@ -42,6 +42,16 @@ export const OPENING_BOOK_ART: OpeningBookArt = {
     { x: 5, y: 6, size: 18, delay: 1.9 },
   ],
 }
+// 物語のはじめに降ってくる、立体の学びの書の絵（表紙は OPENING_BOOK_COVER。src/lib/opening-book3d.ts が組み立てる）。
+// 同じ名前で絵を差しかえたら、端末に残っている古い絵を使わせないように、数字を上げる（学びのページの本 BookOpeningIntro.tsx の solidArt も、いっしょに）
+export const OPENING_SOLID_ART = {
+  back: 'echo-books/back/dragon.webp',
+  spine: 'echo-books/solid/dragon-spine.webp?v=1',
+  frontRelief: 'echo-books/solid/dragon-front.webp?v=1',
+  backRelief: 'echo-books/solid/dragon-back.webp?v=1',
+  spineRelief: 'echo-books/solid/spine.webp?v=1',
+} as const
+
 // 古びた学びの書（生命力 51％未満）。学びのページを開くときに、物語と同じ動きでひらく。
 // 表紙と見返しは、古びた本の絵から物語の本の形に合わせて作ったもの（tools/learning-book/worn-opening-art.py）。
 // ひらいた本は学びのページの古びた本の絵そのまま（物語のひらいた本と同じ形に描かれている）
@@ -129,25 +139,28 @@ export function openingOverlayImages(overlay: OpeningOverlay): readonly string[]
 // 読みこみ中の Image を持っておく（読み終わる前に捨てられないように）
 const requested = new Map<string, HTMLImageElement>()
 
-/** 画像を先に読みこみ、描ける状態（デコード済み）にしておく */
-export function preloadOpeningImages(paths: ReadonlyArray<string | null | undefined>) {
-  paths.forEach((path) => {
+/** 画像を先に読みこみ、描ける状態（デコード済み）にしておく。返す約束は、どれも読みおえたとき（読めなかったときも）に果たされる */
+export function preloadOpeningImages(paths: ReadonlyArray<string | null | undefined>): Promise<unknown> {
+  return Promise.all(paths.map((path) => {
     if (!path) return
     // すでに URL になっているもの（siteUrl() を通したもの）は、そのまま使う
     const url = /^([a-z][a-z0-9+.-]*:|\/|\.)/i.test(path) ? path : siteUrl(path)
-    if (requested.has(url)) return
-    const image = new Image()
-    image.decoding = 'async'
-    image.src = url
-    requested.set(url, image)
-    if (typeof image.decode === 'function') image.decode().catch(() => { /* 表示のときに読みなおす */ })
-  })
+    const image = requested.get(url) ?? new Image()
+    if (!requested.has(url)) {
+      image.decoding = 'async'
+      image.src = url
+      requested.set(url, image)
+    }
+    if (typeof image.decode === 'function') return image.decode().catch(() => { /* 表示のときに読みなおす */ })
+  }))
 }
 
 /** 入口の画面で：学びの書と紙、最初の二つの見開きの絵 */
-export function preloadOpeningEntry() {
-  preloadOpeningImages([OPENING_BOOK_COVER, OPENING_BOOK_OPEN, OPENING_BOOK_INSIDE, OPENING_RAYS, OPENING_PAGE_SHAPE, OPENING_PAGE_ART_MASK, OPENING_PAPER_GRAIN])
-  OPENING_SPREADS.slice(0, 2).forEach((spread) => preloadOpeningImages([spread.url, ...openingOverlayImages(spread.overlay)]))
+export function preloadOpeningEntry(): Promise<unknown> {
+  return Promise.all([
+    preloadOpeningImages([OPENING_BOOK_COVER, OPENING_BOOK_OPEN, OPENING_BOOK_INSIDE, OPENING_RAYS, OPENING_PAGE_SHAPE, OPENING_PAGE_ART_MASK, OPENING_PAPER_GRAIN]),
+    ...OPENING_SPREADS.slice(0, 2).map((spread) => preloadOpeningImages([spread.url, ...openingOverlayImages(spread.overlay)])),
+  ])
 }
 
 /** 見開き index の絵と、重ねる絵 */
