@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { pendingGiftIds } from '../lib/echo-gifts'
 import type { EchoGiftState } from './EchoGiftSection'
 import type { Book } from './types'
@@ -32,6 +32,25 @@ export function pageWearFor(vitality: number | null): PageWear {
   if (vitality === null || !Number.isFinite(vitality)) return 'intact'
   if (vitality >= WORN_PAGES_THRESHOLD) return 'intact'
   return vitality <= 25 ? 'tattered' : 'worn'
+}
+
+/**
+ * 画面に出すページの傷みぐあい。ページを見ているあいだは変えず、ほかの画面へ移ったとき、またはアプリやタブを離れたときに替える。
+ * 生命力は 1 時間ごとに減るので、そのまま替えると、読んでいる文字が目の前で急にかすれる。
+ * それに、破れやかすれの型を見えている紙に付けた瞬間は、Safari が、型を読みおわるまで紙ごと描かない。
+ * view … いま、ページの見えている画面の名前（見えていなければ null）
+ */
+export function useSettledWear(wear: PageWear, view: string | null): PageWear {
+  const [kept, setKept] = useState({ wear, view })
+  if (kept.view !== view || (view === null && kept.wear !== wear)) setKept({ wear, view })
+  useEffect(() => {
+    if (kept.wear === wear) return
+    const leave = () => { if (document.hidden) setKept({ wear, view }) }
+    leave()
+    document.addEventListener('visibilitychange', leave)
+    return () => document.removeEventListener('visibilitychange', leave)
+  }, [kept.wear, wear, view])
+  return kept.view === view ? kept.wear : wear
 }
 
 const clampVitality = (value: unknown, fallback = 100) => {

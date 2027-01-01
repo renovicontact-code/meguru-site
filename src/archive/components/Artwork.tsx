@@ -1,6 +1,7 @@
 import { siteUrl } from '@/lib/site-root'
 import { useEchoBook } from '@/lib/echo-book'
-import { useEffect, useMemo } from 'react'
+import { heldUrl, holdPicture } from '@/lib/held-picture'
+import { useEffect, useMemo, useState } from 'react'
 import { CHEST_DESIGNS, GENRES } from '../data'
 import type { ChestDesignId, GenreId } from '../types'
 import { useWornPages } from '../wornPages'
@@ -66,6 +67,20 @@ export function Sigil({ genre, size = 32, className = '' }: { genre: GenreId; si
   )
 }
 
+/** 1 回だけ読んで、手もとに置いた絵で描く。一覧でページを選びなおすたびに、紙や表紙が消えないように（Safari は、置きなおした <img> ごとに
+    サーバーへ聞き、答えが来るまで描かない）。別の絵に替わるときは、次の絵の用意ができるまで、前の絵のまま。
+    はじめの絵を待つあいだは <img> を置かない（Safari は、src のない <img> に白い枠を描く） */
+function HeldImage({ src, className }: { src: string; className: string }) {
+  const [last, setLast] = useState(() => heldUrl(src))
+  useEffect(() => {
+    let live = true
+    holdPicture(src).then(({ url }) => { if (live) setLast(url) }, () => undefined)
+    return () => { live = false }
+  }, [src])
+  const url = heldUrl(src) ?? last
+  return url ? <img className={className} src={url} alt="" draggable={false} decoding="sync" /> : <i className={`${className} is-waiting`} aria-hidden="true" />
+}
+
 // 段階ごとに、紙の中の模様（亀の紋章・四隅・罫線）の色が変わる。初級＝金茶、中級＝翡翠、上級＝紫。紙そのものの色は同じ。
 const PAGE_PAPERS = [
   'meguru/scene3/assets/learning-page.webp',
@@ -76,7 +91,7 @@ const PAGE_PAPERS = [
 const PAGE_STAMPS = [[1, '初'], [2, '中'], [3, '上']] as const
 const STAGE_NAMES = ['', '初級', '中級', '上級'] as const
 
-// 学びのページは本ではなく、学びの書に挟んでおく一枚の紙。物語で受け取るページと同じ紙を使う。
+// 学びのページは本ではなく、学びの書に綴じていく一枚の紙。物語で受け取るページと同じ紙を使う。
 // 書き込まれた段階（初級・中級・上級）は、紙の下の三つの印で示す。まだ獲得していないページは白紙。
 export function PageSheet({ genre, title, stage = 0, className = '' }: { genre: GenreId; title: string; stage?: number; className?: string }) {
   const data = GENRES[genre]
@@ -90,7 +105,7 @@ export function PageSheet({ genre, title, stage = 0, className = '' }: { genre: 
       aria-label={blank ? `まだ白紙の学びのページ『${title}』` : `${data.label}の学びのページ『${title}』、${STAGE_NAMES[Math.min(3, stage)]}まで獲得済み`}
       style={{ '--page-genre': data.color } as React.CSSProperties}
     >
-      <img className="page-sheet-paper" src={siteUrl(PAGE_PAPERS[Math.max(0, Math.min(3, stage))])} alt="" draggable={false} />
+      <HeldImage className="page-sheet-paper" src={siteUrl(PAGE_PAPERS[Math.max(0, Math.min(3, stage))])} />
       <div className={`page-sheet-writing title-${titleSize}`} aria-hidden="true">
         <span className="page-sheet-kicker">学びのページ</span>
         <span className="page-sheet-title">{blank ? 'まだ白紙のページ' : title}</span>
@@ -111,7 +126,7 @@ export function PageTuck({ genre, title, stage = 0, className = '' }: { genre: G
   return (
     <div className={`page-tuck ${stage <= 0 ? 'is-blank' : ''} ${className}`}>
       <div className="page-tuck-sheet"><PageSheet genre={genre} title={title} stage={stage} /></div>
-      <img className="page-tuck-book" src={wear === 'intact' ? book.cover : book.wornCover} alt="" draggable={false} />
+      <HeldImage className="page-tuck-book" src={wear === 'intact' ? book.cover : book.wornCover} />
     </div>
   )
 }

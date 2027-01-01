@@ -15,20 +15,20 @@
   --ink-lost-tattered: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.018 0.045' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 6.2 0 0 0 -2.9'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* ── 対象：学びのページの一覧・取り出した一枚・読む画面・学びの詳細（管理画面と、元動画の復習画面は対象外） ── */
+/* ── 対象：一冊の学びの書のページ（reader/）・学びのページの一覧・学びの詳細（管理画面と、物語の最初の学習は対象外） ── */
 
 /* 1. 紙そのもの：端を破り、黄ばみとしみを付ける（四辺と四隅を一枚の SVG マスクで破る） */
-.echo-archive-app:is(.pages-worn, .pages-tattered) :is(.reading-screen:not(.review-learning-screen) .paper-reader, .detail-screen .memory-sheet, .collection-screen .collection-card.is-owned) {
+.echo-archive-app:is(.pages-worn, .pages-tattered) :is(.detail-screen .memory-sheet, .collection-screen .collection-card.is-owned) {
   -webkit-mask: var(--torn-worn) 0 0 / 100% 100% no-repeat;
   mask: var(--torn-worn) 0 0 / 100% 100% no-repeat;
 }
-.echo-archive-app.pages-tattered :is(.reading-screen:not(.review-learning-screen) .paper-reader, .detail-screen .memory-sheet, .collection-screen .collection-card.is-owned) {
+.echo-archive-app.pages-tattered :is(.detail-screen .memory-sheet, .collection-screen .collection-card.is-owned) {
   -webkit-mask-image: var(--torn-tattered);
   mask-image: var(--torn-tattered);
 }
 
 /* 黄ばみ・しみ・こすれ。本文の下（紙の地）に重ねる */
-.echo-archive-app.pages-worn :is(.reading-screen:not(.review-learning-screen) .paper-reader, .detail-screen .memory-sheet) {
+.echo-archive-app.pages-worn .detail-screen .memory-sheet {
   background-color: #efe3c4;
   background-image:
     radial-gradient(ellipse 180px 120px at 86% 14%, rgba(150, 102, 38, .16), rgba(150, 102, 38, .05) 58%, transparent 72%),
@@ -37,7 +37,7 @@
     repeating-linear-gradient(0deg, rgba(94, 80, 55, .02) 0, rgba(94, 80, 55, .02) 1px, transparent 1px, transparent 4px);
   box-shadow: inset 0 0 0 1px rgba(130, 96, 40, .18), inset 0 0 46px rgba(132, 88, 30, .26);
 }
-.echo-archive-app.pages-tattered :is(.reading-screen:not(.review-learning-screen) .paper-reader, .detail-screen .memory-sheet) {
+.echo-archive-app.pages-tattered .detail-screen .memory-sheet {
   background-color: #e2d0a6;
   background-image:
     radial-gradient(ellipse 240px 150px at 84% 12%, rgba(120, 76, 24, .26), rgba(120, 76, 24, .08) 60%, transparent 74%),
@@ -50,7 +50,6 @@
     linear-gradient(180deg, rgba(150, 110, 50, .08), rgba(130, 90, 36, .22));
   box-shadow: inset 0 0 0 1px rgba(110, 76, 26, .26), inset 0 0 70px rgba(100, 60, 18, .42);
 }
-.echo-archive-app.pages-tattered .reading-screen:not(.review-learning-screen) .paper-reader { transform: rotate(-.35deg); }
 
 /* 一覧の段階カード：光が走る演出をやめ、しみに置き換える */
 .echo-archive-app:is(.pages-worn, .pages-tattered) .collection-screen .collection-card.is-owned::after {
@@ -70,7 +69,7 @@
 
 /* 2. 紙の上の文字：かすれ（まだらに消える）・にじみ（ぼやける）・ぶれ（二重に見える） */
 .echo-archive-app:is(.pages-worn, .pages-tattered) :is(
-  .reading-screen:not(.review-learning-screen) .paper-reader :is(.paper-topline, .reading-stage-label, .learning-stage-badge, .paper-divider),
+  article.book-page :is(.bp-front, .bt-colophon, .bp-contents-head, .bp-chapter, .bp-entry, .bp-open-chapter, .bp-open-number, .bp-open-theme, .bp-arc, .bp-divider, .bp-extra-head, .bp-own-head, .bp-running, .bp-source, .bp-folio),
   .detail-screen .memory-sheet > :is(h1, .genre-tag),
   .collection-screen :is(.collection-card.is-owned :is(strong, .collection-card-mark, .collection-card-top), .collection-list-copy, .collection-book-copy :is(h2, .collection-book-subtitle), .collection-heading-copy :is(h1, p))
 ) {
@@ -82,7 +81,7 @@
   text-shadow: 1px .5px 0 color-mix(in srgb, currentColor 22%, transparent);
 }
 .echo-archive-app.pages-tattered :is(
-  .reading-screen:not(.review-learning-screen) .paper-reader :is(.paper-topline, .reading-stage-label, .learning-stage-badge, .paper-divider),
+  article.book-page :is(.bp-front, .bt-colophon, .bp-contents-head, .bp-chapter, .bp-entry, .bp-open-chapter, .bp-open-number, .bp-open-theme, .bp-arc, .bp-divider, .bp-extra-head, .bp-own-head, .bp-running, .bp-source, .bp-folio),
   .detail-screen .memory-sheet > :is(h1, .genre-tag),
   .collection-screen :is(.collection-card.is-owned :is(strong, .collection-card-mark, .collection-card-top), .collection-list-copy, .collection-book-copy :is(h2, .collection-book-subtitle), .collection-heading-copy :is(h1, p))
 ) {
@@ -91,12 +90,12 @@
   filter: blur(.75px);
   text-shadow: 2px 1px 0 color-mix(in srgb, currentColor 30%, transparent), -1px -.5px 0 color-mix(in srgb, currentColor 16%, transparent);
 }
-/* 2-2. ページの中身（読む画面の題名と文章、詳細・一覧のまとめ）は、読めなくする。
+/* 2-2. ページの中身（学びの書の題名と文章、詳細・一覧のまとめ）は、読めなくする。
    インクが流れたように、字の形を縦横に重ねてずらし（text-shadow）、にじませ（blur）、ところどころ消す（mask）。
    大きさは字の大きさに合わせる（em）ので、題名も本文も、スマホでも同じだけ崩れる。
    文字を選ぶと形がわかってしまうので、選べないようにする */
 .echo-archive-app:is(.pages-worn, .pages-tattered) :is(
-  .reading-screen:not(.review-learning-screen) .paper-reader :is(h1 > span:not(.learning-stage-badge), .book-lead, .book-body, .reading-extra),
+  article.book-page :is(.bp-title, .bp-p),
   .detail-screen .memory-sheet > .detail-summary,
   .collection-screen .collection-book-summary
 ) {
@@ -109,12 +108,8 @@
   -webkit-user-select: none;
   user-select: none;
 }
-.echo-archive-app:is(.pages-worn, .pages-tattered) .reading-screen:not(.review-learning-screen) .paper-reader h1 > span:not(.learning-stage-badge) {
-  margin-block: -.3em -.7em;
-  padding-block: .3em .7em;
-}
 .echo-archive-app.pages-tattered :is(
-  .reading-screen:not(.review-learning-screen) .paper-reader :is(h1 > span:not(.learning-stage-badge), .book-lead, .book-body, .reading-extra),
+  article.book-page :is(.bp-title, .bp-p),
   .detail-screen .memory-sheet > .detail-summary,
   .collection-screen .collection-book-summary
 ) {
@@ -123,7 +118,7 @@
   filter: blur(.14em);
 }
 .echo-archive-app:is(.pages-worn, .pages-tattered) :is(
-  .reading-screen:not(.review-learning-screen) .paper-reader :is(h1 > span:not(.learning-stage-badge), .book-lead, .book-body, .reading-extra > *),
+  article.book-page :is(.bp-title, .bp-p),
   .detail-screen .memory-sheet > .detail-summary,
   .collection-screen .collection-book-summary
 ) {
@@ -134,16 +129,36 @@
     -.1em .56em .16em color-mix(in srgb, currentColor 26%, transparent);
 }
 /* 付箋の下の言葉も、はがしたときに同じように崩れる。付箋の案内は、はがしても読めないので出さない */
-.echo-archive-app:is(.pages-worn, .pages-tattered) .reading-screen:not(.review-learning-screen) .learning-cloze.is-revealed { text-shadow: inherit !important; }
-.echo-archive-app:is(.pages-worn, .pages-tattered) .reading-screen:not(.review-learning-screen) .learning-cloze-guide { display: none; }
+.echo-archive-app:is(.pages-worn, .pages-tattered) article.book-page .learning-cloze.is-revealed { text-shadow: inherit !important; }
+.echo-archive-app:is(.pages-worn, .pages-tattered) article.book-page .bp-guide { display: none; }
 
-/* 紙の上の墨は、少し色あせる */
-.echo-archive-app.pages-worn .reading-screen:not(.review-learning-screen) .paper-reader { color: #4a564c; }
-.echo-archive-app.pages-tattered .reading-screen:not(.review-learning-screen) .paper-reader { color: #5f5a44; }
-.echo-archive-app.pages-tattered .reading-screen:not(.review-learning-screen) .paper-reader .book-lead { color: #6c6550; }
+/* 一冊の学びの書の紙は、ひらく演出の傷んだ本と同じ、茶色く古びた紙（reader/page-turn.css）。その上でも題名や印がわかるように、墨をそのぶん濃くする。付箋の色も、古びさせる */
+.echo-archive-app.pages-worn article.book-page :is(.bp-front, .bt-colophon, .bp-contents-head, .bp-chapter, .bp-entry, .bp-open-chapter, .bp-open-number, .bp-open-theme, .bp-arc, .bp-divider, .bp-extra-head, .bp-own-head, .bp-running, .bp-source, .bp-folio) { filter: blur(.35px) brightness(.76); }
+.echo-archive-app.pages-tattered article.book-page :is(.bp-front, .bt-colophon, .bp-contents-head, .bp-chapter, .bp-entry, .bp-open-chapter, .bp-open-number, .bp-open-theme, .bp-arc, .bp-divider, .bp-extra-head, .bp-own-head, .bp-running, .bp-source, .bp-folio) { filter: blur(.75px) brightness(.62); }
+.echo-archive-app:is(.pages-worn, .pages-tattered) article.book-page .bp-front-frame path:not(:last-child) { stroke: #a57c43; }
+.echo-archive-app:is(.pages-worn, .pages-tattered) article.book-page .bp-front-frame path:last-child { fill: #a57c43; fill-opacity: .42; }
+.echo-archive-app.pages-worn article.book-page .learning-cloze { --note: #e8cb6e; --note-mark: rgba(232, 203, 110, .6); }
+.echo-archive-app.pages-worn article.book-page .learning-cloze.note-1 { --note: #dfb0ae; --note-mark: rgba(223, 176, 174, .6); }
+.echo-archive-app.pages-worn article.book-page .learning-cloze.note-2 { --note: #b2cda4; --note-mark: rgba(178, 205, 164, .65); }
+.echo-archive-app.pages-worn article.book-page .learning-cloze.note-3 { --note: #b3c5cd; --note-mark: rgba(179, 197, 205, .7); }
+.echo-archive-app.pages-tattered article.book-page .learning-cloze { --note: #d2af52; --note-mark: rgba(210, 175, 82, .6); }
+.echo-archive-app.pages-tattered article.book-page .learning-cloze.note-1 { --note: #c99d93; --note-mark: rgba(201, 157, 147, .6); }
+.echo-archive-app.pages-tattered article.book-page .learning-cloze.note-2 { --note: #9db48a; --note-mark: rgba(157, 180, 138, .65); }
+.echo-archive-app.pages-tattered article.book-page .learning-cloze.note-3 { --note: #9fafb0; --note-mark: rgba(159, 175, 176, .7); }
+
+/* 一冊の学びの書（reader/）のページ。紙は、めくるしくみの側が古びさせる。ここでは墨を色あせさせ、にじみが切れないように枠を広げる（字の位置は変えない）。
+   文字のゆらぎ（下の worn-pages-ink-waver）は付けない：止まっているページだけが薄くなっていると、めくりはじめに濃さが変わって見えるため、いつも同じ薄さにする */
+.echo-archive-app.pages-worn article.book-page { --bp-ink: #4a3f2e; --bp-soft: #54472f; --bp-mute: #64512f; --bp-faint: #73603c; --bp-pen: #46516a; }
+.echo-archive-app.pages-tattered article.book-page { --bp-ink: #55472f; --bp-soft: #5f5035; --bp-mute: #5f4c2c; --bp-faint: #6a5632; --bp-pen: #55596a; }
+.echo-archive-app.pages-worn article.book-page .bp-p { margin-block-end: -.45em; padding-block-end: .45em; }
+.echo-archive-app.pages-worn article.book-page .bp-title { margin-block: calc(11px - .3em) -.7em; padding-block: .3em .7em; }
+.echo-archive-app.pages-worn article.book-page.is-compact .bp-title { margin-block-start: calc(3px - .3em); }
+.echo-archive-app.pages-worn article.book-page .bp-block:nth-child(2n) .bp-p { -webkit-mask-position: 130px 70px; mask-position: 130px 70px; }
+.echo-archive-app.pages-worn article.book-page .bp-block:nth-child(3n) .bp-p { -webkit-mask-position: 60px 190px; mask-position: 60px 190px; }
+.echo-archive-app.pages-tattered article.book-page :is(.bp-title, .bp-p) { opacity: .8; }
 
 /* ぼろぼろのときは、記憶がゆらぐように、文字が薄くなったり戻ったりする（動きを減らす設定では止める） */
-.echo-archive-app.pages-tattered:not(.reduced-motion) :is(.reading-screen:not(.review-learning-screen) .paper-reader :is(.book-body, .book-lead), .detail-screen .memory-sheet > .detail-summary, .collection-screen .collection-book-summary) {
+.echo-archive-app.pages-tattered:not(.reduced-motion) :is(.detail-screen .memory-sheet > .detail-summary, .collection-screen .collection-book-summary) {
   animation: worn-pages-ink-waver 7s ease-in-out infinite;
 }
 @keyframes worn-pages-ink-waver {
@@ -152,9 +167,9 @@
   52% { opacity: .82; }
   70% { opacity: .62; }
 }
-html.motion-reduced .echo-archive-app.pages-tattered :is(.book-body, .book-lead, .detail-summary, .collection-book-summary) { animation: none; }
+html.motion-reduced .echo-archive-app.pages-tattered :is(.detail-summary, .collection-book-summary) { animation: none; }
 
-/* 3. 小さな学びのページ（一覧の見本・本に挟んだ一枚）：紙のふちを破り、黄ばみとしみを付ける。
+/* 3. 小さな学びのページ（一覧と詳細の、一枚の絵）：紙のふちを破り、黄ばみとしみを付ける。
    影は、破った形に沿って落ちるよう、紙の画像ではなくページ全体に付け直す。 */
 .echo-archive-app:is(.pages-worn, .pages-tattered) :is(.collection-screen, .detail-screen) .page-sheet {
   --sheet-mask: var(--sheet-worn);
@@ -241,7 +256,22 @@ html.motion-reduced .echo-archive-app.pages-tattered :is(.book-body, .book-lead,
     radial-gradient(ellipse at 0% 0%, rgba(200, 110, 70, .2), transparent 55%),
     linear-gradient(135deg, rgba(56, 30, 24, .94), rgba(22, 20, 34, .94));
 }
-.echo-archive-app .worn-pages-notice.is-reading { width: min(100%, 1180px); margin-bottom: 18px; }
+/* 学びの書のページの上に出すとき（reader/BookReader.tsx）：下の紙が透けないようにして、閉じるボタンの場所をあける */
+.echo-archive-app .worn-pages-notice.is-book {
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 0% 0%, rgba(214, 160, 90, .16), transparent 55%),
+    linear-gradient(135deg, #38291f, #191e2e);
+  box-shadow: 0 14px 34px rgba(0, 6, 18, .42), inset 0 1px 0 rgba(255, 230, 190, .08);
+  padding-right: 50px;
+  animation: none;
+}
+.echo-archive-app .is-book :is(.worn-pages-notice-text, .worn-pages-notice-hint) { word-break: keep-all; overflow-wrap: anywhere; }
+.echo-archive-app .worn-pages-notice.is-book.is-tattered {
+  background:
+    radial-gradient(ellipse at 0% 0%, rgba(200, 110, 70, .2), transparent 55%),
+    linear-gradient(135deg, #3a211b, #1a1a29);
+}
 .echo-archive-app .worn-pages-notice-icon {
   display: grid;
   width: 44px;
@@ -307,4 +337,18 @@ html.motion-reduced .echo-archive-app .worn-pages-notice { animation: none; }
   .echo-archive-app .worn-pages-notice-icon { width: 36px; height: 36px; align-self: start; }
   .echo-archive-app .worn-pages-notice-text { font-size: 14px; line-height: 1.8; }
   .echo-archive-app .worn-pages-notice-action { grid-column: 1 / -1; justify-content: space-between; white-space: normal; }
+  .echo-archive-app .worn-pages-notice.is-book { display: block; padding: 13px 16px 15px; }
+  .echo-archive-app .is-book .worn-pages-notice-icon { position: absolute; top: 9px; left: 12px; width: 28px; height: 28px; border: 0; background: none; }
+  .echo-archive-app .is-book .worn-pages-notice-icon svg { width: 19px; height: 19px; }
+  .echo-archive-app .is-book .worn-pages-notice-kicker { gap: 2px 8px; margin-bottom: 6px; padding: 0 30px 0 26px; letter-spacing: .04em; }
+  .echo-archive-app .is-book .worn-pages-notice-action { width: 100%; margin-top: 12px; }
+}
+/* 横にしたスマートフォン：帯の上に、低くおさめる */
+@media (max-height: 500px) and (min-width: 600px) {
+  .echo-archive-app .worn-pages-notice.is-book { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; padding: 10px 46px 12px 16px; }
+  .echo-archive-app .is-book .worn-pages-notice-icon { top: 6px; }
+  .echo-archive-app .is-book .worn-pages-notice-kicker { margin-bottom: 2px; padding-right: 0; }
+  .echo-archive-app .is-book .worn-pages-notice-text { font-size: 13px; line-height: 1.7; }
+  .echo-archive-app .is-book .worn-pages-notice-hint { margin-top: 2px; font-size: 11px; line-height: 1.6; }
+  .echo-archive-app .is-book .worn-pages-notice-action { grid-column: auto; width: auto; margin: 0; }
 }

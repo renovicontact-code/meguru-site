@@ -34,10 +34,18 @@
    学びのページの画面の上にかぶせる。背景は学びのページの夜の色にして、薄れて学びのページへ渡るときに色が変わらないようにする。
    本と文字は、本の絵を読みこんでから JS でゆっくり出す */
 .opening-storybook.is-learning {
+  --opening-night: radial-gradient(ellipse at 50% 46%, rgba(40, 78, 130, 0.45), transparent 62%), #051223;
   z-index: 80;
-  background:
-    radial-gradient(ellipse at 50% 46%, rgba(40, 78, 130, 0.45), transparent 62%),
-    #051223;
+  background: var(--opening-night);
+}
+
+/* 読む本へ受けわたすあいだ（reader/bookArrival.ts）：夜の色を、本とは別に薄れさせる */
+.opening-storybook.is-learning[data-handed] {
+  background: none;
+}
+
+.opening-storybook.is-learning[data-handed] > .opening-backdrop {
+  background: var(--opening-night);
 }
 
 /* 「動きを減らす」：サイトの html.motion-reduced と同じく、CSS の動き（文字・スキップのあらわれ方など）はすぐに終える。

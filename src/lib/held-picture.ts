@@ -15,6 +15,10 @@ const PATIENCE = 12000
 const AGAIN = [500, 1500, 3000, 5000, 8000, 12000]
 
 const held = new Map<string, Promise<HeldPicture>>()
+const ready = new Map<string, string>()
+
+/** もう手もとにある絵の URL（まだなら undefined）。置きなおした <img> にも、はじめのコマから絵が出るように */
+export const heldUrl = (src: string) => ready.get(src)
 
 /** 置いていない絵（404 など）は、読みなおしても同じ */
 class Missing extends Error {}
@@ -77,6 +81,7 @@ export function holdPicture(src: string, priority: 'high' | 'low' | 'auto' = 'au
         throw error
       }
     }
+    ready.set(src, url)
     return { url, image }
   })
   held.set(src, picture)

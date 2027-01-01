@@ -2641,7 +2641,8 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
       const exit = exitRef.current
       if (!exit) return
       const p = clamp01((now - exit.at) / 1000 / exit.seconds)
-      put(root, 'opacity', (exit.from * (1 - easeInOut(p))).toFixed(3))
+      // 読む本が、この本の場所から近づきはじめたら（reader/bookArrival.ts）、うしろと本は、そちらで別々に薄れさせる
+      put(root, 'opacity', root.dataset.handed === undefined ? (exit.from * (1 - easeInOut(p))).toFixed(3) : '1')
       if (p >= 1 && !finished) {
         finished = true
         window.cancelAnimationFrame(frame)

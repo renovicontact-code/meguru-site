@@ -88,10 +88,11 @@ export function QuestionScreen({ book, question: liveQuestion, purpose, assignme
   )
 }
 
-export function DailyQuestions({ state, onAnswer, onBack, onLibrary }: {
+export function DailyQuestions({ state, onAnswer, onBack, backLabel = 'ページの一覧にもどる', onLibrary }: {
   state: AppState
   onAnswer: (assignmentId: string) => void
   onBack: () => void
+  backLabel?: string
   onLibrary: () => void
 }) {
   const slot = useMemo(() => learningPages().currentSlot(), [])
@@ -104,7 +105,7 @@ export function DailyQuestions({ state, onAnswer, onBack, onLibrary }: {
 
   return (
     <main className="daily-screen screen" id="main-content">
-      <button className="back-button" onClick={onBack}><ArrowLeft size={18} />ページの一覧にもどる</button>
+      <button className="back-button" onClick={onBack}><ArrowLeft size={18} />{backLabel}</button>
       <section className="daily-heading"><span className="chapter-label"><span /> DAILY QUESTIONS</span><h1 tabIndex={-1} data-screen-heading>日々の問いかけ</h1><p>獲得済みページの解放済み質問から、全分類をまたいで一様ランダムに一問を提示します。日本時間03:00〜15:00・15:00〜翌03:00の各枠で一問です。</p></section>
 
       <section className="daily-slots" aria-label="現在の出題枠">

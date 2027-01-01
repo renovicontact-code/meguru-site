@@ -161,7 +161,7 @@ function playOpeningScore(context: AudioContext, now: number) {
 }
 
 // 学びのページを操作するときの効果音の種類
-//  tap：ふつうのボタン（木を軽くたたく「とっ」）  select：一覧からページを取り出す（紙がすべる音と小さな鈴）
+//  tap：ふつうのボタン（木を軽くたたく「とっ」）  select：一覧からページを選ぶ（紙がすべる音と小さな鈴）
 //  filter：絞り込みの切り替え（小さな「かちっ」）  card：段階のページをひらく（紙がめくれて、鈴が上がる）
 //  flip：読む段階を切り替える（ページをめくる）  reveal / hide：重要な言葉の付箋をはがす（紙がぺりっとはがれる音）・もう一度貼る（ぺたっ）
 //  locked：まだ獲得していない段階（こもった「ことっ」）  back：一覧や前の画面へもどる（下がる音）
@@ -414,6 +414,97 @@ export function stopEchoToBook(seconds = 0.2) {
   for (const { gain } of voices) {
     gain.setValueAtTime(1, now)
     gain.linearRampToValueAtTime(0, now + seconds)
+  }
+}
+
+// 学びの書のページをめくる音（reader/BookReader.tsx）。紙と空気の音だけなので、高さはない（BGM にも合わせない）。
+//  lift：紙を起こす  sweep：紙が空気を切って寝ていく  land：となりの紙に重なる  riffle：何枚も、ぱらぱらとめくれる  end：本のはじめとおわりで、紙が少したわむ
+// strength（0〜1）と ms（その動きの長さ）は、めくる速さで変わる（reader/turnEngine.ts）。
+export type PageMove = 'lift' | 'sweep' | 'land' | 'riffle' | 'end'
+
+// 紙のざらつき：細かい粒のある雑音。一度だけ作り、毎回ちがうところから、少しちがう速さで鳴らす（同じ音が二度つづかないように）
+const PAPER_LENGTH = 2.4
+let paperBuffer: AudioBuffer | null = null
+function paperNoise(context: AudioContext) {
+  if (paperBuffer?.sampleRate === context.sampleRate) return paperBuffer
+  paperBuffer = context.createBuffer(1, Math.floor(context.sampleRate * PAPER_LENGTH), context.sampleRate)
+  const data = paperBuffer.getChannelData(0)
+  let level = 0.3
+  let aim = 0.3
+  let next = 0
+  for (let index = 0; index < data.length; index += 1) {
+    if (index >= next) {
+      aim = 0.24 + 0.76 * Math.random() ** 2
+      next = index + context.sampleRate * (0.002 + Math.random() * 0.009)
+    }
+    level += (aim - level) * (aim > level ? 0.02 : 0.004)
+    data[index] = (Math.random() * 2 - 1) * level
+  }
+  return paperBuffer
+}
+
+const vary = (value: number, by: number) => value * (1 + (Math.random() * 2 - 1) * by)
+
+/** 紙がこすれる音。band：はじめ・いちばん強いところ・おわりの、音の明るさ（Hz） */
+function rustle(context: AudioContext, start: number, duration: number, volume: number, band: [number, number, number], { peak = 0.4, q = 0.6, kind = 'bandpass' }: { peak?: number; q?: number; kind?: BiquadFilterType } = {}) {
+  const source = context.createBufferSource()
+  const filter = context.createBiquadFilter()
+  const gain = context.createGain()
+  const crest = start + duration * vary(peak, 0.15)
+  const end = start + duration
+  source.buffer = paperNoise(context)
+  source.playbackRate.value = vary(1, 0.12)
+  filter.type = kind
+  filter.Q.value = q
+  filter.frequency.setValueAtTime(vary(band[0], 0.1), start)
+  filter.frequency.exponentialRampToValueAtTime(vary(band[1], 0.12), crest)
+  filter.frequency.exponentialRampToValueAtTime(vary(band[2], 0.1), end)
+  gain.gain.setValueAtTime(0.0001, start)
+  gain.gain.exponentialRampToValueAtTime(vary(volume, 0.14), crest)
+  gain.gain.exponentialRampToValueAtTime(0.0001, end)
+  source.connect(filter)
+  filter.connect(gain)
+  gain.connect(getMaster(context))
+  source.start(start, Math.random() * (PAPER_LENGTH - duration * 1.2 - 0.05))
+  source.stop(end + 0.02)
+}
+
+/** はじめの一枚が遅れて鳴らないように、手のすいているときに用意しておく */
+export function preloadPageTurn() {
+  try { if (audioContext) paperNoise(audioContext) } catch { /* めくるときに、もう一度ためす */ }
+}
+
+export function playPageTurn(move: PageMove, strength: number, ms: number, volume = soundVolume) {
+  try {
+    setSoundVolume(volume)
+    const context = getContext()
+    // まだ音が使えない（再開を待っている）ときは、ためずに鳴らさない（あとで、紙の動きとずれて鳴らないように）
+    if (context.state !== 'running') return
+    const now = context.currentTime + 0.004
+    const force = Math.min(1, Math.max(0, strength))
+    if (move === 'lift') {
+      rustle(context, now, vary(0.09, 0.2), 0.012 + 0.03 * force, [2600, 4200, 3000], { peak: 0.3 })
+    } else if (move === 'sweep') {
+      const long = Math.min(0.75, Math.max(0.13, ms / 1000))
+      rustle(context, now, long, 0.03 + 0.085 * force, [850, 1400 + 1100 * force, 760], { peak: 0.46 })
+      rustle(context, now + long * 0.12, long * 0.7, 0.006 + 0.014 * force, [4000, 5800, 4600], { peak: 0.4, q: 0.4 })
+    } else if (move === 'land') {
+      rustle(context, now, vary(0.12, 0.15), 0.09 + 0.13 * force, [700, 560, 300], { peak: 0.12, kind: 'lowpass' })
+      rustle(context, now, 0.06, 0.016 + 0.03 * force, [2400, 1900, 1300], { peak: 0.2 })
+    } else if (move === 'end') {
+      rustle(context, now, Math.min(0.4, Math.max(0.12, ms / 1300)), 0.026 + 0.04 * force, [1300, 1000, 620], { peak: 0.3 })
+    } else {
+      // 一枚ずつの、軽い音をかさねる。まんなかがいちばん大きく、全体は一枚めくるときよりも静かに
+      const long = Math.min(1.2, Math.max(0.2, ms / 1000))
+      const leaves = Math.max(3, Math.round(long / 0.075))
+      for (let leaf = 0; leaf < leaves; leaf += 1) {
+        const along = leaf / (leaves - 1)
+        rustle(context, now + long * 0.86 * along + Math.random() * 0.012, vary(0.085, 0.2), (0.016 + 0.024 * force) * (0.55 + 0.45 * Math.sin(Math.PI * along)), [1500, 2500 + 500 * along, 1500], { peak: 0.3 })
+      }
+      rustle(context, now, long, 0.012 + 0.016 * force, [700, 1100, 640], { peak: 0.55, q: 0.5 })
+    }
+  } catch {
+    // 音は飾り。鳴らせなくても、ページはめくれる
   }
 }
 

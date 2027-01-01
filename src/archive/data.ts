@@ -52,6 +52,8 @@ export const createInitialState = (catalogBooks: Book[] = []): AppState => ({
 })
 
 export const formatDate = (iso?: string) => {
-  if (!iso) return ''
-  return new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(iso))
+  const date = new Date(iso ?? '')
+  // 日付のない記録や、読めない日付の記録で、画面の全体が止まらないように
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' }).format(date)
 }

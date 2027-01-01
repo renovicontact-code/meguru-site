@@ -32,7 +32,8 @@ export function volumeFor(book: Book, stage: VolumeStage): LearningVolume {
   return book.volumes?.find((volume) => volume.stage === stage) ?? {
     stage,
     keyPoint: stage === 1 ? book.summary : '',
-    body: stage === 1 ? book.paragraphs.join('\n\n') : '',
+    // 古い記録には、段落のないものもある
+    body: stage === 1 ? (book.paragraphs ?? []).join('\n\n') : '',
     example: '',
     supplement: '',
     echoResponse: stage === 1 ? book.echoResponse : '',
@@ -40,7 +41,7 @@ export function volumeFor(book: Book, stage: VolumeStage): LearningVolume {
 }
 
 export function volumeTitle(book: Book, stage: VolumeStage) {
-  const title = volumeFor(book, stage).displayTitle ?? book.title
+  const title = volumeFor(book, stage).displayTitle ?? book.title ?? ''
   // 段階はタイトル横のバッジで示し、旧保存値の巻数・段階の重複表記を取り除く。
   return title.replace(/\s+(?:上巻|中巻|下巻|初級|中級|上級)$/u, '')
 }

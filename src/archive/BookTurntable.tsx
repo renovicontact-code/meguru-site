@@ -9,6 +9,7 @@ import type { GenreId } from './types'
 import type { BookMove } from './lib/sound'
 import type { SolidBook } from './book3d'
 import EchoToBook from './EchoToBook'
+import { EMBLEM } from './emblem'
 import { dustOnWorn, reachDust, straighten } from './bookDust'
 import type { BookDust, FingerSpot } from './bookDust'
 import { createDustSheet, sheetTouch, spineFilm } from './bookDustSheet'
@@ -46,7 +47,6 @@ const DUSTY = 0.3              // 指の下に、はじめのこの割合より�
 const RUBBED = 18              // ほこりの上で、これだけの道のりを指が行き来したら、せまいところをこすっている（ひらかずに、ぬぐう）
 const HELD = 700               // ほこりの上に、これより長く指を置いていたら、タップではなく、指紋を残す（ミリ秒。ゆっくりしたタップでは、本がひらくように）
 const TENDED = 1 / 3           // 残りがこれより少なくなったら、手入れのすんだ本
-const SEAL = `url("${siteUrl('meguru/scene3/assets/emblem-gold.png')}")`
 const ASSETS = Object.keys(GENRES) as GenreId[]
 
 export type AssetPages = Record<GenreId, number>
@@ -123,7 +123,7 @@ function colophonContent(author: string, joined: string | null, bookName: string
   }
 }
 
-function ColophonText({ author, joined, bookName }: { author: string; joined: string | null; bookName: string | null }) {
+export function ColophonText({ author, joined, bookName }: { author: string; joined: string | null; bookName: string | null }) {
   const { title, binding, rows } = colophonContent(author, joined, bookName)
   return (
     <>
@@ -133,7 +133,7 @@ function ColophonText({ author, joined, bookName }: { author: string; joined: st
       <dl>
         {rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd className={row.strong ? 'is-author' : undefined}>{row.value}{row.note && <small>{row.note}</small>}</dd></div>)}
       </dl>
-      <i className="bt-colophon-seal" style={{ WebkitMaskImage: SEAL, maskImage: SEAL }} />
+      <i className="bt-colophon-seal" style={{ WebkitMaskImage: EMBLEM, maskImage: EMBLEM }} />
     </>
   )
 }
@@ -609,7 +609,8 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
 
   // 本をひらく：正面へ向きなおりながら、開く演出の閉じた本の位置へ。ほこりが残っていれば、at（たたいたところ）から、ふわりと飛ばす
   const openFront = useCallback((at?: { x: number; y: number }) => {
-    if (stageRef.current !== 'table' || !sizeRef.current) return
+    // あらわれた瞬間（はじめの向きへ回る動きが始まる前）のタップは受けない。受けると、その動きに上書きされて、ひらかないまま止まる
+    if (stageRef.current !== 'table' || !sizeRef.current || !introRef.current) return
     goStage('landing')
     setTouched(true)
     const rest = dusty * (dustRef.current?.left() ?? 0)

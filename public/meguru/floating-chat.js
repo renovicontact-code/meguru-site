@@ -389,6 +389,10 @@
   toast.addEventListener('pointerenter', () => { if (toast.classList.contains('is-shown')) window.clearTimeout(toastTimer) })
   toast.addEventListener('pointerleave', () => { if (toast.classList.contains('is-shown')) toastTimer = window.setTimeout(hideToast, 4000) })
 
+  // 学びの書をひらいているあいだは、本に重なるので、新着のお知らせだけを出さない（丸いボタンと数は、そのまま）：
+  // 立体の本を回しているとき（src/archive/BookTurntable.tsx）と、本を読んでいるとき（src/archive/EchoArchiveApp.tsx）
+  const onBook = () => document.body.classList.contains('has-turning-book') || document.body.classList.contains('has-open-book')
+
   let pendingToastId = ''
   function considerToast() {
     const latest = summary && summary.enabled ? summary.latest : null
@@ -399,8 +403,8 @@
     window.clearTimeout(toastDelay)
     pendingToastId = latest.messageId
     const show = () => {
-      // 立体の学びの書を回しているあいだは、本のボタンに重なるので、終わるまで待つ（src/archive/BookTurntable.tsx）
-      if (document.body.classList.contains('has-turning-book')) { toastDelay = window.setTimeout(show, 1000); return }
+      // ほかの画面へ移るまで待つ
+      if (onBook()) { toastDelay = window.setTimeout(show, 1000); return }
       pendingToastId = ''
       if (open || dock.hidden || toastedIds().includes(latest.messageId)) return
       showToast(latest)
@@ -428,7 +432,7 @@
     if (!visible && open) setOpen(false)
     dock.hidden = !visible
     document.documentElement.classList.toggle('has-meguru-chat', visible)
-    if (!visible) hideToast()
+    if (!visible || onBook()) hideToast()
     updateBadge()
     if (visible) considerToast()
   }

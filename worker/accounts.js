@@ -33,7 +33,7 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
 // 端末側の public/meguru/account-sync.js との約束の版。あちらの読み込み URL（?v=）にも使う
-export const SYNC_VERSION = 9
+export const SYNC_VERSION = 10
 export const SESSION_TTL = 60 * DAY // 最後に使ってから 60 日でログアウト
 const SESSION_TOUCH = HOUR // ログインの有効期限の延長は 1 時間に 1 回まで（書き込みを減らす）
 const MEMBER_TOUCH = MINUTE // 会員の「最終利用」の更新は 1 分に 1 回まで
@@ -80,7 +80,7 @@ const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 const PROGRESS_KEYS = new Set([
   'meguru-echo-prototype-v1', 'meguru-echo-archive-v1',
   'meguru-salon-profile-v1', 'meguru-salon-profile-registered-v1',
-  'meguru-active-scene-v1',
+  'meguru-active-scene-v1', 'meguru-book-place-v1',
   'meguru-self-analysis-v1', 'meguru-echo-inheritance-v1', 'meguru-echo-inheritance-applied-v1',
   'meguru-learning-loop-v1', 'meguru-learning-quiz-v1',
   'meguru-video-playback-v1', 'meguru-video-site-progress-v1', 'meguru-video-seen-v1', 'meguru-video-story-guide-seen-v1',

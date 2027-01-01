@@ -24,7 +24,7 @@ function solidArt(id: string, wear: 0 | 1 | 2) {
   return { spine: wear ? hurt(`${id}-spine`) : at(`${id}-spine`), frontRelief: at(`${relief}-front`), backRelief: at(`${relief}-back`), spineRelief: at('spine'), scars }
 }
 
-const OPEN_WAIT = 12000        // 正面を向いた立体の本のまま、開く演出の絵を待つ長さ（こえたら、演出は飛ばして、コレクションへ）
+const OPEN_WAIT = 12000        // 正面を向いた立体の本のまま、開く演出の絵を待つ長さ（こえたら、演出は飛ばして、読む本へ）
 const LATE = 1000              // 待っていることを、言葉で出すまでの長さ
 const FRESH = 160              // 待っているあいだに届いた絵を、隠れている舞台に描きおわるまでの長さ
 // 開く演出の絵がそろうまで、隠れている舞台に置いておく、透明な絵（同じ絵を、二重に読まないように）
@@ -33,9 +33,9 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
 // 学びのページ コレクションを開くときの演出。
 // はじめに、いまの相棒がいまの生命力の姿であらわれ、光って本に変わる（EchoToBook.tsx）。変わった本は、手に取って回せる立体の学びの書（BookTurntable.tsx。裏表紙からは奥付が読める）。
 // 本をひらくと、立体の本が正面へ向きなおって閉じた本に重なり、そのまま、学びの書が開く演出へ続く（封がとける → 表紙がひらく → ページがぱらぱらめくれる）。
-// ひらいた本ごと薄れてコレクションへ（OpeningStorybook.tsx の LearningBookOpening）。
+// ひらいた本は、そのまま手もとに近づいて、読む本になる（OpeningStorybook.tsx の LearningBookOpening から reader/bookArrival.ts へ）。まだページがなければ、薄れて一覧へ。
 // 本は、いまの学びの書：最初のドラゴンの本か、シーン8で選んだエコーの本の姿（12 冊）。生命力が 51％を切っているあいだは、古びた本。
-// 静止設定：本はゆれず、表紙も回さず、フェードしてコレクションへ。どちらもスキップ・Esc で飛ばせる。
+// 静止設定：本はゆれず、表紙も回さず、フェードして読む本へ。どちらもスキップ・Esc で飛ばせる。
 // 音：ひらくときに、オープニングの絵本で表紙がひらくときと同じ音を鳴らす（学びのページの「音の演出」と音量の設定に従う。飛ばしたら消す）。
 export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages, dust, companion, onTended, onReveal, onDone, onSkipButton }: { reduced: boolean; soundOn: boolean; soundVolume: number; pages: AssetPages; dust: number; companion: CompanionArt | null; onTended?: () => void; onReveal: () => void; onDone: () => void; onSkipButton?: (point: { x: number; y: number } | null) => void }) {
   // 本の姿は、この演出のあいだ変えない（見せている途中で、生命力の段が下がったり、ほかの画面で本を選びなおしたりしても）
@@ -87,7 +87,7 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
     // 光の筋は、間に合わなくても、ひらく
     holdPicture(siteUrl(OPENING_RAYS), 'low').then(({ url }) => { if (!openRef.current && !goneRef.current) setRays(url) }, () => undefined)
   }, [readPictures])
-  // 絵が、どうしても読めないとき：演出は飛ばして、コレクションへ（絵のない本は見せない）
+  // 絵が、どうしても読めないとき：演出は飛ばして、読む本（まだページがなければ、一覧）へ（絵のない本は見せない）
   const onMissing = useCallback(() => setTable('missing'), [])
   const [late, setLate] = useState(false)
   const lateRef = useRef(0)

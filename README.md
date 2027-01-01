@@ -69,7 +69,7 @@ Claude Code に「プレビューを開いて」と伝えるか、ブラウザ�
 | URL | ページ |
 | --- | --- |
 | `/` | トップ（すみか・サロン） |
-| `/echo-archive/` | 記憶の回廊（エコーの学びのページ） |
+| `/echo-archive/` | 記憶の回廊（学びの書を、ページをめくって読む・学びのページの一覧） |
 | `/video-learning/` | 学びの庭（動画学習・四つの資産） |
 | `/learning-loop/` | 動画で学び、ページを蓄える |
 | `/meguru/` | 序章　託された卵 |
@@ -174,6 +174,7 @@ npm run deploy:production
 | --- | --- |
 | `meguru-echo-prototype-v1` | エコーの状態・学びの書 |
 | `meguru-echo-archive-v1` / `meguru-echo-inheritance-v1` | 記憶の回廊・受け継いだ学び |
+| `meguru-book-place-v1` | 学びの書の、読んでいた場所 |
 | `meguru-video-learning-v1` / `meguru-video-playback-v1` | 動画学習の進み具合・再生位置 |
 | `meguru-learning-loop-v1` | 学びのループ（復習） |
 | `meguru-scene2-progress-v1` 〜 `meguru-scene10-progress-v1` | 各シーンの進行 |

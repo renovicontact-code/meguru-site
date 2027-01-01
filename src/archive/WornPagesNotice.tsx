@@ -1,5 +1,6 @@
 import { ArrowRight, BookOpen, CloudFog, Gift } from 'lucide-react'
 import { useEchoText } from '../lib/echo-name'
+import Phrases from './reader/Phrases'
 import { useWornPages, WORN_PAGES_THRESHOLD } from './wornPages'
 
 // 生命力が 51％を切っているあいだだけ出す、学びの書がかすれている理由の説明。
@@ -18,11 +19,11 @@ export default function WornPagesNotice({ className = '' }: { className?: string
           <b>{echoText('エコー')}の生命力 {vitality}％</b>
         </p>
         <p className="worn-pages-notice-text">
-          {tattered
+          <Phrases text={tattered
             ? echoText('エコーの生命力がほとんど残っていないせいで、学びの書の記憶がひどくあいまいになっている。ページは破れ、文字は跡しか残っていないようだ……')
-            : echoText('エコーの生命力が弱まっているせいで、学びの書の記憶があいまいになり、ページの文字がにじんで読めなくなっているようだ……')}
+            : echoText('エコーの生命力が弱まっているせいで、学びの書の記憶があいまいになり、ページの文字がにじんで読めなくなっているようだ……')} />
         </p>
-        <p className="worn-pages-notice-hint">{echoText(`学びのページをエコーに与えて、生命力が${WORN_PAGES_THRESHOLD}％以上に戻ると、ページはもとの姿に戻ります。`)}</p>
+        <p className="worn-pages-notice-hint"><Phrases text={echoText(`学びのページをエコーに与えて、生命力が${WORN_PAGES_THRESHOLD}％以上に戻ると、ページはもとの姿に戻ります。`)} /></p>
       </div>
       {canGive && pendingPages > 0 && onGive
         ? <button type="button" className="worn-pages-notice-action" onClick={onGive}><Gift size={16} aria-hidden="true" /><span>{echoText('エコーにページを与える')}<small>まだ与えていないページ {pendingPages}枚</small></span><ArrowRight size={15} aria-hidden="true" /></button>

@@ -1,0 +1,377 @@
+/* めくれる本（pageTurn.tsx と turn*.ts）。紙と、本の姿だけを描く。ページに刷るものは renderPage が描く。
+   寸法は pageTurn.tsx が変数で渡す：--pt-w・--pt-h（一ページ）、--pt-thick（束のいちばん厚いときの厚み）、--pt-box（紙を切る四角）、
+   --pt-side・--pt-head・--pt-foot・--pt-back（表紙が、束の外・ページの上・下・背の側に出る幅）、--pt-one（表紙の絵の 1 画素）、
+   --pt-out・--pt-band・--pt-nook・--pt-hem・--pt-tuck・--pt-pin（表紙のふちの部品を置く長さ。binding.ts の rimLengths）。
+   turnEngine.ts が変えるもの：--pt-left・--pt-right（左右の束の厚み）・--pt-gap（一枚ずつのとき、左にのぞく紙の幅）と、is-* の名前。
+   使う側で変えられる色：--pt-cover（表紙。背景の指定なら何でも。props の cover でも渡せる）、--pt-ribbon（しおりひも）。
+   止まっているあいだ見えているのは、ふつうの DOM だけ。canvas（.pt-air）は、めくれているあいだだけ重なる */
+
+.echo-archive-app .page-turner {
+  --pt-paper: #f8f0dd;
+  --pt-dusk: 94, 64, 24;
+  --pt-gleam: 255, 255, 255;    /* 紙のふくらみに当たる光 */
+  --pt-sheen: 255, 252, 240;    /* 折れた紙の照り（WebGL が使えないとき） */
+  --pt-below: #d8c7a0;          /* ページの下の紙 */
+  --pt-deep: #b3a07a;           /* 束と紙のすきまの奥 */
+  --leaf-1: #f3e9cf;            /* 小口に見える、紙の重なりの筋 */
+  --leaf-2: #dccdaa;
+  --leaf-3: #efe4c8;
+  --leaf-4: #cfbe97;
+  --pt-pad: 40px;               /* turnDom.ts の PAD と同じ */
+  --pt-cover: linear-gradient(90deg, #8a5a3a, #6d4227 50%, #543019);
+  --pt-ribbon: linear-gradient(90deg, #7d1f2c, #b23a45 38%, #93293a 70%, #6b1826);
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  outline: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pan-y pinch-zoom;
+}
+/* 拡大しているあいだは、指の動きをぜんぶブラウザーにまかせる */
+.echo-archive-app .page-turner.is-zoomed { touch-action: auto; }
+.echo-archive-app .page-turner.is-grab { cursor: grab; }
+/* 紙を持っているあいだの、手の形（ページの中の印に負けないように、上にかぶせる） */
+.echo-archive-app .pt-shield { position: absolute; z-index: 9; inset: 0; visibility: hidden; cursor: grabbing; }
+.echo-archive-app .is-holding > .pt-shield { visibility: visible; }
+
+/* 本の置き場所。はみ出した箱で、画面が横にずれないように切る（めくれている紙の canvas だけは、この外にも出られる） */
+.echo-archive-app .pt-room { position: absolute; inset: 0; overflow: hidden; overflow: clip; }
+
+/* 原点は、とじ目の上のはし */
+.echo-archive-app .pt-book { position: absolute; width: 0; height: 0; isolation: isolate; }
+
+/* ---------- 表紙・束・しおり ---------- */
+
+/* 表紙の板。革の色と、机に落ちる影。革のへりの絵より 1px 内がわに敷く（動いているあいだの画素の丸めで、へりの外に色がのぞかないように。bookArrival.ts の UNDER）。
+   一枚ずつの本も、見開きと同じ大きさで置く（左の半分は、画面の外）。左のはしが画面の中に残る広さ（.is-half。turnEngine.ts）では、
+   とじ目の少し向こうで終わらせる：--pt-cut は、そのために左から切る幅 */
+.echo-archive-app .pt-cover {
+  position: absolute;
+  z-index: 0;
+  top: calc(1px - var(--pt-head));
+  left: calc(1px + var(--pt-cut) - var(--pt-w) - var(--pt-thick) - var(--pt-side));
+  width: calc(2 * (var(--pt-w) + var(--pt-thick) + var(--pt-side)) - var(--pt-cut) - 2px);
+  height: calc(var(--pt-h) + var(--pt-head) + var(--pt-foot) - 2px);
+  border-radius: max(7px, 64 * var(--pt-one));
+  background: linear-gradient(rgba(60, 24, 20, .16), rgba(60, 24, 20, .16)), var(--pt-cover);
+  box-shadow:
+    0 1px 2px rgba(2, 8, 18, .5),
+    0 10px 22px rgba(2, 8, 18, .38),
+    0 30px 60px rgba(2, 8, 18, .42);
+}
+.echo-archive-app .pt-book { --pt-cut: 0px; }
+.echo-archive-app .is-half .pt-book { --pt-cut: calc(var(--pt-w) + var(--pt-thick) + var(--pt-side) - var(--pt-gap) - var(--pt-back)); }
+/* ページと束の下。めくれるあいだのすきまや、とじ目のきわから、革の色がのぞかないように */
+.echo-archive-app .pt-cover::after { content: ''; position: absolute; top: calc(var(--pt-head) + 1px); right: calc(var(--pt-side) + var(--pt-thick) + 1px); bottom: calc(var(--pt-foot) + 1px); left: calc(var(--pt-side) + var(--pt-thick) + 1px); background: var(--pt-deep); }
+.echo-archive-app .is-half .pt-cover::after { left: calc(var(--pt-back) + 1px); }
+
+/* 革のへりと四すみの金具（BookBinding.tsx）。表紙のまわりに、一枚の絵（binding.ts の RIM_ART：すみ 300・へり 320・帯 124・はみ出し 24）を巻く。
+   へりは、すみの下へ 25 だけもぐらせる（つぎ目に、すきまが出ないように） */
+.echo-archive-app .pt-binding {
+  --out: calc(-1 * var(--pt-out));
+  --band: var(--pt-band);
+  position: absolute;
+  z-index: 0;
+  top: calc(-1 * var(--pt-head));
+  left: calc(-1 * (var(--pt-w) + var(--pt-thick) + var(--pt-side)));
+  width: calc(2 * (var(--pt-w) + var(--pt-thick) + var(--pt-side)));
+  height: calc(var(--pt-h) + var(--pt-head) + var(--pt-foot));
+  opacity: 0;
+  transition: opacity .3s ease;
+  pointer-events: none;
+}
+.echo-archive-app .pt-binding.is-in { opacity: 1; }
+/* 角の丸みは、見えない。Safari は、飾りが border-image だけのものを「描くものがない」とみて、自分の層で動いているあいだ（演出から近づいてくるとき）描かないので */
+.echo-archive-app .pt-binding > i { position: absolute; border-radius: 1px; }
+.echo-archive-app .pt-edge:is(.is-top, .is-foot) { right: var(--pt-tuck); left: var(--pt-tuck); height: var(--band); }
+.echo-archive-app .pt-edge:is(.is-back, .is-side) { top: var(--pt-tuck); bottom: var(--pt-tuck); width: var(--band); }
+.echo-archive-app .pt-edge.is-top { top: var(--out); }
+.echo-archive-app .pt-edge.is-foot { bottom: var(--out); }
+.echo-archive-app .pt-edge.is-back { left: calc(var(--pt-cut) + var(--out)); }
+.echo-archive-app .pt-edge.is-side { right: var(--out); }
+.echo-archive-app .is-in > .pt-edge.is-top { border: 0 solid transparent; border-image: var(--pt-art) 124 300 / var(--band) 0 0 0 round; }
+.echo-archive-app .is-in > .pt-edge.is-foot { border: 0 solid transparent; border-image: var(--pt-art) 124 300 / 0 0 var(--band) 0 round; }
+.echo-archive-app .is-in > .pt-edge.is-back { border: 0 solid transparent; border-image: var(--pt-art) 300 124 / 0 0 0 var(--band) round; }
+.echo-archive-app .is-in > .pt-edge.is-side { border: 0 solid transparent; border-image: var(--pt-art) 300 124 / 0 var(--band) 0 0 round; }
+.echo-archive-app .pt-corner { width: var(--pt-nook); height: var(--pt-nook); background: var(--pt-art, none) no-repeat 0 0 / calc(920 * var(--pt-one)); }
+.echo-archive-app .pt-corner:is(.is-tl, .is-tr) { top: var(--out); }
+.echo-archive-app .pt-corner:is(.is-bl, .is-br) { bottom: var(--out); background-position-y: 100%; }
+.echo-archive-app .pt-corner:is(.is-tl, .is-bl) { left: var(--out); }
+.echo-archive-app .pt-corner:is(.is-tr, .is-br) { right: var(--out); background-position-x: 100%; }
+/* 左を切った本（.is-half）の左は、背の側：金具のない、革を曲げたかど */
+.echo-archive-app .pt-bend { left: calc(var(--pt-cut) + var(--out)); width: var(--pt-hem); height: var(--pt-hem); background: var(--pt-art, none) no-repeat calc(-320 * var(--pt-one)) calc(-320 * var(--pt-one)) / calc(920 * var(--pt-one)); }
+.echo-archive-app .pt-bend.is-top { top: var(--out); }
+.echo-archive-app .pt-bend.is-foot { bottom: var(--out); background-position: calc(-440 * var(--pt-one)) calc(var(--pt-hem) - 420 * var(--pt-one)); }
+.echo-archive-app .page-turner:not(.is-half) .pt-bend, .echo-archive-app .is-half .pt-corner:is(.is-tl, .is-bl) { opacity: 0; }
+.echo-archive-app .is-half .pt-edge:is(.is-top, .is-foot) { clip-path: inset(0 0 0 calc(var(--pt-cut) + var(--pt-pin) - var(--pt-tuck))); }
+.echo-archive-app .is-half .pt-edge.is-back { top: var(--pt-pin); bottom: var(--pt-pin); }
+
+/* 束：小口から見える紙の重なり。ページの下から、厚みのぶんだけ、すべり出る */
+.echo-archive-app .pt-stack {
+  --edge: 90deg;
+  --slip: calc(-1 * var(--pt-right, 0px));
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: calc(var(--pt-w) - 21px);
+  width: 21px;                  /* 紙の筋（3px ごと）の、ちょうど倍数 */
+  height: var(--pt-h);
+  overflow: hidden;
+  border-radius: 0 2px 2px 0;
+  background:
+    linear-gradient(var(--edge), rgba(var(--pt-dusk), 0) 40%, rgba(var(--pt-dusk), .3) 100%),
+    linear-gradient(180deg, rgba(255, 252, 240, .35), transparent 22%, transparent 80%, rgba(var(--pt-dusk), .16)),
+    /* 筋はページにそろえて、箱が動いたぶん戻す（束が画素ひとつ薄くなるときに、筋がぜんぶ横へずれず、外の一列だけが変わる） */
+    repeating-linear-gradient(var(--edge), var(--leaf-1) 0 1px, var(--leaf-2) 1px 1.5px, var(--leaf-3) 1.5px 2.5px, var(--leaf-4) 2.5px 3px) var(--slip) 0;
+  box-shadow: 1px 0 1.5px rgba(50, 30, 8, .4), 2px 1px 5px rgba(30, 14, 4, .42);
+  transform: translateX(calc(-1 * var(--slip)));
+}
+.echo-archive-app .is-leafing > .pt-stack { transition: transform .5s cubic-bezier(.3, .1, .2, 1), background-position .5s cubic-bezier(.3, .1, .2, 1); }
+.echo-archive-app .pt-stack.is-left {
+  --edge: 270deg;
+  --slip: var(--pt-left, 0px);
+  left: calc(-1 * var(--pt-w));
+  border-radius: 2px 0 0 2px;
+  box-shadow: -1px 0 1.5px rgba(50, 30, 8, .4), -2px 1px 5px rgba(30, 14, 4, .42);
+}
+.echo-archive-app [data-view=single] .pt-stack.is-left { display: none; }
+/* 束に見える、つめ（章の色）。その章のページがある深さに、色がのぞく */
+.echo-archive-app .pt-mark { position: absolute; background: var(--mark); opacity: .92; }
+
+/* 束のつめを押すところ（見開きの本で、マウスのとき）。見た目は持たない（色は .pt-mark と、ページに刷ったつめ） */
+.echo-archive-app .page-turner .pt-tab {
+  position: absolute;
+  z-index: 4;
+  left: calc(var(--pt-w) - 12px);
+  width: calc(12px + var(--pt-thick) + var(--pt-side) + 6px);
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  box-shadow: none;
+  cursor: pointer;
+  touch-action: pan-y pinch-zoom;
+}
+.echo-archive-app .page-turner .pt-tab.is-left { left: calc(-1 * (var(--pt-w) + var(--pt-thick) + var(--pt-side) + 6px)); }
+.echo-archive-app .page-turner .pt-tab:focus-visible { outline: 2px solid #f0d9a0; outline-offset: -1px; }
+.echo-archive-app .pt-tab > span {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 2px);
+  padding: 5px 11px;
+  border-radius: 4px;
+  color: #fdf6e3;
+  background: rgba(24, 20, 12, .88);
+  font: 600 12px/1.5 var(--font-ui, sans-serif);
+  letter-spacing: .04em;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(6px, -50%);
+  transition: opacity .16s ease, transform .16s ease;
+  pointer-events: none;
+}
+.echo-archive-app .pt-tab.is-left > span { right: auto; left: calc(100% + 2px); transform: translate(-6px, -50%); }
+@media (hover: hover) { .echo-archive-app .pt-tab:hover > span { opacity: 1; transform: translate(0, -50%); } }
+/* 指では、そこは小口：押せば、めくる（turnFingers.ts の TAB） */
+@media (pointer: coarse) { .echo-archive-app .page-turner .pt-tab { pointer-events: none; } }
+.echo-archive-app .pt-tab:focus-visible > span { opacity: 1; transform: translate(0, -50%); }
+
+/* しおりひも：はさんだページのある側から、下にのぞく */
+.echo-archive-app .pt-ribbon {
+  --hang: 0px;
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--pt-h) - 6px);
+  left: calc(var(--hang) - 4px);
+  width: 8px;
+  height: calc(6px + var(--pt-foot) + 12px);
+  background: linear-gradient(180deg, rgba(20, 4, 6, .6) 5px, transparent 12px), var(--pt-ribbon);
+  -webkit-clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 4px), 0 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 4px), 0 100%);
+  transition: left .5s cubic-bezier(.3, .1, .2, 1);
+}
+.echo-archive-app .pt-ribbon.is-past { --hang: -9px; }
+.echo-archive-app .pt-ribbon.is-ahead { --hang: 9px; }
+/* 一枚ずつのとき：とじ目の左は、画面のはしまでしかないので、切れないところに */
+.echo-archive-app [data-view=single] .pt-ribbon.is-past { --hang: max(-9px, 5.5px - var(--pt-gap, 0px)); }
+
+/* ---------- ページ ---------- */
+
+.echo-archive-app .pt-bed { position: absolute; z-index: 2; top: 0; left: 0; width: 0; height: 0; }
+
+/* slot（場所）＞ clip（折り目で切る大きな四角）＞ hold（逆に回して、ページを動かさない）。使いかたは turnDom.ts */
+.echo-archive-app .pt-slot { position: absolute; top: 0; left: 0; width: var(--pt-w); height: var(--pt-h); visibility: hidden; }
+.echo-archive-app [data-view=spread] .pt-slot.is-left { left: calc(-1 * var(--pt-w)); }
+.echo-archive-app .pt-clip {
+  position: absolute;
+  top: calc(-1 * var(--pt-pad));
+  left: calc(-1 * var(--pt-pad));
+  width: var(--pt-box);
+  height: var(--pt-box);
+  overflow: hidden;
+  overflow: clip;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.echo-archive-app .pt-hold { position: absolute; top: var(--pt-pad); left: var(--pt-pad); width: var(--pt-w); height: var(--pt-h); transform-origin: 0 0; pointer-events: auto; }
+/* 動きだす前に、ページを別の層に描いておく。画素のあらい画面では、いつも（文字の縁の描きかたが変わって、ちらつかないように） */
+.echo-archive-app .page-turner:is(.is-armed, .is-firm) :is(.pt-clip, .pt-hold) { will-change: transform; }
+
+/* 紙。左上からのやわらかい光と、とじ目へ沈む影（--light）。刷ってある字は、選べる */
+.echo-archive-app .pt-sheet {
+  --light:
+    linear-gradient(90deg, rgba(var(--pt-dusk), .36), rgba(var(--pt-dusk), .17) 2.2%, rgba(var(--pt-dusk), .075) 6%, rgba(var(--pt-dusk), .025) 11%, transparent 17%),
+    linear-gradient(90deg, transparent 9%, rgba(var(--pt-gleam), .2) 21%, transparent 46%),
+    linear-gradient(180deg, rgba(var(--pt-gleam), .1), transparent 30%, transparent 70%, rgba(var(--pt-dusk), .035));
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip;
+  -webkit-user-select: text;
+  user-select: text;
+  background: var(--light) var(--pt-paper);
+}
+.echo-archive-app .pt-sheet.is-left {
+  --light:
+    linear-gradient(270deg, rgba(var(--pt-dusk), .3), rgba(var(--pt-dusk), .15) 2.2%, rgba(var(--pt-dusk), .07) 6%, rgba(var(--pt-dusk), .025) 11%, transparent 17%),
+    linear-gradient(270deg, transparent 9%, rgba(var(--pt-gleam), .16) 21%, transparent 46%),
+    linear-gradient(180deg, rgba(var(--pt-gleam), .1), transparent 30%, transparent 70%, rgba(var(--pt-dusk), .035));
+}
+/* 何も刷っていない紙。字の色には、紙の色を入れておく（裏の刷りが透ける濃さを決めるのに、turnEngine.ts が読む） */
+.echo-archive-app .pt-blank { color: var(--pt-paper); }
+/* 紙の目 */
+.echo-archive-app .pt-grain { position: absolute; inset: 0; background: var(--pt-grain) 0 0 / var(--pt-grain-size) repeat; pointer-events: none; }
+/* 折りかえした紙の、曲がりの光と影（WebGL が使えないとき）。.pt-shade は紙の形に切り、紙のまわりに落ちる影も持つ */
+.echo-archive-app .pt-shade {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip;
+  visibility: hidden;
+  box-shadow: 0 0 1px rgba(44, 26, 6, .5), 0 0 16px rgba(44, 26, 6, .34);
+  pointer-events: none;
+}
+.echo-archive-app .pt-tint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--pt-w);
+  height: var(--pt-box);
+  background: linear-gradient(270deg, rgba(60, 38, 10, .38), rgba(60, 38, 10, .2) 2.5%, rgba(60, 38, 10, .07) 6%, rgba(var(--pt-sheen), .3) 13%, rgba(var(--pt-sheen), .1) 25%, rgba(60, 38, 10, .03) 42%, rgba(60, 38, 10, .09) 100%);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+/* ページの下の紙：見返し（本のはじめとおわり）と、白い紙 */
+/* 束に落ちる影は、小口の側だけ（とじ目のほうへは落とさない） */
+.echo-archive-app .pt-ground { position: absolute; top: 0; left: 0; width: var(--pt-w); height: var(--pt-h); background: var(--pt-below); box-shadow: 0 0 3px rgba(50, 30, 8, .5); clip-path: inset(-6px -6px -6px 0); }
+.echo-archive-app .pt-ground.is-left { left: calc(-1 * var(--pt-w)); clip-path: inset(-6px 0 -6px -6px); }
+/* 一枚ずつのとき：とじ目の左に、めくり終えた紙が少しのぞく */
+.echo-archive-app [data-view=single] .pt-ground.is-left { clip-path: inset(0 0 0 calc(100% - var(--pt-gap, 0px))); }
+.echo-archive-app .pt-ground .pt-blank { visibility: hidden; }
+.echo-archive-app .pt-book.has-left > .pt-bed > .pt-ground.is-left > .pt-blank, .echo-archive-app .pt-book.has-right > .pt-bed > .pt-ground.is-right > .pt-blank { visibility: inherit; }
+.echo-archive-app .pt-end { background-color: #eedfbd; }
+.echo-archive-app .pt-end::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(45deg, rgba(150, 106, 40, .1) 0 1px, transparent 1px 13px),
+    repeating-linear-gradient(-45deg, rgba(150, 106, 40, .1) 0 1px, transparent 1px 13px);
+}
+
+/* ---------- めくれている紙 ---------- */
+
+.echo-archive-app .pt-air { position: absolute; z-index: 5; visibility: hidden; pointer-events: none; }
+
+/* WebGL が使えないとき：紙の裏（.pt-flap）と、下のページに落ちる影（.pt-cast） */
+.echo-archive-app .pt-past { position: absolute; z-index: 180; top: 0; left: 0; }
+/* 一枚ずつのとき：とじ目の向こうへ行く紙は、本の左のはしの外で、うすれて消える */
+.echo-archive-app [data-view=single] .pt-past {
+  top: -200px;
+  left: calc(-1 * (var(--pt-gap, 0px) + 64px));
+  width: calc(var(--pt-gap, 0px) + var(--pt-w) + 164px);
+  height: calc(var(--pt-h) + 400px);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 64px);
+  mask: linear-gradient(90deg, transparent, #000 64px);
+  pointer-events: none;
+}
+.echo-archive-app [data-view=single] .pt-flap { top: 200px; left: calc(var(--pt-gap, 0px) + 64px); }
+.echo-archive-app .pt-flap .pt-hold { pointer-events: none; }
+/* 影は、ページの上だけに落とす */
+.echo-archive-app .pt-under { position: absolute; z-index: 170; top: 0; left: 0; width: var(--pt-w); height: var(--pt-h); overflow: hidden; overflow: clip; pointer-events: none; }
+.echo-archive-app [data-view=spread] .pt-under { left: calc(-1 * var(--pt-w)); width: calc(2 * var(--pt-w)); }
+.echo-archive-app .pt-cast {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--pt-w) * .34);
+  height: var(--pt-box);
+  visibility: hidden;
+  background: linear-gradient(90deg, rgba(44, 26, 6, .42), rgba(44, 26, 6, .22) 12%, rgba(44, 26, 6, .1) 34%, rgba(44, 26, 6, .03) 66%, transparent);
+  transform-origin: 0 0;
+}
+.echo-archive-app [data-view=spread] .pt-cast { left: var(--pt-w); }
+
+/* canvas で描けるあいだは、折り返しの部品はいらない */
+.echo-archive-app .is-painted :is(.pt-past, .pt-under) { display: none; }
+
+/* 読み上げだけに伝える、いまのページ */
+.echo-archive-app .pt-voice { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- 生命力が低いとき（wornPages.ts。かすれた文字は worn-pages.css） ---------- */
+
+/* 紙の色は、ひらく演出の、傷んだ本と同じ */
+.echo-archive-app.pages-worn .page-turner { --pt-paper: #d8b289; --pt-dusk: 78, 44, 14; --pt-gleam: 255, 226, 178; --pt-sheen: 244, 208, 156; --pt-below: #a67a4a; --pt-deep: #7b5833; --leaf-1: #cfa670; --leaf-2: #a27848; --leaf-3: #c39963; --leaf-4: #875f35; }
+.echo-archive-app.pages-tattered .page-turner { --pt-paper: #b98f63; --pt-dusk: 56, 30, 9; --pt-gleam: 246, 206, 150; --pt-sheen: 214, 170, 116; --pt-below: #80592f; --pt-deep: #543a1f; --leaf-1: #b0844f; --leaf-2: #7d5730; --leaf-3: #a07545; --leaf-4: #664523; }
+
+/* 紙の絵があるとき（wornPaper.ts）：ひらく演出の本と、同じ紙・同じしみ・同じ穴。破れたふちと穴は、その絵で型抜きするので、下の紙がのぞく。
+   重ねる順は、紙・しみ・光・刷ったもの（めくる紙の絵を作る turnShelf.ts と同じ）。しみは紙一枚ごとに代わり、裏のページでは左右が逆。
+   紙の目は、絵のほうに入っている */
+.echo-archive-app [data-ruin] .pt-grain { display: none; }
+.echo-archive-app [data-ruin] :is(.pt-sheet, .pt-shade) { --cut: var(--pt-sheet-right, none); -webkit-mask: var(--cut) 0 0 / 100% 100% no-repeat; mask: var(--cut) 0 0 / 100% 100% no-repeat; }
+.echo-archive-app [data-ruin] :is(.pt-sheet, .pt-shade).is-left { --cut: var(--pt-sheet-left, none); }
+.echo-archive-app [data-ruin] .pt-sheet { isolation: isolate; background: var(--cut) 0 0 / 100% 100% no-repeat; }
+.echo-archive-app [data-ruin] .pt-sheet::before, .echo-archive-app [data-ruin] .pt-sheet::after { content: ''; position: absolute; z-index: -2; inset: 0; pointer-events: none; }
+.echo-archive-app [data-ruin] .pt-sheet::before { background: var(--pt-stain-right, none) 0 0 / 100% 100% no-repeat; }
+.echo-archive-app [data-ruin] .pt-sheet[data-leaf=odd]::before { background-image: var(--pt-stain-left, none); }
+.echo-archive-app [data-ruin] .pt-sheet:is([data-leaf=odd].is-right, [data-leaf=even].is-left)::before { transform: scaleX(-1); }
+.echo-archive-app [data-ruin] .pt-sheet::after { z-index: -1; background: var(--light); }
+.echo-archive-app [data-ruin] .pt-sheet.pt-end::after {
+  background:
+    repeating-linear-gradient(45deg, rgba(74, 42, 12, .16) 0 1px, transparent 1px 13px),
+    repeating-linear-gradient(-45deg, rgba(74, 42, 12, .16) 0 1px, transparent 1px 13px),
+    var(--light);
+}
+.echo-archive-app [data-ruin] .pt-ground { background: var(--pt-under-right, none) 0 0 / 100% 100% no-repeat var(--pt-below); }
+.echo-archive-app [data-ruin] .pt-ground.is-left { background-image: var(--pt-under-left, none); }
+
+/* 紙の絵が、間に合わなかったとき：黄ばみ・しみと、破れた端だけ。とじ目の側は破れない（型を、とじ目の向こうへはみ出させる） */
+.echo-archive-app:is(.pages-worn, .pages-tattered) .page-turner:not([data-ruin]) :is(.pt-sheet, .pt-shade) { -webkit-mask: var(--torn-worn) 100% 0 / calc(100% + 30px) 100% no-repeat; mask: var(--torn-worn) 100% 0 / calc(100% + 30px) 100% no-repeat; }
+.echo-archive-app.pages-tattered .page-turner:not([data-ruin]) :is(.pt-sheet, .pt-shade) { -webkit-mask-image: var(--torn-tattered); mask-image: var(--torn-tattered); }
+.echo-archive-app:is(.pages-worn, .pages-tattered) .page-turner:not([data-ruin]) :is(.pt-sheet, .pt-shade).is-left { -webkit-mask-position: 0 0; mask-position: 0 0; }
+.echo-archive-app:is(.pages-worn, .pages-tattered) .page-turner:not([data-ruin]) .pt-sheet::before { content: ''; position: absolute; inset: 0; }
+.echo-archive-app:is(.pages-worn, .pages-tattered) .page-turner:not([data-ruin]) .pt-sheet.is-left::before { transform: scaleX(-1); }
+.echo-archive-app:is(.pages-worn, .pages-tattered) .page-turner:not([data-ruin]) .pt-end { background-color: var(--pt-paper); }
+.echo-archive-app.pages-worn .page-turner:not([data-ruin]) .pt-sheet::before {
+  background:
+    radial-gradient(ellipse 180px 120px at 86% 14%, rgba(150, 92, 38, .16), rgba(150, 92, 38, .05) 58%, transparent 72%),
+    radial-gradient(ellipse 220px 160px at 8% 86%, rgba(128, 74, 30, .15), transparent 70%),
+    linear-gradient(180deg, transparent 55%, rgba(150, 100, 50, .12));
+  box-shadow: inset 0 0 0 1px rgba(130, 86, 40, .18), inset 0 0 46px rgba(142, 82, 26, .26);
+}
+.echo-archive-app.pages-tattered .page-turner:not([data-ruin]) .pt-sheet::before {
+  background:
+    radial-gradient(ellipse 240px 150px at 84% 12%, rgba(110, 62, 18, .26), rgba(110, 62, 18, .08) 60%, transparent 74%),
+    radial-gradient(ellipse 300px 200px at 6% 90%, rgba(96, 54, 16, .26), transparent 70%),
+    radial-gradient(ellipse 160px 90px at 40% 40%, rgba(100, 58, 16, .12), transparent 72%),
+    radial-gradient(ellipse 120px 70px at 76% 58%, rgba(100, 58, 16, .14), transparent 70%),
+    radial-gradient(ellipse 90px 140px at 16% 34%, rgba(100, 58, 16, .1), transparent 70%),
+    linear-gradient(180deg, rgba(140, 92, 40, .06), rgba(110, 66, 24, .2));
+  box-shadow: inset 0 0 0 1px rgba(100, 62, 20, .26), inset 0 0 70px rgba(90, 48, 12, .42);
+}

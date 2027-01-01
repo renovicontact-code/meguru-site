@@ -156,6 +156,7 @@ export interface AppState {
 
 export type Screen =
   | 'home'
+  | 'book'
   | 'collection'
   | 'reading'
   | 'library'

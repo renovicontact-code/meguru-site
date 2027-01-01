@@ -154,6 +154,9 @@ LEAVES = [
     [(38, 932), (54, 953), (88, 983), (109, 998), (127, 1025), (151, 1062), (75, 1065), (51, 1053), (39, 1025), (36, 983)],
     [(1454, 938), (1461, 1013), (1450, 1044), (1429, 1060), (1402, 1065), (1347, 1063), (1371, 1025), (1396, 998), (1423, 974), (1441, 956)]]
 OW, OH, IW = 1492, 1138, 740      # ひらいた本の絵の大きさと、見返し（左半分）の幅
+# 紙の傷の場所（ひらいた本の絵の画素）。読む画面の傷んだ紙（reader-paper.py）も、同じところに同じ傷を置く
+STAINS = ((1190, 250, 150, .8), (300, 880, 170, .9), (860, 900, 95, .5), (560, 190, 120, .6), (1010, 560, 200, .8))      # 水のしみ：まん中・半径・濃さ（1 は、はじめの三つ）
+FOLDS = (((250, 60), (620, 470)), ((1360, 420), (980, 700)), ((800, 1000), (1120, 640)), ((130, 640), (520, 860)), ((880, 60), (1230, 330)), ((420, 420), (690, 640)))      # しわ（1 は、はじめの二つ）
 
 
 @functools.lru_cache(None)
@@ -193,7 +196,7 @@ def paper_damage(level, lining):
     torn, lip, shadow = edges(cut, mid)
     # 水のしみ：乾いたふちが輪になる。すみの手あかと、点々（しみ・かび）
     stain = np.zeros((OH, OW), np.float32)
-    for k, (cx, cy, r, w) in enumerate(((1190, 250, 150, .8), (300, 880, 170, .9), (860, 900, 95, .5), (560, 190, 120, .6), (1010, 560, 200, .8))[:3 + 2 * hard]):
+    for k, (cx, cy, r, w) in enumerate(STAINS[:3 + 2 * hard]):
         e = np.hypot(x - cx, (y - cy) * 1.12) / r - 1 + 1.15 * (noise(OW, OH, 110, seed + 20 + k, 3) - .5); stain = np.maximum(stain, w * (step(.03, -.03, e) * .36 + np.exp(-(e / .022) ** 2) * .8 + .22 * np.exp(-np.maximum(0, -e) / .14) * (e < 0)))
     rng = np.random.default_rng(seed + 30); fox = np.zeros((OH, OW), np.float32)
     for _ in range(90 + 260 * hard):
@@ -202,7 +205,7 @@ def paper_damage(level, lining):
         x0, x1, y0, y1 = int(max(0, cx - 4 * r)), int(min(OW, cx + 4 * r + 1)), int(max(0, cy - 4 * r)), int(min(OH, cy + 4 * r + 1)); fox[y0:y1, x0:x1] = np.maximum(fox[y0:y1, x0:x1], rng.uniform(.25, .85) * np.exp(-((x[y0:y1, x0:x1] - cx) ** 2 + (y[y0:y1, x0:x1] - cy) ** 2) / (r * r)))
     # しわと、湿気の波うち
     wavy = noise(OW, OH, 130, seed + 40, 2) * 34 + noise(OW, OH, 46, seed + 41, 2) * 10; fold = np.zeros((OH, OW), np.float32)
-    for (ax, ay), (bx, by) in (((250, 60), (620, 470)), ((1360, 420), (980, 700)), ((800, 1000), (1120, 640)), ((130, 640), (520, 860)), ((880, 60), (1230, 330)), ((420, 420), (690, 640)))[:2 + 4 * hard]:
+    for (ax, ay), (bx, by) in FOLDS[:2 + 4 * hard]:
         long = np.hypot(bx - ax, by - ay); ux, uy = (bx - ax) / long, (by - ay) / long; along = (x - ax) * ux + (y - ay) * uy; off = (x - ax) * -uy + (y - ay) * ux + 26 * (noise(OW, OH, 90, seed + 50 + ax) - .5) + 7 * (mid - .5)
         fold += 3.4 * np.exp(-np.abs(off) / 5.5) * step(-10, 60, along) * step(long + 10, long - 90, along)
     height = blur(wavy * (.55 + .8 * hard) + fold * (.7 + .5 * hard) * 2.2, 1); light = np.clip((cv2.Sobel(height, cv2.CV_32F, 1, 0, ksize=3) * -.62 + cv2.Sobel(height, cv2.CV_32F, 0, 1, ksize=3) * -.62) / 8 * .17, -.3, .22)

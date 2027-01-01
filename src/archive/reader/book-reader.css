@@ -1,0 +1,315 @@
+/* 一冊の学びの書を読む画面（BookReader.tsx・BookBar.tsx・WritingSheet.tsx）。
+   見出し（.app-header）と下の帯のあいだに、本を置く。帯をかくしても、本の大きさは変えない。
+   右下の丸いボタン（チャット。public/meguru/floating-chat.css）の場所は、いつもあけておく：--br-dock */
+
+.echo-archive-app .book-reader {
+  --br-head: 70px;
+  --br-foot: calc(66px + env(safe-area-inset-bottom));
+  --br-dock: calc(max(18px, env(safe-area-inset-right)) + 58px + 10px);
+  position: fixed;
+  z-index: 3;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip; /* hidden のままだと、かくれた帯のボタンをキーで選んだときなどに、本ごとずれる */
+  color: var(--garden-text);
+  transition: opacity .26s ease;
+}
+/* ほかの画面が出ているあいだ：ひらいたまま、かくしておく */
+.echo-archive-app .book-reader.is-away { visibility: hidden; opacity: 0; transition: opacity .16s ease, visibility 0s .16s; }
+.echo-archive-app .book-reader .sr-only { top: 0; }
+
+/* 本の画面では、うしろのページは動かない */
+.echo-archive-app.app-shell.screen-book { height: 100vh; height: 100dvh; min-height: 0; }
+
+.echo-archive-app .br-room { position: absolute; top: var(--br-head); right: 0; bottom: var(--br-foot); left: 0; }
+.echo-archive-app .br-stage { position: absolute; top: 0; left: 0; }
+.echo-archive-app .is-refitting .br-stage { opacity: 0; }
+/* 本の影が、帯との境い目で切れないように（画面のはしでは、この画面そのものが切る） */
+.echo-archive-app .book-reader .pt-room { overflow: visible; }
+
+/* 演出の本から変わるあいだ（bookArrival.ts）は、一枚ずつの本も、左のページのある見開きに見せる（--br-facing：左のページの、見えている幅）。
+   しおりひもは、着いてから、ページの下からすべり出る */
+.echo-archive-app .is-coming [data-view=single] .pt-ground.is-left { clip-path: inset(0 0 0 calc(100% - var(--br-facing, var(--pt-gap, 0px)))); }
+.echo-archive-app .book-reader .pt-ribbon { transition: left .5s cubic-bezier(.3, .1, .2, 1), transform .45s cubic-bezier(.2, .7, .2, 1); }
+.echo-archive-app .is-coming .pt-ribbon { opacity: 0; transform: translateY(-100%); }
+
+/* 刷ってある字：演出の白い本から変わるときと、文字の大きさを変えるときに、浮かびあがる。
+   めくる紙に貼る絵（turnPicture.ts）には、うすれた字を写さない（写しを包む箱には data-turn-wrap が付く） */
+.echo-archive-app .book-reader:not([data-turn-wrap]) .book-page { transition: opacity .42s ease; }
+.echo-archive-app .book-reader.is-blank:not([data-turn-wrap]) .book-page { opacity: 0; transition-duration: .13s; }
+
+/* ---------- 下の帯 ---------- */
+
+.echo-archive-app .br-bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(3, auto) minmax(0, 1fr) repeat(3, auto);
+  align-items: center;
+  gap: 0 2px;
+  box-sizing: border-box;
+  width: min(100%, 1080px);
+  height: var(--br-foot);
+  margin: 0 auto;
+  padding: 0 var(--br-dock) env(safe-area-inset-bottom) max(14px, env(safe-area-inset-left));
+  transition: opacity .24s ease, transform .3s cubic-bezier(.2, .7, .2, 1);
+}
+/* 丸いボタンに当たらない広さがあれば、本とまん中をそろえる */
+@media (min-width: 1240px) { .echo-archive-app .br-bar { padding-right: max(14px, env(safe-area-inset-right)); } }
+.echo-archive-app .is-coming .br-bar { opacity: 0; }
+
+.echo-archive-app .br-seek { grid-column: 4; grid-row: 1; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 0 16px; }
+.echo-archive-app .br-count { flex: 0 0 auto; min-width: 4.8em; color: var(--garden-muted); font: 500 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; letter-spacing: .02em; text-align: right; white-space: nowrap; }
+.echo-archive-app .br-count b { color: var(--garden-text); font-size: 14px; font-weight: 600; }
+
+.echo-archive-app .br-tool {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  min-width: 58px;
+  height: 52px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 10px;
+  color: #d8cfb8;
+  background: none;
+  font: 500 11px/1 var(--font-ui);
+  letter-spacing: .04em;
+  white-space: nowrap;
+  transition: color .18s ease, background-color .18s ease;
+}
+.echo-archive-app .br-tool svg { width: 21px; height: 21px; stroke-width: 1.6; }
+.echo-archive-app .br-tool:active { background: rgba(242, 210, 138, .12); }
+.echo-archive-app .br-tool:focus-visible { outline-offset: -2px; }
+.echo-archive-app .br-tool.is-dim { opacity: .42; }
+.echo-archive-app .br-tool[aria-pressed=true] { color: var(--garden-gold); }
+.echo-archive-app .br-tool.is-fog { color: #eebf98; }
+@media (hover: hover) { .echo-archive-app .br-tool:not(.is-dim):hover { color: var(--garden-gold); background: rgba(242, 210, 138, .07); } }
+
+/* 本の全体を動ける、つまみ */
+.echo-archive-app .br-slider { position: relative; flex: 1 1 auto; min-width: 0; height: 44px; border-radius: 8px; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+.echo-archive-app .br-slider:focus-visible { outline: 2px solid #f2d28a; outline-offset: -4px; }
+.echo-archive-app .br-rail { position: absolute; top: 50%; right: 0; left: 0; height: 5px; margin-top: -2.5px; border-radius: 3px; overflow: hidden; }
+.echo-archive-app .br-rail > i { position: absolute; top: 0; bottom: 0; box-shadow: -1px 0 0 #0a1a31; background: #cdbf9c; }
+.echo-archive-app .br-rail > i:first-child { left: 0; box-shadow: none; }
+.echo-archive-app .br-rail.is-rest { opacity: .46; }
+.echo-archive-app .br-rail.is-read { clip-path: inset(0 calc(100% - var(--at)) 0 0); transition: clip-path .3s cubic-bezier(.3, .1, .2, 1); }
+.echo-archive-app .br-knob {
+  position: absolute;
+  top: 50%;
+  left: var(--at);
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 2px solid #c89d53;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #fffaf0, #f2ead2 60%, #e2d3ab);
+  box-shadow: 0 1px 5px rgba(0, 4, 12, .6);
+  box-sizing: border-box;
+  transition: left .3s cubic-bezier(.3, .1, .2, 1), transform .18s ease;
+}
+.echo-archive-app .is-held .br-knob { transform: scale(1.3); transition: transform .18s ease; }
+.echo-archive-app .is-held .br-rail.is-read { transition: none; }
+/* しおりひも：前に読んでいたところ */
+.echo-archive-app .br-ribbon { position: absolute; top: calc(50% - 9px); width: 5px; height: 18px; margin-left: -2.5px; background: linear-gradient(#c04450, #93293a); -webkit-clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); }
+
+.echo-archive-app .br-bubble {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% - 4px);
+  left: calc(var(--spot) * 100%);
+  display: grid;
+  gap: 3px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(260px, 100%);
+  padding: 9px 13px 10px;
+  border: 1px solid rgba(242, 210, 138, .36);
+  border-radius: 10px;
+  color: #f2ead2;
+  background: #0e2442;
+  box-shadow: 0 10px 30px rgba(0, 4, 12, .5);
+  transform: translateX(calc(var(--spot) * -100%));
+  pointer-events: none;
+}
+.echo-archive-app .br-bubble::after { content: ''; position: absolute; top: calc(100% - 5px); left: clamp(10px, calc(var(--spot) * 100%), calc(100% - 10px)); width: 9px; height: 9px; margin-left: -5px; border: solid rgba(242, 210, 138, .36); border-width: 0 1px 1px 0; background: #0e2442; transform: rotate(45deg); }
+.echo-archive-app .br-bubble b { display: -webkit-box; overflow: hidden; font: 600 14px/1.5 var(--font-book); word-break: keep-all; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.echo-archive-app .br-bubble small { color: var(--garden-muted); font: 500 11px/1.4 var(--font-ui); letter-spacing: .03em; }
+
+/* ---------- 本の上に、しばらく出るもの ---------- */
+
+.echo-archive-app .br-wait { position: absolute; inset: 46% 0 auto; margin: 0; color: var(--garden-muted); font-size: 14px; letter-spacing: .08em; text-align: center; opacity: 0; animation: br-rise .5s .7s ease forwards; }
+.echo-archive-app .br-hint {
+  position: absolute;
+  z-index: 5;
+  top: 58%;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 48px);
+  margin: 0;
+  padding: 10px 20px;
+  border-radius: 999px;
+  color: #fdf6e3;
+  background: rgba(14, 30, 54, .88);
+  box-shadow: 0 8px 26px rgba(2, 8, 18, .34);
+  font-size: 13px;
+  line-height: 1.6;
+  letter-spacing: .04em;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: br-rise .6s 1s ease backwards;
+}
+.echo-archive-app .br-hint.is-tip { animation-delay: .1s; }
+.echo-archive-app .br-hint.is-over { visibility: hidden; opacity: 0; animation: none; transition: opacity .2s ease, visibility 0s .2s; }
+/* 離れたページへ飛んだあと、しばらく出る、もどるボタン。刷ってあるものにかからないように、本の下のはしに置く
+   （--br-under … ページの下のはし、--br-text … 字の左のはし。BookReader.tsx）。押せるところは 44px */
+.echo-archive-app .br-back {
+  position: absolute;
+  z-index: 6;
+  top: calc(var(--br-under) - 20px);
+  left: calc(var(--br-text) - 8px);
+  display: flex;
+  align-items: flex-end;
+  height: 44px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  animation: br-rise .34s ease backwards;
+}
+.echo-archive-app .br-back > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 14px 0 10px;
+  border: 1px solid rgba(242, 210, 138, .5);
+  border-radius: 999px;
+  color: #f8efd9;
+  background: #10284a;
+  box-shadow: 0 3px 12px rgba(2, 8, 18, .5);
+  font: 600 13px/1 var(--font-ui);
+  letter-spacing: .03em;
+  white-space: nowrap;
+}
+.echo-archive-app .br-back svg { color: #f2d28a; }
+.echo-archive-app .br-back:focus-visible { outline: none; }
+.echo-archive-app .br-back:focus-visible > span { outline: 2px solid #f2d28a; outline-offset: 2px; }
+@media (hover: hover) { .echo-archive-app .br-back:hover > span { background: #173559; } }
+.echo-archive-app .br-fog { position: absolute; z-index: 5; right: 0; bottom: 8px; left: 0; width: min(calc(100% - 20px), 760px); margin: 0 auto; animation: br-rise .4s ease backwards; }
+.echo-archive-app .br-fog-close { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; color: #e9dcc2; background: none; }
+@keyframes br-rise { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+
+/* ---------- 書きこむ紙 ---------- */
+
+.echo-archive-app .br-veil { position: fixed; z-index: 50; inset: 0; background: rgba(3, 10, 22, .42); animation: br-veil .24s ease both; }
+.echo-archive-app .br-sheet {
+  position: fixed;
+  z-index: 51;
+  right: 0;
+  bottom: var(--br-keys, 0px);
+  left: 0;
+  box-sizing: border-box;
+  width: min(calc(100% - 24px), 560px);
+  max-height: min(calc(var(--br-seen, 100dvh) - 20px), 640px);
+  margin: 0 auto;
+  padding: 20px 24px max(18px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 14px 14px 0 0;
+  color: #241d12;
+  background: linear-gradient(#fbf5e6, #f6eeda);
+  box-shadow: 0 -14px 50px rgba(2, 8, 18, .5);
+  outline: none;
+  animation: br-sheet .34s cubic-bezier(.2, .8, .2, 1) both;
+}
+.echo-archive-app .br-sheet h2 { margin: 0 44px 10px 0; font: 600 18px/1.5 var(--font-book); letter-spacing: .1em; }
+.echo-archive-app .br-sheet-close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: #5a4c33; background: none; }
+.echo-archive-app .br-sheet-themes { display: flex; gap: 8px; margin-bottom: 14px; }
+.echo-archive-app .br-sheet-themes > * { display: flex; align-items: center; gap: 7px; min-width: 0; margin: 0; font-size: 13px; line-height: 1.5; }
+.echo-archive-app .br-sheet-themes svg { flex: 0 0 auto; }
+.echo-archive-app .br-sheet-themes span { overflow: hidden; color: #403523; font-family: var(--font-book); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.echo-archive-app .br-sheet-themes button { flex: 1 1 0; min-height: 44px; padding: 0 12px; border: 1px solid #d6c497; border-radius: 8px; background: none; }
+.echo-archive-app .br-sheet-themes button[aria-pressed=true] { border-color: #8a6b2e; background: #f0e2bd; }
+.echo-archive-app .br-field label { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
+.echo-archive-app .br-field label span { color: #6a5838; font-size: 11px; font-weight: 400; }
+/* 罫線の引かれた紙に、そのまま書く。罫線は、字といっしょに動く */
+.echo-archive-app .br-field textarea {
+  --rule: rgba(138, 112, 66, .4);
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  color: #2b3f66;
+  background: linear-gradient(transparent calc(100% - 1px), var(--rule) 0) 0 0 / 100% 34px local;
+  font: 500 16px/34px var(--font-book);
+  resize: none;
+  transition: background-color .2s ease;
+}
+.echo-archive-app .br-field textarea::placeholder { color: #867654; font-size: 14px; }
+.echo-archive-app .br-field textarea:focus { --rule: #b58d45; background-color: rgba(255, 254, 248, .85); outline: none; }
+.echo-archive-app .br-field small { display: block; margin-top: 7px; color: #6a5838; font-size: 11px; line-height: 1.6; }
+.echo-archive-app .br-field + .br-field { margin-top: 18px; }
+/* 右下は、丸いボタン（チャット）のために、あけておく */
+.echo-archive-app .br-add { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 14px; padding: 0 20px 0 15px; border: 1px solid #2b3f66; border-radius: 999px; color: #fdf7e6; background: #2b3f66; font: 600 14px/1 var(--font-ui); letter-spacing: .04em; transition: color .2s ease, background-color .2s ease, border-color .2s ease; }
+.echo-archive-app .br-add:disabled { border-color: #d0bd90; color: #77684a; background: none; opacity: 1; }
+.echo-archive-app .br-read { position: absolute; top: 12px; right: 58px; display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 6px; border: 0; color: #2b3f66; background: none; font: 600 13px/1 var(--font-ui); letter-spacing: .03em; }
+@keyframes br-veil { from { opacity: 0; } }
+@keyframes br-sheet { from { opacity: 0; translate: 0 40px; } }
+/* 広い画面では、本の下のはしではなく、まん中に置く */
+@media (min-width: 700px) and (min-height: 600px) { .echo-archive-app .br-sheet { bottom: max(calc(var(--br-keys, 0px) + 12px), 12vh); padding-bottom: 22px; border-radius: 14px; } }
+
+/* ---------- 帯と見出しをかくす ---------- */
+
+.echo-archive-app .app-header { transition: opacity .24s ease, transform .3s cubic-bezier(.2, .7, .2, 1); }
+.echo-archive-app.is-bare .app-header:not(:has(:focus-visible)) { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+.echo-archive-app .is-bare .br-bar:not(:has(:focus-visible)) { opacity: 0; transform: translateY(10px); pointer-events: none; }
+
+/* お知らせは、本と帯にかからないところへ */
+.echo-archive-app.screen-book .toast { top: 82px; bottom: auto; }
+
+/* ---------- 画面の大きさ ---------- */
+
+@media (max-width: 900px) { .echo-archive-app .book-reader { --br-head: 64px; } }
+@media (max-width: 640px) {
+  .echo-archive-app .book-reader { --br-head: 60px; }
+  .echo-archive-app.screen-book .toast { top: 70px; }
+}
+/* 電話：つまみの下に、ボタンを並べる */
+@media (max-width: 719px) {
+  .echo-archive-app .book-reader { --br-foot: calc(84px + env(safe-area-inset-bottom)); }
+  .echo-archive-app .br-bar { grid-template-columns: repeat(6, minmax(max-content, 1fr)); grid-template-rows: 32px 50px; gap: 0; align-content: start; padding-left: 8px; }
+  .echo-archive-app .br-seek { grid-column: 1 / -1; gap: 10px; padding: 0 0 0 8px; }
+  .echo-archive-app .br-slider { height: 32px; }
+  .echo-archive-app .br-slider::before { content: ''; position: absolute; inset: -12px 0 0; }
+  .echo-archive-app .br-count { min-width: 4.2em; }
+  .echo-archive-app .br-tool { min-width: 0; height: 48px; padding: 0 2px; font-size: 10px; letter-spacing: 0; }
+  .echo-archive-app .br-tool svg { width: 20px; height: 20px; }
+  .echo-archive-app .br-bar:not(:has(.is-fog)) { grid-template-columns: repeat(5, minmax(max-content, 1fr)); }
+  .echo-archive-app .br-sheet { width: 100%; padding-inline: 18px; }
+}
+/* 横にした電話と、とても低い窓：帯は本の上に重ねて、読みはじめたらかくす（BookReader.tsx の LOW と同じ条件） */
+@media (max-height: 500px) and (min-width: 600px), (max-height: 430px) and (orientation: landscape) {
+  .echo-archive-app .book-reader { --br-foot: 0px; --br-head: 0px; }
+  .echo-archive-app .br-room { right: var(--br-dock); left: 10px; }
+  .echo-archive-app .br-bar { right: calc(var(--br-dock) - 4px); left: 6px; bottom: 6px; width: auto; height: auto; min-height: 58px; padding: 0 6px; border: 1px solid rgba(242, 210, 138, .22); border-radius: 14px; background: #061528; box-shadow: 0 10px 30px rgba(0, 4, 12, .5); }
+  .echo-archive-app .br-seek { padding: 0 10px; }
+  .echo-archive-app .br-fog { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .echo-archive-app .br-hint { top: 50%; }
+  /* 低いページでは、とじ目の上の余白に */
+  .echo-archive-app .br-back { top: var(--br-over); left: 50%; align-items: flex-start; transform: translateX(-50%); }
+  .echo-archive-app .br-back > span { height: 26px; }
+  .echo-archive-app.screen-book .app-header { background: #051223; }
+}
+
+.echo-archive-app .is-reduced :is(.br-knob, .br-rail, .br-hint, .br-fog, .br-bar, .br-back),
+.echo-archive-app.reduced-motion :is(.br-veil, .br-sheet) { animation: none; transition: none; }
