@@ -220,7 +220,7 @@ function messagePage(request, status, title, detail) {
   const html = `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>${status === 503 ? '準備中' : 'お知らせ'}｜めぐるマネーサロン</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:#061426;color:#f2ead2;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;line-height:1.8;text-align:center}h1{margin:0 0 8px;color:#f2d28a;font-size:1.25rem;font-weight:600}p{margin:0;color:#cdc4ae}</style>
+<style>html{overscroll-behavior:none}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:#061426;color:#f2ead2;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;line-height:1.8;text-align:center}h1{margin:0 0 8px;color:#f2d28a;font-size:1.25rem;font-weight:600}p{margin:0;color:#cdc4ae}</style>
 </head><body><main><h1>${title}</h1><p>${detail}</p></main></body></html>`
   return finish(new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }), request)
 }

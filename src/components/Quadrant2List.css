@@ -1009,8 +1009,8 @@
 }
 
 .q2-calendar-scroll {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
 }
 
 .q2-calendar-table {
@@ -1475,7 +1475,10 @@ thead .q2-cal-task-col {
 
 .q2-dialog {
   position: relative;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: none contain;
+  touch-action: pan-y pinch-zoom;
   width: min(480px, 100%);
   max-height: min(88dvh, 820px);
   padding: 26px 24px 22px;
@@ -1485,8 +1488,6 @@ thead .q2-cal-task-col {
   box-shadow: 0 24px 60px rgba(60, 44, 16, 0.24);
   color: var(--q2-ink);
   font-family: var(--font-serif);
-  overscroll-behavior: contain;
-  touch-action: pan-y pinch-zoom;
   animation: q2DialogIn 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 

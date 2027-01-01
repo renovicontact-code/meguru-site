@@ -99,7 +99,8 @@ function GenreTag({ genre, dark = false }: { genre: GenreId; dark?: boolean }) {
   return <span className={`genre-tag genre-${genre} ${dark ? 'on-dark' : ''}`}><Sigil genre={genre} size={17} />{GENRES[genre].label}</span>
 }
 
-// 「学びのページ管理」は管理者だけ。一般の会員には、同じ場所を「エコーへの付与」（獲得したページをエコーに与える画面）として出す
+// 「学びのページ管理」は管理者だけ。一般の会員には、同じ場所を「エコーへの付与」（獲得したページをエコーに与える画面）として出す。
+// 本を読む画面では、「すみかへ戻る」とマークだけにする（管理・音・設定は、一覧など、ほかの画面にある）
 function Header({ screen, soundOn, onSound, onLibrary, onManage, onSettings, onExit, canManage }: {
   screen: Screen; soundOn: boolean; onSound: () => void; onLibrary: () => void; onManage: () => void; onSettings: () => void; onExit: () => void; canManage: boolean
 }) {
@@ -114,16 +115,20 @@ function Header({ screen, soundOn, onSound, onLibrary, onManage, onSettings, onE
           <span className="brand-name"><b>めぐるマネーサロン</b><small>LEARNING PAGES</small></span>
         </button>
       </div>
-      <nav className="main-nav" aria-label="メインメニュー">
-        <button className={screen !== 'manage' ? 'active' : ''} onClick={onLibrary}>学びのページ</button>
-        <button className={screen === 'manage' ? 'active' : ''} onClick={onManage}>{manageLabel}</button>
-      </nav>
-      <div className="header-tools">
-        <button className="icon-button mobile-library-nav" onClick={onLibrary} aria-label="学びのページをひらく" title="学びのページ"><Archive size={19} /></button>
-        <button className="icon-button mobile-library-nav" onClick={onManage} aria-label={`${manageLabel}をひらく`} title={manageLabel}>{canManage ? <NotebookPen size={19} /> : <Gift size={19} />}</button>
-        <button className="icon-button" data-sfx="none" onClick={onSound} aria-label={soundOn ? '音の演出をオフにする' : '音の演出をオンにする'} title={soundOn ? '音を消す' : '音をつける'}>{soundOn ? <Volume2 size={19} /> : <VolumeX size={19} />}</button>
-        <button className="icon-button" onClick={onSettings} aria-label="体験設定をひらく" title="体験設定"><Settings size={19} /></button>
-      </div>
+      {screen !== 'book' && (
+        <>
+          <nav className="main-nav" aria-label="メインメニュー">
+            <button className={screen !== 'manage' ? 'active' : ''} onClick={onLibrary}>学びのページ</button>
+            <button className={screen === 'manage' ? 'active' : ''} onClick={onManage}>{manageLabel}</button>
+          </nav>
+          <div className="header-tools">
+            <button className="icon-button mobile-library-nav" onClick={onLibrary} aria-label="学びのページをひらく" title="学びのページ"><Archive size={19} /></button>
+            <button className="icon-button mobile-library-nav" onClick={onManage} aria-label={`${manageLabel}をひらく`} title={manageLabel}>{canManage ? <NotebookPen size={19} /> : <Gift size={19} />}</button>
+            <button className="icon-button" data-sfx="none" onClick={onSound} aria-label={soundOn ? '音の演出をオフにする' : '音の演出をオンにする'} title={soundOn ? '音を消す' : '音をつける'}>{soundOn ? <Volume2 size={19} /> : <VolumeX size={19} />}</button>
+            <button className="icon-button" onClick={onSettings} aria-label="体験設定をひらく" title="体験設定"><Settings size={19} /></button>
+          </div>
+        </>
+      )}
     </header>
   )
 }
@@ -716,7 +721,6 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const [bookOpened, setBookOpened] = useState(false)
   if (screen === 'book' && !bookOpened) setBookOpened(true)
   const [bookReady, setBookReady] = useState(false)
-  const [bare, setBare] = useState(false)
   // 立体の学びの書と、それがひらく演出は、このページで最初に学びの書をひらいたときだけ（まだ一枚もないときと、一覧から始まるときは、一覧の前に）
   const [bookIntro, setBookIntro] = useState<'closed' | 'revealing' | 'done'>(storyLearning ? 'done' : 'closed')
   const [startsWithList] = useState(screen === 'collection' && !restored)
@@ -1131,6 +1135,14 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   }
 
   const showBookIntro = !storyLearning && bookIntro !== 'done' && (screen === 'book' || (screen === 'collection' && (startsWithList || !hasPages)))
+  // 本が出ているあいだ（はじめの立体の本と演出も）は、画面ごと、指で引いても動かない（reader/book-reader.css）。
+  // 中身がおさまっているかを測る html.is-still（use-still-screen.ts）だけにはたよらない：演出のうしろに、長い一覧があることもある
+  const bookOut = screen === 'book' || showBookIntro
+  useLayoutEffect(() => {
+    if (!bookOut) return
+    document.documentElement.classList.add('is-book-out')
+    return () => document.documentElement.classList.remove('is-book-out')
+  }, [bookOut])
   // 本を手入れした（ひらいた・表紙のほこりをぬぐった）日時を残す。テスト用の本では、自分の記録を変えない
   const tendBook = () => { if (bookTest.pages === undefined && bookTest.dust === undefined) rememberBookOpened() }
   // 読む本（まだ一枚もないときは、一覧）があらわれた（飛ばしたときも）
@@ -1143,7 +1155,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const quiet = screen !== 'collection'
   return (
     <WornPagesContext.Provider value={wornPages}>
-    <div ref={setShellElement} className={`echo-archive-app app-shell screen-${screen} pages-${pageWear} ${reduced ? 'reduced-motion' : ''} ${state.largeText ? 'large-text' : ''} ${bare ? 'is-bare' : ''}`}>
+    <div ref={setShellElement} className={`echo-archive-app app-shell screen-${screen} pages-${pageWear} ${reduced ? 'reduced-motion' : ''} ${state.largeText ? 'large-text' : ''}`}>
       <a href="#main-content" className="skip-link">本文へ移動</a>
       <Atmosphere quiet={quiet} />
       {!storyLearning && <Header screen={screen} soundOn={state.soundOn} onSound={toggleSound} onLibrary={() => openReader()} onManage={() => openManage(canManage ? undefined : 'gifts')} onSettings={openSettings} onExit={exitToTop} canManage={canManage} />}
@@ -1167,7 +1179,6 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
             onCover={onCover}
             onUncover={uncover}
             onRest={(place) => { if (screen === 'book') amend({ place }); setReadingId(themeOf(place).theme ?? undefined); setLeafing(false) }}
-            onBare={setBare}
             onQuiz={openQuiz}
             onList={() => navigate({ screen: 'collection' })}
             onLearn={startLearning}

@@ -44,8 +44,8 @@ export type EngineHooks = {
   /** 紙の音。strength は 0〜1、ms はその動きの長さ */
   onSound: (kind: TurnSound, strength: number, ms: number) => void
   onBusy: (busy: boolean) => void
-  /** まん中を押した。mouse … マウスで */
-  onMiddle: (mouse: boolean) => void
+  /** めくらないところ（まん中と、本の上下）を押した */
+  onMiddle: () => void
   /** はじめ・おわりのキー（Home・End）で、離れたページへ移りたい */
   onFar: (index: number) => void
   /** 組んでおいてほしいページ。now … 動きだす紙に要るので、この場ですぐに組む */
@@ -1121,7 +1121,7 @@ export class TurnEngine {
     if (leaf) this.launch(leaf, leaf.left, { speed: 0 })
   }
 
-  /** そこに触れたら：右のほうは次へ（1）、左のほうは前へ（-1）、まん中と、本の上下はバーの出し入れ（0）。本の左右の暗いところも、めくる */
+  /** そこに触れたら：右のほうは次へ（1）、左のほうは前へ（-1）、まん中と、本の上下では、めくらない（0）。本の左右の暗いところも、めくる */
   private wayAt({ x, y }: Point): 1 | -1 | 0 {
     const { W, H } = this.paper
     const { spread } = this.state
@@ -1132,7 +1132,7 @@ export class TurnEngine {
   private tap(point: Point) {
     const way = this.wayAt(point)
     if (way) this.turn(way, point.y < this.paper.H * 0.3 ? -1 : 1)
-    else this.hooks.onMiddle(point.mouse)
+    else this.hooks.onMiddle()
   }
 
   private key(move: 'next' | 'back' | 'first' | 'last', again: boolean) {

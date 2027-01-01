@@ -5,7 +5,8 @@ import type { ReaderPage } from './bookTypes'
 import Phrases from './Phrases'
 import { clamp } from './turnShape'
 
-// 本の下の帯：本の全体を動けるつまみ（四つの資産の色）と、いま何ページ目か。その下（広い画面では左右）に、目次・一覧などのボタン。
+// 本の下の帯：本の全体を動けるつまみ（四つの資産の色）と、いま何ページ目か。その下（広い画面と、横にした電話では左右）に、目次・一覧などのボタン。
+// いつも出しておく（自動でも、押しても、かくさない）。
 
 /** キーでつまみを動かしたとき、手が止まってから本をめくるまでの長さ（ms） */
 const KEY_REST = 380
@@ -23,8 +24,6 @@ type Props = {
   ribbon: number | null
   /** つまみをはなした */
   onSeek: (index: number) => void
-  /** 帯のどこかにふれた */
-  onUse: () => void
   items: readonly BarItem[]
 }
 
@@ -36,7 +35,7 @@ function namesOf(page: ReaderPage, chapters: readonly ChapterMark[]): { title: s
   return { title: page.label.slice(0, cut), detail: `${chapter.label}・${page.label.slice(cut + 1)}` }
 }
 
-export default function BookBar({ pages, chapters, open, ribbon, onSeek, onUse, items }: Props) {
+export default function BookBar({ pages, chapters, open, ribbon, onSeek, items }: Props) {
   const rail = useRef<HTMLDivElement>(null)
   /** つまみを動かしているあいだの、行き先のページ */
   const [aim, setAim] = useState<number | null>(null)
@@ -105,7 +104,7 @@ export default function BookBar({ pages, chapters, open, ribbon, onSeek, onUse, 
   }
 
   return (
-    <div className="br-bar" data-no-turn onPointerDownCapture={onUse}>
+    <div className="br-bar" data-no-turn>
       <div className="br-seek">
         <div
           ref={rail}

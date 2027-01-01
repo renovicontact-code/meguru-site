@@ -1136,7 +1136,7 @@ html.motion-reduced .chest-ceremony-app .parallax-near { transform: none !import
   line-height: 1.4;
 }
 
-.chest-ceremony-app { position: fixed; inset: 0; z-index: 100; overflow-y: auto; }
+.chest-ceremony-app { position: fixed; inset: 0; z-index: 100; overflow-x: hidden; overflow-y: auto; overscroll-behavior: none; touch-action: pan-y pinch-zoom; }
 .chest-ceremony-app .chest-learning-book { display: block; width: 100%; height: auto; }
 
 

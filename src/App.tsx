@@ -22,6 +22,7 @@ import type { EchoLook } from './components/EchoStageTester'
 import PlayerNameRegistration from './components/PlayerNameRegistration'
 import NotificationPrompt from './components/NotificationPrompt'
 import WorkScreen from './components/WorkScreen'
+import { useStillScreen } from './hooks/use-still-screen'
 import { useIdle } from './hooks/use-idle'
 import { useScreenAwake } from './hooks/use-screen-awake'
 import { refreshNotificationSubscription, saveEchoNotifyState, shouldAskForNotifications } from './lib/notify'
@@ -464,6 +465,7 @@ export default function App() {
     || (location.pathname === '/' && new URLSearchParams(location.search).get('book-manager') === '1')
   // シーン3からの復帰であることをURLだけで受け取り、個別再生では保存済みの本編を変更しない。
   const scene3HomeHandoff = location.pathname === '/' && new URLSearchParams(location.search).get('from') === 'scene3'
+  useStillScreen()
   const [initial] = useState(loadPrototype)
   const [view, setView] = useState<View>('home')
   const [sceneJourney, setSceneJourney] = useState<SceneJourneyDestination | null>(null)

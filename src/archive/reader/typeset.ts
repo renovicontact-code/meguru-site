@@ -62,9 +62,14 @@ type Zone = { inner: number; outer: number; head: number; foot: number; sizes: n
 // 広いページ（パソコン）の本文と、見出し・目次・質問の文字は、整数の大きさだけ：画素のあらい画面では、字の幅が整数にそろえられて、一行の長さが合わなくなるため
 function zoneFor(width: number, height: number, large: boolean): Zone {
   const short = height < 440
-  // とても小さな窓（電話の画面より、ずっと小さい）では、本ぜんたいを小さく
-  const tiny = Math.min(1, width / 230, height / 300)
-  if (tiny < 1) return { inner: 20, outer: 20, head: 24, foot: 24, sizes: [Math.floor((16.5 * tiny + (large ? 1.5 : 0)) * 2) / 2] }
+  // とても小さな窓と、横にした電話では、本ぜんたいを小さく。一ページに 8 行（「本文を大きくする」では 7 行）入る、いちばん大きな字で。
+  // それでは字が小さすぎるときは、一行へらす
+  if (width < 230 || height < 300) {
+    const rows = large ? 7 : 8
+    const fill = (count: number) => (height - 48) / count / LOW_LEADING
+    const size = Math.min(16.5 * Math.min(1, width / 230) + (large ? 1.5 : 0), Math.max(fill(rows), Math.min(large ? 14.5 : 14, fill(rows - 1))))
+    return { inner: 20, outer: 20, head: 24, foot: 24, sizes: [Math.floor(size * 2) / 2] }
+  }
   // 「本文を大きくする」：低いページでは、一ページの行が少なくなりすぎない大きさまで
   const step = large ? (short ? 2 : 3) : 0
   const head = short ? 28 : width < 460 ? 40 : 56
@@ -101,9 +106,9 @@ export function typesetFor(pageWidth: number, pageHeight: number, spread: boolea
   const spareY = height - head - foot - textHeight
   const top = head + Math.max(0, Math.round(spareY * 0.46))
   const compact = rows <= 11
-  // 級の題は、電話の幅でも一行に 14 字入る大きさまで（題の多くが、意味の切れ目で二行に収まる）。本文を大きくしたときは、題も大きくなるように、12 字まで。
+  // 級の題は、電話の幅でも一行に 14 字入る大きさまで（題の多くが、意味の切れ目で二行に収まる）。本文を大きくしたときは、題も大きくなるように、12 字まで（ごく低いページでは、下にはみ出さないように 14 字のまま）。
   // ごく狭いページでも、本文より小さくはしない
-  const titleSize = Math.floor(Math.max(size, Math.min(size * (compact ? 1.2 : 1.42) + 0.5, textWidth / ((large ? 12 : 14) * (1 + TITLE_TRACKING) + 0.02))))
+  const titleSize = Math.floor(Math.max(size, Math.min(size * (compact ? 1.2 : 1.42) + 0.5, textWidth / ((large && rows > 6 ? 12 : 14) * (1 + TITLE_TRACKING) + 0.02))))
   const themeSize = Math.round(size * 0.765)
   const entrySize = Math.round(size * 0.87)
   const entryLine = Math.round(size * 1.42)

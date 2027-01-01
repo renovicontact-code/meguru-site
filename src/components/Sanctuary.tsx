@@ -33,7 +33,7 @@ import { createLinePicker, ECHO_TAP_LINES, echoLineExpression, EGG_TAP_LINES, eg
 import './CompanionTouch.css'
 import { newVideoCount } from '../lib/video-news'
 import { SALON_CHAT_SEEN_EVENT, salonChatUnread } from '../lib/salon-chat'
-import { ECHO_FEET_ART_Y, ECHO_FEET_CLEARANCE, SINGLE_COVER_POSITION_Y, sanctuaryCoverPositionY } from '../lib/sanctuary-cover'
+import { SINGLE_COVER_POSITION_Y, companionStand, sanctuaryCoverPositionY } from '../lib/sanctuary-cover'
 
 const PORTRAIT_SIZE = { width: 941, height: 1672 }
 const LANDSCAPE_SIZE = { width: 1672, height: 941 }
@@ -236,6 +236,10 @@ const ECHO_STAGE_GROWTH: Record<number, number> = { 1: 1, 2: 1.3, 3: 1.6 }
 const ECHO_DRAGON_HEIGHT_RATIO = 0.5
 // 大きくなっても、名前が画面上端のロゴ・ボタンの帯にかからないよう、エコーの枠の上端はここより下に置く。
 const ECHO_MIN_TOP = 96
+// 頭の上の、名前の札のぶんの高さ（すき間もふくむ）
+const ECHO_NAME_ROOM = 32
+// 卵の枠の高さ（App.css。小さな画面では、ここから小さくする）
+const EGG_HEIGHT = 220
 // ふれたときの表情（笑顔・考えている表情）を見せておく時間。そのあと、いつもの顔に戻す。
 const ECHO_FACE_MS = 3200
 // どの画面でも、いちばん大きい段階（思春期）まで成長が見えるよう、この倍率まで入る大きさを上限にする。
@@ -258,12 +262,13 @@ function appliedShiftY(companion: HTMLElement | null) {
   return parseFloat(companion?.style.translate.split(' ')[1] ?? '') || 0
 }
 
-// エコーの配置領域を、背景の絵が置かれている範囲に合わせる
-function placeDeskLayer(layer: HTMLElement | null, layout: FluidArtworkLayout) {
+// エコーの配置領域を、背景の絵が置かれている範囲に合わせる（スマートフォンの横向きだけは、「＋」とチャットのボタンのあいだ）
+function placeDeskLayer(layer: HTMLElement | null, layout: FluidArtworkLayout, signRight: boolean) {
   if (!layer) return
-  layer.style.width = `${layout.width}px`
+  const { left, right } = companionStand(layout.width, layout.height, signRight)
+  layer.style.width = `${right - left + 24}px`
   layer.style.height = `${layout.height}px`
-  layer.style.left = `${layout.left}px`
+  layer.style.left = `${layout.left + left - 12}px`
   layer.style.top = `${layout.top}px`
 }
 
@@ -1164,15 +1169,17 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     }
   }, [placeMenuMounted, closePlaceMenu])
 
+  const gardenSign = gardenSignSide(gardenDecoration)
+  const signRight = gardenSign === 'right'
   // 背景の2つの構図がなめらかに変わるのに合わせ、エコーの配置領域も連続的に補間する。
   const handleArtworkLayout = useCallback((layout: FluidArtworkLayout) => {
     setArtworkLayout(layout)
-    placeDeskLayer(deskLayerRef.current, layout)
-  }, [])
+    placeDeskLayer(deskLayerRef.current, layout, signRight)
+  }, [signRight])
   // 画面を開いた直後は、背景の絵のほうが先に組み立てられ、上の時点では配置領域がまだない。エコーの位置を測る前に、ここで合わせる
   useLayoutEffect(() => {
-    if (artworkLayout) placeDeskLayer(deskLayerRef.current, artworkLayout)
-  }, [artworkLayout])
+    if (artworkLayout) placeDeskLayer(deskLayerRef.current, artworkLayout, signRight)
+  }, [artworkLayout, signRight])
 
   useEffect(() => {
     const root = rootRef.current
@@ -1207,8 +1214,16 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     }
   }, [reduced])
 
+  // 相棒が立つところ。小さなスマートフォンの画面では、「次の一歩」の下のはし（dockBottom）も測って、そのあいだに収める
+  const stand = artworkLayout ? companionStand(artworkLayout.width, artworkLayout.height, signRight) : null
+  const smallStand = stand?.small ?? false
+  const [dockBottom, setDockBottom] = useState(0)
+
   // 孵化したエコーは、はじめのドラゴンの絵の高さ（芝生の枠の横幅に合わせた高さ）の半分ほどを基準の大きさにする。
-  const echoBaseSize = evolved && artworkLayout ? 680 * lawnCompanionScale(artworkLayout.width, artworkLayout.height) * DRAGON_ART_ASPECT * ECHO_DRAGON_HEIGHT_RATIO : null
+  // 卵は、小さな画面と、横に広くて低い画面だけ、エコーと同じしくみで大きさと足もとを決める（ほかの画面では CSS のまま）。
+  const echoBaseSize = !artworkLayout ? null
+    : evolved ? 680 * lawnCompanionScale(artworkLayout.width, artworkLayout.height) * DRAGON_ART_ASPECT * ECHO_DRAGON_HEIGHT_RATIO
+      : eggReceived && (smallStand || (artworkLayout.width >= 960 && artworkLayout.height < 620)) ? EGG_HEIGHT : null
 
   useLayoutEffect(() => {
     const button = echoButtonRef.current
@@ -1251,24 +1266,21 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       }
       // 足もと（絵の下端）を、背景の絵の何もない芝生の上へ動かす（いまの移動量を差し引いた、もとの足もとから計算する）。
       // 池や植木鉢より手前（絵の y=ECHO_FEET_SAFE_ART_Y より下）は、sanctuaryCoverPositionY が「＋」の上に見せる。
-      const width = root.clientWidth
-      const height = root.clientHeight
-      const artScale = Math.max(width / 1024, height / 1536)
-      const bgTop = ((height - 1536 * artScale) * sanctuaryCoverPositionY(width, height)) / 100
-      const feetY = Math.round(Math.min(bgTop + ECHO_FEET_ART_Y * artScale, height - ECHO_FEET_CLEARANCE))
+      const { small, side, feetY: echoFeetY, largeFeetY } = companionStand(root.clientWidth, root.clientHeight, signRight)
+      const feetY = Math.round(small && !evolved ? largeFeetY : echoFeetY)
       const naturalFeet = buttonBox.top + inkBottom * buttonBox.height - rootBox.top - appliedShiftY(button.closest<HTMLElement>('.habitat-companion'))
       setEchoFeetShift(feetY - Math.round(naturalFeet))
       const bottom = feetY
       const centerX = buttonBox.left + buttonBox.width / 2
-      let minTop = ECHO_MIN_TOP
+      let minTop = small && !side ? dockBottom + 8 + ECHO_NAME_ROOM : ECHO_MIN_TOP
       // 左上の「次の一歩」がエコーの頭の上にかかる画面（スマホ・縦長のタブレット）では、その下までにする。
-      const dockBox = root.querySelector<HTMLElement>('.habitat-next-step-dock')?.getBoundingClientRect()
+      const dockBox = small ? null : root.querySelector<HTMLElement>('.habitat-next-step-dock')?.getBoundingClientRect()
       if (dockBox && dockBox.height > 0) {
         const half = (echoBaseSize * ECHO_MAX_GROWTH) / 4
         if (dockBox.right > centerX - half && dockBox.left < centerX + half) minTop = Math.max(minTop, dockBox.bottom - rootBox.top + 8)
       }
-      const fit = Math.min((bottom - minTop) / ECHO_MAX_GROWTH, (root.clientWidth - 24) / ECHO_MAX_GROWTH)
-      const size = Math.round(Math.max(110, Math.min(echoBaseSize, fit)))
+      const fit = Math.min(bottom - minTop, layer.offsetWidth - 24) / (evolved ? ECHO_MAX_GROWTH : 1)
+      const size = Math.round(Math.max(small ? 56 : 110, Math.min(echoBaseSize, fit)))
       setEchoSize(size)
       // 名前は、大きくなったエコーの頭のすぐ上に置く（絵の上端の透明な余白ぶんだけ重ねる）。
       const name = echoNameRef.current
@@ -1288,8 +1300,8 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       window.clearTimeout(settle)
       observer.disconnect()
     }
-    // giftNotice：お知らせが出入りすると「次の一歩」の高さが変わるので、測りなおす
-  }, [echoGrowth, echoBaseSize, echoArtLoaded, giftNotice])
+    // giftNotice・dockBottom：お知らせが出入りすると「次の一歩」の高さが変わるので、測りなおす
+  }, [evolved, echoGrowth, echoBaseSize, echoArtLoaded, giftNotice, dockBottom, signRight])
 
   // 物語で受け取った学びの書（本の姿）も、孵化したエコーと同じ芝生の上に置く（下の「＋」には重ねない）。
   const storyBookRef = useRef<HTMLImageElement>(null)
@@ -1304,9 +1316,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       return
     }
     const measure = () => {
-      const width = root.clientWidth
-      const height = root.clientHeight
-      if (!width || !height || !layer.offsetHeight || !book.offsetHeight) return
+      if (!root.clientHeight || !layer.offsetHeight || !book.offsetHeight) return
       // 本の絵は正方形の枠いっぱいに描かれているので、描かれている下端の割合をそのまま枠の高さに掛ける
       const inkBottom = measureArtInk(book)?.bottom ?? 1
       const rootBox = root.getBoundingClientRect()
@@ -1315,10 +1325,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       // 本は少し傾けてあるので、外枠ではなく中心から下端を求める（いまの移動ぶんは差し引く）
       const center = (bookBox.top + bookBox.bottom) / 2 - rootBox.top - appliedShiftY(book.closest<HTMLElement>('.habitat-companion'))
       const naturalBottom = center + (inkBottom - 0.5) * book.offsetHeight
-      const artScale = Math.max(width / 1024, height / 1536)
-      const bgTop = ((height - 1536 * artScale) * sanctuaryCoverPositionY(width, height)) / 100
-      const feetY = Math.min(bgTop + ECHO_FEET_ART_Y * artScale, height - ECHO_FEET_CLEARANCE)
-      setStoryBookShift(Math.round(feetY - naturalBottom))
+      setStoryBookShift(Math.round(companionStand(root.clientWidth, root.clientHeight, signRight).feetY - naturalBottom))
     }
     measure()
     const settle = window.setTimeout(measure, 700)
@@ -1331,7 +1338,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       observer.disconnect()
       book.removeEventListener('load', measure)
     }
-  }, [showStoryBook])
+  }, [showStoryBook, signRight])
 
   // 生命力カードは、エコー（弱ったドラゴン）にふれると出て、それ以外のところにふれると消える（Esc キーでも消える）。
   // 生命力が上がっていく演出のあいだは、数値の動きを見せるため消さない。
@@ -1502,7 +1509,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const dragonBlink = usualShown && weakDragonCompanion && !shownDragonFace ? dragonBlinkArt(dragonAppearance) : null
   // 横に長く寝そべっている絵は、画面の横幅に収まるところまで大きくする（足もとを中心に）
   const offTimeZoom: CSSProperties | undefined = shownOffTime?.zoom && echoSize
-    ? { scale: String(Math.max(1, Math.min(shownOffTime.zoom.scale, (window.innerWidth - 16) / (echoSize * echoGrowth)))), transformOrigin: `50% ${shownOffTime.zoom.feet}%` }
+    ? { scale: String(Math.max(1, Math.min(shownOffTime.zoom.scale, ((stand ? stand.right - stand.left + 24 : window.innerWidth) - 16) / (echoSize * echoGrowth)))), transformOrigin: `50% ${shownOffTime.zoom.feet}%` }
     : undefined
   // 大きくした絵は、足もとから上へのびる。のびたぶんだけ名前も上げて、背中や翼に重ならないようにする
   const offTimeScale = offTimeZoom ? Number(offTimeZoom.scale) : 1
@@ -1643,6 +1650,18 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
     if (scene8HomeReady) return { kind: 'video', title: '学びを続けよう', body: '「＋」から「動画で学習する」を選び、新しい学びをエコーに届けましょう。' } as const
     return { kind: 'scenes', title: '物語を始めよう', body: '右上の「シーン」を開き、「シーン1」から庭の物語を始めてください。' } as const
   })()
+  // 小さな画面では、ふれて生命力のカードを見せているあいだだけ、「次の一歩」が場所をゆずる（DragonVitalCard.tsx）
+  const dockHidden = sceneMenuOpen || (smallStand && dragonInfoVisible)
+  // 小さな画面で、相棒を「次の一歩」の下に収めるために、その下のはしを測る
+  useLayoutEffect(() => {
+    const dock = smallStand ? rootRef.current?.querySelector<HTMLElement>('.habitat-next-step-dock') : null
+    if (!dock) return
+    const measure = () => setDockBottom(dock.offsetTop + dock.offsetHeight)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(dock)
+    return () => observer.disconnect()
+  }, [smallStand, nextTask.title, reduced])
   const nextTaskCue = <span className="habitat-learning-signifier" aria-hidden="true" />
   const nextTaskHasButton = (nextTask.kind === 'resume' && Boolean(resumeScene)) || Boolean(NEXT_SCENE_HREFS[nextTask.kind])
   const placeAlerts = usePlaceAlerts()
@@ -1731,11 +1750,18 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
   const placeNextTaskInMenu = placePills.some((pill) => pill.cue && !pill.disabled)
   const placeAlertPills = placePills.filter((pill) => pill.alert && !pill.disabled)
   const placeAlertTotal = (placeAlertPills.some((pill) => pill.key === 'chat') ? placeAlerts.chat : 0) + (placeAlertPills.some((pill) => pill.key === 'video') ? placeAlerts.video : 0)
-  const weakDragonLayout = weakDragonCompanion && artworkLayout ? (() => {
+  const weakDragonLayout = weakDragonCompanion && artworkLayout && stand ? (() => {
     const { width, height } = artworkLayout
     const positionY = sanctuaryCoverPositionY(width, height) / 100
     // 原画像の芝生（x=170, y=900）を基準に、画面内へ収まるよう縮尺と位置を調整する。
     const scale = lawnCompanionScale(width, height)
+    if (stand.small) {
+      // 小さな画面：上の「次の一歩」やボタンと、「＋」のあいだの芝生に収める（絵の下の 6% は透明な余白）
+      const across = stand.right - stand.left
+      const tall = Math.min((stand.largeFeetY - (stand.side ? ECHO_MIN_TOP - ECHO_NAME_ROOM : dockBottom + 8)) / 0.94, across * DRAGON_ART_ASPECT, 680 * scale * DRAGON_ART_ASPECT)
+      const wide = tall / DRAGON_ART_ASPECT
+      return { left: 12 + (across - wide) / 2, top: stand.largeFeetY - tall * 0.94, width: wide, height: tall, bottom: 'auto', transform: 'none' } as CSSProperties
+    }
     const left = (width - 1024 * scale) * 0.5
     const top = (height - 1536 * scale) * positionY
     const rectWidth = 680 * scale
@@ -1761,7 +1787,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
       : riseWhisper ?? offTimeLine ?? latchedVitalityText ?? echoLine
 
   return (
-    <main ref={rootRef} style={habitatVitalityStyle} data-garden-sign={gardenSignSide(gardenDecoration)} className={`sanctuary sanctuary-habitat theme-${theme} ${eggReceived ? 'has-egg' : 'is-awaiting-egg'} ${weakDragonCompanion ? 'has-weak-dragon' : ''} ${showStoryBook ? 'has-story-book' : ''} ${weakDragonCompanion && dragonVitality >= 100 ? 'is-dragon-recovered' : ''} ${evolved ? 'has-evolved' : ''} ${stage >= 2 ? 'is-fully-evolved' : ''} ${responding ? 'is-responding' : ''}`}>
+    <main ref={rootRef} style={habitatVitalityStyle} data-garden-sign={gardenSign} className={`sanctuary sanctuary-habitat theme-${theme} ${eggReceived ? 'has-egg' : 'is-awaiting-egg'} ${weakDragonCompanion ? 'has-weak-dragon' : ''} ${showStoryBook ? 'has-story-book' : ''} ${weakDragonCompanion && dragonVitality >= 100 ? 'is-dragon-recovered' : ''} ${evolved ? 'has-evolved' : ''} ${stage >= 2 ? 'is-fully-evolved' : ''} ${responding ? 'is-responding' : ''}`}>
       <AtmosphereCanvas reduced={reduced || backgroundPaused} theme={theme} />
       <FluidSceneArtwork
         className="habitat-lakeside"
@@ -1781,13 +1807,13 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         companion={deskLayerRef}
       />
       <div className="habitat-desk-layer" ref={deskLayerRef}>
-        <div className="habitat-companion" style={weakDragonLayout ?? (evolved && echoFeetShift ? { translate: `0 ${echoFeetShift}px` } : showStoryBook && storyBookShift ? { translate: `0 ${storyBookShift}px` } : undefined)}>
+        <div className="habitat-companion" style={weakDragonLayout ?? (echoFeetShift ? { translate: `0 ${echoFeetShift}px` } : showStoryBook && storyBookShift ? { translate: `0 ${storyBookShift}px` } : undefined)}>
           {eggReceived && (
             <span className="habitat-echo-name" ref={echoNameRef} style={nameLift ? { translate: `0 ${-nameLift}px` } : undefined}>
               <i />{echoName}
             </span>
           )}
-          <div className={`habitat-echo-stage${evolved && echoSize ? ' has-echo-size' : ''}`} style={evolved && echoSize ? { '--echo-size': `${echoSize}px`, '--echo-ground-shift': `${echoGroundShift}px` } as CSSProperties : undefined}>
+          <div className={`habitat-echo-stage${echoSize ? ' has-echo-size' : ''}`} style={echoSize ? { '--echo-size': `${echoSize}px`, '--echo-ground-shift': `${echoGroundShift}px` } as CSSProperties : undefined}>
             <div className="habitat-ground-light" aria-hidden="true" />
             {showStoryBook && (
               <button type="button" className="habitat-story-book-button" onClick={touchStoryBook} aria-label="手に入れた学びの書にふれる">
@@ -1824,7 +1850,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
                   vitality={financialEcho ? financialVitality : undefined}
                   vitalityState={financialEcho ? vitalityState.id : undefined}
                   // 足もとは、いつもの絵で測ったままにする（表情の絵では測りなおさない）
-                  onShown={evolved ? (look) => { if (look.kind !== 'face') setEchoArtLoaded(look.src) } : undefined}
+                  onShown={(look) => { if (look.kind !== 'face') setEchoArtLoaded(look.src) }}
                   onMissing={companionMissing}
                 />
                 {echoBlink && <EchoBlink src={echoBlink} level={blinkLevel} />}
@@ -2013,19 +2039,19 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         </div>
       )}
 
-      <section key={nextTask.title} className={`habitat-self-analysis habitat-next-learning-guide habitat-next-step-dock${sceneMenuOpen ? ' is-hidden' : ''}${giftNotice ? ' has-gift' : ''}`} aria-label="次にやるべきこと">
+      <section key={nextTask.title} className={`habitat-self-analysis habitat-next-learning-guide habitat-next-step-dock${dockHidden ? ' is-hidden' : ''}${giftNotice ? ' has-gift' : ''}`} aria-label="次にやるべきこと">
         <span>次の一歩</span>
         <h2>{nextTask.title}</h2>
         <p>{nextTask.body}</p>
         {nextTask.kind === 'resume' && resumeScene ? (
-          <a className="habitat-next-scene-button is-next-task" href={siteUrl(resumeScene.path)} tabIndex={sceneMenuOpen ? -1 : undefined}>
+          <a className="habitat-next-scene-button is-next-task" href={siteUrl(resumeScene.path)} tabIndex={dockHidden ? -1 : undefined}>
             <Play size={15} aria-hidden="true" />
             <span>続きから見る</span>
             <ArrowRight size={15} aria-hidden="true" />
             {nextTaskCue}
           </a>
         ) : NEXT_SCENE_HREFS[nextTask.kind] && (
-          <a className="habitat-next-scene-button is-next-task" href={siteUrl(NEXT_SCENE_HREFS[nextTask.kind] as string)} tabIndex={sceneMenuOpen ? -1 : undefined}>
+          <a className="habitat-next-scene-button is-next-task" href={siteUrl(NEXT_SCENE_HREFS[nextTask.kind] as string)} tabIndex={dockHidden ? -1 : undefined}>
             <Play size={15} aria-hidden="true" />
             <span>次のシーンに進む</span>
             <ArrowRight size={15} aria-hidden="true" />
@@ -2035,7 +2061,7 @@ export default function Sanctuary({ stage, eggReceived, dragonCompanion, dragonA
         {giftNotice && (
           <div className="habitat-gift-notice" role="group" aria-label="与えていない学びのページ">
             <p className="habitat-gift-title"><span>与えていない</span><span className="learning-page-term">「学びのページ」</span><span>があります</span><b>{pendingGiftCount}枚</b></p>
-            <button type="button" className={`habitat-gift-button${nextTaskHasButton ? '' : ' is-main'}`} onClick={onGivePendingPages} tabIndex={sceneMenuOpen ? -1 : undefined}>
+            <button type="button" className={`habitat-gift-button${nextTaskHasButton ? '' : ' is-main'}`} onClick={onGivePendingPages} tabIndex={dockHidden ? -1 : undefined}>
               <Gift size={15} aria-hidden="true" />
               <span>{pendingGiftCount > 1 ? 'まとめてエコーに与える' : 'エコーに与える'}</span>
             </button>

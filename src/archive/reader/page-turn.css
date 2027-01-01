@@ -27,7 +27,7 @@
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pinch-zoom;     /* 指で引いても、画面は動かない（縦の動きも、turnFingers.ts が受けとって、何もしない） */
 }
 /* 拡大しているあいだは、指の動きをぜんぶブラウザーにまかせる */
 .echo-archive-app .page-turner.is-zoomed { touch-action: auto; }
@@ -155,7 +155,6 @@
   background: none;
   box-shadow: none;
   cursor: pointer;
-  touch-action: pan-y pinch-zoom;
 }
 .echo-archive-app .page-turner .pt-tab.is-left { left: calc(-1 * (var(--pt-w) + var(--pt-thick) + var(--pt-side) + 6px)); }
 .echo-archive-app .page-turner .pt-tab:focus-visible { outline: 2px solid #f0d9a0; outline-offset: -1px; }

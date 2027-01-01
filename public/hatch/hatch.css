@@ -14,6 +14,8 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
+/* 一画面の演出。指で引いても、画面ごと動かない（はずむ動きと、引っぱって読みこみなおす動きを出さない） */
+html { overscroll-behavior: none; }
 body.ev {
   margin: 0;
   overflow: hidden;
@@ -108,6 +110,8 @@ body.ev {
   height: 100%;
   height: 100dvh;
   padding: 64px 20px max(22px, env(safe-area-inset-bottom));
+  /* 光の筋が左右にはみ出しても、ページは横に広げない（広がると、向きを変えたとき大きくずれて見える端末がある） */
+  overflow-x: clip;
 }
 .ev-scene { position: relative; min-height: 0; }
 .ev-core {

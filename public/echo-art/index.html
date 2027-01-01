@@ -8,6 +8,8 @@
   <style>
     :root { color-scheme: dark; --ink: #f2ead2; --sub: #b8c3d6; --line: rgba(242, 210, 138, .22); --gold: #f2d28a; --bg: #0d1428; --card: rgba(30, 37, 64, .72); }
     * { box-sizing: border-box; }
+    /* 画面のはしより先へは、指で引いても動かない */
+    html { overscroll-behavior: none; }
     body { margin: 0; min-height: 100dvh; color: var(--ink); background: radial-gradient(circle at 50% 0, #1d2a50 0, var(--bg) 60%) fixed; font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; }
     header { position: sticky; top: 0; z-index: 2; padding: max(14px, env(safe-area-inset-top)) 18px 12px; background: rgba(13, 20, 40, .92); border-bottom: 1px solid var(--line); backdrop-filter: blur(8px); }
     h1 { margin: 0 0 4px; font: 400 20px/1.4 "Yu Mincho", "Hiragino Mincho ProN", serif; letter-spacing: .08em; }

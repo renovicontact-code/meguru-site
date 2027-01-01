@@ -48,8 +48,8 @@ export type PageTurnerProps = {
   onHead?: (index: number) => void
   /** 紙の音。strength は 0〜1、ms はその動きの長さ（lift … 紙を起こす、sweep … めくれる、land … 寝る、riffle … ぱらぱら、end … はじめとおわりで、たわむ） */
   onSound?: (kind: TurnSound, strength: number, ms: number) => void
-  /** ページのまん中を押した（バーを出し入れする）。mouse … マウスで */
-  onMiddle?: (mouse: boolean) => void
+  /** めくらないところ（ページのまん中など）を押した */
+  onMiddle?: () => void
   /** つめ（その章のはじめへ）や、Home・End のキーで、離れたページへ移りたい。渡さなければ、ここでめくる */
   onFar?: (index: number) => void
   /** 紙が動いているあいだ true（ページを測る手を止める） */
@@ -134,7 +134,7 @@ export function PageTurner(props: PageTurnerProps) {
       },
       onHead: (at) => onHead?.(at),
       onSound: (kind, strength, ms) => onSound?.(kind, strength, ms),
-      onMiddle: (mouse) => onMiddle?.(mouse),
+      onMiddle: () => onMiddle?.(),
       onFar: (to) => (onFar ? onFar(to) : engine.leafTo(to)),
       onBusy: (busy) => { setHeld(busy ? { layout, renderPage } : null); onBusy?.(busy) },
       onNeed: (pages, now) => {

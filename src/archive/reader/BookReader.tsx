@@ -22,17 +22,13 @@ import WritingSheet from './WritingSheet'
 import './book-reader.css'
 
 // 一冊の学びの書を読む画面：めくれる本（pageTurn.tsx）に、会員のページ（useBookPages.tsx）を綴じ、下に帯（BookBar.tsx）を置く。
+// 画面ごと、指で引いても動かない（book-reader.css）。帯は、いつも出しておく（自動でも、押しても、かくさない）。
 //
 // 学びの書は、本の姿になったエコー。立体の本をひらく演出（BookOpeningIntro.tsx）のひらいた本が、そのままこの本になる（bookArrival.ts）。
 // ほかの画面（一覧・記録・日々の問いかけなど）をひらいているあいだも、本はひらいたまま、かくしておく：戻ると、同じページがある。
 
 /** ページをめくり終えてから、読んでいた場所を残すまで（ms） */
 const KEEP_AFTER = 800
-/** 横にしたスマートフォンや、とても低い窓：帯の場所をとらず、本の上に重ねて、読みはじめたらかくす（book-reader.css の同じ条件と合わせる） */
-const LOW = '(max-height: 500px) and (min-width: 600px), (max-height: 430px) and (orientation: landscape)'
-/** 横にしたスマートフォンで、はじめに帯を見せておく長さ（ms） */
-const LOW_BARS = 3400
-const CALL_BACK = 'まん中を押すと、ボタンがもどります'
 /** 本が着いてから、めくる紙の絵を用意しはじめるまで（ms）。浮かびあがる文字や、薄れていく演出が、引っかからないように */
 const PREPARE_AFTER = 480
 /** ほかの画面へ移ってから、めくる紙の絵を手放すまで（ms） */
@@ -43,10 +39,6 @@ const REPRINT = 130
 const LEAP = 2
 /** もどるボタンを出しておく長さ（ms） */
 const BEHIND = 7000
-/** 帯がかくれたときの一言を出しておく長さ（ms） */
-const TIP = 3600
-/** 帯のもどしかたを、この端末で一度伝えたか（会員の記録ではないので、ほかの端末へは送らない） */
-const TOLD_KEY = 'meguru-book-hint-v1'
 
 /** 最初の竜の本の、表紙の革の色（12 冊の本の色は chosen-book-edges.ts） */
 const DRAGON_COVER = 'linear-gradient(90deg, #eab7c6 30%, #d495ab 70%, #b97d96)'
@@ -86,8 +78,6 @@ type Props = {
   onUndo: (place: BookPlace) => void
   /** 読んでいる場所が落ちついた */
   onRest: (place: BookPlace) => void
-  /** 帯と見出しをかくした・出した */
-  onBare: (bare: boolean) => void
   /** 本の上に、書きこむ紙を出した（ブラウザの「戻る」では、まず close で紙だけを閉じる）・閉じた */
   onCover: (close: () => void) => void
   onUncover: () => void
@@ -107,15 +97,6 @@ function useMedia(query: string): boolean {
   return useSyncExternalStore(listen, () => list.matches)
 }
 
-/** はじめてのときだけ true */
-function firstTime(key: string): boolean {
-  try {
-    if (localStorage.getItem(key) !== null) return false
-    localStorage.setItem(key, '1')
-    return true
-  } catch { return false }
-}
-
 export default function BookReader(props: Props) {
   const { state, reduced, stagesOpen, shown, waiting, covered, guided, start, last, container, handle } = props
   const calls = useRef(props)
@@ -127,16 +108,10 @@ export default function BookReader(props: Props) {
   const [writing, setWriting] = useState<readonly string[] | null>(null)
   /** 書きこむ紙を閉じてからひらく、「わたしの書きこみ」のテーマ */
   const asked = useRef<string | null>(null)
-  /** 帯と見出しをかくして、本だけにしているか（ほかの画面から戻ったときは、また出しておく） */
-  const [bare, setBare] = useState(false)
-  /** 帯を、会員が自分で出した（使っている） */
-  const [called, setCalled] = useState(false)
   const [away, setAway] = useState(!shown)
-  if (away === shown) { setAway(!shown); setBare(false); setCalled(false); setWriting(null) }
+  if (away === shown) { setAway(!shown); setWriting(null) }
   /** 離れたページへ飛んだあと、しばらく出しておく、もどるボタンの行き先 */
   const [behind, setBehind] = useState<BookPlace | null>(null)
-  /** 帯がかくれたときの、もどしかたの一言（はじめてのときだけ） */
-  const [tip, setTip] = useState({ text: '', over: true })
   /** めくる紙の絵を、持っていてよいか。立体の本と演出の絵が片づいてから用意し、ほかの画面をしばらく見ているあいだは手放す
       （iPhone で、いちどに持つ絵が多すぎて、ほかの絵が消えないように） */
   const [painting, setPainting] = useState(false)
@@ -156,7 +131,6 @@ export default function BookReader(props: Props) {
   // 傷みぐあいが変わったら（ほかの画面で、エコーにページを与えたあとなど）、説明を出しなおす。もとの姿に戻っていれば、しまう
   const [knownWear, setKnownWear] = useState(wear)
   if (knownWear !== wear) { setKnownWear(wear); setFogOpen(wear !== 'intact') }
-  const low = useMedia(LOW)
   const touch = useMedia('(pointer: coarse)')
   const reading = shown && phase === 'ready'
 
@@ -241,8 +215,6 @@ export default function BookReader(props: Props) {
     jumpNow.current({ section: mineSection(asked.current), offset: 0 })
     asked.current = null
   }, [writing])
-  /** 帯をかくす。はじめてのときは、もどしかたを一言そえる */
-  const hideBars = (how: string) => { setBare(true); if (firstTime(TOLD_KEY)) setTip({ text: how, over: false }) }
   const onIndex = (index: number) => {
     const wanted = goal.current
     const there = isGoal(index)
@@ -251,7 +223,6 @@ export default function BookReader(props: Props) {
     if (!wanted) setBehind(null)
     setPlace((now) => pages.placeAt(index, there && wanted ? wanted : now))
     setFogOpen(false)
-    if (low && !guided && !bare) hideBars(CALL_BACK)
     // 押したボタンのあるページがめくれて、選んでいるところがなくなったら、本を選んでおく（キーと読み上げが、本の中にいられるように）
     window.setTimeout(() => { if (document.activeElement === document.body) stageRef.current?.querySelector<HTMLElement>('.page-turner')?.focus({ preventScroll: true }) }, 60)
   }
@@ -312,35 +283,6 @@ export default function BookReader(props: Props) {
 
   // ---------- 帯 ----------
 
-  // 横にしたスマートフォンでは、帯がページの上に重なるので、はじめに少し見せたら、ひとりでにかくす（押して出した帯は、そのまま）
-  const passing = low && reading && !bare && !called && !guided && !fogOpen && !writing && !covered
-  const hide = useRef(hideBars)
-  useLayoutEffect(() => { hide.current = (how) => { if (novice && !turned) setBare(true); else hideBars(how) } })
-  useEffect(() => {
-    if (!passing) return
-    const timer = window.setTimeout(() => hide.current(CALL_BACK), LOW_BARS)
-    return () => window.clearTimeout(timer)
-  }, [passing])
-  const hidden = bare && reading && !writing
-  useEffect(() => { calls.current.onBare(hidden) }, [hidden])
-  // かくれた帯は、Esc でも出せる
-  useEffect(() => {
-    if (!hidden) return
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) { setBare(false); setCalled(true) } }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [hidden])
-  useEffect(() => {
-    if (tip.over) return
-    const timer = window.setTimeout(() => setTip((now) => ({ ...now, over: true })), TIP)
-    return () => window.clearTimeout(timer)
-  }, [tip])
-  const onMiddle = (mouse: boolean) => {
-    if (fogOpen) { setFogOpen(false); return }
-    setCalled(true)
-    // マウスでは、本を押しただけで見出しや帯が消えると、どこへ行ったか分からない。かくれているときに、出すだけにする
-    if (bare || (mouse && !low)) { setBare(false); setTip((now) => ({ ...now, over: true })) } else hideBars('まん中をもう一度押すと、もどります')
-  }
   const total = layout?.pages.length ?? 0
   const opened = useMemo<[number, number]>(() => {
     const at = Math.min(bound ?? pages.index, Math.max(0, total - 1))
@@ -384,7 +326,7 @@ export default function BookReader(props: Props) {
   if (wear !== 'intact') items.push({ id: 'fog', icon: <CloudFog aria-hidden="true" />, label: 'かすれ', name: 'ページがかすれている理由', pressed: fogOpen, onPress: () => setFogOpen((open) => !open) })
 
   const blank = phase === 'waiting' || phase === 'coming' || fading
-  const names = ['book-reader', shown ? '' : 'is-away', blank ? 'is-blank' : '', phase === 'ready' ? '' : 'is-coming', hidden ? 'is-bare' : '', refitting ? 'is-refitting' : '', low ? 'is-low' : '', reduced ? 'is-reduced' : '']
+  const names = ['book-reader', shown ? '' : 'is-away', blank ? 'is-blank' : '', phase === 'ready' ? '' : 'is-coming', refitting ? 'is-refitting' : '', reduced ? 'is-reduced' : '']
   return (
     <main className={names.filter(Boolean).join(' ')} id={shown ? 'main-content' : undefined} inert={!reading}>
       <h1 ref={headingRef} className="sr-only" tabIndex={-1} data-screen-heading={shown ? '' : undefined}>学びの書</h1>
@@ -402,7 +344,7 @@ export default function BookReader(props: Props) {
               onIndex={onIndex}
               onHead={(index) => { setBound(index); if (!isGoal(index)) { goal.current = null; setBehind(null) } }}
               onSound={onSound}
-              onMiddle={onMiddle}
+              onMiddle={() => setFogOpen(false)}
               onFar={(index) => jump(pages.placeAt(index))}
               onBusy={onBusy}
               handle={turner}
@@ -417,8 +359,7 @@ export default function BookReader(props: Props) {
           )}
         </div>
         {!(layout && out) && !waiting && <p className="br-wait" role="status">本をひらいています…</p>}
-        {novice && reading && !fogOpen && <p className={turned || !tip.over ? 'br-hint is-over' : 'br-hint'}><Phrases text={touch ? '左へすべらせると、ページをめくれます' : 'ページの端を押すか、← → のキーで、めくれます'} /></p>}
-        {tip.text && reading && <p className={tip.over ? 'br-hint is-tip is-over' : 'br-hint is-tip'} role="status"><Phrases text={tip.text} /></p>}
+        {novice && reading && !fogOpen && <p className={turned ? 'br-hint is-over' : 'br-hint'}><Phrases text={touch ? '左へすべらせると、ページをめくれます' : 'ページの端を押すか、← → のキーで、めくれます'} /></p>}
         {returning && typeset && (
           <button type="button" className="br-back" style={backAt} data-sfx="none" onClick={() => { setBehind(null); props.onUndo(returning) }}>
             <span><ArrowLeft size={15} aria-hidden="true" />{returning.section === 'contents' ? '目次' : `${pages.locate(returning) + 1}ページ`}へもどる</span>
@@ -431,7 +372,7 @@ export default function BookReader(props: Props) {
           </div>
         )}
       </div>
-      {layout && <BookBar pages={layout.pages} chapters={pages.chapters} open={opened} ribbon={ribbon} onSeek={(index) => jump(pages.placeAt(index))} onUse={() => { setCalled(true); setTurned(true) }} items={items} />}
+      {layout && <BookBar pages={layout.pages} chapters={pages.chapters} open={opened} ribbon={ribbon} onSeek={(index) => jump(pages.placeAt(index))} items={items} />}
       {writing && (
         <WritingSheet
           themes={writing.flatMap((id) => books.find((book) => book.id === id) ?? [])}

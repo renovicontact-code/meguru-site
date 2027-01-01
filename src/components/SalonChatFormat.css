@@ -316,7 +316,10 @@
   left: 18px;
   max-width: 460px;
   max-height: min(300px, 46vh);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: none contain;
+  touch-action: pan-y pinch-zoom;
   padding: 6px;
   border: 1px solid var(--salon-line-strong, rgba(242, 210, 138, 0.34));
   border-radius: 12px;

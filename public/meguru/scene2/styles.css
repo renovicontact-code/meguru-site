@@ -17,6 +17,8 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
+  /* 一画面の物語。指で引いても、画面ごと動かない（はずむ動きと、引っぱって読みこみなおす動きを出さない） */
+  overscroll-behavior: none;
 }
 
 body {

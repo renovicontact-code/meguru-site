@@ -28,7 +28,8 @@ const LEAST = { width: 200, height: 180 }
 export function fitBook(width: number, height: number): BookFit {
   const spread = isWide(width, height)
   const small = height < 560
-  const tall = Math.max(0, height - 2 * (small ? 14 : width < 700 ? 18 : 30))
+  // 横にした電話では、上下の余白を、ふちの金具がちょうど入るところまでけずって、字を大きく
+  const tall = Math.max(0, height - 2 * (height < 360 ? 10 : small ? 14 : width < 700 ? 18 : 30))
   if (spread) {
     const wide = Math.max(0, width / 2 - (small ? 20 : 39))
     const pageHeight = Math.min(tall, 900)

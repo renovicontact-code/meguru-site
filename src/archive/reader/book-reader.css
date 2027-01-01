@@ -1,5 +1,5 @@
 /* 一冊の学びの書を読む画面（BookReader.tsx・BookBar.tsx・WritingSheet.tsx）。
-   見出し（.app-header）と下の帯のあいだに、本を置く。帯をかくしても、本の大きさは変えない。
+   見出し（.app-header）と下の帯のあいだに、本を置く。帯は、いつも出しておく（自動でも、押しても、かくさない）。
    右下の丸いボタン（チャット。public/meguru/floating-chat.css）の場所は、いつもあけておく：--br-dock */
 
 .echo-archive-app .book-reader {
@@ -10,7 +10,7 @@
   z-index: 3;
   inset: 0;
   overflow: hidden;
-  overflow: clip; /* hidden のままだと、かくれた帯のボタンをキーで選んだときなどに、本ごとずれる */
+  overflow: clip; /* hidden のままだと、はみ出したもの（とじ目の向こうの紙など）をキーで選んだときに、本ごとずれる */
   color: var(--garden-text);
   transition: opacity .26s ease;
 }
@@ -18,8 +18,13 @@
 .echo-archive-app .book-reader.is-away { visibility: hidden; opacity: 0; transition: opacity .16s ease, visibility 0s .16s; }
 .echo-archive-app .book-reader .sr-only { top: 0; }
 
-/* 本の画面では、うしろのページは動かない */
+/* 本の画面は、ちょうど一画面ぶん。本が出ているあいだ（はじめの立体の本と演出も。EchoArchiveApp.tsx が html に付ける）は、画面ごと、指で引いても動かない。
+   二本指の拡大と、拡大しているあいだ・文字を打っているあいだの動きは、src/index.css の html.is-still と同じ */
 .echo-archive-app.app-shell.screen-book { height: 100vh; height: 100dvh; min-height: 0; }
+@media (any-pointer: coarse) {
+  html.is-book-out { overflow: hidden; touch-action: pinch-zoom; }
+  html.is-book-out:is(.is-zoomed, .is-writing) { touch-action: auto; }
+}
 
 .echo-archive-app .br-room { position: absolute; top: var(--br-head); right: 0; bottom: var(--br-foot); left: 0; }
 .echo-archive-app .br-stage { position: absolute; top: 0; left: 0; }
@@ -54,7 +59,7 @@
   height: var(--br-foot);
   margin: 0 auto;
   padding: 0 var(--br-dock) env(safe-area-inset-bottom) max(14px, env(safe-area-inset-left));
-  transition: opacity .24s ease, transform .3s cubic-bezier(.2, .7, .2, 1);
+  transition: opacity .24s ease;
 }
 /* 丸いボタンに当たらない広さがあれば、本とまん中をそろえる */
 @media (min-width: 1240px) { .echo-archive-app .br-bar { padding-right: max(14px, env(safe-area-inset-right)); } }
@@ -165,7 +170,6 @@
   pointer-events: none;
   animation: br-rise .6s 1s ease backwards;
 }
-.echo-archive-app .br-hint.is-tip { animation-delay: .1s; }
 .echo-archive-app .br-hint.is-over { visibility: hidden; opacity: 0; animation: none; transition: opacity .2s ease, visibility 0s .2s; }
 /* 離れたページへ飛んだあと、しばらく出る、もどるボタン。刷ってあるものにかからないように、本の下のはしに置く
    （--br-under … ページの下のはし、--br-text … 字の左のはし。BookReader.tsx）。押せるところは 44px */
@@ -203,7 +207,8 @@
 .echo-archive-app .br-back:focus-visible { outline: none; }
 .echo-archive-app .br-back:focus-visible > span { outline: 2px solid #f2d28a; outline-offset: 2px; }
 @media (hover: hover) { .echo-archive-app .br-back:hover > span { background: #173559; } }
-.echo-archive-app .br-fog { position: absolute; z-index: 5; right: 0; bottom: 8px; left: 0; width: min(calc(100% - 20px), 760px); margin: 0 auto; animation: br-rise .4s ease backwards; }
+.echo-archive-app .br-fog { position: absolute; z-index: 5; right: 0; bottom: 8px; left: 0; display: flex; width: min(calc(100% - 20px), 760px); max-height: calc(100% - 16px); margin: 0 auto; animation: br-rise .4s ease backwards; }
+.echo-archive-app .br-fog > .worn-pages-notice { overflow-x: hidden; overflow-y: auto; overscroll-behavior: none contain; touch-action: pan-y pinch-zoom; }
 .echo-archive-app .br-fog-close { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; color: #e9dcc2; background: none; }
 @keyframes br-rise { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
 
@@ -221,8 +226,10 @@
   max-height: min(calc(var(--br-seen, 100dvh) - 20px), 640px);
   margin: 0 auto;
   padding: 20px 24px max(18px, env(safe-area-inset-bottom));
+  overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none contain;
+  touch-action: pan-y pinch-zoom;
   border-radius: 14px 14px 0 0;
   color: #241d12;
   background: linear-gradient(#fbf5e6, #f6eeda);
@@ -268,12 +275,6 @@
 /* 広い画面では、本の下のはしではなく、まん中に置く */
 @media (min-width: 700px) and (min-height: 600px) { .echo-archive-app .br-sheet { bottom: max(calc(var(--br-keys, 0px) + 12px), 12vh); padding-bottom: 22px; border-radius: 14px; } }
 
-/* ---------- 帯と見出しをかくす ---------- */
-
-.echo-archive-app .app-header { transition: opacity .24s ease, transform .3s cubic-bezier(.2, .7, .2, 1); }
-.echo-archive-app.is-bare .app-header:not(:has(:focus-visible)) { opacity: 0; transform: translateY(-10px); pointer-events: none; }
-.echo-archive-app .is-bare .br-bar:not(:has(:focus-visible)) { opacity: 0; transform: translateY(10px); pointer-events: none; }
-
 /* お知らせは、本と帯にかからないところへ */
 .echo-archive-app.screen-book .toast { top: 82px; bottom: auto; }
 
@@ -297,18 +298,25 @@
   .echo-archive-app .br-bar:not(:has(.is-fog)) { grid-template-columns: repeat(5, minmax(max-content, 1fr)); }
   .echo-archive-app .br-sheet { width: 100%; padding-inline: 18px; }
 }
-/* 横にした電話と、とても低い窓：帯は本の上に重ねて、読みはじめたらかくす（BookReader.tsx の LOW と同じ条件） */
+/* 横にした電話と、とても低い窓：上の見出しはなくして、下の一行にまとめる。左のはしに「すみかへ戻る」（見出しのボタン）、右のはしに丸いボタン
+   （大きさと場所は、public/meguru/floating-chat.css の同じ条件のところ）。本は、その上のぜんぶを使う */
 @media (max-height: 500px) and (min-width: 600px), (max-height: 430px) and (orientation: landscape) {
-  .echo-archive-app .book-reader { --br-foot: 0px; --br-head: 0px; }
-  .echo-archive-app .br-room { right: var(--br-dock); left: 10px; }
-  .echo-archive-app .br-bar { right: calc(var(--br-dock) - 4px); left: 6px; bottom: 6px; width: auto; height: auto; min-height: 58px; padding: 0 6px; border: 1px solid rgba(242, 210, 138, .22); border-radius: 14px; background: #061528; box-shadow: 0 10px 30px rgba(0, 4, 12, .5); }
-  .echo-archive-app .br-seek { padding: 0 10px; }
-  .echo-archive-app .br-fog { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .echo-archive-app .book-reader { --br-head: 0px; --br-foot: calc(46px + env(safe-area-inset-bottom)); --br-dock: calc(max(8px, env(safe-area-inset-right)) + 44px + 6px); }
+  .echo-archive-app .book-reader .br-bar { grid-template: none / repeat(3, auto) minmax(0, 1fr) repeat(3, auto); align-content: center; gap: 0; width: 100%; padding-right: var(--br-dock); padding-left: calc(max(6px, env(safe-area-inset-left)) + 66px); }
+  .echo-archive-app .br-seek { grid-column: 4; gap: 10px; padding: 0 8px 0 12px; }
+  .echo-archive-app .br-slider { height: 44px; }
+  .echo-archive-app .br-slider::before { content: none; }
+  .echo-archive-app .br-tool { gap: 4px; min-width: 46px; height: 44px; padding: 0 3px; font-size: 10px; letter-spacing: 0; }
+  .echo-archive-app .br-tool svg { width: 20px; height: 20px; }
+  .echo-archive-app.screen-book .app-header { top: auto; right: auto; bottom: env(safe-area-inset-bottom); left: max(6px, env(safe-area-inset-left)); display: block; height: 45px; padding: 0; border: 0; background: none; }
+  .echo-archive-app.screen-book .brand { display: none; }
+  .echo-archive-app.screen-book .exit-button { flex-direction: column; justify-content: center; gap: 4px; width: 66px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 10px; background: none; font: 500 10px/1 var(--font-ui); letter-spacing: 0; }
+  .echo-archive-app.screen-book .exit-button svg { width: 20px; height: 20px; stroke-width: 1.6; }
   .echo-archive-app .br-hint { top: 50%; }
   /* 低いページでは、とじ目の上の余白に */
   .echo-archive-app .br-back { top: var(--br-over); left: 50%; align-items: flex-start; transform: translateX(-50%); }
   .echo-archive-app .br-back > span { height: 26px; }
-  .echo-archive-app.screen-book .app-header { background: #051223; }
+  .echo-archive-app.screen-book .toast { top: 12px; }
 }
 
 .echo-archive-app .is-reduced :is(.br-knob, .br-rail, .br-hint, .br-fog, .br-bar, .br-back),

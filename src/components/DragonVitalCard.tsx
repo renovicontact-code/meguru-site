@@ -3,6 +3,7 @@ import { HeartPulse } from 'lucide-react'
 import AnimatedNumber from '../archive/AnimatedNumber'
 import DecodedText from './DecodedText'
 import type { DragonVitalityBand } from '../lib/sanctuary'
+import { companionStand } from '../lib/sanctuary-cover'
 import { dragonGeometry, overlapArea, whenDragonImageReady } from './dragonLayout'
 
 const SIDE_GAP = 18
@@ -36,6 +37,7 @@ export default function DragonVitalCard({ name, growthLabel, vitality, band, sta
       const viewportWidth = window.innerWidth
       const mobile = viewportWidth < 700
       const compactLandscape = !mobile && window.innerHeight < 560
+      const stand = companionStand(viewportWidth, window.innerHeight)
       // 画像の透明な余白ではなく、見えているエコーの絵のすぐ横・すぐ上に置く。
       let placement = 'above'
       let left = Math.max(16, Math.min(viewportWidth - width - 16, dragon.centerX - width / 2))
@@ -45,7 +47,14 @@ export default function DragonVitalCard({ name, growthLabel, vitality, band, sta
       let top = Math.max(64, dragon.top - height - 8)
       const sideTop = dragon.top + 8
       const span = dragon.extent(sideTop, sideTop + height) ?? { left: dragon.centerX, right: dragon.centerX }
-      if (compactLandscape) {
+      if (stand.small) {
+        // 小さな画面では、退いた「次の一歩」の場所に出す。横向きは、エコーのすぐ左（エコーにはかからない）
+        top = 64
+        if (stand.side) {
+          placement = 'left'
+          left = Math.max(16, (dragon.extent(top, top + height)?.left ?? stand.left) - 8 - width)
+        }
+      } else if (compactLandscape) {
         // 横向きの低い画面では、開いたメニューの項目と重ならないよう、右上へ固定する。
         placement = 'right'
         left = viewportWidth - width - 12

@@ -147,8 +147,20 @@ export default function DragonWhisper({ text, layoutKey }: { text: string; layou
           const size = measure(Math.max(MIN_SIDE_WIDTH, cardRect.right - cardRect.left))
           const left = Math.max(EDGE, Math.min(viewportWidth - EDGE - size.width, cardRect.left))
           candidates.push({ placement: 'stack', left, top: cardRect.bottom + 10, ...size })
+          // 「＋」にかかるときは、その左（スマートフォンの横向き）
+          const plusLeft = document.querySelector('.habitat-place-trigger')?.getBoundingClientRect().left ?? 0
+          if (plusLeft - 10 - EDGE >= MIN_SIDE_WIDTH) {
+            const narrow = measure(plusLeft - 10 - EDGE)
+            candidates.push({ placement: 'stack', left: Math.min(left, plusLeft - 10 - narrow.width), top: cardRect.bottom + 10, ...narrow })
+          }
         } else {
-          // 4. 生命力のカードがエコーの上にあって、その上に入らないときは、カードの横。
+          // 4. 生命力のカードが離れて上にあるとき（小さな画面）は、カードとエコーのあいだ。
+          const between = measure(Math.min(340, viewportWidth - EDGE * 2))
+          if (dragon.top - cardRect.bottom >= between.height) {
+            const left = Math.max(EDGE, Math.min(viewportWidth - EDGE - between.width, dragon.centerX - between.width / 2))
+            candidates.push({ placement: 'above', left, top: cardRect.bottom + 8, ...between, tailX: Math.max(18, Math.min(between.width - 18, dragon.centerX - left)) })
+          }
+          // 5. 生命力のカードがエコーの上にあって、その上に入らないときは、カードの横。
           for (const next of ['right', 'left'] as const) {
             const space = next === 'right' ? viewportWidth - EDGE - cardRect.right - GAP : cardRect.left - GAP - EDGE
             if (space < MIN_SIDE_WIDTH) continue

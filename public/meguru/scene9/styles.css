@@ -37,7 +37,10 @@
   gap: 10px;
   max-height: 54%;
   padding: 16px 18px;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: none contain;
+  touch-action: pan-y pinch-zoom;
   border: 1px solid rgba(242, 210, 138, 0.44);
   color: #f0eee6;
   background: rgba(7, 38, 20, 0.9);

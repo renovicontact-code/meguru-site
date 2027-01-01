@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { createDragonShadowPainter, dragonShadowDue, DRAGON_SHADOW_SECONDS, DRAGON_SHADOW_STILL, DRAGON_SHADOW_TEST, loadDragonShadowArt, rememberDragonShadow } from '../lib/dragon-shadow'
 import type { DragonShadowArt, DragonShadowPainter } from '../lib/dragon-shadow'
-import { ECHO_FEET_ART_Y, ECHO_FEET_CLEARANCE, sanctuaryArtRect } from '../lib/sanctuary-cover'
+import { companionStand, sanctuaryArtRect } from '../lib/sanctuary-cover'
 import { playDragonShadowSound } from '../lib/sound'
 import './DragonShadow.css'
 
@@ -96,8 +96,8 @@ export default function DragonShadow({ reduced, paused, stir, soundOn, decoratio
     const dim = (element: HTMLElement | null | undefined, value: number) => {
       if (element) element.style.filter = value > 0.004 ? `brightness(${(1 - COMPANION_SHADE * value).toFixed(3)})` : ''
     }
-    const shade = (painter: DragonShadowPainter, t: number, feet: number, seen = 1) => {
-      dim(stage, painter.cover(t, 512, feet, COMPANION_TALL) * seen)
+    const shade = ({ painter, at }: { painter: DragonShadowPainter; at: readonly [x: number, feet: number] }, t: number, seen = 1) => {
+      dim(stage, painter.cover(t, ...at, COMPANION_TALL) * seen)
       // 亀の足もとの、庭の絵の上での場所（GardenTurtle.tsx）。画面の大きさが変わると、亀の場所も変わる
       const [x, y] = (turtle?.dataset.ground ?? '').split(' ').map(Number)
       if (y) dim(turtle, painter.cover(t, x, y, TURTLE_TALL) * seen)
@@ -109,7 +109,7 @@ export default function DragonShadow({ reduced, paused, stir, soundOn, decoratio
       const still = live.current.reduced
       const seconds = still ? STILL_SECONDS : DRAGON_SHADOW_SECONDS
       // 庭の絵は、画面ではなくページの枠に合わせて置かれている（低い画面では、枠のほうが高い）。大きさが変わったら合わせなおす
-      let scene: { width: number; height: number; painter: DragonShadowPainter; feet: number } | null = null
+      let scene: { width: number; height: number; painter: DragonShadowPainter; at: readonly [x: number, feet: number] } | null = null
       const fit = () => {
         const { clientWidth: width, clientHeight: height } = canvas.parentElement ?? document.documentElement
         if (scene?.width === width && scene.height === height) return scene
@@ -117,8 +117,10 @@ export default function DragonShadow({ reduced, paused, stir, soundOn, decoratio
         if (!painter) return null
         for (const side of ['left', 'top', 'width', 'height'] as const) canvas.style[side] = `${painter.box[side]}px`
         if (still) painter.draw(DRAGON_SHADOW_STILL)
-        const { scale, top } = sanctuaryArtRect(width, height)
-        scene = { width, height, painter, feet: Math.min(ECHO_FEET_ART_Y, (height - ECHO_FEET_CLEARANCE - top) / scale) }
+        // 相棒の足もとの、庭の絵の上での場所
+        const { scale, left, top } = sanctuaryArtRect(width, height)
+        const stand = companionStand(width, height)
+        scene = { width, height, painter, at: [((stand.left + stand.right) / 2 - left) / scale, (stand.feetY - top) / scale] }
         return scene
       }
       let startedAt = 0
@@ -139,10 +141,10 @@ export default function DragonShadow({ reduced, paused, stir, soundOn, decoratio
         if (still) {
           const seen = Math.sin(Math.PI * t / seconds) ** 2
           canvas.style.opacity = String(seen)
-          shade(shown.painter, DRAGON_SHADOW_STILL, shown.feet, seen)
+          shade(shown, DRAGON_SHADOW_STILL, seen)
         } else {
           shown.painter.draw(t)
-          shade(shown.painter, t, shown.feet)
+          shade(shown, t)
         }
         frame = window.requestAnimationFrame(tick)
       }

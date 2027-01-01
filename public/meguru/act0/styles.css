@@ -5,7 +5,8 @@
 }
 
 * { box-sizing: border-box; }
-html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+/* 一画面の物語。指で引いても、画面ごと動かない（はずむ動きと、引っぱって読みこみなおす動きを出さない） */
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
 body { background: #101820; }
 button { -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }

@@ -1,7 +1,8 @@
 // 指・マウス・キーボードを、「めくる」動きに読みかえる。画面には何も描かない。
 //
 // 決まりごと
-// ・横に動かしたときだけ、めくる。縦の動きと二本指の拡大は、ブラウザーにまかせる（touch-action: pan-y pinch-zoom）
+// ・横に動かしたときだけ、めくる。画面は動かないので、縦に動かしても、何も起きない。はじめに少し縦へずれても、横へ向かえば、めくる
+// ・二本指の拡大と、拡大しているあいだの指の動きは、ブラウザーにまかせる（touch-action: pinch-zoom）
 // ・ボタン・付箋・リンクは、押せばいつもそちらが勝つ。その上から横に引けば、めくる（そのときは、押したことにしない）
 // ・指を長く置いたら文字を選ぶ操作なので、めくらない。マウスは、文字の上から引けば文字を選び、小口の余白や、本の左右の暗いところから引けばめくる
 // ・文字が選んであっても、めくるところを押したら、印を消してめくる（押しても何も起きない、ということがないように）
@@ -23,7 +24,7 @@ export type FingerHooks = {
   /** 飛んでいる紙を押さえる。その下に紙がなければ false */
   catch: (point: Point) => boolean
   tap: (point: Point) => void
-  /** そこを押したら、めくるか（バーの出し入れではなく） */
+  /** そこを押したら、めくるか（まん中では、めくらない） */
   turns: (point: Point) => boolean
   hover: (point: Point | null) => void
   /** 浮いている角があれば、すぐに下ろす（下ろしたら true） */
@@ -43,6 +44,8 @@ type Press = {
   state: 'wait' | 'drag' | 'off'
   /** はじめて動いたとき（0 = まだ） */
   moved: number
+  /** 縦にずれた（はなしても、押したことにはしない） */
+  strayed: boolean
   /** 一度でも紙を持った */
   held: boolean
   /** ボタンなどの上で押した */
@@ -62,6 +65,8 @@ const TAB = 'pt-tab'
 /** この上では、横に引いてもめくらない */
 const STUCK = 'input,textarea,select,[role=slider],[contenteditable=true],[data-no-turn]'
 const START = 7
+/** 指が縦にこれだけ動いたら、そのあと横へ向かっても、めくらない */
+const STEEP = 48
 const LONG = 460
 const PRESS = 120
 /** Safari の、画面のはしからの「戻る」の動きと取りあいになる幅 */
@@ -235,7 +240,7 @@ export class Fingers {
     const picking = mouse ? event.shiftKey : chosen && this.onMark(event)
     if (chosen && !picking && !control && this.hooks.turns(this.point(event, mouse))) { this.unmark(); chosen = false }
     this.press = {
-      id: event.pointerId, mouse, x: event.clientX, y: event.clientY, at: event.timeStamp, state: 'wait', moved: 0, held: false, control: control !== null || picking,
+      id: event.pointerId, mouse, x: event.clientX, y: event.clientY, at: event.timeStamp, state: 'wait', moved: 0, strayed: false, held: false, control: control !== null || picking,
       hidden: control instanceof HTMLElement && event.target instanceof Node && !control.contains(event.target) ? control : null,
       free: free && !this.stuck(target), chosen, trail: [{ x: event.clientX, at: event.timeStamp }],
     }
@@ -292,11 +297,16 @@ export class Fingers {
     const dx = x - press.x
     const dy = y - press.y
     if (!press.moved && Math.hypot(dx, dy) > 2.5) press.moved = at
-    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { this.give(); return }
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+      press.strayed = true
+      if (press.mouse || Math.abs(dy) > STEEP) { this.give(); return }
+      this.stopWaiting()
+    }
     if (Math.abs(dx) < START || Math.abs(dx) < Math.abs(dy) * 1.15) return
     // 長く置いてから動かしたのは、文字を選ぶ動き（押すまえから選んであった文字は、めくりはじめに消す）
     if (!press.free || this.zoomed || (!press.mouse && (press.moved - press.at > LONG || (!press.chosen && this.chosen())))) { this.give(); return }
-    const start = { clientX: press.x, clientY: press.y }
+    // 縦にずれてから横へ向かったときは、いま指のあるところを持つ（持った瞬間に、紙が指のほうへ跳ばないように）
+    const start = press.strayed ? { clientX: x - Math.sign(dx) * START, clientY: y } : { clientX: press.x, clientY: press.y }
     if (!this.hooks.grab(this.point(start, press.mouse), dx < 0 ? 1 : -1)) { this.give(); return }
     this.begin(press)
     this.hooks.drag(this.point(event, press.mouse))
@@ -308,7 +318,9 @@ export class Fingers {
     if (!press || press.id !== event.pointerId) return
     this.press = null
     this.stopWaiting()
-    if (press.held) this.eat(event.clientX, event.clientY)
+    const far = press.strayed || Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10
+    // 指で引いたあとにも、click が来ることがある（画面が動かないので、iPhone では、少し引いただけなら、押したことになる）
+    if (press.held || (far && !press.mouse)) this.eat(event.clientX, event.clientY)
     if (press.state === 'off') return
     if (press.state === 'drag') {
       const last = press.trail.at(-1)
@@ -318,7 +330,7 @@ export class Fingers {
       this.hooks.drop(still ? 0 : (last.x - first.x) / (last.at - first.at))
       return
     }
-    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) return
+    if (far) return
     if (press.hidden) { this.eat(event.clientX, event.clientY); press.hidden.click(); return }
     if (press.control) return
     // 文字が選んであるときに、まん中を押したら、印を消すだけ（マウスでは、ブラウザーが消す）
@@ -348,7 +360,7 @@ export class Fingers {
 
   private leave() { this.root.classList.remove('is-grab'); this.hooks.hover(null) }
 
-  /** めくったあとに来る click は、下のボタンや、いま出てきたバーを押さないように、のみこむ */
+  /** めくったあとに来る click は、下のボタンを押さないように、のみこむ */
   private eat(x: number, y: number, near = 60) { this.swallow = { until: performance.now() + 420, x, y, near } }
   private click(event: MouseEvent) {
     // キーボードで押した click や、かわりに押した click（detail 0）は、いつも通す

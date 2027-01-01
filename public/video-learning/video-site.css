@@ -69,6 +69,10 @@ body.is-video-site-open .asset-discovery,
 body.is-video-site-open .video-breadcrumb-band,
 body.is-video-site-open #lesson { display: none !important; }
 body.is-embed-open { overflow: hidden; }
+@media (any-pointer: coarse) {
+  /* 使い方の窓・獲得の演出・本に綴じる映像が出ているあいだ、指で引いても、うしろの画面は動かない */
+  body:has(> dialog[open], > .chest-ceremony-app:not([hidden]), > .vs-gift-binding, > .vs-celebrate.is-tall) { overflow: hidden; }
+}
 
 .vs-section { --vs-accent: #f2d28a; --vs-rgb: 242, 210, 138; --tone: var(--vs-rgb); }
 .vs-section[data-asset="human"] { --vs-accent: #a8dcbf; --vs-rgb: 168, 220, 191; }
@@ -394,6 +398,9 @@ html.motion-reduced .vs-progress i,html.motion-reduced .vs-mini-progress i,html.
 
 .vs-celebrate-reward { position: absolute; left: 50%; top: 50%; display: grid; justify-items: center; gap: 12px; width: min(560px, calc(100% - 32px)); transform: translate(-50%, -50%); text-align: center; opacity: 0; visibility: hidden; transition: opacity .3s ease-out, visibility 0s linear .3s; }
 .vs-celebrate.is-reward .vs-celebrate-reward { opacity: 1; visibility: visible; transition: opacity .3s ease-out; }
+/* 画面より長いとき（小さなスマートフォン）：ページの絵を小さくして、それでも入りきらない分は、この中だけをスクロールする */
+.vs-celebrate.is-tall .vs-celebrate-reward { inset: 0; align-content: safe center; width: auto; padding: 8px 16px; transform: none; overflow-x: hidden; overflow-y: auto; overscroll-behavior: none; touch-action: pan-y pinch-zoom; }
+.vs-celebrate.is-tall .vs-celebrate-page { width: 72px; white-space: nowrap; }
 .vs-celebrate-page { position: relative; width: clamp(112px, 21vh, 190px); aspect-ratio: 3 / 4; }
 .vs-celebrate-page img { position: relative; z-index: 1; display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 24px rgba(var(--vs-rgb), .55)) drop-shadow(0 18px 30px rgba(0, 0, 0, .45)); }
 .vs-celebrate-rays { position: absolute; z-index: 0; left: 50%; top: 50%; width: 320%; aspect-ratio: 1; border-radius: 50%; background: repeating-conic-gradient(from 0deg, rgba(var(--vs-rgb), .2) 0deg 6deg, transparent 6deg 20deg); -webkit-mask-image: radial-gradient(circle, #000 14%, transparent 64%); mask-image: radial-gradient(circle, #000 14%, transparent 64%); transform: translate(-50%, -50%); opacity: 0; pointer-events: none; }
@@ -647,6 +654,10 @@ html.motion-reduced .vs-task-row.has-tier .vs-task-status { animation: none; }
   .vs-tier b { font-size: 13px; }
   .vs-tier small { grid-column: 1 / -1; line-height: 1.25; }
 }
+@media (max-width: 350px) {
+  /* いちばん細いスマートフォンでは、矢印を出さない（行が一覧の右へはみ出して切れないように） */
+  .vs-task-arrow { display: none; }
+}
 
 /* エコーにページを与えたときの、本にページを挟む映像（この画面のまま、音つきで流す） */
 .vs-gift-binding {
@@ -741,7 +752,7 @@ body.is-quiz-open { overflow: hidden; }
 .vs-quiz.has-telop { padding-bottom: max(var(--vs-quiz-telop-space, 140px), env(safe-area-inset-bottom)); }
 .vs-quiz .vs-quiz-telop { cursor: default; pointer-events: none; }
 html.motion-reduced .vs-quiz { transition: none; }
-.vs-quiz-card { position: relative; width: min(660px, 100%); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; border: 1px solid rgba(var(--tier-rgb), .8); border-radius: 16px; background: #fff; box-shadow: 0 26px 70px rgba(0, 0, 0, .5), 0 0 0 1px rgba(0, 0, 0, .08); color-scheme: light; opacity: 0; transform: translateY(18px) scale(.985); transition: opacity .3s ease-out, transform .42s cubic-bezier(.22, 1, .36, 1); }
+.vs-quiz-card { position: relative; width: min(660px, 100%); max-height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: none contain; touch-action: pan-y pinch-zoom; border: 1px solid rgba(var(--tier-rgb), .8); border-radius: 16px; background: #fff; box-shadow: 0 26px 70px rgba(0, 0, 0, .5), 0 0 0 1px rgba(0, 0, 0, .08); color-scheme: light; opacity: 0; transform: translateY(18px) scale(.985); transition: opacity .3s ease-out, transform .42s cubic-bezier(.22, 1, .36, 1); }
 .vs-quiz.is-open .vs-quiz-card { opacity: 1; transform: none; }
 .vs-quiz.is-closing .vs-quiz-card, .vs-quiz.is-closing .vs-quiz-veil { opacity: 0; transform: none; transition: opacity .22s ease-out; }
 .vs-quiz-head { position: relative; padding: 20px 60px 12px 24px; }
@@ -791,7 +802,7 @@ html.motion-reduced .vs-quiz { transition: none; }
 .vs-quiz-option:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
 .vs-quiz-option.is-picked { border-color: var(--ink); background: rgba(var(--tier-rgb), .22); box-shadow: inset 0 0 0 1px var(--ink), 0 4px 14px rgba(var(--ink-rgb), .12); }
 .vs-quiz-option.is-picked b { border-color: var(--ink); color: #fff; background: var(--ink); }
-.vs-quiz-textarea { display: block; width: 100%; min-height: 150px; margin-top: 6px; padding: 12px 14px; border: 1px solid rgba(16, 35, 63, .28); border-radius: 12px; color: var(--qtext); background: #fbfbfc; font: inherit; font-size: 18px; font-weight: 600; line-height: 1.75; resize: vertical; }
+.vs-quiz-textarea { display: block; width: 100%; min-height: 150px; margin-top: 6px; padding: 12px 14px; border: 1px solid rgba(16, 35, 63, .28); border-radius: 12px; color: var(--qtext); background: #fbfbfc; font: inherit; font-size: 18px; font-weight: 600; line-height: 1.75; resize: vertical; overflow-x: hidden; overscroll-behavior-x: none; }
 .vs-quiz-textarea::placeholder { color: #8a93a0; }
 .vs-quiz-textarea:focus { border-color: var(--ink); outline: none; background: #fff; box-shadow: 0 0 0 3px rgba(var(--tier-rgb), .45); }
 .vs-quiz-counter { margin: 0; color: var(--qmuted); font-size: 14px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }

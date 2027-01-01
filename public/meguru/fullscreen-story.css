@@ -35,8 +35,11 @@
   max-height: 72dvh;
   margin: 0;
   padding: 0 20px max(16px, env(safe-area-inset-bottom));
+  /* 中身が長いときだけ、上下に動く */
+  overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none contain;
+  touch-action: pan-y pinch-zoom;
   transform: translateX(-50%);
   background: linear-gradient(90deg, transparent, var(--scene-panel) 5%, var(--scene-panel) 95%, transparent);
   scrollbar-width: thin;

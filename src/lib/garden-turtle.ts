@@ -1,4 +1,4 @@
-import { ECHO_FEET_ART_Y, ECHO_FEET_CLEARANCE, SANCTUARY_ART_SIZE, sanctuaryArtRect } from './sanctuary-cover'
+import { companionStand, SANCTUARY_ART_SIZE, sanctuaryArtRect, sanctuaryHeight } from './sanctuary-cover'
 
 // 庭を1年かけて横切る亀の、「今日はどこにいるか」。
 // 入会した日に庭の左はしにいて、1年の記念日にちょうど右はしへ着く。次の日に向きを変え、2年目は左はしへ帰る（3年目はまた右へ）。
@@ -141,6 +141,8 @@ type Path = {
 /** その画面での道。seen は、庭のうち窓に見えている高さ（CSS の px） */
 function pathFor(width: number, height: number, largeCompanion: boolean, seen: number): Path {
   const { scale, left, top } = sanctuaryArtRect(width, height)
+  const stand = companionStand(width, height)
+  const large = largeCompanion && !stand.side // 横向きのスマートフォンでは、どの相棒も「＋」の横か上に収まっている
   const px = 1 / scale // CSS の 1px が、庭の絵で何画素か
   const artY = (y: number) => (y - top) * px // 庭の上から y px のところの、絵での高さ
   const seenLeft = -left * px
@@ -148,7 +150,7 @@ function pathFor(width: number, height: number, largeCompanion: boolean, seen: n
   const half = (y: number) => metreAt(y) * TURTLE_LENGTH / 2
   const ground = Math.max(LAWN_BACK, standAbove(artY(seen - 2))) // 窓の下端に、足がかくれない高さ
 
-  // いつもの道のまん中：「＋」のすぐ上。相棒の足もとは「＋」より上にあるので（ECHO_FEET_CLEARANCE）、そのあいだを通ることになる。
+  // いつもの道のまん中：「＋」のすぐ上。相棒の足もとは「＋」より上にあるので（companionStand）、そのあいだを通ることになる。
   // 「＋」の大きさは App.css の .habitat-place-launcher。ついている印（数字・光）は、丸の外へ 6px はみ出す。
   const plus = height <= 599 ? { size: 50, bottom: 12 } : width <= 699 ? { size: 56, bottom: 22 } : { size: 62, bottom: 28 }
   const between = standAbove(artY(height - plus.bottom - plus.size - 7))
@@ -157,7 +159,7 @@ function pathFor(width: number, height: number, largeCompanion: boolean, seen: n
   // 最初のドラゴンと卵のときは、その手前を通れる画面だけ、手前へまわる：「＋」の上にすきまがあるか、「＋」の下に亀がまるごと入るか。
   // どちらもなければ、いつもの道のまま、後ろを通る（かくれているあいだも歩いている。体の上に立っているようには見せない）
   const under = ground - metreAt(ground) * TURTLE_TOP > artY(height - plus.bottom - 3)
-  const frontY = !largeCompanion ? null : between >= LARGE_FRONT ? Math.min(LARGE_MIDDLE_Y, between) : under ? ground : null
+  const frontY = !large ? null : between >= LARGE_FRONT ? Math.min(LARGE_MIDDLE_Y, between) : under ? ground : null
 
   let leftX = 0
   let leftY = Math.min(LEFT_Y, ground)
@@ -169,7 +171,7 @@ function pathFor(width: number, height: number, largeCompanion: boolean, seen: n
   // はしの高さは横の位置で、横の位置は亀の大きさ（＝高さ）で決まるので、くり返して合わせる。
   // はしは、相棒が何でも同じところ（卵がかえって道が変わった日に、亀がずれて見えないように）
   const sideLeft = Math.min(Math.max(LEFT_Y, usualY), ground)
-  const sideRight = Math.min(Math.max(RIGHT_Y, usualY), ground)
+  const sideRight = stand.side ? ground : Math.min(Math.max(RIGHT_Y, usualY), ground) // 横向きのスマートフォンでは、「＋」の右に立つ相棒の手前を通る
   for (let i = 0; i < 4; i++) {
     leftX = seenLeft + 5 * px + half(leftY)
     leftY = Math.min(lineAt(LEFT_EDGE, leftX), sideLeft)
@@ -190,12 +192,10 @@ function pathFor(width: number, height: number, largeCompanion: boolean, seen: n
     if (frontY !== null) return Math.min(edge, frontY, leftY + (x - leftX) / SLOPE_FRONT, rightY + (rightX - x) / SLOPE_FRONT)
     // いつもの道：「＋」をよけるのは、その前後のゆるい坂だけ。横長の画面では、ほかは芝生の手前側を歩く
     // （記念日の花や贈り物（y=1168 まで）の手前を通るため。低い窓では、見えている芝生が足りず、花のあいだを通る）
-    return Math.min(edge, x < middleX ? sideLeft : sideRight, usualY + Math.max(0, Math.abs(x - middleX) - plusHalf) / SLOPE)
+    return Math.min(edge, x < middleX ? sideLeft : sideRight, usualY + Math.max(0, Math.abs(x - middleX) - plusHalf) / (stand.side && x > middleX ? SLOPE_FRONT : SLOPE))
   }
   // 相棒の下のはしは、縦長の画面では庭の絵の決まった高さ、低い画面では庭の下端から決まった高さ（Sanctuary.tsx）
-  const companionY = largeCompanion
-    ? Math.min(LARGE_FRONT, artY(height - 16))
-    : Math.min(ECHO_FEET_ART_Y, artY(height - ECHO_FEET_CLEARANCE - 4))
+  const companionY = large ? Math.min(LARGE_FRONT, artY(height - 16)) : artY(stand.feetY - 4)
   return { from: leftX, to: rightX, heightAt, companionY }
 }
 
@@ -231,10 +231,10 @@ function walkFor(width: number, height: number, largeCompanion: boolean, seen: n
  */
 export function turtleSpot(width: number, height: number, progress: number, largeCompanion = false, windowHeight = height): TurtleSpot | null {
   if (!(width > 0 && height > 0)) return null
-  // 幅 960px からは、庭の高さが 720px より小さくならない（App.css の .sanctuary-habitat）。
+  // パソコンの低い窓では、庭の高さが窓より高い。
   // ズームの場面は窓の大きさに絵を敷くので、庭での場所を出してから、絵の上の同じところに置く
   const wide = width >= 960
-  const garden = wide ? Math.max(720, height) : height
+  const garden = sanctuaryHeight(width, height)
   const { steps, companionY } = walkFor(width, garden, largeCompanion, wide ? Math.min(garden, windowHeight) : garden)
   const goal = steps[STEPS].length * Math.min(1, Math.max(0, progress))
   let low = 0

@@ -14,6 +14,8 @@
 
 * { box-sizing: border-box; }
 html, body { width: 100%; height: 100%; }
+/* 一画面の物語。指で引いても、画面ごと動かない（はずむ動きと、引っぱって読みこみなおす動きを出さない） */
+html { overscroll-behavior: none; }
 body {
   margin: 0;
   overflow: hidden;
@@ -31,7 +33,6 @@ button:focus-visible { outline: 1px solid var(--ochre); outline-offset: 5px; }
 .app {
   position: relative;
   width: 100%; height: 100vh; height: 100svh;
-  min-height: 540px;
   isolation: isolate;
   overflow: hidden;
   background: var(--paper);
@@ -178,7 +179,11 @@ button:focus-visible { outline: 1px solid var(--ochre); outline-offset: 5px; }
   transform: translateX(-50%);
   width: min(1060px, calc(100% - 72px));
   max-height: calc(100svh - 124px);
+  /* 中身が長いときだけ、上下に動く */
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: none contain;
+  touch-action: pan-y pinch-zoom;
   pointer-events: auto;
   border-top: 1px solid rgba(70, 82, 77, .16);
   border-bottom: 1px solid rgba(70, 82, 77, .08);
@@ -362,7 +367,6 @@ button:focus-visible { outline: 1px solid var(--ochre); outline-offset: 5px; }
 .reduce-motion .story-page { transition: none; }
 
 @media (max-width: 700px) {
-  .app { min-height: 480px; }
   .topbar { padding: max(16px, env(safe-area-inset-top)) 16px 0; }
   .brand { gap: 8px; }
   .brand-mark { width: 33px; height: 33px; }
@@ -399,7 +403,6 @@ button:focus-visible { outline: 1px solid var(--ochre); outline-offset: 5px; }
 }
 
 @media (max-height: 650px) and (orientation: landscape) {
-  .app { min-height: 0; }
   .title-screen { padding-top: 64px; padding-bottom: 22px; }
   .dialogue-panel { bottom: 12px; max-height: 72vh; }
   .dialogue-panel.is-choice-only { bottom: max(34px, calc(env(safe-area-inset-bottom) + 28px)); max-height: 66svh; }

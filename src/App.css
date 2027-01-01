@@ -6,7 +6,9 @@
 }
 
 /* オープニングが全面をおおっているあいだは、後ろのすみかの CSS アニメーションを止めておく（見えないのに描きなおさない）。
-   オープニングは最後にページを移るので、ここで止めたまま戻すことはない */
+   オープニングは最後にページを移るので、ここで止めたまま戻すことはない。
+   すみかは、出てくる動きの最初（少し下がったところ）で止まるので、画面の下へはみ出すぶんを切って、指で引いてもページが動かないようにする */
+.app-view.is-under-opening { overflow: hidden; }
 .app-view.is-under-opening *,
 .app-view.is-under-opening *::before,
 .app-view.is-under-opening *::after {
@@ -3427,7 +3429,6 @@ html.motion-reduced *::after {
   min-height: 0;
   flex: 1;
   padding: 5px 1px 16px 0;
-  overflow-y: auto;
   font-size: 12px;
   line-height: 1.72;
   resize: none;
@@ -3816,7 +3817,6 @@ html.motion-reduced *::after {
   position: fixed;
   z-index: 70;
   inset: 0;
-  overflow-y: auto;
   background: var(--night);
   color: var(--light);
 }
@@ -5441,7 +5441,6 @@ html.motion-reduced *::after {
 .book-content-page > h3,
 .book-reading-fields > h3 {
   flex: 0 0 auto;
-  overflow-y: auto;
   max-height: 40%;
   margin: 0 0 12px;
   font-family: var(--font-serif);
@@ -5454,7 +5453,6 @@ html.motion-reduced *::after {
   display: block;
   min-height: 0;
   flex: 1;
-  overflow-y: auto;
   margin: 0;
   padding: 0 2px 18px 0;
   color: var(--ink);
@@ -5507,7 +5505,6 @@ html.motion-reduced *::after {
   flex: 1;
   margin-top: 8px;
   padding: 6px 2px 28px 0;
-  overflow-y: auto;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -7313,7 +7310,11 @@ html.motion-reduced .minimal-review-workspace.is-created .book-primary-action.is
 .habitat-world {
   position: relative;
   z-index: 5;
-  min-height: 545px;
+}
+
+/* すみかは、いつも画面とちょうど同じ高さ（指で引いても動かない）。幅も高さもとても小さな窓だけは、重なって読めなくならないよう、これより低くしない */
+@media (max-width: 479px) {
+  .sanctuary.sanctuary-habitat { min-height: max(100dvh, 420px); }
 }
 
 .habitat-landscape {
@@ -8029,10 +8030,6 @@ a.habitat-touch-button {
     left: 40px;
   }
 
-  .habitat-world {
-    min-height: 590px;
-  }
-
   .habitat-companion {
     top: 130px;
     width: 360px;
@@ -8102,7 +8099,6 @@ a.habitat-touch-button {
   .habitat-world {
     position: absolute;
     inset: 0;
-    min-height: 0;
   }
 
   .habitat-title {
@@ -10500,7 +10496,6 @@ html.motion-reduced .habitat-eclipse > i {
   left: 50%;
   width: min(760px, calc(100% - 32px));
   max-height: calc(100dvh - 32px);
-  overflow-y: auto;
   border: 1px solid rgba(175, 210, 235, .18);
   border-radius: 8px;
   background:
@@ -11689,7 +11684,6 @@ html.motion-reduced .settings-bgm-playing > i:nth-child(3) { transform: scaleY(.
   max-width: 940px;
   margin: 0 auto;
   padding: 82px 16px 24px;
-  overflow-y: auto;
 }
 
 .birth-choice-intro {
@@ -12801,11 +12795,6 @@ html.motion-reduced .birth-joy-heart {
   top: 478px;
 }
 
-.has-weak-dragon .habitat-world {
-  /* 小さな画面で芝生とドラゴンが下へ押し出されないよう、既存の高さ指定を上書きする。 */
-  min-height: 0;
-}
-
 .habitat-weak-dragon.is-crouched {
   bottom: 44px;
   aspect-ratio: 1536 / 704;
@@ -12955,8 +12944,6 @@ html.motion-reduced .habitat-library-hint > svg:last-child {
   z-index: 110;
   inset: 0;
   min-height: 100dvh;
-  overflow-x: hidden;
-  overflow-y: auto;
   background:
     radial-gradient(ellipse at 78% 15%, rgba(129, 154, 188, 0.16), transparent 42%),
     linear-gradient(155deg, #172b3a, #0d1c2b 64%, #132638);
@@ -13589,7 +13576,6 @@ html.motion-reduced .dragon-salon-content-row > svg {
 .dragon-gift-growth {
   --growth-color: var(--ink-soft);
   max-height: calc(100dvh - 96px);
-  overflow-y: auto;
 }
 
 .dragon-gift-result-copy,
@@ -14709,7 +14695,6 @@ html.motion-reduced .salon-learning-entry {
   flex: 1;
   min-height: 0;
   padding: 0 8px 16px;
-  overflow-y: auto;
 }
 
 .discord-channel-nav button {
@@ -14830,7 +14815,6 @@ html.motion-reduced .salon-learning-entry {
   flex: 1;
   min-height: 0;
   padding: 18px 18px 22px;
-  overflow-y: auto;
   scrollbar-color: #555 #202020;
   scrollbar-width: thin;
 }
@@ -15586,7 +15570,6 @@ html.motion-reduced .salon-learning-entry {
   min-height: 0;
   gap: 16px;
   padding: 18px 20px 20px;
-  overflow-y: auto;
   scrollbar-color: #666 #24242f;
   scrollbar-width: thin;
 }
@@ -16910,8 +16893,6 @@ html .sanctuary-habitat .habitat-weak-dragon > img.is-vitality-recovering {
   z-index: 130;
   inset: 0;
   min-height: 100dvh;
-  overflow-x: hidden;
-  overflow-y: auto;
   background: #162638;
   color: #fff;
   font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", sans-serif;
@@ -17284,13 +17265,19 @@ html.motion-reduced .admin-dashboard *::after { animation: none !important;
 }
 
 @media (max-width: 700px) {
+  /* 見出しの下を、画面の下までちょうど埋める（1pxでも長いと、指で引いたときに画面ごと動く）。
+     ルーム一覧が画面より長いときだけ、画面ごと上下に動く。会話は、いつも画面の中におさめる */
+  .dragon-salon.is-discord-salon { display: flex; flex-direction: column; }
+  .is-discord-salon .dragon-salon-header { flex: none; }
+
   .discord-salon-shell {
     display: flex;
+    flex: 1 0 auto;
     flex-direction: column;
     height: auto;
-    min-height: calc(100vh - 68px);
-    min-height: calc(100dvh - 68px);
   }
+
+  .discord-salon-shell[data-mobile-view="chat"] { flex: 1 1 0; min-height: 0; }
 
   /* サイドバーは通常配置にし、高さ指定が解釈できない環境でも中身が必ず表示されるようにする。 */
   .discord-channel-sidebar {
@@ -17298,9 +17285,10 @@ html.motion-reduced .admin-dashboard *::after { animation: none !important;
     inset: auto;
     width: 100%;
     flex: 1 0 auto;
-    min-height: calc(100vh - 68px);
-    min-height: calc(100dvh - 68px);
   }
+
+  /* ルーム一覧は、それだけでは動かさない（長いときに、どこに指を置いても画面ごと動くように） */
+  .is-discord-salon .discord-channel-nav { overflow: visible; }
 
   .discord-salon-shell[data-mobile-view="rooms"] .discord-chat {
     display: none;
@@ -17323,7 +17311,7 @@ html.motion-reduced .admin-dashboard *::after { animation: none !important;
     position: absolute;
     inset: 0;
     width: 100%;
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
     transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
   }
 
@@ -17393,25 +17381,6 @@ html.motion-reduced .discord-chat {
 
 /* 端末の「視差効果を減らす」ではなく、サイト内の静止モードのときだけ止める。 */
 html.motion-reduced .discord-chat { transition: none !important; }
-
-
-/* サロン内の横スワイプを、ブラウザの履歴戻りより優先する。 */
-.dragon-salon {
-  overscroll-behavior-x: none;
-}
-
-@media (max-width: 700px) {
-  .dragon-salon,
-  .discord-salon-shell,
-  .discord-chat,
-  .discord-message-scroll {
-    overscroll-behavior-x: none;
-  }
-
-  .discord-salon-shell[data-mobile-view="chat"] .discord-chat {
-    touch-action: pan-y;
-  }
-}
 
 
 /* 水彩アトリエの実描画範囲に合わせて、卵・エコーを配置するレイヤー。 */
@@ -18315,6 +18284,11 @@ html.motion-reduced .fluid-scene-main > img {
 }
 
 
+/* 指でさわる画面（横向きのタブレットなど）では、幅 960px 以上でも画面の高さのまま（src/lib/sanctuary-cover.ts の sanctuaryHeight と同じ条件） */
+@media (min-width: 960px) and (pointer: coarse) {
+  .sanctuary.sanctuary-habitat { min-height: 0; }
+}
+
 /* 700〜959pxではページを縦に伸ばさず、画面内のすみか＋コンパクトな資産ドックにする。
    これにより背景の縦横比と、実際に見えている画面の縦横比が常に一致する。 */
 @media (min-width: 700px) and (max-width: 959px) {
@@ -18328,7 +18302,6 @@ html.motion-reduced .fluid-scene-main > img {
   .habitat-world {
     position: absolute;
     inset: 0;
-    min-height: 0;
   }
 
   .habitat-dock {
@@ -19840,8 +19813,6 @@ html.motion-reduced .salon-role-name.is-holographic { animation: none; }
   right: 20px;
   width: min(306px, calc(100vw - 28px));
   max-height: calc(100dvh - 104px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
   padding: 12px;
   border: 1px solid rgba(237, 220, 207, 0.3);
   border-radius: 16px;
@@ -20012,7 +19983,6 @@ html.motion-reduced .habitat-area-cue { animation: none; }
   inset: 0;
   display: grid;
   place-items: center;
-  overflow-y: auto;
   padding: 28px 16px;
   background: radial-gradient(circle at 50% 24%, #2f4f3d 0, #102d1c 62%, #07150f 100%);
 }
@@ -20706,14 +20676,38 @@ html.motion-reduced .habitat-dragon-vital-meter > i { transition: none; }
   .habitat-place-launcher {
     --place-plus-size: 50px;
     --place-pill-size: 64px;
-    --place-ring-ry1: 120px;
-    --place-ring-ry2: 210px;
+    /* とても低い画面では、いちばん上の行き先がはみ出さない高さまで */
+    --place-ring-ry1: min(120px, calc(57dvh - 51px));
+    --place-ring-ry2: min(210px, calc(100dvh - 90px));
     bottom: calc(12px + env(safe-area-inset-bottom));
   }
   .habitat-place-pill-text { font-size: 10.5px; }
   .habitat-next-step-dock { top: 64px; padding: 6px 10px; }
   .habitat-next-step-dock h2 { margin: 1px 0 0; font-size: 14px; }
   .habitat-next-step-dock p { display: none; }
+}
+/* 背の低い縦向きのスマートフォン：静止モードのお知らせを低くして、相棒の場所を広くとる */
+@media (max-width: 699px) and (max-height: 599px) {
+  .motion-restore-notice { margin-top: 0; padding-block: 3px; }
+  .motion-restore-notice > button { min-height: 34px; padding-block: 0; }
+  .motion-restore-notice + .habitat-next-step-dock { top: 114px; }
+}
+/* スマートフォンの横向き：「次の一歩」は左だけに置き、相棒は「＋」とチャットのボタンのあいだに立つ。静止モードのお知らせは、上の帯に入れる
+   （src/lib/sanctuary-cover.ts の companionStand と同じ条件） */
+@media (min-width: 480px) and (max-width: 839px) and (max-height: 449px) {
+  .habitat-next-step-dock { right: auto; left: 14px; width: min(330px, calc(50vw - 44px)); }
+}
+@media (min-width: 480px) and (max-width: 839px) and (max-height: 449px), (min-width: 480px) and (max-height: 339px) {
+  .motion-restore-notice { position: absolute; top: 14px; right: auto; left: 82px; margin: 0; padding: 2px; }
+  .motion-restore-notice > span { display: none; }
+  .motion-restore-notice > button { min-height: 34px; padding-block: 0; }
+  .motion-restore-notice + .habitat-next-step-dock { top: 64px; }
+  /* 記念日は、うしろの案内板が見えるように、見出しを省いて低くする */
+  .sanctuary-habitat[data-garden-sign] .habitat-next-step-dock.has-gift > span { display: none; }
+}
+/* とても低い画面では、ボタンが2つ並んでもはみ出さないように、見出しを省く */
+@media (max-height: 279px) {
+  .habitat-next-step-dock > span { display: none; }
 }
 html.motion-reduced .habitat-place-trigger,
 html.motion-reduced .habitat-place-plus,
@@ -20988,6 +20982,10 @@ html.motion-reduced .habitat-gift-button { transition: none; }
   .habitat-gift-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px -10px -6px; padding: 6px 10px 7px; }
   .habitat-next-step-dock .habitat-gift-title { display: flex; }
   .habitat-next-step-dock .habitat-gift-button { min-height: 34px; margin-top: 0; }
+}
+/* 幅の狭いお知らせ（幅 320px の画面と、スマートフォンの横向き）では、文をなるべく1行におさめる */
+@media (max-width: 340px), (min-width: 480px) and (max-width: 839px) and (max-height: 449px) {
+  .habitat-next-step-dock .habitat-gift-title { font-size: 11px; }
 }
 
 /* トップページで与えたときの、本にページを綴じる映像（動画会員サイトの .vs-gift-binding と同じ見せ方。src/lib/gift-binding.ts） */
@@ -21308,7 +21306,6 @@ button.discord-local-user:focus-visible {
   min-height: 0;
   margin: 0;
   padding: 14px 16px 2px;
-  overflow-y: auto;
 }
 
 .discord-avatar-dialog-actions {
@@ -22114,13 +22111,14 @@ html .sanctuary-habitat.has-evolved .habitat-echo-stage {
 }
 
 /* 孵化したエコーは、はじめのドラゴンの半分ほどの高さを基準の大きさにする（--echo-size：Sanctuary.tsx で、
-   芝生に置くドラゴンの枠の高さと、足もとから上に使える高さから決める）。足もとは背景の芝生の上に置く。 */
-html .sanctuary-habitat.has-evolved .habitat-echo-stage.has-echo-size .habitat-echo-button {
+   芝生に置くドラゴンの枠の高さと、足もとから上に使える高さから決める）。足もとは背景の芝生の上に置く。
+   小さな画面では、卵も同じしくみで置く。 */
+html .sanctuary-habitat.has-egg .habitat-echo-stage.has-echo-size .habitat-echo-button {
   width: var(--echo-size);
   height: var(--echo-size);
 }
 
-html .sanctuary-habitat.has-evolved .habitat-echo-stage.has-echo-size .habitat-ground-light {
+html .sanctuary-habitat.has-egg .habitat-echo-stage.has-echo-size .habitat-ground-light {
   width: calc(var(--echo-size) * 0.92);
   height: calc(var(--echo-size) * 0.26);
   /* 絵の足もと（描かれている部分の下端）に光と影の中心を合わせる（--echo-ground-shift：Sanctuary.tsx で測る） */
@@ -22349,4 +22347,41 @@ html.is-chat-sliding #root { background: transparent !important; }
 @media (max-width: 600px) and (orientation: portrait) {
   .sanctuary-habitat.has-evolved[data-garden-sign="left"] .habitat-companion { margin-left: 18px; }
   .sanctuary-habitat.has-evolved[data-garden-sign="right"] .habitat-companion { margin-left: -28px; }
+}
+
+/* 上下にだけ動く枠：左右にはすべらず、はしまで引いても、うしろの画面は動かない（CLAUDE.md の「指で引いたときの画面」）。
+   このファイルの、上下に動く枠は、ここに並べる */
+.settings-content,
+.tutorial-overlay,
+.scene-playback-menu,
+.player-name-registration,
+.birth-choice-view,
+.dragon-gift,
+.dragon-gift-growth,
+.dragon-salon,
+.discord-channel-nav,
+.discord-message-scroll,
+.discord-message-menu,
+.discord-poll-create-form,
+.discord-avatar-dialog .salon-avatar-picker,
+.admin-dashboard {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: none contain;
+  touch-action: pan-y pinch-zoom;
+}
+
+/* 本のページの中の長い文と、文字を書く欄も、左右にはすべらない。はしまで引いたら、まわりの枠やページが続けて動く */
+.book-content-page > h3,
+.book-reading-fields > h3,
+.book-content-page .book-page-copy,
+textarea {
+  overflow-x: hidden;
+  overflow-y: auto;
+  touch-action: pan-y pinch-zoom;
+}
+
+/* 長いページ（第2象限リストなど）の上に、自分は動かない窓や場面が出ているあいだは、うしろのページも動かさない */
+@media (any-pointer: coarse) {
+  html:has(.q2-dialog, .q2-alldone, .teaching-overlay) { overflow: hidden; }
 }

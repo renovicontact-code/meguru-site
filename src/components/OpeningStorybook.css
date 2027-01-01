@@ -1837,8 +1837,10 @@
   align-items: center;
   height: var(--opening-vv-height, 100%);
   padding: calc(var(--opening-top) + 6px) 12px max(16px, calc(var(--opening-captions) * 0.5));
+  overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none contain;
+  touch-action: pan-y pinch-zoom;
   pointer-events: none;
 }
 

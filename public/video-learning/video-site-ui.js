@@ -1541,9 +1541,11 @@
         </div>
       </div>
       <button type="button" class="vs-celebrate-skip" data-celebrate-skip>演出をスキップ</button>`
-    // 演出の間は、うしろの画面がスクロールで動かないようにする（完了印の着地点がずれないように）
-    root.addEventListener('wheel', (event) => event.preventDefault(), { passive: false })
-    root.addEventListener('touchmove', (event) => event.preventDefault(), { passive: false })
+    // 演出の間は、うしろの画面がスクロールで動かないようにする（完了印の着地点がずれないように）。獲得の画面が長いときは、その中だけを動かせる
+    const hold = (event) => { if (!root.classList.contains('is-tall')) event.preventDefault() }
+    root.addEventListener('wheel', hold, { passive: false })
+    root.addEventListener('touchmove', hold, { passive: false })
+    window.addEventListener('resize', () => { if (celebration) fitCelebration(root) })
     root.querySelector('[data-celebrate-skip]').addEventListener('click', () => { if (celebration) finishCelebration(celebration) })
     root.querySelector('[data-celebrate-stay]').addEventListener('click', () => {
       if (celebration?.stay) celebration.stay()
@@ -1807,8 +1809,15 @@
     else showToast('タスクを完了しました')
   }
 
+  // 獲得の画面が画面より長いとき（小さなスマートフォン）は、上下が切れないように、その中だけをスクロールする
+  function fitCelebration(root) {
+    root.classList.remove('is-tall')
+    root.classList.toggle('is-tall', root.querySelector('.vs-celebrate-reward').offsetHeight > root.clientHeight)
+  }
+
   async function playReward(root, state, origin, run, still, alive) {
     root.classList.add('is-reward')
+    fitCelebration(root)
     try { window.MeguruStory?.playGlowReveal?.() } catch { /* 音なしで続ける */ }
     const page = root.querySelector('.vs-celebrate-page')
     const pageBox = page.getBoundingClientRect()
@@ -1850,6 +1859,7 @@
       return
     }
     root.classList.add('is-open', 'is-check', 'is-stamped', 'is-reward')
+    fitCelebration(root)
     showCelebrationReady(root, state)
   }
 

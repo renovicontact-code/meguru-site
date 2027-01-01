@@ -107,8 +107,11 @@
   position: fixed;
   inset: 0;
   z-index: 20;
-  overflow: auto;
-  overscroll-behavior: contain;
+  /* 画面いっぱいの、読むページ。上下にだけ動き、はしより先へは引っぱれない */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  touch-action: pan-y pinch-zoom;
   padding: max(26px, env(safe-area-inset-top)) 16px max(30px, env(safe-area-inset-bottom));
   color: #352d21;
   background: #102d1c;

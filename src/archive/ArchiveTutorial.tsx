@@ -24,8 +24,8 @@ type Step = {
 /** いま見えているもの（本には、これからめくれるページも、見えないまま用意してある） */
 const seen = (selector: string) => () => [...document.querySelectorAll(selector)].find((item) => item.getBoundingClientRect().width > 0 && getComputedStyle(item).visibility === 'visible') ?? null
 
-/** 横向きのスマホのような、低い画面 */
-const low = () => window.innerHeight < 520
+/** 横向きのスマホのような、低い画面（セリフを横に置けるもの。縦に持った小さなスマホは、ふくめない） */
+const low = () => window.innerHeight < 520 && window.innerWidth > window.innerHeight
 
 /** ひらいている本（表紙のふちまで。低い画面では、セリフを本の横に置くので、一ページだけ） */
 const opened = (kind: string) => () => {
@@ -33,25 +33,18 @@ const opened = (kind: string) => () => {
   return (!low() && page?.closest('.page-turner')?.querySelector('.pt-cover')) || page
 }
 
-/** 照らす範囲（少しゆとりをつける。本は、革の外に出ている金具まで）。画面の外や、上のバーには、かからない。
- *  低い画面では、本の上に浮いている下のバーにも、かからないところまで */
+/** 照らす範囲（少しゆとりをつける。本は、革の外に出ている金具まで）。画面の外や、上の見出しには、かからない。
+ *  横にした電話では、見出しは下の一行の中にあるので、本は上のはしまで。下の一行のボタンは、その一行の中だけを照らす */
 function lit(target: Element): Rect {
   const box = target.getBoundingClientRect()
   const whole = target.classList.contains('pt-cover')
   const room = 8 + (whole ? parseFloat(getComputedStyle(target).getPropertyValue('--pt-out')) || 0 : 0)
-  const header = document.querySelector('.app-header')?.getBoundingClientRect().bottom ?? 0
   const left = Math.max(2, box.left - room)
   const right = Math.min(window.innerWidth - 2, box.right + room)
-  let top = whole ? Math.max(header + 3, box.top - room) : box.top - room
-  let bottom = box.bottom + room
-  const bar = low() && document.querySelector('.br-bar')?.getBoundingClientRect()
-  if (bar && target.closest('.br-bar')) {
-    top = Math.max(top, bar.top)
-    bottom = Math.min(bottom, bar.bottom)
-  } else if (bar) {
-    top = Math.max(top, header + 6)
-    bottom = Math.min(bottom, bar.top - 6)
-  }
+  const header = whole ? document.querySelector('.app-header')?.getBoundingClientRect().bottom ?? 0 : 0
+  const row = low() && target.closest('.br-bar')?.getBoundingClientRect()
+  const top = Math.max(header + 3, box.top - room, row ? row.top + 1 : 0)
+  const bottom = box.bottom + room
   return { left: Math.round(left), top: Math.round(top), width: Math.round(right - left), height: Math.round(bottom - top) }
 }
 
@@ -265,7 +258,7 @@ export default function ArchiveTutorial({ reduced, preview = false, selectedId, 
   const viewportHeight = typeof window === 'undefined' ? 800 : window.innerHeight
   const spot = rect ? (() => {
     const minTop = placement === 'top' ? dialogHeight + 24 : 8
-    const maxBottom = placement === 'bottom' ? viewportHeight - dialogHeight - 24 : viewportHeight - 8
+    const maxBottom = placement === 'bottom' ? viewportHeight - dialogHeight - 24 : viewportHeight - (low() ? 1 : 8)
     const top = Math.max(rect.top, minTop)
     const bottom = Math.min(rect.top + rect.height, maxBottom)
     return { left: rect.left, top, width: rect.width, height: Math.max(bottom - top, 0) }

@@ -16,6 +16,8 @@
   height: 0;
   font-family: inherit;
   -webkit-tap-highlight-color: transparent;
+  /* ボタン・通知・小窓のわくから指で引いても、うしろの画面は動かない（小窓の中身は、そのページが決める） */
+  touch-action: pinch-zoom;
 }
 .meguru-chat-dock[hidden] { display: none; }
 
@@ -180,6 +182,14 @@
   .meguru-chat-dock.is-open .meguru-chat-fab { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .18s, visibility 0s .18s; }
   .meguru-chat-fab { width: 54px; height: 54px; }
   .meguru-chat-toast { bottom: calc(var(--mc-bottom) + 66px); }
+}
+
+/* 横にした電話や低い窓で、学びの書を読んでいるあいだ：本の下の一行（src/archive/reader/book-reader.css の同じ条件）の右はしに、小さく収める */
+@media (max-height: 500px) and (min-width: 600px), (max-height: 430px) and (orientation: landscape) {
+  body.has-open-book .meguru-chat-dock { --mc-right: max(8px, env(safe-area-inset-right)); --mc-bottom: calc(1px + env(safe-area-inset-bottom)); }
+  body.has-open-book .meguru-chat-fab { width: 44px; height: 44px; box-shadow: 0 4px 12px rgba(28, 12, 74, .46), 0 0 0 2px rgba(160, 120, 255, .16); }
+  body.has-open-book .meguru-chat-fab-icon svg { width: 23px; height: 23px; }
+  body.has-open-book .meguru-chat-badge { top: -1px; right: -5px; min-width: 19px; height: 19px; padding: 0 4px; font-size: 11px; line-height: 15px; }
 }
 
 /* 動きを減らす設定：開く・閉じるは、ふわっと出すだけ */
