@@ -26,7 +26,8 @@ import './book-turntable.css'
 //   ・表が見えているときに本をタップ（または「本をひらく」）すると、正面へ向きなおって、これまでの「学びの書がひらく演出」へ渡す。
 //   ・裏が見えているときは「奥付をひらく」：裏表紙がひらいて、いちばん後ろのページ（奥付）が読める。
 //   ・何日もひらかなかった本の表紙には、うっすらほこりが積もっている（bookDust.ts）。ほこりの上から指を動かすと、本は回らずに、
-//     なぞったところだけほこりが取れる。もうきれいなところをなぞるとき・裏・小口・本の外から動かすときは、いつものように回る。残りは、本をひらくときに、ふわりと飛ぶ。
+//     なぞったところだけほこりが取れる。もうきれいなところをなぞるとき・裏・小口・本の外から動かすときは、いつものように回る
+//     （続けてぬぐっているあいだは、そこから始めても、行く先のほこりをぬぐう）。残りは、本をひらくときに、ふわりと飛ぶ。
 //     あらかたぬぐったら、ひらかずに帰っても、手入れをした日として残す（onTended）。
 //   ・ページの束の横（小口・天・地）には、獲得した学びのページの資産の割合が、4 色の筋で見える。
 // 本の見た目は二とおり。ふだんは WebGL の立体の本（src/archive/book3d/。凹凸・金具のつや・影まで本物の形で作る）。
@@ -44,6 +45,7 @@ const TILT_REST = -15          // 少し上から見た角度（天の 4 色も�
 const TURN_PER_PX = 0.42       // 1px で何度回るか
 const TAP_SLOP = 9
 const DUSTY = 0.3              // 指の下に、はじめのこの割合よりほこりが残っていれば、回さずにぬぐう
+const GOING_ON = 1200          // ほこりから指をはなして、これより早く次の指を置いたら、まだぬぐっている途中（ミリ秒）
 const RUBBED = 18              // ほこりの上で、これだけの道のりを指が行き来したら、せまいところをこすっている（ひらかずに、ぬぐう）
 const HELD = 700               // ほこりの上に、これより長く指を置いていたら、タップではなく、指紋を残す（ミリ秒。ゆっくりしたタップでは、本がひらくように）
 const TENDED = 1 / 3           // 残りがこれより少なくなったら、手入れのすんだ本
@@ -94,9 +96,9 @@ const NOT_ZOOMED = { x: 0, y: 0, scale: 0 }
 type Tween = { from: Pose; to: Pose; at: number; ms: number; ease: (p: number) => number; done?: () => void }
 type Drag = { id: number; x: number; y: number; turn: number; tilt: number; /** 指が、本をどの向きにしたいか */ goal: { turn: number; tilt: number }; moved: boolean; samples: { x: number; at: number }[]; /** ほこりの上に置いた指 */ wipe?: Wipe }
 /** ほこりの積もった表紙に置いた指。x・y・at＝なぞり終えたところ・path＝そのあと指が通ったところ（場所は、本を描いているところの中の px）・on＝ぬぐいはじめた・finger＝指先の半径・
- *  clean＝置いたところは、もうきれい・rubbed＝ぬぐいはじめるまでに、小さく行き来した道のり・turned＝それを数えたところ・road＝前のコマから動いた長さ・
- *  speed＝指の速さ（px／秒）・flow＝ほこりの取れぐあい */
-type Wipe = FingerSpot & { path: FingerSpot[]; on: boolean; finger: number; clean: boolean; rubbed: number; turned: FingerSpot; road: number; speed: number; flow: number }
+ *  clean＝置いたところは、もうきれい（本の外も）・going＝続けてぬぐっている途中・rubbed＝ぬぐいはじめるまでに、小さく行き来した道のり（本の外からなら、数えない）・
+ *  turned＝それを数えたところ・road＝前のコマから動いた長さ・speed＝指の速さ（px／秒）・flow＝ほこりの取れぐあい */
+type Wipe = FingerSpot & { path: FingerSpot[]; on: boolean; finger: number; clean: boolean; going: boolean; rubbed: number; turned: FingerSpot; road: number; speed: number; flow: number }
 /** 本の大きさと、まん中の場所。lead＝本を描いているところが、本を置くところより上へ広いぶん（.bt-solid） */
 type Size = { width: number; height: number; x: number; y: number; lead: number }
 type Finger = { id: number; x: number; y: number }
@@ -406,6 +408,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       Object.assign(wipe, { x, y, at })
     }
   }, [reduced])
+  const wipedAtRef = useRef(-Infinity)      // 前に、ほこりから指をはなした時刻
   // ぬぐう指をはなす（本がほかの動きを始めたときも）
   const endWipe = useCallback(() => {
     const drag = dragRef.current
@@ -551,14 +554,16 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       const press = { turn: 0, tilt: 0 }
       if (wipe?.on) {
         sweep(wipe)
-        if (!reduced) {
+        // 本の外へはみ出した指は、本を押さず、音も立てない
+        const touching = (dustRef.current?.under(wipe.x, wipe.y, wipe.finger) ?? null) !== null
+        if (touching && !reduced) {
           press.turn = hand.give * clamp(((wipe.x - size.x - near.x) * 2) / (size.width * near.now), -1, 1)
           press.tilt = hand.give * -0.8 * clamp(((wipe.y - lead - size.y - near.y) * 2) / (size.height * near.now), -1, 1)
         }
         wipe.speed += (wipe.road / Math.max(0.004, gap / 1000) - wipe.speed) * (1 - Math.exp(-seconds * 20))
         wipe.road = 0
         // ほこりの取れないところでは、音も小さく
-        wipeSoundRef.current?.(clamp(wipe.speed / 1300, 0, 1) * (0.5 + 0.5 * wipe.flow))
+        wipeSoundRef.current?.(touching ? clamp(wipe.speed / 1300, 0, 1) * (0.5 + 0.5 * wipe.flow) : 0)
       }
       ;[give.turn, give.spin] = chase(give.turn, give.spin, press.turn, 13, seconds)
       ;[give.tilt, give.lean] = chase(give.tilt, give.lean, press.tilt, 13, seconds)
@@ -767,8 +772,10 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       const [spot] = onStage([event.nativeEvent])
       const finger = fingertip(event)
       const lay = dustRef.current?.under(spot.x, spot.y, finger) ?? null
-      const clean = lay !== null && lay <= DUSTY
-      if (dragRef.current && lay !== null && !(clean && tendedRef.current)) dragRef.current.wipe = { ...spot, path: [], on: false, finger, clean, rubbed: 0, turned: spot, road: 0, speed: 0, flow: 0 }
+      const clean = (lay ?? 0) <= DUSTY
+      // 続けてぬぐっている人の指は、きれいなところや、本のすぐ外からも始まる
+      const going = event.timeStamp - wipedAtRef.current < GOING_ON
+      if (dragRef.current && (going || (lay !== null && !(clean && tendedRef.current)))) dragRef.current.wipe = { ...spot, path: [], on: false, finger, clean, going, rubbed: lay === null ? -Infinity : 0, turned: spot, road: 0, speed: 0, flow: 0 }
       return
     }
     // 2 本めの指：本を回すのをやめて、目を近づける
@@ -781,10 +788,22 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     comeNear(now, x, y)
     setTouched(true)
   }
-  // 指の行く先（指先 2 つぶんまで）に、まだほこりがあるか
-  const headsForDust = ({ x, y, finger }: Wipe, to: FingerSpot) => {
+  // 指の行く先に、まだほこりがあるか。続けてぬぐっている指と、上下に動かす指は、表紙のはしまで見る。
+  // ひと息おいて、横へ動かす指は、本を回したいのかもしれないので、指先 2 つぶんまで
+  const headsForDust = ({ x, y, finger, going }: Wipe, to: FingerSpot) => {
+    const [seen, dust] = [stageBoxRef.current, dustRef.current]
+    if (!seen || !dust) return false
     const far = Math.hypot(to.x - x, to.y - y)
-    for (let d = finger; d < far + finger * 2; d += finger) if ((dustRef.current?.under(x + ((to.x - x) / far) * d, y + ((to.y - y) / far) * d, finger) ?? 0) > DUSTY) return true
+    const [ax, ay] = [(to.x - x) / far, (to.y - y) / far]
+    const whole = going || Math.abs(ay) > Math.abs(ax)
+    const soon = far + finger * 2
+    for (let d = finger; whole || d < soon; d += finger / 2) {
+      const [px, py] = [x + ax * d, y + ay * d]
+      const lay = px > 0 && px < seen.clientWidth && py > 0 && py < seen.clientHeight ? dust.under(px, py, finger) : null
+      if (lay !== null && lay > DUSTY) return true
+      // 表紙のはし（目を近づけているときは、画面のはし）をこえた。本から遠いところで始めた指も、ここまで
+      if (lay === null && d > soon) return false
+    }
     return false
   }
   // ほこりに指をつける
@@ -821,7 +840,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       if (step > 3) { wipe.rubbed += step; wipe.turned = spot }
       const far = Math.hypot(dx, dy)
       if (far < TAP_SLOP && wipe.rubbed < RUBBED) return
-      // もうきれいなところからでも、行く先にほこりがあれば、ぬぐう（同じところから、向きを変えて、何度もなぞる人のために）。なければ、本を回す
+      // もうきれいなところからでも、行く先にほこりがあれば、ぬぐう（同じところから、向きを変えて、何度もなぞる人や、残りをきれいにする人のために）。なければ、本を回す
       if (!wipe.clean || far < TAP_SLOP || headsForDust(wipe, spot)) {
         drag.moved = true
         startWipe(wipe)
@@ -858,7 +877,11 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       wipe.path = []
       startWipe(wipe)
     }
-    if (wipe?.on) { endWipe(); return }
+    if (wipe?.on) {
+      wipedAtRef.current = event.timeStamp
+      endWipe()
+      return
+    }
     dragRef.current = null
     if (drag.moved) {
       const first = drag.samples[0]

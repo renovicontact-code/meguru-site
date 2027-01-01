@@ -277,7 +277,8 @@ export function layDust(relief: ((x: number, y: number) => number) | null, seed 
     let first = 0
     for (let j = Math.max(0, Math.floor(cy - r)); j < Math.min(DUST_ROWS, cy + r); j += 1) {
       for (let i = Math.max(0, Math.floor(cx - r)); i < Math.min(DUST_COLUMNS, cx + r); i += 1) {
-        if (Math.hypot(i + 0.5 - cx, j + 0.5 - cy) > r) continue
+        // Math.hypot は遅い（指の行く先を見るときは、一度に何十か所も調べる）
+        if ((i + 0.5 - cx) ** 2 + (j + 0.5 - cy) ** 2 > r * r) continue
         const n = j * DUST_COLUMNS + i
         left += lay[n]
         first += laid[n]
