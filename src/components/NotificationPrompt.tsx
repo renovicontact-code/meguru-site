@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { Bell, BellRing, MessagesSquare, MoonStar, Share, SquarePlus, Sun } from 'lucide-react'
+import { Bell, BellRing, MessagesSquare, MoonStar, Play, SquarePlus, Sun } from 'lucide-react'
 import { useEchoText } from '../lib/echo-name'
+import type { Phone } from '../lib/home-screen'
 import { enableNotifications, notifySupport, rememberPromptAnswer, sendTestNotification } from '../lib/notify'
 import './NotificationPrompt.css'
 
 type Phase = 'ask' | 'working' | 'on' | 'blocked' | 'failed'
 
 // はじめてサイトを開いたときに、通知をオンにしてもらうお願い。
-// iPhone / iPad の Safari では通知を受け取れないので、ホーム画面に追加する手順を案内する。
-export default function NotificationPrompt({ avatarSrc, onClose }: { avatarSrc: string; onClose: () => void }) {
+// iPhone / iPad の Safari では通知を受け取れないので、ホーム画面に追加する方法（HomeScreenGuide.tsx）へ案内する。
+export default function NotificationPrompt({ avatarSrc, onOpenHomeGuide, onClose }: { avatarSrc: string; onOpenHomeGuide: (phone: Phone, button: HTMLElement) => void; onClose: () => void }) {
   const echoText = useEchoText()
   const support = notifySupport()
   const [phase, setPhase] = useState<Phase>('ask')
@@ -59,12 +60,12 @@ export default function NotificationPrompt({ avatarSrc, onClose }: { avatarSrc: 
               <Dialog.Title className="notify-prompt-title">ホーム画面に追加して、<br />通知をオンに</Dialog.Title>
               <Dialog.Description id="notify-prompt-lead" className="notify-prompt-lead">{echoText('iPhone・iPad では、ホーム画面に追加した「めぐる」から開くと、エコーからの通知を受け取れます。')}</Dialog.Description>
               <ol className="notify-prompt-steps">
-                <li><span className="notify-prompt-step-icon"><Share size={17} /></span><span>画面下（iPad は上）の<strong>共有ボタン</strong>をタップ</span></li>
-                <li><span className="notify-prompt-step-icon"><SquarePlus size={17} /></span><span><strong>「ホーム画面に追加」</strong>を選んで追加</span></li>
-                <li><span className="notify-prompt-step-icon"><Bell size={17} /></span><span>ホーム画面の<strong>「めぐる」</strong>から開き、<strong>「通知をオンにする」</strong>を押す</span></li>
+                <li><span className="notify-prompt-step-icon"><SquarePlus size={17} /></span><span>「めぐる」を、<strong>ホーム画面に追加</strong>します</span></li>
+                <li><span className="notify-prompt-step-icon"><Bell size={17} /></span><span>ホーム画面の<strong>「めぐる」</strong>からひらいて、<strong>「通知をオンにする」</strong>を押します</span></li>
               </ol>
               <div className="notify-prompt-actions">
-                <button type="button" className="notify-prompt-primary" onClick={later}>わかりました</button>
+                <button type="button" className="notify-prompt-primary" onClick={(event) => onOpenHomeGuide('iphone', event.currentTarget)}><Play size={18} aria-hidden="true" />やり方を動画で見る</button>
+                <button type="button" className="notify-prompt-later" onClick={later}>閉じる</button>
               </div>
             </>
           ) : (

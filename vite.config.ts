@@ -16,7 +16,7 @@ function toArchiveHtml(html: string): string {
     .replace('学びの書を作り、エコーに教え、成長と記憶を見返す体験試作。', '四つの資産の宝箱から学びの書を見つけ、エコーと記憶を育てる回廊。')
     // 1 階層下に置くので、サイトルートの算出と相対パスを ../ 基準にする
     .replace("window.__SITE_ROOT__=new URL('./',location.href)", "window.__SITE_ROOT__=new URL('../',location.href)")
-    .replace('href="./favicon.png"', 'href="../favicon.png"')
+    .replace(/href="\.\/(favicon\.png|manifest\.webmanifest|apple-touch-icon\.png)"/g, 'href="../$1"')
     .replaceAll('href="./meguru/', 'href="../meguru/')
     .replaceAll('src="./meguru/', 'src="../meguru/')
     .replace(/imagesrcset="[^"]*"/g, (list) => list.replaceAll('./meguru/', '../meguru/'))
@@ -67,40 +67,47 @@ function sitePages(): Plugin {
   }
 }
 
-// 立体の学びの書（src/archive/book3d/）は、three.js ごと別のファイルにする。学びの書の画面でだけ読みこむので、ほかの画面は重くならない
-// （アプリ本体は 1 枚の HTML に内包するため、ふつうの import() では HTML の中に入ってしまう）。
-// アプリからは virtual:solid-book の loadSolidBook() で読みこむ。fetchSolidBook() は、動かさずに、ファイルだけを先に端末へ取ってくる。
+// 使うときにだけ読みこむもの。アプリ本体は 1 枚の HTML に内包するため、ふつうの import() では HTML の中に入ってしまうので、別のファイルにする。
+// ・立体の学びの書（three.js ごと）… 学びの書の画面でだけ読みこむ
+// ・「ホーム画面に追加する方法」の動画 … その画面をひらいたときにだけ読みこむ
+// アプリからは virtual:〜 の load〜() で読みこむ。fetch〜() は、動かさずに、ファイルだけを先に端末へ取ってくる。
+// load〜(2) のように数をわたすと、届かなかったファイルを、もう一度取りに行く（同じ住所のままでは、ブラウザが取りなおさない）。
 // （?v= は、端末に残してよいという印。worker/index.js の withFileCache。中身が変われば、ファイルの名前が変わる）
-const SOLID_BOOK = 'virtual:solid-book'
+const SEPARATE_FILES = [
+  { id: 'virtual:solid-book', name: 'SolidBook', file: 'book3d', entry: 'src/archive/book3d/index.ts' },
+  { id: 'virtual:home-film', name: 'HomeFilm', file: 'home-film', entry: 'src/home-guide/film.ts' },
+]
 
-function solidBook(): Plugin {
+function separateFiles(): Plugin {
   let building = false
-  let file = ''
-  let code: Uint8Array | null = null
+  const made = new Map<string, { path: string; code: Uint8Array }>()
   return {
-    name: 'meguru-solid-book',
+    name: 'meguru-separate-files',
     configResolved(config) { building = config.command === 'build' },
     async buildStart() {
       if (!building) return
-      const result = await bundle({
-        entryPoints: [path.resolve(__dirname, 'src/archive/book3d/index.ts')],
-        bundle: true, format: 'esm', minify: true, target: 'es2022', charset: 'utf8', legalComments: 'eof', write: false,
-      })
-      code = result.outputFiles[0].contents
-      file = `meguru/book3d-${createHash('sha256').update(code).digest('hex').slice(0, 10)}.js`
+      await Promise.all(SEPARATE_FILES.map(async ({ id, file, entry }) => {
+        const result = await bundle({
+          entryPoints: [path.resolve(__dirname, entry)],
+          bundle: true, format: 'esm', minify: true, target: 'es2022', charset: 'utf8', legalComments: 'eof', write: false,
+        })
+        const code = result.outputFiles[0].contents
+        made.set(id, { code, path: `meguru/${file}-${createHash('sha256').update(code).digest('hex').slice(0, 10)}.js` })
+      }))
     },
-    resolveId: (id) => (id === SOLID_BOOK ? '\0' + SOLID_BOOK : undefined),
+    resolveId: (id) => (SEPARATE_FILES.some((item) => item.id === id) ? '\0' + id : undefined),
     load(id) {
-      if (id !== '\0' + SOLID_BOOK) return
+      const item = SEPARATE_FILES.find((each) => id === '\0' + each.id)
+      if (!item) return
       return building
-        ? `import { siteUrl } from '@/lib/site-root'\nconst url = siteUrl(${JSON.stringify(`${file}?v=1`)})\nexport const loadSolidBook = () => import(/* @vite-ignore */ url)\nexport const fetchSolidBook = () => fetch(url).then((response) => response.arrayBuffer())`
-        : `export const loadSolidBook = () => import('/src/archive/book3d/index.ts')\nexport const fetchSolidBook = () => Promise.resolve()`
+        ? `import { siteUrl } from '@/lib/site-root'\nconst url = siteUrl(${JSON.stringify(`${made.get(item.id)?.path}?v=1`)})\nexport const load${item.name} = (again) => import(/* @vite-ignore */ again ? url + '&again=' + again : url)\nexport const fetch${item.name} = () => fetch(url).then((response) => response.arrayBuffer())`
+        : `export const load${item.name} = () => import('/${item.entry}')\nexport const fetch${item.name} = () => Promise.resolve()`
     },
     closeBundle() {
       const outDir = path.resolve(__dirname, 'dist')
-      if (!code || !fs.existsSync(outDir)) return
+      if (!made.size || !fs.existsSync(outDir)) return
       fs.mkdirSync(path.resolve(outDir, 'meguru'), { recursive: true })
-      fs.writeFileSync(path.resolve(outDir, file), code)
+      for (const { path: file, code } of made.values()) fs.writeFileSync(path.resolve(outDir, file), code)
     },
   }
 }
@@ -137,7 +144,7 @@ export default defineConfig({
   // 相対パスで出力するので、ドメイン直下でもサブディレクトリでも dist/ をそのまま置ける
   base: './',
   // JS/CSS はすべて HTML に内包する（配信先で dist/assets が欠落しても画面が真っ白にならないように）
-  plugins: [react(), solidBook(), viteSingleFile(), sitePages(), mediaSizes()],
+  plugins: [react(), separateFiles(), viteSingleFile(), sitePages(), mediaSizes()],
   server: {
     // Claude Code のプレビューなどが空きポートを PORT で渡してきたら、それに従う
     port: Number(process.env.PORT) || 3000,

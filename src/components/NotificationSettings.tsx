@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Bell, BellOff, Send } from 'lucide-react'
+import { Bell, BellOff, Play, Send } from 'lucide-react'
 import { useEchoText } from '../lib/echo-name'
+import type { Phone } from '../lib/home-screen'
 import type { NotifyStatus } from '../lib/notify'
 import { disableNotifications, enableNotifications, notifyStatus, rememberPromptAnswer, sendTestNotification } from '../lib/notify'
 import './NotificationPrompt.css'
@@ -9,12 +10,12 @@ const STATUS_TEXT: Record<NotifyStatus, string> = {
   on: '朝 8:00 と夜 21:00 に、エコーからひとことが届きます',
   off: 'オンにすると、朝と夜にエコーからひとことが届きます',
   blocked: 'ブラウザで通知がブロックされています。ブラウザの設定で、このサイトの通知を「許可」にしてください',
-  'ios-needs-home-screen': 'iPhone・iPad では、共有ボタンの「ホーム画面に追加」から追加した「めぐる」で開くと、オンにできます',
+  'ios-needs-home-screen': 'iPhone・iPad では、「めぐる」をホーム画面に追加して、そこからひらくと、オンにできます',
   unsupported: 'このブラウザでは通知を受け取れません',
 }
 
 // 設定画面の「通知」の行。オン・オフと、この端末へのテスト通知。
-export default function NotificationSettings() {
+export default function NotificationSettings({ onOpenHomeGuide }: { onOpenHomeGuide: (phone: Phone, button: HTMLElement) => void }) {
   const echoText = useEchoText()
   const [status, setStatus] = useState<NotifyStatus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -58,6 +59,9 @@ export default function NotificationSettings() {
         <span>{status ? echoText(STATUS_TEXT[status]) : '確認しています…'}</span>
         {status === 'on' && (
           <button type="button" className="notify-settings-test" onClick={test} disabled={busy}><Send size={14} aria-hidden="true" />テスト通知を送る</button>
+        )}
+        {status === 'ios-needs-home-screen' && (
+          <button type="button" className="notify-settings-test is-guide" onClick={(event) => onOpenHomeGuide('iphone', event.currentTarget)}><Play size={15} aria-hidden="true" />やり方を動画で見る</button>
         )}
         {message && <span className="notify-settings-message" role="status">{message}</span>}
       </div>

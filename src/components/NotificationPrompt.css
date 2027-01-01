@@ -289,6 +289,13 @@
   cursor: pointer;
 }
 
+.notify-settings-test.is-guide {
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0 18px;
+  font-size: 13.5px;
+}
+
 .notify-settings-test:disabled {
   opacity: .6;
   cursor: progress;

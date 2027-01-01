@@ -21,10 +21,12 @@ import OverallManagementDialog from './components/OverallManagementDialog'
 import type { EchoLook } from './components/EchoStageTester'
 import PlayerNameRegistration from './components/PlayerNameRegistration'
 import NotificationPrompt from './components/NotificationPrompt'
+import HomeScreenGuide from './components/HomeScreenGuide'
 import WorkScreen from './components/WorkScreen'
 import { useStillScreen } from './hooks/use-still-screen'
 import { useIdle } from './hooks/use-idle'
 import { useScreenAwake } from './hooks/use-screen-awake'
+import { useHomeGuide } from './hooks/use-home-guide'
 import { refreshNotificationSubscription, saveEchoNotifyState, shouldAskForNotifications } from './lib/notify'
 import { pendingGiftIdsIn, readArchiveRaw, vitalityRiseOf, watchArchive, type VitalityRise } from './lib/echo-gifts'
 import { playGiftBinding } from './lib/gift-binding'
@@ -733,6 +735,9 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [showOverallManagement, setShowOverallManagement] = useState(false)
   const [showNotifyPrompt, setShowNotifyPrompt] = useState(false)
+  const { guide: homeGuide, opener: homeGuideOpener, openGuide: openHomeGuide, closeGuide: closeHomeGuide } = useHomeGuide()
+  // 使い方や、ホーム画面に追加する方法を見ているあいだは、すみかの曲を止める（曲が流れていると、iPhone の「≡」が、動画とちがう形になる）
+  const showHowTo = showTutorial || homeGuide !== null
   // まとめて与えたあと、本にページを綴じる映像を流しているあいだ
   const [giftBinding, setGiftBinding] = useState(false)
   const [archiveSoundOn, setArchiveSoundOn] = useState(true)
@@ -846,7 +851,7 @@ export default function App() {
   }, [financialEchoActive, financialEchoVitality, financialEchoLastLearningAt, financialEchoAppliedDecayHours])
 
   // すみかの上に重なる画面（物語・設定・チャットなど）が開いているか
-  const overlayOpen = Boolean(sceneJourney || adminMode || teachingBook || showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || showTutorial || showSettings || showOverallManagement || showSalonLearning || dragonGiftBook || giftBinding)
+  const overlayOpen = Boolean(sceneJourney || adminMode || teachingBook || showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || showHowTo || showSettings || showOverallManagement || showSalonLearning || dragonGiftBook || giftBinding)
 
   // 通知：サイトを開くたびに、この端末の送り先をサーバーに知らせなおす
   useEffect(() => {
@@ -888,8 +893,8 @@ export default function App() {
   const floatingChatOpen = useSyncExternalStore(watchFloatingChat, isFloatingChatOpen)
   const onlyTopPage = !archiveOpen && view === 'home' && !openingVisible && !overlayOpen && !vitalityRise && !floatingChatOpen
   useIdle(workScreenUnlocked && onlyTopPage && !workScreen, workScreenPreview ? 600 : WORK_SCREEN_IDLE_MS, openWorkScreen)
-  // スマホは切り替わる前に画面が自動で消えることが多いので、トップページと作業用画面では消えないようにする
-  useScreenAwake(workScreenUnlocked && onlyTopPage)
+  // スマホは切り替わる前に画面が自動で消えることが多いので、トップページと作業用画面では消えないようにする（ホーム画面に追加する方法の動画も、見終わる前に消えないように）
+  useScreenAwake((workScreenUnlocked && onlyTopPage) || homeGuide !== null)
 
   // 通知：はじめてすみかを開いたとき（ほかの画面が重なっていないとき）に、通知をオンにしてもらうお願いを出す
   const notifyPromptChecked = useRef(false)
@@ -937,15 +942,15 @@ export default function App() {
   }, [reduced, archiveOpen])
 
   useEffect(() => {
-    const sanctuaryActive = !openingVisible && view === 'home' && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !showSalonLearning && !dragonGiftBook && !giftBinding
+    const sanctuaryActive = !openingVisible && view === 'home' && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showHowTo && !showSalonLearning && !dragonGiftBook && !giftBinding
     syncSanctuaryBgm(archiveOpen || sanctuaryActive, archiveOpen ? soundOn && archiveSoundOn : homeSoundOn, homeBgmVolume, sanctuaryBgmChoice, leftWorkScreen.current ? 0.4 : undefined)
     leftWorkScreen.current = false
-  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, giftBinding, soundOn, homeSoundOn, homeBgmVolume, sanctuaryBgmChoice])
+  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showHowTo, showSalonLearning, dragonGiftBook, giftBinding, soundOn, homeSoundOn, homeBgmVolume, sanctuaryBgmChoice])
 
   useEffect(() => {
-    const learningBookActive = !openingVisible && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
+    const learningBookActive = !openingVisible && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showHowTo && !dragonGiftBook
     syncLearningBookBgm(!archiveOpen && learningBookActive, soundOn, bgmVolume)
-  }, [archiveOpen, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
+  }, [archiveOpen, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showHowTo, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
 
   useEffect(() => {
     window.addEventListener('pointerdown', resumeBackgroundAudio, { passive: true })
@@ -960,8 +965,8 @@ export default function App() {
     const resume = () => {
       if (document.visibilityState === 'hidden') return
       resumeBackgroundAudio()
-      const overlayOpen = showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || teachingBook || showTutorial || showSalonLearning || dragonGiftBook || giftBinding
-      const learningBookActive = !openingVisible && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !dragonGiftBook
+      const overlayOpen = showLearningPrelude || showEvolutionPrelude || showEvolution || showBirth || teachingBook || showHowTo || showSalonLearning || dragonGiftBook || giftBinding
+      const learningBookActive = !openingVisible && ((view === 'create' || view === 'library') || showSalonLearning) && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showHowTo && !dragonGiftBook
       syncSanctuaryBgm(archiveOpen || (!openingVisible && view === 'home' && !overlayOpen), archiveOpen ? soundOn && archiveSoundOn : homeSoundOn, homeBgmVolume, sanctuaryBgmChoice)
       syncLearningBookBgm(!archiveOpen && learningBookActive, soundOn, bgmVolume)
     }
@@ -973,7 +978,7 @@ export default function App() {
       window.removeEventListener('pageshow', resume)
       window.removeEventListener('focus', resume)
     }
-  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showTutorial, showSalonLearning, dragonGiftBook, giftBinding, soundOn, homeSoundOn, bgmVolume, homeBgmVolume, sanctuaryBgmChoice])
+  }, [archiveOpen, archiveSoundOn, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showHowTo, showSalonLearning, dragonGiftBook, giftBinding, soundOn, homeSoundOn, bgmVolume, homeBgmVolume, sanctuaryBgmChoice])
 
   useEffect(() => {
     try {
@@ -1595,7 +1600,7 @@ export default function App() {
         />
       )}
       {workScreen && <WorkScreen companion={workCompanionPreview ?? workCompanion(shownEcho)} canSwitch={isAdmin()} reduced={reduced} soundOn={homeSoundOn} volume={homeBgmVolume} siteVolume={bgmVolume} onSoundChange={changeWorkScreenSound} onCoverChange={setWorkScreenCovered} onClose={closeWorkScreen} />}
-      {showNotifyPrompt && !workScreen && <NotificationPrompt avatarSrc={echoAvatar.src} onClose={() => setShowNotifyPrompt(false)} />}
+      {showNotifyPrompt && !workScreen && <NotificationPrompt avatarSrc={echoAvatar.src} onOpenHomeGuide={openHomeGuide} onClose={() => setShowNotifyPrompt(false)} />}
       <div
         className={`app-view${openingVisible ? ' is-under-opening' : ''}${workScreenCovered ? ' is-under-work' : ''}`}
         inert={Boolean(openingVisible || overlayOpen || showNotifyPrompt || workScreen)}
@@ -1639,7 +1644,7 @@ export default function App() {
           adolescentAsset={shownEcho.asset}
           theme={sanctuaryTheme}
           reduced={reduced}
-          backgroundPaused={openingVisible || workScreenCovered}
+          backgroundPaused={openingVisible || workScreenCovered || homeGuide !== null}
           soundOn={soundOn}
           customName={echoCustomName}
           financialVitality={offTimePreview?.vitality ?? financialEchoVitality}
@@ -1767,7 +1772,7 @@ export default function App() {
           reduced={reduced}
           bgmVolume={bgmVolume}
           sanctuaryBgmChoice={sanctuaryBgmChoice}
-          sanctuaryBgmPlaying={(archiveOpen ? soundOn && archiveSoundOn : soundOn) && (archiveOpen || (!openingVisible && view === 'home' && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showTutorial && !showSalonLearning && !dragonGiftBook))}
+          sanctuaryBgmPlaying={(archiveOpen ? soundOn && archiveSoundOn : soundOn) && (archiveOpen || (!openingVisible && view === 'home' && !showLearningPrelude && !showEvolutionPrelude && !showEvolution && !showBirth && !teachingBook && !showHowTo && !showSalonLearning && !dragonGiftBook))}
           financialVitality={financialEchoVitality}
           customName={echoCustomName}
           defaultName={getEchoName(evolutionStage, evolutionForm ?? dominantGenre(stats), echoRebelType)}
@@ -1782,7 +1787,17 @@ export default function App() {
           onBgmVolumeChange={changeBgmVolume}
           onSanctuaryBgmChoiceChange={setSanctuaryBgmChoice}
           onReducedChange={(value) => changeMotionPreference(value ? 'reduced' : 'full')}
+          onOpenHomeGuide={openHomeGuide}
           onClose={closeSettings}
+        />
+      )}
+      {homeGuide && !openingVisible && (
+        <HomeScreenGuide
+          phone={homeGuide}
+          companion={companionArt({ ...shownEcho, dragonCompanion: offTimePreviewFirst || dragonCompanion, vitality: financialEchoActive ? financialEchoVitality : dragonVitality })?.src ?? null}
+          reduced={reduced}
+          opener={homeGuideOpener}
+          onClose={closeHomeGuide}
         />
       )}
       {showOverallManagement && isAdmin() && (

@@ -61,7 +61,9 @@ export async function shouldAskForNotifications(): Promise<boolean> {
   if (support === 'ios-needs-home-screen') return !prompt
   if (Notification.permission === 'denied') return false
   if (Notification.permission === 'granted' && await currentSubscription()) return false
-  const due = !prompt || (prompt.answer !== 'accepted' && prompt.asks < PROMPT_MAX_ASKS && Date.now() - prompt.at > PROMPT_RETRY_DAYS * DAY)
+  // Android では、ホーム画面に追加すると、許可も送り先もまっさらに戻ることがある。オンにしていた人には、もう一度お願いする
+  const lost = prompt?.answer === 'accepted' && Notification.permission === 'default'
+  const due = !prompt || lost || (prompt.answer !== 'accepted' && prompt.asks < PROMPT_MAX_ASKS && Date.now() - prompt.at > PROMPT_RETRY_DAYS * DAY)
   if (!due) return false
   // 通知の窓口がまだ用意されていない公開先（本番の切り替え前など）では、お願いを出さない
   try {

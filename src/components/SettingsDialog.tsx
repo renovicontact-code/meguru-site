@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { LogOut, Music, Settings2, Sparkles, UserRound, Users, Volume2, VolumeX, X } from 'lucide-react'
+import { LogOut, Music, Play, Settings2, Smartphone, Sparkles, UserRound, Users, Volume2, VolumeX, X } from 'lucide-react'
+import { fetchHomeFilm } from 'virtual:home-film'
 import type { SalonProfile } from '../lib/salon-profile'
 import { SALON_DISPLAY_NAME_MAX_LENGTH } from '../lib/salon-profile'
 import { useEchoText } from '../lib/echo-name'
 import { ECHO_APPEARANCES, ECHO_NAME_MAX_LENGTH, echoAppearance, financialEchoVitalityState } from '../lib/echo'
 import type { EchoAppearanceOptions, EchoAvatar, EchoStage } from '../lib/echo'
 import type { GenreId } from '../lib/data'
+import { homeScreenDevice, openedFromIcon } from '../lib/home-screen'
+import type { Phone } from '../lib/home-screen'
 import { salonAvatarSrc } from '../lib/salon-profile'
 import SalonAvatarPicker from './SalonAvatarPicker'
 import SalonProfileSettings from './SalonProfileSettings'
@@ -38,6 +41,7 @@ type SettingsDialogProps = {
   onBgmVolumeChange: (volume: number) => void
   onSanctuaryBgmChoiceChange: (choice: SanctuaryBgmChoice) => void
   onReducedChange: (reduced: boolean) => void
+  onOpenHomeGuide: (phone: Phone, button: HTMLElement) => void
   onClose: () => void
 }
 
@@ -49,6 +53,8 @@ const SANCTUARY_BGM_OPTIONS: Array<{ id: SanctuaryBgmChoice; title: string; note
   ...SANCTUARY_BGM_TRACKS.map((track) => ({ id: track.id, title: track.title, note: 'この曲をくり返す' })),
 ]
 
+const HOME_GUIDES: Record<Phone, string> = { iphone: 'iPhoneのやり方', android: 'Androidのやり方' }
+
 const FINANCIAL_VITALITY_PRESETS = [
   { value: 100, label: '通常' },
   { value: 60, label: 'しょんぼり' },
@@ -56,7 +62,7 @@ const FINANCIAL_VITALITY_PRESETS = [
   { value: 10, label: 'うずくまり' },
 ]
 
-export default function SettingsDialog({ soundOn, reduced, bgmVolume, sanctuaryBgmChoice, sanctuaryBgmPlaying, financialVitality, customName, defaultName, canRename, salonProfile, echoAvatar, echoLook, onSalonProfileChange, onRename, onFinancialVitalityCommit, onSoundChange, onBgmVolumeChange, onSanctuaryBgmChoiceChange, onReducedChange, onClose }: SettingsDialogProps) {
+export default function SettingsDialog({ soundOn, reduced, bgmVolume, sanctuaryBgmChoice, sanctuaryBgmPlaying, financialVitality, customName, defaultName, canRename, salonProfile, echoAvatar, echoLook, onSalonProfileChange, onRename, onFinancialVitalityCommit, onSoundChange, onBgmVolumeChange, onSanctuaryBgmChoiceChange, onReducedChange, onOpenHomeGuide, onClose }: SettingsDialogProps) {
   const echoText = useEchoText()
   const [draftVitality, setDraftVitality] = useState(financialVitality)
   const [vitalityInput, setVitalityInput] = useState(String(financialVitality))
@@ -69,6 +75,9 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, sanctuaryB
   const member = accountsEnabled() ? currentMember() : null
   // 生命力を手で変える確認用の操作は、管理者だけ（会員の記録はサーバーに保存され、管理者が見るため）
   const canTestVitality = isAdmin()
+  // ホーム画面に追加する方法は、いま使っている端末のものを先に出す。動画は、押したらすぐ始まるように、先に取ってきておく
+  const [phone] = useState(() => homeScreenDevice().phone)
+  useEffect(() => { fetchHomeFilm().catch(() => {}) }, [])
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   const signOut = () => {
@@ -153,6 +162,21 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, sanctuaryB
                 <p className="settings-admin-note">学びの記録はアカウントに保存され、ほかの端末でログインしても続きから使えます。</p>
               </section>
             )}
+
+            <section className="settings-admin-section" aria-labelledby="settings-home-screen-title">
+              <div className="settings-preference-row">
+                <div className="settings-preference-icon" aria-hidden="true"><Smartphone size={20} /></div>
+                <div className="settings-preference-copy" style={{ gridColumn: '2 / -1' }}>
+                  <strong id="settings-home-screen-title">ホーム画面に追加</strong>
+                  <span>{openedFromIcon() ? 'いまは、ホーム画面の「めぐる」からひらいています' : <>アイコンを置くと、1回押すだけでひらけます。<br />やり方を、短い動画で見られます</>}</span>
+                </div>
+              </div>
+              <div className="overall-management-book-actions" style={{ marginTop: 12 }}>
+                {(phone === 'android' ? ['android', 'iphone'] as const : ['iphone', 'android'] as const).map((id) => (
+                  <button key={id} type="button" className={`overall-management-book-open${id === phone ? ' is-create' : ''}`} onClick={(event) => onOpenHomeGuide(id, event.currentTarget)}><Play size={16} /><span>{HOME_GUIDES[id]}</span></button>
+                ))}
+              </div>
+            </section>
 
             <section className="settings-name-section" aria-labelledby="settings-player-name-title">
               <div className="settings-section-heading">
@@ -319,7 +343,7 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, sanctuaryB
                 ><span /></button>
               </div>
 
-              <NotificationSettings />
+              <NotificationSettings onOpenHomeGuide={onOpenHomeGuide} />
             </section>
 
             {canTestVitality && <section

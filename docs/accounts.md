@@ -294,7 +294,7 @@ npx wrangler dev --env test --port 8799 --local --var ADMIN_SETUP_CODE:（確認
 ## 9. 注意点
 
 - **ドメインごとに別のアカウント**です。テスト環境と本番では、登録も記録も別々です。
-- iPhone で「ホーム画面に追加」したアプリは、Safari とは別にログインが必要です。
-- LINE などのアプリ内ブラウザでもログインできます。
+- iPhone で「ホーム画面に追加」したアイコンと Safari は、別々の入れものです。追加したときに Safari のログインが写りますが（iOS 17.2 から）、写らないこともあり、そのときは、はじめの 1 回だけログインが必要です（[home-screen-guide.md](home-screen-guide.md)）。
+- LINE などのアプリ内ブラウザでもログインできます。ただし、ホーム画面への追加は、Safari か Chrome で開きなおしてからになります。
 - Vimeo の動画そのものは Vimeo 側で配信しています。Vimeo のリンクを知っている人が再生できるかどうかは、Vimeo の埋め込み設定（埋め込みを許可するドメインの指定など）で決まります。
 - 以前試作したパスキーでのログインは使っていません（記録：[member-login.md](member-login.md)）。

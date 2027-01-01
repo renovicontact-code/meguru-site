@@ -1,0 +1,209 @@
+/* 「ホーム画面に追加する方法」の画面（HomeScreenGuide.tsx）。色は src/home-guide/colors.ts と同じ */
+.home-guide {
+  --paper: #e8e1cf;
+  --paper-clear: rgb(232 225 207 / 0);
+  --tile: #fdfbf4;
+  --ink: #14233a;
+  --soft: #5f594b; /* 紙の上の、ひかえめな文字と印 */
+  --quiet: #566071; /* 白い印をのせる、ひかえめなボタンの地 */
+  --gold: #c89d53;
+  --side: 16px; /* 画面のはしから、字幕まで */
+  --say: 21px;
+  --note: 14px;
+  --number: 38px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  position: fixed;
+  z-index: 500; /* 設定（450）・通知のお願い（470）・作業用画面（480）より上 */
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template: 'top' auto 'stage' minmax(0, 1fr) 'foot' auto / minmax(0, 1fr);
+  background: var(--paper);
+  color: var(--ink);
+  outline: none;
+  touch-action: pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  animation: home-guide-in .22s ease-out both;
+}
+@keyframes home-guide-in { from { opacity: 0; } }
+/* ひらききったら、うしろの画面は描かせない。すりガラスの窓の下で庭が動くたびに全部が描きなおされて、動画がなめらかに動かなくなる */
+body:has(> .home-guide) > :not(.home-guide) { visibility: hidden; transition: visibility 0s .25s; }
+
+:where(.home-guide) button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.3; }
+.home-guide button:focus-visible { outline: 3px solid #8a5f1c; outline-offset: 2px; }
+:where(.home-guide) svg { display: block; width: 24px; height: 24px; }
+
+.home-guide-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.home-guide-stage { grid-area: stage; display: grid; place-items: center; min-height: 0; }
+.home-guide-wait { position: relative; margin: 0; color: var(--soft); font-size: 15px; animation: home-guide-in .3s .6s both; }
+
+/* ── 上の段 ── */
+.home-guide-top { grid-area: top; position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; padding: calc(var(--safe-top) + var(--top-hint, 0px) + 10px) 10px 0; }
+.home-guide-close,
+.home-guide-other,
+.home-guide-phones { flex: none; height: 44px; border-radius: 14px; }
+.home-guide-close { display: grid; place-items: center; width: 44px; margin-right: auto; background: var(--quiet); color: #fff; }
+.home-guide-other { padding: 0 10px; background: var(--tile); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.home-guide-phones { display: flex; background: #d3ccb7; }
+.home-guide-phones button { position: relative; isolation: isolate; padding: 0 14px; color: #4a4639; font-size: 13px; font-weight: 600; }
+.home-guide-phones [aria-pressed='true'] { color: var(--ink); }
+.home-guide-phones [aria-pressed='true']::before { content: ''; position: absolute; z-index: -1; inset: 3px; border-radius: 11px; background: var(--tile); }
+
+/* ── 字幕と、操作の段 ── */
+.home-guide-foot { grid-area: foot; position: relative; padding: 30px 10px calc(var(--safe-bottom) + var(--bottom-hint, 0px) + 10px); background: linear-gradient(var(--paper-clear), var(--paper) 26px); }
+/* 手順の字幕をみな同じところに重ねて、いちばん長いものの高さをあけておく。手順が変わっても、下のボタンが動かない */
+.home-guide-captions { display: grid; padding: 0 calc(var(--side) - 10px); }
+.home-guide-caption { grid-area: 1 / 1; visibility: hidden; }
+.home-guide-caption.is-now { visibility: visible; }
+.home-guide-caption,
+.home-guide-plain li { display: grid; grid-template-columns: var(--number) minmax(0, 1fr); gap: 0 11px; align-items: start; }
+.home-guide-number {
+  display: grid;
+  place-items: center;
+  width: var(--number);
+  height: var(--number);
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-family: 'Meguru Guide', var(--font-ui);
+  font-size: calc(var(--number) * .54);
+  font-weight: 700;
+  line-height: 1;
+}
+.home-guide-number.is-done { background: #2c6a46; }
+img.home-guide-number { border-radius: 24%; background: none; }
+.home-guide-say,
+.home-guide-note {
+  margin: 0;
+  font-family: 'Meguru Guide', var(--font-ui);
+  font-weight: 700;
+  /* 文節の切れ目（、。と、ボタンの札の前後）でだけ折り返す */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.home-guide-say { padding-top: calc((var(--number) - var(--say) * 1.5) / 2); font-size: var(--say); line-height: 1.5; }
+.home-guide-note { margin-top: 3px; color: var(--soft); font-size: var(--note); line-height: 1.55; }
+.home-guide-unit { display: inline-block; }
+.home-guide-press { display: inline-block; margin: 0 .16em; padding: 0 .42em; border-radius: .42em; background: var(--ink); color: #fff; font-weight: 700; line-height: 1.42; white-space: nowrap; }
+.home-guide-press.is-symbol { padding: 0 .36em; vertical-align: bottom; }
+.home-guide-press svg { width: 1.1em; height: 1.42em; }
+.home-guide-note .home-guide-press { background: #d9d1bb; color: var(--ink); }
+
+.home-guide-controls { display: flex; align-items: center; margin-top: 8px; }
+.home-guide-turn,
+.home-guide-play { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; }
+.home-guide-play { width: 52px; margin-left: auto; background: var(--quiet); color: #fff; }
+.home-guide-play svg { fill: currentColor; stroke-width: 1; }
+.home-guide-play svg.lucide-rotate-ccw { fill: none; stroke-width: 2.4; }
+.home-guide-play.is-next { width: 64px; font-size: 15px; font-weight: 700; }
+.home-guide button[aria-disabled='true'] { cursor: default; }
+.home-guide-turn[aria-disabled='true'] { opacity: .3; }
+.home-guide-dots { display: flex; min-width: 0; }
+.home-guide-dots button { flex: 0 1 auto; display: grid; place-items: center; width: 34px; min-width: 0; height: 44px; }
+/* 済んだ手順は塗り、いまの手順は長く、これからの手順は輪 */
+.home-guide-dots i { width: 10px; height: 10px; border: 2px solid var(--ink); border-radius: 5px; background: var(--ink); transition: width .2s ease-out; }
+.home-guide-dots [aria-current] i { width: 22px; }
+.home-guide-dots [aria-current] ~ button i { border-color: var(--soft); background: none; }
+
+/* ── 文章だけの画面（動画が届かないとき・アプリの中・ボタンがちがうとき） ── */
+.home-guide-sheet { grid-area: 2 / 1 / -1 / -1; display: grid; grid-template-rows: minmax(0, max-content) auto; align-content: center; min-height: 0; padding: 14px var(--side) calc(var(--safe-bottom) + 12px); }
+/* ふつうは、どの画面にもおさまる。文字を大きくしているときなどに、おさまらなければ、ここだけが上下に動く */
+.home-guide-plain { --say: 18px; --note: 13px; --number: 32px; justify-self: center; width: min(100%, 560px); max-height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: none contain; touch-action: pan-y pinch-zoom; }
+.home-guide-sheet h3 { margin: 0 0 16px; font-family: 'Meguru Guide', var(--font-ui); font-size: 20px; font-weight: 700; line-height: 1.5; text-align: center; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.home-guide-plain ol { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.home-guide-plain > .home-guide-note { text-align: center; }
+.home-guide-plain ol + .home-guide-note { margin-top: 16px; }
+.home-guide-sheet-actions { display: grid; justify-items: center; gap: 8px; padding-top: 26px; text-align: center; }
+.home-guide-sheet-actions p { margin: 0; color: var(--soft); font-size: 13px; line-height: 1.5; }
+.home-guide-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 220px; min-height: 48px; padding: 0 20px; border-radius: 16px; background: var(--tile); font-size: 15px; font-weight: 700; }
+.home-guide-button svg { width: 20px; height: 20px; }
+.home-guide-button.is-main { background: var(--ink); color: #fff; }
+.home-guide-address-text { user-select: all; -webkit-user-select: all; }
+
+/* ── ボタンがちがうとき：バーの形を、ほぼ実物の大きさで ── */
+.home-guide-bars { --bar: 62px; grid-template-rows: auto minmax(0, max-content); align-content: center; }
+.home-guide-bars h3 { margin: 0 12px 12px; }
+.home-guide-bars ul { display: grid; grid-auto-rows: minmax(0, 132px); gap: 12px; justify-self: center; width: min(100%, 460px); min-height: 0; margin: 0; padding: 0; list-style: none; }
+.home-guide-bars li { min-height: 0; }
+.home-guide-bars li > button { position: relative; overflow: hidden; display: flex; flex-direction: column; width: 100%; height: 100%; border: 5px solid #fbf8ee; background: #cbd6b6; }
+.home-guide-bars .is-bottom { justify-content: flex-end; border-top: 0; border-radius: 0 0 30px 30px; }
+.home-guide-bars .is-top { flex-direction: column-reverse; justify-content: flex-end; border-bottom: 0; border-radius: 30px 30px 0 0; }
+.home-guide-bars strong { flex: 1; display: grid; place-items: center; font-size: 14px; }
+.home-guide-bar { display: flex; align-items: center; gap: 8px; height: var(--bar); padding: 0 18px; color: #8f8b7c; }
+.home-guide-bar > span { flex: none; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 24px; background: var(--tile); }
+.home-guide-bar > .is-long { flex: 1; justify-content: space-between; gap: 8px; min-width: 0; padding: 0 12px; }
+.home-guide-address { flex: 1; height: 8px; border-radius: 4px; background: #ddd6c2; }
+.home-guide-target { display: grid; place-items: center; width: 46px; height: 42px; border-radius: 21px; background: var(--ink); color: #fff; }
+.home-guide-bar.is-floating .is-long .home-guide-target { margin-left: -9px; }
+.home-guide-bar.is-tools { justify-content: space-between; background: var(--tile); }
+.home-guide-bar.is-field { padding: 0 10px; background: var(--tile); }
+.home-guide-bar.is-field > .is-long { height: 44px; padding-right: 4px; background: #efeadc; }
+.home-guide-bar.is-row { background: var(--tile); }
+.home-guide-bar.is-row > .is-long { height: 42px; background: #efeadc; }
+.home-guide-bar.is-spread { justify-content: space-between; }
+
+/* ── 終わりに、本物のボタンのほうを指す。場所は、画面の中の本物の並びに合わせる ──
+   ボタンの場所が分かるのは、縦に持ったスマートフォンだけ。終わったときに何も動かないよう、はじめから場所をあけておく */
+.home-guide-real { display: none; }
+@media (max-width: 599px) and (min-height: 600px) {
+  .home-guide.has-real { --bottom-hint: 36px; }
+  .home-guide.has-real.is-at-top { --top-hint: 36px; --bottom-hint: 0px; }
+  .home-guide-real.is-shown { --at: 50%; position: absolute; z-index: 2; inset: auto 0 calc(var(--safe-bottom) + 4px); height: 36px; display: block; margin: 0; pointer-events: none; animation: home-guide-in .3s both, home-guide-real 1.3s ease-in-out infinite alternate; }
+  .home-guide-real span { position: absolute; inset: 0 auto auto clamp(10px, calc(var(--at) - 106px), calc(100% - 222px)); width: 212px; height: 28px; display: grid; place-items: center; border-radius: 14px; background: var(--gold); font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+  .home-guide-real::after { content: ''; position: absolute; top: 25px; left: calc(var(--at) - 9px); border: solid transparent; border-width: 11px 9px 0; border-top-color: var(--gold); }
+  .home-guide-real.is-iphone-lines { --at: 114px; }
+  .home-guide-real.is-iphone-dots { --at: calc(100% - 58px); }
+  .home-guide-real.is-android-bottom { --at: calc(100% - 30px); }
+  .is-at-top .home-guide-real { --at: calc(100% - 26px); inset: calc(var(--safe-top) + 4px) 0 auto; }
+  .is-at-top .home-guide-real span { inset-block: auto 0; }
+  .is-at-top .home-guide-real::after { top: 0; border-width: 0 9px 11px; border-bottom-color: var(--gold); }
+}
+@keyframes home-guide-real { from { translate: 0 -3px; } }
+
+/* ── 横長の画面（横向きのスマートフォン・タブレット・パソコン）：左に動画、右に字幕とボタン ── */
+@media (min-aspect-ratio: 1/1) {
+  .home-guide { --panel: clamp(326px, 44vw, 420px); --gap: 26px; grid-template: 'stage top' auto 'stage foot' minmax(0, 1fr) / minmax(0, 1fr) var(--panel); padding-inline: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px), calc((100vw - 1180px) / 2)); }
+  .home-guide-stage { margin-left: 60px; max-height: 860px; align-self: center; height: 100%; }
+  .home-guide-top { position: static; justify-content: end; }
+  .home-guide-close { position: absolute; z-index: 2; top: calc(var(--safe-top) + 10px); left: max(10px, env(safe-area-inset-left, 0px)); }
+  .home-guide-other,
+  .home-guide-phones { position: relative; z-index: 2; }
+  .home-guide-foot { z-index: 1; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); padding: 0 10px calc(var(--safe-bottom) + 10px) var(--gap); background: none; }
+  .home-guide-captions { align-content: center; padding-left: 0; }
+  .home-guide-bars ul { grid-template-columns: 1fr 1fr; width: min(100%, 860px); }
+  .home-guide-plain { width: min(100%, 860px); }
+  .home-guide-plain ol { grid-auto-flow: column; grid-template: repeat(var(--rows, 3), auto) / auto auto; justify-content: space-evenly; align-content: start; gap: 12px 24px; }
+  .home-guide-sheet-actions { grid-auto-flow: column; justify-content: center; align-items: center; gap: 16px; }
+}
+
+/* ── 小さな画面・大きな画面 ── */
+@media (max-height: 580px), (max-width: 340px) {
+  .home-guide { --say: 19px; --note: 13px; --number: 34px; }
+  .home-guide-sheet { padding-top: 10px; }
+  .home-guide-sheet h3 { margin-bottom: 12px; font-size: 17px; }
+  .home-guide-plain { --say: 16px; --note: 12.5px; --number: 28px; }
+  .home-guide-plain ol { gap: 9px; }
+  .home-guide-sheet-actions { row-gap: 4px; padding-top: 8px; }
+}
+@media (max-height: 520px) and (max-aspect-ratio: 1/1) {
+  .home-guide-plain li .home-guide-note { display: none; }
+  .home-guide-bars { --bar: 52px; }
+  .home-guide-bars h3 { margin-bottom: 8px; line-height: 1.35; }
+  .home-guide-bars ul { gap: 8px; }
+  .home-guide-bar > span { width: 42px; height: 42px; }
+  .home-guide-target { width: 42px; height: 38px; }
+}
+@media (min-width: 760px) and (min-height: 600px) {
+  .home-guide { --panel: clamp(480px, 44vw, 520px); --gap: clamp(30px, 4.6vw, 60px); --side: 40px; --say: 25px; --note: 16px; --number: 46px; }
+  .home-guide-other { font-size: 13.5px; }
+  .home-guide-phones button { padding: 0 20px; font-size: 15px; }
+  .home-guide-plain { --say: 20px; --note: 15px; --number: 36px; }
+  .home-guide-sheet h3 { margin-bottom: 24px; font-size: 26px; }
+}
+@media (min-width: 760px) and (max-aspect-ratio: 1/1) {
+  .home-guide-foot { padding-inline: calc((100vw - 620px) / 2); }
+}
