@@ -83,8 +83,10 @@ export function solidHeight(block: SolidBlock, typeset: Typeset, glyphs: Glyphs)
     case 'mine-head':
       return whole(openHeight(false, themeLines(block.book.title, block.number, typeset, glyphs).length, 1, typeset), line)
     case 'divider':
-    case 'contents-head':
       return line * 2
+    // 一ページに 6 行しか入らないときは、つめて、はじめの題まで同じページに
+    case 'contents-head':
+      return line * (typeset.rows > 6 ? 2 : 1.5)
     case 'chapter':
       return whole(line * 1.5, line)
     case 'entry': {

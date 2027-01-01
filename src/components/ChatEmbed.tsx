@@ -15,6 +15,7 @@ import type { SalonRoomId } from '../lib/salon-chat'
 import { siteUrl } from '../lib/site-root'
 import { playSalonRoomSound } from '../lib/sound'
 import { salonRoomListShown, useSwipeClose } from '../hooks/use-swipe-close'
+import { useZoomMark } from '../hooks/use-still-screen'
 
 const SETTINGS_KEY = 'meguru-echo-prototype-v1'
 
@@ -39,6 +40,7 @@ function post(type: string, extra: Record<string, unknown> = {}) {
 }
 
 export default function ChatEmbed() {
+  useZoomMark()
   const [settings, setSettings] = useState(readSettings)
   const [profile, setProfile] = useState<SalonProfile>(loadSalonProfile)
   const [echoAvatar] = useState(() => readSalonChatSummary()?.echoAvatar ?? { src: siteUrl('meguru/assets/avatars/echo-dragon-wings.webp'), label: 'エコー' })

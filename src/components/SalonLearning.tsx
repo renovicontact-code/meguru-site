@@ -35,6 +35,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { GenreId } from '../lib/data'
 import type { EchoAvatar } from '../lib/echo'
 import type { SalonProfile } from '../lib/salon-profile'
+import { isZoomed } from '../hooks/use-still-screen'
 import { getActiveSalonRole, salonAvatarSrc, salonRoleNameStyle } from '../lib/salon-profile'
 import SalonAvatarPicker from './SalonAvatarPicker'
 import { playSalonRoomSound } from '../lib/sound'
@@ -798,8 +799,8 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
 
   const handleSwipeStart = (event: ReactPointerEvent<HTMLElement>) => {
     if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return
-    // 一覧へ抜けている途中の指は、もうルームのスライドに使わない
-    if (swipeOutTimer.current) return
+    // 一覧へ抜けている途中の指は、もうルームのスライドに使わない。拡大しているあいだの指は、見るところを動かす
+    if (swipeOutTimer.current || isZoomed()) return
     swipeStart.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId }
   }
 
@@ -872,6 +873,8 @@ export default function SalonLearning({ reduced, soundOn, salonProfile, echoAvat
     const element = chatSectionRef.current
     if (!element) return
     const touchStart = (event: TouchEvent) => {
+      // 2本目の指が増えたとき（拡大）と、拡大しているあいだは、スライドにしない
+      if (event.touches.length !== 1 || isZoomed()) { handleSwipeCancel(); return }
       const touch = event.touches[0]
       if (!touch || swipeOutTimer.current) return
       swipeStart.current = { x: touch.clientX, y: touch.clientY, pointerId: touch.identifier }

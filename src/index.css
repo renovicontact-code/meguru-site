@@ -63,14 +63,14 @@
 html {
   background: var(--night);
   scroll-behavior: smooth;
-  /* 画面のはしより先へは、指で引いても動かない（iPhone の、ゴムのように伸びる動きと、引っぱって読みこみなおす動きを出さない） */
-  overscroll-behavior: none;
 }
 
 /* 長い画面は、上下にだけ動く。中身が画面におさまっているあいだ（src/hooks/use-still-screen.ts が is-still を付ける）は、上下にも動かない。
    二本指の拡大はできる。拡大しているあいだと、文字を打っているあいだ（キーボードに、ボタンがかくれることがある）は、指で見るところを動かせる */
 @media (any-pointer: coarse) {
-  html { touch-action: pan-y pinch-zoom; }
+  /* 画面のはしより先へは、指で引いても動かない（iPhone の、ゴムのように伸びる動きと、引っぱって読みこみなおす動きを出さない）。
+     パソコンには書かない（トラックパッドで左右になでて「戻る」が、効かなくなるため） */
+  html { overscroll-behavior: none; touch-action: pan-y pinch-zoom; }
   html.is-still { overflow: hidden; touch-action: pinch-zoom; }
   html.is-zoomed, html.is-writing { touch-action: auto; }
 }

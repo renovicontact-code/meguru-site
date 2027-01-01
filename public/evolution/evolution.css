@@ -15,7 +15,7 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 /* 一画面の演出。指で引いても、画面ごと動かない（はずむ動きと、引っぱって読みこみなおす動きを出さない） */
-html { overscroll-behavior: none; }
+@media (any-pointer: coarse) { html { overscroll-behavior: none; } }
 body.ev {
   margin: 0;
   overflow: hidden;

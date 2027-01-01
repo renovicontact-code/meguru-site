@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
+import { isZoomed } from './use-still-screen'
 
 // 動き始めたとみなす距離と、離したときに閉じる距離（ルームの中で右へスライドして一覧へ戻るときと同じ）
 const START_PX = 10
@@ -110,8 +111,8 @@ export function useSwipeClose({ ref, enabled, reduced, canStart, onSlide, onComm
 
     const touchStart = (event: TouchEvent) => {
       if (closing.current) return
-      // 2本目の指が増えたら（拡大など）、スライドはやめる
-      if (event.touches.length !== 1) { backToPlace(); return }
+      // 2本目の指が増えたとき（拡大など）と、拡大しているあいだは、スライドにしない
+      if (event.touches.length !== 1 || isZoomed()) { backToPlace(); return }
       const touch = event.touches[0]
       start = latest.current.canStart() ? { id: touch.identifier, x: touch.clientX, y: touch.clientY, dragging: false } : null
     }

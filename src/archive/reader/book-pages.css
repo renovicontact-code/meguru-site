@@ -220,6 +220,8 @@
   cursor: pointer;
 }
 .echo-archive-app .book-page .bp-link svg { transition: transform .2s ease-out; }
+/* いちばん小さな電話（縦でも、横にしても）では、ページの外へはみ出さないように、つめる */
+@media (max-width: 349px), (max-height: 500px) and (min-width: 600px) and (max-width: 680px) { .echo-archive-app .book-page .bp-link { gap: 4px; font-size: 13px; letter-spacing: 0; } }
 @media (hover: hover) { .echo-archive-app .book-page .bp-link:hover svg { transform: translateX(3px); } }
 
 /* ---------- わたしの書きこみ ---------- */

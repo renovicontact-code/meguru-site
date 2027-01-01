@@ -314,7 +314,7 @@
   .echo-archive-app.screen-book .exit-button svg { width: 20px; height: 20px; stroke-width: 1.6; }
   .echo-archive-app .br-hint { top: 50%; }
   /* 低いページでは、とじ目の上の余白に */
-  .echo-archive-app .br-back { top: var(--br-over); left: 50%; align-items: flex-start; transform: translateX(-50%); }
+  .echo-archive-app .br-back { top: var(--br-over); left: 50%; align-items: flex-start; transform: translateX(-100%); }
   .echo-archive-app .br-back > span { height: 26px; }
   .echo-archive-app.screen-book .toast { top: 12px; }
 }

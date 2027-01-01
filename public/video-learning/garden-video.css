@@ -1,6 +1,7 @@
 [hidden] { display: none !important; }
 /* 画面のはしより先へは、指で引いても動かない（はずむ動きと、引っぱって読みこみなおす動きを出さない） */
-html { background: #0a141f; overscroll-behavior: none; }
+html { background: #0a141f; }
+@media (any-pointer: coarse) { html { overscroll-behavior: none; } }
 body { min-width: 320px; overflow-x: hidden; }
 
 .video-breadcrumb-band {

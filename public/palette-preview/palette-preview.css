@@ -11,7 +11,8 @@
 }
 * { box-sizing: border-box; }
 /* 画面のはしより先へは、指で引いても動かない */
-html { -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+html { -webkit-text-size-adjust: 100%; }
+@media (any-pointer: coarse) { html { overscroll-behavior: none; } }
 body { margin: 0; color: var(--page-text); background: var(--page); font-family: var(--sans); line-height: 1.7; }
 button { font: inherit; }
 :focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }

@@ -278,7 +278,7 @@
 .echo-archive-app .note-field label { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: #314e46; font-size: 13px; font-weight: 600; }
 .echo-archive-app .note-field label span, .echo-archive-app .reflection-section label span { margin-left: auto; color: #718075; font-size: 10px; font-weight: 400; }
 .echo-archive-app textarea, .echo-archive-app input, .echo-archive-app select { border: 1px solid #b9b29c; border-radius: 3px; color: #273f38; background: rgba(255,253,244,.68); transition: border-color .2s ease, background .2s ease; }
-.echo-archive-app textarea { display: block; width: 100%; resize: vertical; overflow-x: hidden; touch-action: pan-y pinch-zoom; padding: 13px 15px; font-family: var(--font-book); font-size: 14px; line-height: 1.75; }
+.echo-archive-app textarea { display: block; width: 100%; resize: vertical; padding: 13px 15px; font-family: var(--font-book); font-size: 14px; line-height: 1.75; }
 .echo-archive-app textarea::placeholder, .echo-archive-app input::placeholder { color: #7b8276; }
 .echo-archive-app textarea:hover, .echo-archive-app input:hover, .echo-archive-app select:hover { border-color: #748d7c; }
 .echo-archive-app .note-field > small { display: block; margin-top: 8px; color: #69756b; font-size: 10px; }
@@ -798,7 +798,7 @@ html.motion-reduced .echo-archive-app .learning-cloze::before { transition-delay
 .echo-archive-app .manager-cloze-add > div { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
 .echo-archive-app .manager-cloze-add input { min-width: 0; min-height: 46px; padding: 10px 12px; border: 1px solid #bdb49c; color: #263e36; background: #fffdf4; font-family: var(--font-book); font-size: 14px; }
 .echo-archive-app .manager-cloze-add .secondary-button { min-height: 46px; }
-.echo-archive-app .manager-cloze-list { display: grid; gap: 6px; max-height: 230px; margin: 16px 0 0; padding: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: none contain; touch-action: pan-y pinch-zoom; list-style: none; }
+.echo-archive-app .manager-cloze-list { display: grid; gap: 6px; max-height: 230px; margin: 16px 0 0; padding: 0; overflow-x: hidden; overflow-y: auto; touch-action: pan-y pinch-zoom; list-style: none; }
 .echo-archive-app .manager-cloze-list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 9px 8px 9px 10px; border-bottom: 1px solid rgba(94,104,83,.18); background: rgba(255,253,244,.56); }
 .echo-archive-app .manager-cloze-list li > span { display: flex; align-items: flex-start; gap: 8px; min-width: 0; color: #334b42; font-family: var(--font-book); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
 .echo-archive-app .manager-cloze-list li > span > b { flex: 0 0 auto; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; color: #fff8e8; background: #4c6c5f; font-family: var(--font-ui); font-size: 9px; }

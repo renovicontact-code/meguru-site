@@ -16,9 +16,9 @@
   height: 0;
   font-family: inherit;
   -webkit-tap-highlight-color: transparent;
-  /* ボタン・通知・小窓のわくから指で引いても、うしろの画面は動かない（小窓の中身は、そのページが決める） */
-  touch-action: pinch-zoom;
 }
+/* 開いているあいだは、ボタンや小窓のわくから指で引いても、うしろの画面は動かない（小窓の中身は、そのページが決める） */
+.meguru-chat-dock.is-open { touch-action: pinch-zoom; }
 .meguru-chat-dock[hidden] { display: none; }
 
 /* ---- 丸いボタン ---- */

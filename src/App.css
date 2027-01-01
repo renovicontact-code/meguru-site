@@ -3824,7 +3824,7 @@ html.motion-reduced *::after {
 .tutorial-topbar {
   position: relative;
   z-index: 4;
-  min-height: 76px;
+  height: 76px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -22381,7 +22381,25 @@ textarea {
   touch-action: pan-y pinch-zoom;
 }
 
-/* 長いページ（第2象限リストなど）の上に、自分は動かない窓や場面が出ているあいだは、うしろのページも動かさない */
-@media (any-pointer: coarse) {
+/* 二本指で拡大しているあいだは、枠の中でも、チャットの小窓（is-chat-embed）の中でも、一本の指で見るところを動かせる（横にも、枠のはしから先へも）。
+   上の並びのほかに、ほかの CSS に書いてある、上下に動く枠も、ここに並べる */
+html.is-chat-embed.is-zoomed,
+html.is-zoomed :is(
+  .settings-content, .tutorial-overlay, .scene-playback-menu, .player-name-registration, .birth-choice-view,
+  .dragon-gift, .dragon-gift-growth, .dragon-salon, .discord-channel-nav, .discord-message-scroll, .discord-message-menu,
+  .discord-poll-create-form, .salon-avatar-picker, .admin-dashboard,
+  .book-content-page > h3, .book-reading-fields > h3, .book-page-copy, textarea,
+  .swipe-close-frame, .discord-chat, .salon-mention-suggest, .notify-prompt, .opening-bookplate-layer, .ws-picker-card,
+  .q2-screen, .q2-dialog,
+  .settings-dialog, .story-acquisition, .bt-colophon, .br-sheet, .br-fog > .worn-pages-notice, .manager-cloze-list,
+  .home-guide, .home-guide-plain
+) {
+  touch-action: auto;
+  overscroll-behavior: auto;
+}
+
+/* 長いページ（第2象限リストなど）の上に、自分は動かない窓や場面が出ているあいだは、うしろのページも動かさない。
+   おもにマウスで使う画面では、しない（スクロールバーが消えて、ページが横へずれる） */
+@media (pointer: coarse) {
   html:has(.q2-dialog, .q2-alldone, .teaching-overlay) { overflow: hidden; }
 }

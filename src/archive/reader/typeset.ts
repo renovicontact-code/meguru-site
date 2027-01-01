@@ -62,12 +62,12 @@ type Zone = { inner: number; outer: number; head: number; foot: number; sizes: n
 // 広いページ（パソコン）の本文と、見出し・目次・質問の文字は、整数の大きさだけ：画素のあらい画面では、字の幅が整数にそろえられて、一行の長さが合わなくなるため
 function zoneFor(width: number, height: number, large: boolean): Zone {
   const short = height < 440
-  // とても小さな窓と、横にした電話では、本ぜんたいを小さく。一ページに 8 行（「本文を大きくする」では 7 行）入る、いちばん大きな字で。
+  // とても小さな窓と、横にした電話では、本ぜんたいを小さく。一ページに 7 行（「本文を大きくする」では 6 行）入る、いちばん大きな字で。
   // それでは字が小さすぎるときは、一行へらす
   if (width < 230 || height < 300) {
-    const rows = large ? 7 : 8
+    const rows = large ? 6 : 7
     const fill = (count: number) => (height - 48) / count / LOW_LEADING
-    const size = Math.min(16.5 * Math.min(1, width / 230) + (large ? 1.5 : 0), Math.max(fill(rows), Math.min(large ? 14.5 : 14, fill(rows - 1))))
+    const size = Math.min(17 * Math.min(1, width / 230) + (large ? 2 : 0), Math.max(fill(rows), Math.min(large ? 14.5 : 14, fill(rows - 1))))
     return { inner: 20, outer: 20, head: 24, foot: 24, sizes: [Math.floor(size * 2) / 2] }
   }
   // 「本文を大きくする」：低いページでは、一ページの行が少なくなりすぎない大きさまで

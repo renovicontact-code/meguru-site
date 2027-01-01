@@ -19,8 +19,11 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  /* 一画面の物語。指で引いても、画面ごと動かない（はずむ動きと、引っぱって読みこみなおす動きを出さない） */
-  overscroll-behavior: none;
+}
+
+/* 一画面の物語。指で引いても、画面ごと動かない（はずむ動きと、引っぱって読みこみなおす動きを出さない） */
+@media (any-pointer: coarse) {
+  html, body { overscroll-behavior: none; }
 }
 
 body {

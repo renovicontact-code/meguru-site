@@ -33,7 +33,8 @@
 
 * { box-sizing: border-box; }
 /* 画面のはしより先へは、指で引いても動かない（はずむ動きと、引っぱって読みこみなおす動きを出さない） */
-html { -webkit-text-size-adjust: 100%; background: var(--bg); overscroll-behavior: none; }
+html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+@media (any-pointer: coarse) { html { overscroll-behavior: none; } }
 body.member-page {
   min-width: 320px;
   min-height: 100vh;
@@ -493,8 +494,7 @@ body.member-page.is-admin { background: radial-gradient(ellipse 120% 640px at 50
   max-height: calc(100dvh - 32px);
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: none contain;
-  touch-action: pan-y pinch-zoom;
+  overscroll-behavior: auto contain; /* 横は、二本指で拡大したとき、一本の指で見るところを動かせるように */
   padding: 0;
   border: 1px solid var(--border-strong);
   border-radius: 16px;
@@ -503,7 +503,7 @@ body.member-page.is-admin { background: radial-gradient(ellipse 120% 640px at 50
   box-shadow: 0 30px 70px rgba(0, 0, 0, .55);
 }
 .member-dialog::backdrop { background: rgba(2, 8, 18, .72); }
-@media (any-pointer: coarse) {
+@media (pointer: coarse) {
   /* 確認の画面が開いているあいだ、指で引いても、うしろの画面は動かない */
   body:has(> dialog[open]) { overflow: hidden; }
 }

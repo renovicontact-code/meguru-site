@@ -15,11 +15,10 @@ html, body, .app {
 }
 
 /* 指で引いても、画面ごと動かない。中身が長い枠だけが、その中で上下に動く */
-html { overscroll-behavior: none; }
+@media (any-pointer: coarse) { html { overscroll-behavior: none; } }
 .title-screen, .ending, .title-ending, .story-panel, .book-scene, .chapter-book .book-body, .memory-record {
   overflow-x: hidden;
   overscroll-behavior: none contain;
-  touch-action: pan-y pinch-zoom;
 }
 
 body, .app { background: var(--story-charcoal); }

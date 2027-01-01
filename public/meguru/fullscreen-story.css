@@ -39,7 +39,6 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: none contain;
-  touch-action: pan-y pinch-zoom;
   transform: translateX(-50%);
   background: linear-gradient(90deg, transparent, var(--scene-panel) 5%, var(--scene-panel) 95%, transparent);
   scrollbar-width: thin;
