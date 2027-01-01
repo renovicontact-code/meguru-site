@@ -1,4 +1,4 @@
-// 物語のはじめの、立体の学びの書の動きの数字（src/components/opening-solid.ts が使う）。画面も時計も持たない、計算だけ。
+// 物語のはじめの、立体の学びの書が降りてきて、回る動きの数字（src/components/opening-solid.ts が使う。ひらく・とじる動きは book-swing.ts）。画面も時計も持たない、計算だけ。
 // 長さは、閉じた本の表紙の幅を 1 とする。
 //   turn：上から見た向き（度）。0＝表紙が正面・＋＝背が左に見える・−＝小口が右に見える。数がへる向きが、時計回り（ロゴの矢印と同じ向き）
 //   tilt：前後のかたむき（度）。−＝天（上の面）が見える・＋＝下から見上げる
@@ -42,10 +42,10 @@ export function turned([x, y, z]: Point, turn: number, tilt: number): Point {
   return [x * c + z * s, y * ca + front * sa, front * ca - y * sa]
 }
 
-/** 本の上の点が、画面のどこに見えるか（本の置き場所から右・上へ）。deep：本の厚み */
-export function project(point: Point, turn: number, tilt: number, deep: number): [right: number, up: number] {
+/** 本の上の点が、画面のどこに見えるか（本の置き場所から右・上へ）。deep：本の厚み・far：目の遠さ */
+export function project(point: Point, turn: number, tilt: number, deep: number, far = FAR): [right: number, up: number] {
   const [x, y, z] = turned(point, turn, tilt)
-  const near = FAR / (FAR - (z - deep / 2))
+  const near = far / (far - (z - deep / 2))
   return [x * near, y * near]
 }
 
@@ -143,7 +143,7 @@ export function glide(from: number, to: number, speed: number, seconds: number):
 /** 時計回りに、少なくとも least 度まわってから home（360 度ごと）に着く角度 */
 export const clockwise = (from: number, home: number, least: number) => home + 360 * Math.floor((from - least - home) / 360)
 
-/* ---------- 正面へ向きなおる ---------- */
+/* ---------- ひらく前に、正面へ向きなおる ---------- */
 
 /** 向きなおるとちゅうの姿（p：0〜1 の進み）。flat：厚みの消えぐあい・y：絵の表紙の場所からの下がり（画面の px） */
 export type Way = (p: number) => { turn: number; tilt: number; flat: number; scale: number; y: number }
@@ -153,28 +153,31 @@ export const dodge = (p: number) => Math.sin((Math.PI / 2) * span(0, 0.2, p)) * 
 
 /** 横を向いた本は、手前のかどが下へ張り出す。その道すじを先まで見て、テロップにかからないように、どれだけ縮めて（shrink）、持ち上げればよいか（lift：画面の px）。middle：絵の表紙のまん中の高さ */
 export function clearing(way: Way, room: Room, middle: number, deep: number): { shrink: number; lift: number } {
-  // 持ち上げおえて、下りきるまえまでを見る（着くころの本は、もう絵の表紙と同じ場所にある）
-  const steps = Array.from({ length: 37 }, (_, i) => {
-    const p = (i + 1) / 40
+  const at = (p: number) => {
     const { turn, tilt, flat, scale, y } = way(p)
     const { up, down } = outline(turn, tilt, deep * (1 - flat), 1 - span(0, 0.6, flat))
     return { much: dodge(p), size: scale * room.unit, y, up, down }
-  })
-  const shrink = clamp(Math.max(...steps.map(({ much, size, up, down }) => (1 - (room.foot - room.top) / (up + down) / size) / much)), 0, 0.15)
-  const lift = Math.max(...steps.map(({ much, size, y, down }) => (middle + y + down * size * (1 - shrink * much) - room.foot) / much))
+  }
+  // 着いた本は、しおりの先がテロップのきわまで届く。そこまでは、下がってよい
+  const end = at(1)
+  const foot = Math.max(room.foot, middle + end.y + end.down * end.size)
+  // 持ち上げおえて、下りきるまえまでを見る（着くころの本は、もう置き場所にある）
+  const steps = Array.from({ length: 37 }, (_, i) => at((i + 1) / 40))
+  const shrink = clamp(Math.max(...steps.map(({ much, size, up, down }) => (1 - (foot - room.top) / (up + down) / size) / much)), 0, 0.15)
+  const lift = Math.max(...steps.map(({ much, size, y, down }) => (middle + y + down * size * (1 - shrink * much) - foot) / much))
   return { shrink, lift: clamp(lift, 0, 0.2 * room.unit) }
 }
 
-/** 絵の表紙へ重ねて渡す秒と、そこから封がとけるまでの秒（物語の 5.80→5.85） */
-export const HAND_OVER = 0.12
+/** 正面に着いてから、封がとけるまでの秒（物語の 5.80→5.85） */
 const TO_SEAL = 0.05
+/** 向きなおるのにかける、いちばん短い秒 */
+const LEAST = 1.02
 // 曲は 80 BPM。拍は 0.75 秒ごとで、はじめの拍は曲の時計の 0.015 秒
 const BEAT = 0.75
 const BEAT_AT = 0.015
 
-/** さいごのタップから正面に着くまでの秒（0.9〜1.65）。封がちょうど拍でとけるように選ぶ。music：耳に聞こえている曲の時刻（曲がなければ null） */
+/** さいごのタップから正面に着くまでの秒（1.02〜1.77）。封がちょうど拍でとけるように選ぶ。music：耳に聞こえている曲の時刻（曲がなければ null） */
 export function landingSeconds(music: number | null): number {
-  if (music === null) return 1.15
-  const lead = HAND_OVER + TO_SEAL
-  return Math.ceil((music + 0.9 + lead - BEAT_AT) / BEAT) * BEAT + BEAT_AT - lead - music
+  if (music === null) return 1.27
+  return Math.ceil((music + LEAST + TO_SEAL - BEAT_AT) / BEAT) * BEAT + BEAT_AT - TO_SEAL - music
 }

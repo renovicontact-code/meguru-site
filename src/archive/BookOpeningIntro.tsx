@@ -3,6 +3,7 @@ import { useWornPages } from './wornPages'
 import { useEchoBook } from '@/lib/echo-book'
 import { joinedOn } from '@/lib/account'
 import { LearningBookOpening } from '@/components/OpeningStorybook'
+import type { SolidOpening } from '@/components/OpeningStorybook'
 import { OPENING_BOOK_ART, OPENING_BOOK_WORN_ART, OPENING_PAGE_SHAPE, OPENING_RAYS, chosenOpeningBookArt } from '@/lib/opening-assets'
 import { loadSalonProfile } from '@/lib/salon-profile'
 import type { CompanionArt } from '@/lib/companion-art'
@@ -32,7 +33,8 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
 
 // 学びのページ コレクションを開くときの演出。
 // はじめに、いまの相棒がいまの生命力の姿であらわれ、光って本に変わる（EchoToBook.tsx）。変わった本は、手に取って回せる立体の学びの書（BookTurntable.tsx。裏表紙からは奥付が読める）。
-// 本をひらくと、立体の本が正面へ向きなおって閉じた本に重なり、そのまま、学びの書が開く演出へ続く（封がとける → 表紙がひらく → ページがぱらぱらめくれる）。
+// 本をひらくと、立体の本が正面へ向きなおって、そのまま、同じ本がひらく（封がとける → 表紙がひらく → ページがぱらぱらめくれる）。
+// 立体の本が、ひらいた本の絵にぴったり重なったら、絵のほうへ渡して片づける。立体のままひらけないとき（onFlat）は、絵の本の演出でひらく。
 // ひらいた本は、そのまま手もとに近づいて、読む本になる（OpeningStorybook.tsx の LearningBookOpening から reader/bookArrival.ts へ）。まだページがなければ、薄れて一覧へ。
 // 本は、いまの学びの書：最初のドラゴンの本か、シーン8で選んだエコーの本の姿（12 冊）。生命力が 51％を切っているあいだは、古びた本。
 // 静止設定：本はゆれず、表紙も回さず、フェードして読む本へ。どちらもスキップ・Esc で飛ばせる。
@@ -51,9 +53,12 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
     return level ? { ...base, cover: hurt('cover'), open: hurt('open'), inside: hurt('inside') } : base
   }, [book.id, worn, level])
   const author = useMemo(() => loadSalonProfile().displayName, [])
-  // waiting：立体の本を手に取っている・open：開く演出へ渡した・missing：絵が読めなかった
+  // waiting：立体の本を手に取っている・open：ひらいている・missing：絵が読めなかった
   const [table, setTable] = useState<'waiting' | 'open' | 'missing'>('waiting')
-  // 渡したあと、絵が重なってから立体の本を片づける
+  // 絵の本でひらくか（立体のままではひらけないとき）・正面に着いて、ひらくのを待っている立体の本
+  const [flat, setFlat] = useState(reduced)
+  const [solidOpening, setSolidOpening] = useState<SolidOpening | null>(null)
+  // 絵の本へ渡したあと、絵が重なってから立体の本を片づける
   const [held, setHeld] = useState(true)
   const [leaving, setLeaving] = useState(false)
   const timerRef = useRef(0)
@@ -63,7 +68,8 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
   const onWipe = useCallback((speed: number | null) => { if (soundOn || speed === null) playDustWipe(speed, soundVolume) }, [soundOn, soundVolume])
   const onTransform = useCallback((part: 'gather' | 'become') => { if (soundOn) playEchoToBook(part, worn, soundVolume) }, [soundOn, soundVolume, worn])
   const solid = useMemo(() => solidArt(book.id, level), [book.id, level])
-  const landing = useCallback(() => document.querySelector('.opening-storybook.is-learning .opening-cover-ground')?.getBoundingClientRect() ?? null, [])
+  const opened = useMemo(() => (reduced ? undefined : { open: art.open, inside: art.inside }), [art, reduced])
+  const landing = useCallback(() => document.querySelector('.opening-storybook.is-learning .opening-book-wrap')?.getBoundingClientRect() ?? null, [])
   // 開く演出の絵も、1 回だけ読んで手もとに置く。そろうまでは、立体の本が正面を向いたまま待つ（ひらいた瞬間に、表紙や紙が消えないように）
   const [pictures, setPictures] = useState<{ cover: string; open: string; inside: string; shape: string } | null>(null)
   const [rays, setRays] = useState<string>()
@@ -92,9 +98,9 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
   const [late, setLate] = useState(false)
   const lateRef = useRef(0)
   useEffect(() => () => window.clearTimeout(lateRef.current), [])
-  const onLanded = useCallback(() => {
+  const onLanded = useCallback((ready: () => Promise<SolidOpening | null>) => {
     const landedAt = performance.now()
-    const start = (complete: boolean) => {
+    const start = (complete: boolean, book: SolidOpening | null = null) => {
       if (openRef.current || goneRef.current) return
       openRef.current = true
       window.clearTimeout(timerRef.current)
@@ -105,22 +111,36 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
         return
       }
       setTable('open')
+      if (book) {
+        setSolidOpening(book)
+        return
+      }
+      setFlat(true)
       timerRef.current = window.setTimeout(() => setHeld(false), 130)
     }
     timerRef.current = window.setTimeout(() => start(false), OPEN_WAIT)
     lateRef.current = window.setTimeout(() => setLate(true), LATE)
     // 前に読めなかったときは、もう一度たのむ
-    void picturesRef.current.then((complete) => complete || readPictures()).then((complete) => {
-      if (complete && performance.now() - landedAt > 50) window.setTimeout(() => start(true), FRESH)
-      else start(complete)
+    void picturesRef.current.then((complete) => complete || readPictures()).then(async (complete) => {
+      const book = complete ? await ready() : null
+      if (complete && !book && performance.now() - landedAt > 50) window.setTimeout(() => start(true), FRESH)
+      else start(complete, book)
     })
   }, [onMissing, readPictures])
+  // 立体のままひらけない：絵の本でひらく。ひらいているとちゅうなら、絵の本が、その時刻の姿から続ける
+  const onFlat = useCallback(() => {
+    setFlat(true)
+    if (openRef.current) setHeld(false)
+  }, [])
+  const onPainted = useCallback(() => setHeld(false), [])
   return (
     <>
       <LearningBookOpening
         art={openArt}
         reduced={reduced}
         table={table}
+        solid={flat || reduced ? undefined : solidOpening}
+        onPainted={onPainted}
         onReveal={() => { setLeaving(true); onReveal() }}
         onDone={onDone}
         onSkipButton={onSkipButton}
@@ -140,11 +160,13 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
           joined={joinedOn()}
           bookName={book.chosen ? book.name : null}
           landing={landing}
+          opened={opened}
           dust={dust}
           onSound={onSound}
           onWipe={onWipe}
           onTended={onTended}
           onLanded={onLanded}
+          onFlat={onFlat}
           onMissing={onMissing}
           late={late}
           leaving={leaving}

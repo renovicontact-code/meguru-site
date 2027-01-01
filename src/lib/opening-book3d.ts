@@ -1,16 +1,23 @@
-// 物語のはじめに降ってくる、立体の学びの書（src/archive/book3d）を用意して、1 冊だけ持つ。動かすのは src/components/opening-solid.ts。
+// 物語のはじめに降ってきてひらく、立体の学びの書（src/archive/book3d）を用意して、1 冊だけ持つ。動かすのは src/components/opening-solid.ts。
 // 入口の画面で、物語のはじめに要る絵・曲・声を読みおえてから読みはじめ、少しずつ順番をゆずりながら組み立てる（ボタンも曲も、いままでより遅れないように）。
-// 間に合わなければ、いままでの絵の本が降りて、テロップで待っているあいだに入れかわる。
+// とじた姿ができたら、すぐに渡す。ひらくのに要る絵は、そのあとで足す（本が降りてくるのを、遅らせないように）。
+// 間に合わなければ、絵の本が降りて、テロップで待っているあいだに入れかわる。ひらきおえたら手ばなし、
+// 物語のおわりにもういちど用意して（remakeOpeningBook）、とじる本にする（src/components/opening-solid-close.ts）。
 // 描く部品（GPU）のない端末・「動きを減らす」・データを節約する設定では、何も読まず、さいごまで絵の本のまま。
 import { fetchSolidBook, loadSolidBook } from 'virtual:solid-book'
 import type { SolidBook } from '@/archive/book3d'
 import { leaveContext, solidContext } from '@/archive/book3d/gpu'
-import { OPENING_BOOK_COVER, OPENING_SOLID_ART } from '@/lib/opening-assets'
+import { OPENING_BOOK_COVER, OPENING_BOOK_INSIDE, OPENING_BOOK_OPEN, OPENING_SOLID_ART } from '@/lib/opening-assets'
 import { siteUrl } from '@/lib/site-root'
 
-export type OpeningBook = { book: SolidBook; canvas: HTMLCanvasElement }
+export type OpeningBook = {
+  book: SolidBook
+  canvas: HTMLCanvasElement
+  /** 立体のままひらけるか（はじめの本は、とじた姿の少しあとから） */
+  opens: boolean
+}
 
-// run：入口の画面・gentle：まっ暗になっていくあいだと、物語が待っているあいだ（1 コマに 1 区切り）・hurry：まっ暗なあいだ・still：止めておく（明けていくあいだと、本が降りてくるあいだ）
+// run：入口の画面・gentle：まっ暗になっていくあいだと、物語が待っているあいだ・名前を書くあいだ（1 コマに 1 区切り）・hurry：まっ暗なあいだ・still：止めておく（明けていくあいだと、本が降りてくるあいだ）
 export type OpeningBookPace = 'run' | 'hurry' | 'gentle' | 'still'
 // 続けて働いてよい長さ（ミリ秒）。まっ暗なあいだは動くものがないので、長めに働いて早く終える
 const SLICE = { run: 8, hurry: 40, gentle: 8, still: 0 }
@@ -31,6 +38,8 @@ let dark = 0
 let parked: (() => void) | null = null
 let gone: (() => void) | null = null
 let stopFetching: (() => void) | null = null
+// 描くのが間に合わない端末だった。物語のおわりには、もう作らない
+let refused = false
 
 // 絵もプログラムも届いてから、組み立てにかかった時間（ミリ秒。止めていたあいだは数えない）。from：いま数えているなら、数えはじめた時刻
 const clock = { sum: 0, from: null as number | null }
@@ -39,6 +48,7 @@ const spent = () => clock.sum + (clock.from === null ? 0 : performance.now() - c
 const share = { first: null as number | null, left: 1, at: 0 }
 
 const still = () => document.documentElement.classList.contains('motion-reduced')
+const saver = () => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
 
 const nextTask = (go: () => void) => {
   const { port1, port2 } = new MessageChannel()
@@ -76,7 +86,8 @@ function remaining(): number {
   return Math.max((share.at * share.left) / (share.first - share.left) - since, since / 2)
 }
 
-async function make(ready: Promise<unknown>, mine: number, arrived: () => void): Promise<void> {
+/** first：はじめの本。ページのあいだから光がもれる。とじた姿ができたら果たされ、ひらいた本の絵は、そのあとで足す */
+async function make(ready: Promise<unknown>, mine: number, first: boolean, arrived: () => void): Promise<void> {
   // 待っているあいだに、いらなくなったり、「動きを減らす」に変えられたりする
   const needed = () => { if (mine !== round || still()) throw new Error('not needed') }
   // 動いている絵（フェード・本が降りるあいだ）を、大きな仕事で止めない
@@ -104,6 +115,9 @@ async function make(ready: Promise<unknown>, mine: number, arrived: () => void):
     const program = fetchSolidBook()
     const art = {
       cover: load(OPENING_BOOK_COVER),
+      // ひらいた本の絵も、表紙と同じく、絵の本のためにもう読んである
+      open: load(OPENING_BOOK_OPEN),
+      inside: load(OPENING_BOOK_INSIDE),
       back: load(OPENING_SOLID_ART.back),
       frontRelief: load(OPENING_SOLID_ART.frontRelief),
       backRelief: load(OPENING_SOLID_ART.backRelief),
@@ -125,10 +139,11 @@ async function make(ready: Promise<unknown>, mine: number, arrived: () => void):
     const rest = resting(mine)
     await rest(1)
     const large = Math.min(window.innerWidth, window.innerHeight) >= LARGE
+    const { open, inside, ...closed } = art
     const book = await createSolidBook({
-      canvas, ...art, spine,
+      canvas, ...closed, spine, ...(first ? {} : { spread: { open, inside } }),
       // いつか学びを集めきったときの、いっぱいの厚みの本。まだだれのものでもないので、傷みも、資産の色も、奥付もない
-      wear: 0, inks: [], colophon: null, lit: true, fine: large,
+      wear: 0, inks: [], colophon: null, lit: first, fine: large,
       maxRatio: 3, maxPixels: large ? 3.2e6 : 2.2e6, rest,
       onLost: () => {
         if (mine !== round) return
@@ -137,7 +152,10 @@ async function make(ready: Promise<unknown>, mine: number, arrived: () => void):
       },
     })
     if (mine !== round || still()) { book.dispose(); return }
-    made = { book, canvas }
+    const finished = { book, canvas, opens: !first }
+    made = finished
+    // 足せなければ、絵の本がひらく
+    if (first) void book.addSpread({ open, inside }, rest).then(() => { finished.opens = true }, () => undefined)
   } catch {
     // 作れなかった・いらなくなった：絵の本のまま進める
     if (context) leaveContext(context)
@@ -150,10 +168,10 @@ async function make(ready: Promise<unknown>, mine: number, arrived: () => void):
 /** 入口の画面が出たら呼び、離れるときに、返した関数を呼ぶ。ready：物語のはじめに要る絵・曲・声を読みおえた約束（それまでは何も読まない） */
 export function holdOpeningBook(ready: Promise<unknown>): () => void {
   holders += 1
-  const saver = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData
-  if (!making && !saver && !still()) {
+  if (!making && !saver() && !still()) {
+    refused = false
     paceOpeningBook('run')
-    files = new Promise((arrived) => { making = make(ready, round, arrived) })
+    files = new Promise((arrived) => { making = make(ready, round, true, arrived) })
   }
   return () => {
     holders -= 1
@@ -194,6 +212,17 @@ export const openingBookMade = (): Promise<void> | null => making
 
 /** 描くところを失ったとき（画面を離れているあいだに端末が取り上げた、など）に呼ぶ */
 export function onOpeningBookLost(callback: (() => void) | null) { gone = callback }
+
+/** 物語のおわりにとじる本を、もういちど用意する（読むものは、もう端末にある）。1 コマに少しずつ進める。作らないときは false */
+export function remakeOpeningBook(): boolean {
+  if (refused || saver() || still()) return false
+  dropOpeningBook(true)
+  paceOpeningBook('gentle')
+  making = make(Promise.resolve(), round, false, () => undefined)
+  return true
+}
+/** 描くのが間に合わない端末だった：物語のおわりには、もう作らない */
+export function refuseOpeningBook() { refused = true }
 
 /** 本を手ばなす。gently：動いている絵を止めないように、1 コマに少しずつ片づける */
 export function dropOpeningBook(gently = false) {

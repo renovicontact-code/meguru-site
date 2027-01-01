@@ -7,14 +7,17 @@ import { echoPrintings, printedDate } from '@/lib/echo-printings'
 import { ASSET_INK, GENRES } from './data'
 import type { GenreId } from './types'
 import type { BookMove } from './lib/sound'
-import type { SolidBook } from './book3d'
+import type { SolidBook, SolidFrame } from './book3d'
 import EchoToBook from './EchoToBook'
 import { EMBLEM } from './emblem'
 import { dustOnWorn, reachDust, straighten } from './bookDust'
 import type { BookDust, FingerSpot } from './bookDust'
 import { createDustSheet, sheetTouch, spineFilm } from './bookDustSheet'
-import { bookBuild, bookHandling, bookThickness, bookWeight, chase, coast } from './bookHeft'
+import { FULL_THICKNESS, bookBuild, bookHandling, bookThickness, bookWeight, chase, coast } from './bookHeft'
 import { farAway, lookAt, stepNear } from './bookNear'
+import type { SolidOpening } from '@/components/OpeningStorybook'
+import { CENTRED, openingSwing, standIn, swingPose } from '@/lib/book-swing'
+import type { Swing } from '@/lib/book-swing'
 import type { CompanionArt } from '@/lib/companion-art'
 import { holdPicture } from '@/lib/held-picture'
 import './book-turntable.css'
@@ -23,7 +26,9 @@ import './book-turntable.css'
 //   ・指（マウス）で左右に動かすと本が回り、上下に動かすと少しかたむく。はなすと、いきおいのぶんだけ回って止まる。
 //   ・獲得したページの数だけ、本は厚く、重くなる（bookHeft.ts）。薄い冊子は指にぴたりとついてきて、厚い本は少し遅れて、長く回る。
 //   ・2 本の指でひらくと（パソコンではホイールで）、本に目を近づけられる。小口の線は、獲得したページの数とちょうど同じ本数ある。
-//   ・表が見えているときに本をタップ（または「本をひらく」）すると、正面へ向きなおって、これまでの「学びの書がひらく演出」へ渡す。
+//   ・表が見えているときに本をタップ（または「本をひらく」）すると、正面へ向きなおって、この本のまま、ひらく。ひらくあいだの動きは、
+//     開く演出（OpeningStorybook.tsx の LearningBookOpening）の時計で描き（onLanded で渡す SolidOpening）、ひらいた本の絵に重なったら、そちらへ渡す。
+//     立体のままひらけないとき（面を組み立てた本・「動きを減らす」）は、平らな表紙の絵に重なってから、絵の本の演出へ渡す。
 //   ・裏が見えているときは「奥付をひらく」：裏表紙がひらいて、いちばん後ろのページ（奥付）が読める。
 //   ・何日もひらかなかった本の表紙には、うっすらほこりが積もっている（bookDust.ts）。ほこりの上から指を動かすと、本は回らずに、
 //     なぞったところだけほこりが取れる。もうきれいなところをなぞるとき・裏・小口・本の外から動かすときは、いつものように回る
@@ -59,6 +64,24 @@ const easeInOut = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 /
 const radians = (degrees: number) => (degrees * Math.PI) / 180
 /** 指先の大きさ（半径）。ほこりは、この太さで取れる。マウスは、大きめに見える本に合わせて少し太く。指の大きさのわからない端末では、ふつうの指先ほど */
 const fingertip = ({ pointerType, width, height }: { pointerType: string; width: number; height: number }) => (pointerType === 'mouse' ? 26 : pointerType === 'pen' ? 13 : width > 12 ? clamp(Math.max(width, height) / 2, 19, 28) : 22)
+// 正面に着いて、ひらきはじめるときの姿（封がとける、ほんの少し前）
+const START = openingSwing(5.8)
+/** ひらいていく本の姿。薄い冊子ほど、ひらいた表紙が左へ大きく出るので（細い画面では、はみ出す）、横を向いているあいだだけ、そのぶん右へよせる。deep：本の厚み */
+const swung = (t: number, above: number, deep: number): Swing => {
+  const swing = openingSwing(t, above)
+  return { ...swing, x: swing.x + 0.034 * Math.max(0, 1 - deep / FULL_THICKNESS) * (1 - swing.x / CENTRED) * (swing.turn / -18) }
+}
+// 絵の本の演出へ渡すときの姿：元の表紙の絵に、ぴったり重なる
+const FLAT = { tilt: 0, flat: 1, seep: 0 }
+/** ひらく本の置き場所。wide：ひらいた本の箱の幅・above：箱の上の、あいている長さ（箱の幅を 1 として） */
+type Stand = { frame: SolidFrame; wide: number; above: number }
+/** 置き場所 a から b へ、k（0〜1）だけ進んだところ */
+const midway = (a: SolidFrame, b: SolidFrame, k: number): SolidFrame => {
+  const at = (key: 'width' | 'height' | 'x' | 'y') => a[key] + (b[key] - a[key]) * k
+  return { ...b, width: at('width'), height: at('height'), x: at('x'), y: at('y') }
+}
+/** 置き場所 a での姿勢を、見えかたを変えずに、置き場所 b での姿勢に言いかえる */
+const restated = <T extends { x: number; y: number; scale: number }>(pose: T, a: SolidFrame, b: SolidFrame): T => ({ ...pose, x: pose.x + a.x - b.x, y: pose.y + a.y - b.y, scale: (pose.scale * a.width) / b.width })
 /** 2 本の指の、あいだの長さと、まん中 */
 const spread = ([a, b]: Finger[]) => ({ gap: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 
@@ -90,8 +113,8 @@ function edgeInk(pages: AssetPages, direction: string): string {
   return `linear-gradient(${direction}, ${stops.join(', ')})`
 }
 
-// flat：開く演出へ渡すとき、立体の本を、元の表紙の絵へ重ねていく（0＝立体・1＝絵のまま）
-type Pose = { turn: number; tilt: number; open: number; x: number; y: number; scale: number; flat: number }
+// flat：絵の本の演出へ渡すとき、立体の本を、元の表紙の絵へ重ねていく（0＝立体・1＝絵のまま）・seep：立体のままひらくとき、ページのあいだからもれはじめる光
+type Pose = { turn: number; tilt: number; open: number; x: number; y: number; scale: number; flat: number; seep: number }
 const NOT_ZOOMED = { x: 0, y: 0, scale: 0 }
 type Tween = { from: Pose; to: Pose; at: number; ms: number; ease: (p: number) => number; done?: () => void }
 type Drag = { id: number; x: number; y: number; turn: number; tilt: number; /** 指が、本をどの向きにしたいか */ goal: { turn: number; tilt: number }; moved: boolean; samples: { x: number; at: number }[]; /** ほこりの上に置いた指 */ wipe?: Wipe }
@@ -103,7 +126,7 @@ type Wipe = FingerSpot & { path: FingerSpot[]; on: boolean; finger: number; clea
 type Size = { width: number; height: number; x: number; y: number; lead: number }
 type Finger = { id: number; x: number; y: number }
 
-const IDLE: Pose = { turn: FRONT_REST, tilt: TILT_REST, open: 0, x: 0, y: 0, scale: 1, flat: 0 }
+const IDLE: Pose = { turn: FRONT_REST, tilt: TILT_REST, open: 0, x: 0, y: 0, scale: 1, flat: 0, seep: 0 }
 // 相棒が変わった本の、はじめの向き。ここから、表紙を見せながら手に取った向きへ回る
 const BORN = { turn: 24, tilt: -6 }
 const GLOW_MS = 1500           // 光の本に、表紙の色がもどるまで
@@ -190,8 +213,10 @@ type BookTurntableProps = {
   joined: string | null
   /** 選んだ本の姿の名前（最初の竜の本では null） */
   bookName: string | null
-  /** 開く演出の、閉じた本の位置（ここへぴったり重なってから渡す） */
+  /** 開く演出の、ひらいた本の箱の場所（その中の、閉じた本のところへ向かう） */
   landing: () => DOMRect | null
+  /** ひらいた本の絵と、見返しの絵。立体のままひらく用意に使う（なければ、いつも絵の本でひらく） */
+  opened?: { open: string; inside: string }
   /** 表紙に積もったほこりの量（0〜1。bookDust.ts の dustAmount）。0 なら、きれいな本 */
   dust?: number
   /** weight：本の重さ（bookHeft.ts）。重いほど、低くてふくよかな音にする。force：いきおいよく回したとき・ほこりが飛ぶときの強さ（0〜1） */
@@ -200,8 +225,10 @@ type BookTurntableProps = {
   onWipe?: (speed: number | null) => void
   /** 表紙のほこりを、あらかたぬぐったとき（1 度だけ） */
   onTended?: () => void
-  /** 正面へ向きなおって、閉じた本に重なったとき */
-  onLanded: () => void
+  /** 正面へ向きなおったとき。ready：開く演出の絵がそろったら呼ぶ。立体のままひらけるなら、用意ができしだい、その本を返す。ひらけなければ、平らな表紙の絵に重なってから null を返す */
+  onLanded: (ready: () => Promise<SolidOpening | null>) => void
+  /** 立体のままではひらけない、とわかったとき（ひらいているとちゅうで、描くところを失ったときも） */
+  onFlat: () => void
   /** 表紙の絵が、どうしても読めなかったとき（表紙のない本は出さない） */
   onMissing: () => void
   /** 正面を向いたまま、開く演出の絵を待っているとき：待っていることを、言葉で出す */
@@ -213,7 +240,7 @@ type BookTurntableProps = {
   onTransform: (part: 'gather' | 'become') => void
 }
 
-export default function BookTurntable({ cover, back, solid, edge, wear, reduced, pages, author, joined, bookName, landing, dust = 0, onSound, onWipe, onTended, onLanded, onMissing, late, leaving, companion, onTransform }: BookTurntableProps) {
+export default function BookTurntable({ cover, back, solid, edge, wear, reduced, pages, author, joined, bookName, landing, opened, dust = 0, onSound, onWipe, onTended, onLanded, onFlat, onMissing, late, leaving, companion, onTransform }: BookTurntableProps) {
   const worn = wear > 0
   const [size, setSize] = useState<Size | null>(null)
   const [ready, setReady] = useState(false)
@@ -222,11 +249,12 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const [echoShown, setEchoShown] = useState(false)
   const [echoGone, setEchoGone] = useState(!companion)
   const bornRef = useRef(0)
+  const introRef = useRef(false)                    // はじめの向きから動きだしたか
   // 表が見えているか（ボタンの言葉を変える）
   const [front, setFront] = useState(true)
   const [touched, setTouched] = useState(false)
-  // table：手に取って回している・landing：正面へ向きなおっている・back：裏表紙がひらくところ・colophon：奥付を読んでいる
-  const [stage, setStage] = useState<'table' | 'landing' | 'back' | 'colophon' | 'closing'>('table')
+  // table：手に取って回している・landing：正面へ向きなおっている・opening：ひらく演出の時計で描いている・back：裏表紙がひらくところ・colophon：奥付を読んでいる
+  const [stage, setStage] = useState<'table' | 'landing' | 'opening' | 'back' | 'colophon' | 'closing'>('table')
   const stageRef = useRef(stage)
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -291,7 +319,11 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   // 手もとに置いた、表紙・裏表紙・背の絵（面を組み立てた本に貼る）
   const [skins, setSkins] = useState<{ cover: string; back: string; spine: string } | null>(null)
   const missingRef = useRef(onMissing)
-  useEffect(() => { missingRef.current = onMissing })
+  const flatRef = useRef(onFlat)
+  useEffect(() => { missingRef.current = onMissing; flatRef.current = onFlat })
+  const unfoldRef = useRef<Promise<boolean> | null>(null)      // 立体のままひらく用意（できたか）
+  const standRef = useRef<Stand | null>(null)                   // 立体のままひらくときの、本の置き場所
+  const calmRef = useRef(0)                                     // 相棒が、いつまで止まっているか
   useEffect(() => {
     const box = stageBoxRef.current
     if (!box) return
@@ -300,6 +332,8 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     let live = true
     let gone = false
     let timer = 0
+    let lose: (made: false) => void = () => undefined
+    const lost = new Promise<false>((done) => { lose = done })
     // 絵は、描く部品（JS）と同時に読みはじめる。1 枚を 1 回だけ読んで手もとに置き、立体の本にも、面を組み立てた本にも、同じものを使う
     const hold = (paths: string[]) => Promise.all(paths.map((path) => holdPicture(siteUrl(path)).then(({ url }) => url)))
     const faces = hold([cover, back, solid.spine])
@@ -310,6 +344,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       live = false
       window.clearTimeout(timer)
       canvas.remove()
+      if (!gone) flatRef.current()
       faces.then(() => { if (!gone) setLook('paper') }, () => { if (!gone) missingRef.current() })
     }
     // 表紙がそろうまでは、どちらの本も見せない（表紙のない本を出さない）。待つ長さは、そろってから数える
@@ -328,14 +363,44 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       inks: ASSETS.filter((id) => pages[id]).map((id) => ({ colour: ASSET_INK[id], share: pages[id] })),
       colophon: colophonContent(author, joined, bookName),
       dust: dusty,
+      lit: opened !== undefined,
       // 描くところを失ったら、面を組み立てた本に代える（ほこりは、どこまでぬぐったかわからなくなるので、積もっていない本に）
-      onLost: () => { solidRef.current = null; layOn(null); cleanRef.current = true; canvas.remove(); setLook('paper') },
+      onLost: () => {
+        solidRef.current = null
+        layOn(null)
+        cleanRef.current = true
+        canvas.remove()
+        setLook('paper')
+        flatRef.current()
+        // 正面へ向きなおっているとちゅうなら、行き先を、平らな表紙の絵にかえる
+        if (stageRef.current === 'landing' && tweenRef.current) Object.assign(tweenRef.current.to, FLAT, { turn: nearest(0) })
+        lose(false)
+      },
     })).then((book) => {
       if (!live) { book.dispose(); return }
       window.clearTimeout(timer)
       solidRef.current = book
       layOn(book.dust)
       setLook('solid')
+      if (!opened) return
+      // 立体のままひらく用意は、本ができてから、1 コマに少しずつ。本があらわれるのを遅らせず、動いている本も止めないように、
+      // 相棒が止まって立っているあいだか、あらわれた本が止まっているときに進める。正面へ向きなおりはじめたら、もう待たない
+      const calm = () => new Promise<void>((go, stop) => {
+        const look = () => {
+          const still = arrivalRef.current === 'echo' ? performance.now() < calmRef.current - 100
+            : introRef.current && !tweenRef.current && !dragRef.current && !spinRef.current
+          if (solidRef.current !== book) stop(new Error('gone'))
+          else if (still || stageRef.current === 'landing') go()
+          else window.requestAnimationFrame(look)
+        }
+        window.requestAnimationFrame(look)
+      })
+      const made = hold([opened.open, opened.inside]).then(([open, inside]) => book.addSpread({ open, inside }, calm)).then(() => true, () => {
+        unfoldRef.current = null
+        if (!gone) flatRef.current()
+        return false
+      })
+      unfoldRef.current = Promise.race([made, lost])
     }).catch(paper)
     return () => {
       live = false
@@ -462,8 +527,19 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     return () => document.body.classList.remove('has-turning-book')
   }, [])
 
-  // ただひとつの requestAnimationFrame：姿勢を進めて、本を描く
-  const introRef = useRef(false)
+  // 相棒が変わったばかりの本の、光の残り（1＝光でできた本・0＝いつもの本）
+  const glowAt = (now: number) => (bornRef.current ? 1 - clamp((now - bornRef.current - 120) / GLOW_MS, 0, 1) : 0)
+  // 立体のままひらくときの置き場所を、開く演出の箱から測る（描くところの左上から）
+  const measureStand = useCallback((): Stand | null => {
+    const box = landing()
+    const root = rootRef.current
+    const seen = stageBoxRef.current
+    if (!box || !root || !seen || box.width < 80) return null
+    const { x, y } = seen.getBoundingClientRect()
+    return { frame: { ...standIn(box, x, y), roomWidth: root.clientWidth, roomHeight: root.clientHeight - seen.offsetTop }, wide: box.width, above: (box.y - y) / box.width }
+  }, [landing])
+
+  // ただひとつの requestAnimationFrame：姿勢を進めて、本を描く（ひらくあいだは、開く演出のほうの時計で描く）
   useEffect(() => {
     if (!size || !ready || !look) return
     const scene = sceneRef.current
@@ -471,13 +547,14 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     if (!scene || !root) return
     const solidBook = solidRef.current
     const { lead } = size
-    if (solidBook) solidBook.resize({ ...size, y: size.y + lead, roomWidth: root.clientWidth, roomHeight: root.clientHeight + lead })
+    const table: SolidFrame = { ...size, y: size.y + lead, roomWidth: root.clientWidth, roomHeight: root.clientHeight + lead }
+    if (stageRef.current !== 'opening') solidBook?.resize(table)
     if (arrival === 'echo') {
       // 相棒を見せているあいだに、見えないところで一度描いておく（あらわれる瞬間に引っかからないように）
       solidBook?.draw({ ...IDLE, ...BORN, glow: 1 })
       return
     }
-    const write = solidBook ? (pose: Pose, glow: number) => solidBook.draw({ ...pose, glow }) : paperWriter(bookRef.current, scene, size, thickness)
+    const write = solidBook ? (pose: Pose, glow: number, seepAt: number) => solidBook.draw({ ...pose, glow, seepAt }) : paperWriter(bookRef.current, scene, size, thickness)
     if (!introRef.current && !reduced && echoShown) {
       // 相棒が変わった本：光ったまま、表紙を見せて、手に取った向きへ
       bornRef.current = performance.now()
@@ -505,6 +582,8 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       const gap = now - last
       const seconds = Math.min(0.05, gap / 1000)
       last = now
+      // ひらいていく本は、開く演出の時計で描いている
+      if (stageRef.current === 'opening') return
       const pose = poseRef.current
       const tween = tweenRef.current
       const near = nearRef.current
@@ -575,9 +654,10 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       }
       const turn = pose.turn + sway + give.turn
       // 止まっているあいだは、描き直さない
-      const glow = bornRef.current ? 1 - clamp((now - bornRef.current - 120) / GLOW_MS, 0, 1) : 0
+      const glow = glowAt(now)
       const seen = { ...pose, turn, tilt: pose.tilt + give.tilt, x: pose.x + near.x, y: pose.y + near.y, scale: pose.scale * near.now }
-      const next = [...Object.values(seen), glow, dusted].map((value) => value.toFixed(3)).join()
+      const seepAt = seen.seep ? now / 1000 : 0
+      const next = [...Object.values(seen), glow, dusted, seepAt].map((value) => value.toFixed(3)).join()
       if (next === drawn) { counted = 0; slow = 0; return }
       drawn = next
       seenRef.current = seen
@@ -589,7 +669,13 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       // うしろの明かりは、目を近づけても、そのまま（近づけたまま本をひらいたときに、明かりまで、いきなり大きくならないように）
       const zoomed = zoomedRef.current
       scene.style.transform = `translate3d(${(pose.x - zoomed.x * rest).toFixed(2)}px, ${(pose.y - zoomed.y * rest).toFixed(2)}px, 0) scale(${(pose.scale - zoomed.scale * rest).toFixed(4)})`
-      write(seen, glow)
+      const stand = standRef.current
+      if (solidBook && stand) {
+        // 正面へ向きなおりながら、置き場所も、ひらいた本の箱へ移っていく
+        const frame = midway(table, stand.frame, 1 - rest)
+        solidBook.resize(frame)
+        write(restated(seen, table, frame), glow, seepAt)
+      } else write(seen, glow, seepAt)
       if (!solidBook) scene.style.filter = glow > 0 ? `brightness(${(1 + 2.6 * glow * glow).toFixed(3)})` : ''
       root.dataset.turn = turn.toFixed(1)        // いまの向きと、残っているほこり（動きの確認に使う）
       if (dustRef.current) root.dataset.dust = dustRef.current.left().toFixed(3)
@@ -612,6 +698,28 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     return () => window.cancelAnimationFrame(frame)
   }, [size, ready, look, reduced, arrival, echoShown, hand, thickness, sweep])
 
+  // 正面に着いた本を、開く演出の時計で描いていくもの（LearningBookOpening へ渡す）
+  const opening = useCallback((book: SolidBook, landed: Stand): SolidOpening => {
+    let stand = landed
+    let last = performance.now()
+    const pose = (t: number) => swung(t, stand.above, book.deep)
+    return {
+      deep: book.deep,
+      pose,
+      draw: (t) => {
+        if (stageRef.current !== 'opening') goStage('opening')
+        if (solidRef.current !== book) return
+        const now = performance.now()
+        stand = measureStand() ?? stand
+        dustRef.current?.step(Math.min(0.05, (now - last) / 1000))
+        last = now
+        book.resize(stand.frame)
+        book.draw({ ...swingPose(pose(t), stand.wide, now), glow: glowAt(now) })
+      },
+      fade: (opacity) => { if (rootRef.current) rootRef.current.style.opacity = opacity.toFixed(3) },
+    }
+  }, [goStage, measureStand])
+
   // 本をひらく：正面へ向きなおりながら、開く演出の閉じた本の位置へ。ほこりが残っていれば、at（たたいたところ）から、ふわりと飛ばす
   const openFront = useCallback((at?: { x: number; y: number }) => {
     // あらわれた瞬間（はじめの向きへ回る動きが始まる前）のタップは受けない。受けると、その動きに上書きされて、ひらかないまま止まる
@@ -627,17 +735,31 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     lookAway()
     sound('take')
     const now = sizeRef.current
-    const root = rootRef.current?.getBoundingClientRect()
-    const spot = landing()
-    const target = spot && root && spot.width > 40
-      ? { x: spot.x + spot.width / 2 - root.x - now.x, y: spot.y + spot.height / 2 - root.y - now.y, scale: spot.width / now.width }
+    const stand = measureStand()
+    const target = stand
+      ? { x: stand.frame.x + START.x * stand.wide - now.x, y: stand.frame.y + START.y * stand.wide - now.y - now.lead, scale: (START.scale * stand.frame.width) / now.width }
       : { x: 0, y: 0, scale: 1 }
     homeRef.current = Math.max(1, target.scale)
     const turn = nearest(0)
     const far = Math.abs(turn - poseRef.current.turn)
     // ほこりが飛ぶあいだ、ほんの少しためてから、ゆっくりめに向きなおる
-    moveTo({ turn, tilt: 0, flat: 1, ...target }, 420 + far * 2.2 + 260 * blown, easeInOut, onLanded, blown && (reduced ? 280 : 110 * blown))
-  }, [dusty, goStage, landing, lookAway, moveTo, onLanded, reduced, sound])
+    const ms = 420 + far * 2.2 + 260 * blown
+    const wait = blown && (reduced ? 280 : 110 * blown)
+    const book = solidRef.current
+    const unfold = unfoldRef.current
+    if (!book || !unfold || !stand || reduced) {
+      moveTo({ ...FLAT, turn, ...target }, ms, easeInOut, () => onLanded(() => Promise.resolve(null)), wait)
+      return
+    }
+    // 立体のままひらく：正面の、ほんの少し手前で止まる。飛ばすほどもない、わずかなほこりは、静かに消しておく
+    standRef.current = stand
+    if (!blown) dustRef.current?.puff(0.4, false)
+    const ready = async () => {
+      if (await unfold && solidRef.current === book) return opening(book, stand)
+      return new Promise<null>((done) => { moveTo({ ...FLAT, turn: nearest(0) }, poseRef.current.flat < 1 ? 260 : 0, easeInOut, () => done(null)) })
+    }
+    moveTo({ turn: nearest(START.turn), tilt: START.tilt, seep: START.spread.light, ...target }, ms, easeInOut, () => onLanded(ready), wait)
+  }, [dusty, goStage, lookAway, measureStand, moveTo, onLanded, opening, reduced, sound])
 
   // 裏表紙をひらいて、奥付を読む
   const openBack = useCallback(() => {
@@ -1047,7 +1169,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
         </div>
       )}
     </div>
-    {companion && !echoGone && <EchoToBook companion={companion} book={size} pose={BORN} thickness={thickness} ready={ready} reduced={reduced} leaving={leaving} onShown={showEcho} onSound={onTransform} onBook={showBook} onDone={dropEcho} />}
+    {companion && !echoGone && <EchoToBook companion={companion} book={size} pose={BORN} thickness={thickness} ready={ready} reduced={reduced} leaving={leaving} onShown={showEcho} onCalm={(until) => { calmRef.current = until }} onSound={onTransform} onBook={showBook} onDone={dropEcho} />}
     </>,
     document.body,
   )

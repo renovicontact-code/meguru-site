@@ -6,9 +6,11 @@
 // ・requestAnimationFrame は1本だけ。見開き・テロップ・めくり・重ねる絵の数のような「切りかわる値」だけを React の state にし、
 //   表紙の角度・カメラ・めくっている紙の角度のような「なめらかに動く値」は、要素の style へ直接書く（毎フレーム描きなおさない）。
 // ・サイトの「動きを減らす」設定（html.motion-reduced）では、カメラもめくりも止め、フェードだけで同じ時間割を進める。
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { Volume2, VolumeX } from 'lucide-react'
+import { FULL_THICKNESS } from '@/archive/bookHeft'
+import { coverSpot, openingSwing, type Swing } from '@/lib/book-swing'
 import { siteUrl } from '@/lib/site-root'
 import { SALON_DISPLAY_NAME_MAX_LENGTH } from '@/lib/salon-profile'
 import { playUiPhrase } from '@/lib/sound'
@@ -43,7 +45,7 @@ import {
   type OpeningEffect,
   type OpeningLine,
 } from '@/lib/opening-audio'
-import { dropOpeningBook } from '@/lib/opening-book3d'
+import { dropOpeningBook, openingBook } from '@/lib/opening-book3d'
 import {
   OPENING_BOOK_ART,
   OPENING_BOOK_OPEN,
@@ -56,10 +58,14 @@ import {
   OPENING_PAPER_GRAIN,
   OPENING_RAYS,
   OPENING_SALON_ICON,
+  forgetOpeningSpreads,
   preloadOpeningSpread,
   type OpeningBookArt,
 } from '@/lib/opening-assets'
 import { createOpeningSolid, type OpeningSolid } from './opening-solid'
+import { createClosingSolid, type ClosingSolid } from './opening-solid-close'
+import { printedSpread } from './opening-solid-print'
+import { createOpenShadow, moveFlashes } from './opening-solid-stage'
 import './OpeningStorybook.css'
 
 type OpeningStorybookProps = {
@@ -286,6 +292,8 @@ const RIFFLE_DURATIONS = [0.62, 0.55, 0.5, 0.5, 0.55, 0.7] as const
 const RIFFLE_LAST = RIFFLE_STARTS.length - 1
 // 最後の一枚がめくれおわったら、表紙と重ねていた紙をはずして、ひらいた本そのものへ引きつぐ
 const RIFFLE_DONE = RIFFLE_STARTS[RIFFLE_LAST] + RIFFLE_DURATIONS[RIFFLE_LAST]
+// 立体の本がひらくとき、その下に出てくる絵の本を、見えない濃さで描かせておく時刻：3 つめのテロップで待つところから（はじめから重ねておくと、降りてくる本の動きが重くなる）
+const UNDER_AT = OPENING_CAPTIONS[2].hold
 // 一枚目がめくれおわったら、見返しの柄はもう紙の下（表紙の裏を、ひらいた本の左半分の絵にかえる）
 const RIFFLE_FIRST_DOWN = RIFFLE_STARTS[0] + RIFFLE_DURATIONS[0]
 // 紙は二つに折れて見える（内側 55%・外側 45%）。外側は、めくれるあいだ遅れてついてくる
@@ -801,10 +809,21 @@ function drawCover(els: FrameEls, angle: number, slide: number, light: number) {
   fade(els.spineShade, 0.7 * (roll / 88))
 }
 
+// 本が閉じていくあいだの、本のうしろの光の輪（close：閉じる動きの進み）
+const haloAtClose = (close: number) => (0.52 + 0.3 * easeInOut(close)).toFixed(3)
+
 // 歓迎で本を閉じる（s：「はじめる」を押してからの秒）。左半分をページの束ごと持ちあげて右へかぶせ、閉じた本を真ん中へ戻す。
-// 閉じおえたら小さくはずみ、表紙の金の飾りがまたきらめき、表紙の上を光が横切る
-function writeClose(els: FrameEls, s: number, reduced: boolean) {
-  if (!els.hinge) return
+// 閉じおえたら小さくはずみ、表紙の金の飾りがまたきらめき、表紙の上を光が横切る。
+// 立体の本がとじるとき（表紙の絵を置いていないとき）は、covered（立体の本が重なって出たか）に合わせて、絵の本をかくすだけ
+function writeClose(els: FrameEls, s: number, reduced: boolean, covered: boolean) {
+  const close = span(WELCOME_CLOSE[0], WELCOME_CLOSE[1], s)
+  if (!els.hinge) {
+    // 立体の本（opening-solid-close.ts）がとじる：ぴったり重なって出たら、絵の本はかくしておく
+    put(els.open, 'opacity', covered ? '0' : '1')
+    put(els.pages, 'opacity', covered ? '0' : '1')
+    put(els.halo, 'opacity', haloAtClose(close))
+    return
+  }
   put(els.cover, 'display', 'block')
   if (reduced) {
     const fade = span(WELCOME_REDUCED_CLOSE[0], WELCOME_REDUCED_CLOSE[1], s)
@@ -816,7 +835,6 @@ function writeClose(els: FrameEls, s: number, reduced: boolean) {
     clipOpenBook(els, null)
     return
   }
-  const close = span(WELCOME_CLOSE[0], WELCOME_CLOSE[1], s)
   const bounce = span(WELCOME_CLOSE[1], WELCOME_CLOSE[1] + 0.32, s)
   const angle = close < 1 ? 180 * (1 - closeEase(close)) : 4 * Math.sin(Math.PI * bounce) * (1 - bounce)
   const slide = easeInOut(clamp01((angle - 20) / 140))
@@ -835,7 +853,7 @@ function writeClose(els: FrameEls, s: number, reduced: boolean) {
   clipOpenBook(els, angle < 179.5 ? COVER_HINGE_X : null)
   // 閉じた本の影は、閉じきるころに戻す
   fade(els.ground, 1 - clamp01(angle / 25))
-  put(els.halo, 'opacity', (0.52 + 0.3 * easeInOut(close)).toFixed(3))
+  put(els.halo, 'opacity', haloAtClose(close))
   const closedAt = WELCOME_CLOSE[1]
   put(els.cover, '--opening-glints', span(closedAt, closedAt + 0.5, s).toFixed(3))
   writeShine(els, span(closedAt + 0.1, closedAt + 0.4, s) * (1 - span(closedAt + 1.0, closedAt + 1.4, s)), easeInOut(span(closedAt + 0.1, closedAt + 1.4, s)))
@@ -968,15 +986,6 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
       fade(els.ground, 1 - span(OPEN_AJAR[0], OPEN_AJAR[0] + 0.3, t))
       // 本の金の飾りが、降りてくるときから封がとけるまで、ときどききらめく
       put(els.cover, '--opening-glints', (span(INTRO.bookIn[0] + 0.1, INTRO.bookIn[0] + 0.5, tb) * (1 - span(OPEN_UNLOCK, OPEN_UNLOCK + 0.25, t))).toFixed(3))
-      // 紋章のひらめき（タップのすぐあと）と、ひろがる光の輪
-      const flare = easeOut(span(OPEN_UNLOCK, OPEN_UNLOCK + 0.16, t)) * (1 - easeInOut(span(6.1, 6.55, t)))
-      const ring = span(OPEN_UNLOCK, OPEN_UNLOCK + 0.65, t)
-      fade(els.flareGlow, flare)
-      put(els.flareGlow, 'transform', `scale(${(0.45 + 0.55 * flare).toFixed(3)})`)
-      fade(els.flareStar, flare)
-      put(els.flareStar, 'transform', `rotate(${(60 * ring).toFixed(1)}deg) scale(${(0.3 + 0.9 * flare).toFixed(3)})`)
-      fade(els.flareRing, 0.9 * (1 - ring) * Math.min(1, ring * 8))
-      put(els.flareRing, 'transform', `scale(${(0.25 + 2.1 * ring).toFixed(3)})`)
       // 本のすきまからもれる光：光が集まるうちにほのかに、封がとけると強く、表紙が持ちあがると消える
       const seam = (0.4 * easeInOut(span(4.9, 5.75, t)) + 0.6 * easeOut(span(OPEN_UNLOCK, OPEN_UNLOCK + 0.18, t))) * (1 - easeInOut(span(6.12, 6.6, t)))
       fade(els.seam, seam)
@@ -996,9 +1005,24 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
       writeShine(els, fallShine, easeInOut(span(fallAt(0.14), INTRO.bookIn[1], tb)))
     }
   } else {
-    put(els.open, 'opacity', '1')
-    put(els.pages, 'opacity', '1')
+    // 立体の本がひらくとき（表紙の絵を置いていないとき）は、ひらいた本と最初の見開きを、見えない濃さで下に描いておき、
+    // 立体の本がぴったり重なって止まったら（RIFFLE_DONE と同じ時刻）、そこであらわす
+    const under = reduced || t >= RIFFLE_DONE ? '1' : t >= UNDER_AT ? '0.002' : '0'
+    put(els.open, 'opacity', under)
+    put(els.pages, 'opacity', under)
     clipOpenBook(els, null)
+  }
+
+  // 紋章のひらめき（タップのすぐあと）と、ひろがる光の輪
+  if (els.flareGlow) {
+    const flare = easeOut(span(OPEN_UNLOCK, OPEN_UNLOCK + 0.16, t)) * (1 - easeInOut(span(6.1, 6.55, t)))
+    const ring = span(OPEN_UNLOCK, OPEN_UNLOCK + 0.65, t)
+    fade(els.flareGlow, flare)
+    put(els.flareGlow, 'transform', `scale(${(0.45 + 0.55 * flare).toFixed(3)})`)
+    fade(els.flareStar, flare)
+    put(els.flareStar, 'transform', `rotate(${(60 * ring).toFixed(1)}deg) scale(${(0.3 + 0.9 * flare).toFixed(3)})`)
+    fade(els.flareRing, 0.9 * (1 - ring) * Math.min(1, ring * 8))
+    put(els.flareRing, 'transform', `scale(${(0.25 + 2.1 * ring).toFixed(3)})`)
   }
 
   // ひらくときの光：ページの光（右のページから、ページがめくれるにつれて見開き全体へ）・本のうしろの光の筋・ひらめき
@@ -1017,8 +1041,9 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
   // （ふつうの速さでは、このころにはどの粒もほとんど消えている）
   put(els.sparks, 'opacity', (1 - easeInOut(span(SPARKS_FADE_FROM, SPARKS_UNTIL, t))).toFixed(3))
 
-  // 最初の見開きの絵：最後の一枚がめくれはじめたところで、その下に入る（めくれる紙の裏にも同じ絵がある）
-  const artIn = easeInOut(span(INTRO.firstPageIn[0], INTRO.firstPageIn[1], t)).toFixed(3)
+  // 最初の見開きの絵：最後の一枚がめくれはじめたところで、その下に入る（めくれる紙の裏にも同じ絵がある）。
+  // 立体の本がひらくとき（表紙の絵を置いていないとき）は、はじめから描いておく。「動きを減らす」では、表紙が消えたあとにフェードで出す
+  const artIn = els.hinge || reduced ? easeInOut(span(INTRO.firstPageIn[0], INTRO.firstPageIn[1], t)).toFixed(3) : '1'
   put(els.pages, '--opening-art-in', artIn)
   put(els.riffle, '--opening-art-in', artIn)
 
@@ -1133,13 +1158,15 @@ const FALL_SPARKLES = [...FALL_TRAIL, ...FALL_BURST]
 // 表紙がひらくときの光の粒（本の箱の %。at：物語の時刻）。star：四つの角の星、dot：丸い粒
 // emblem：表紙の紋章からはじける粒（本の絵の紋章の位置に合わせて動かす）
 type OpenSpark = { x: number; y: number; dx: number; dy: number; size: number; at: number; duration: number; kind: 'star' | 'dot'; emblem?: boolean }
-const OPEN_SPARKS: OpenSpark[] = [
-  // 封がとける：表紙の紋章（硬貨。閉じた本では本の箱の 71.7%, 42.1%）から、まわりへはじける
+// 粒が出るところ（本の箱の %。at の時刻に）：紋章・表紙のふち（右のページが見えてきたら null）・倒れた表紙のふち・とじ目
+type SparkPlaces = { emblem: { x: number; y: number }; rim: (at: number) => number | null; landed: number; gutter: (at: number) => number }
+const openSparks = ({ emblem, rim, landed, gutter }: SparkPlaces): OpenSpark[] => [
+  // 封がとける：表紙の紋章（硬貨）から、まわりへはじける
   ...Array.from({ length: 12 }, (_, index): OpenSpark => {
     const angle = (index / 12) * Math.PI * 2 + 0.25
     const reach = 8 + (index % 3) * 3.5
     return {
-      x: 71.7, y: 42.1,
+      ...emblem,
       dx: Math.cos(angle) * reach, dy: Math.sin(angle) * reach,
       size: index % 3 === 0 ? 26 : 15, at: OPEN_UNLOCK + 0.03 + (index % 4) * 0.03, duration: 0.95, kind: 'star', emblem: true,
     }
@@ -1147,23 +1174,23 @@ const OPEN_SPARKS: OpenSpark[] = [
   // 持ちあがる表紙のすきまから、光の粒があふれて立ちのぼる（すきまは、表紙のふちが画面に映るところ）
   ...Array.from({ length: 20 }, (_, index): OpenSpark => {
     const at = 6.35 + index * 0.048
-    const angle = coverAngle(at)
-    const x = angle < 80 ? projectedCoverEdge(angle, coverSlide(at)) - 1 - (index % 3) * 2 : 56 + ((index * 37) % 38)
+    const edge = rim(at)
+    const x = edge !== null ? edge - 1 - (index % 3) * 2 : gutter(at) + 6.4 + ((index * 37) % 38)
     return {
-      x: Math.min(98, Math.max(52, x)), y: 16 + ((index * 53) % 68),
+      x: Math.min(98, Math.max(gutter(at) + 2.4, x)), y: 16 + ((index * 53) % 68),
       dx: (index % 2 ? 1 : -1) * (0.6 + (index % 4) * 0.7) - 1.5, dy: -(7 + ((index * 7) % 9)),
       size: index % 4 === 0 ? 7 : 4, at, duration: 1.4 + (index % 5) * 0.12, kind: 'dot',
     }
   }),
   // 表紙が倒れたところ（本の左はし）で、ふわっと舞う
   ...Array.from({ length: 8 }, (_, index): OpenSpark => ({
-    x: 1 + (index % 2) * 2.2, y: 16 + index * 10,
+    x: landed + (index % 2) * 2.2, y: 16 + index * 10,
     dx: -(2 + (index % 3) * 1.3), dy: -(1 + (index % 4) * 0.9),
     size: index % 2 ? 13 : 19, at: OPEN_SETTLE[0] + (index % 4) * 0.035, duration: 0.9, kind: 'star',
   })),
   // めくれる紙が、とじ目から光を散らす
   ...RIFFLE_STARTS.flatMap((start, leaf) => [0, 1, 2].map((k): OpenSpark => ({
-    x: COVER_HINGE_X, y: 18 + (((leaf * 3 + k) * 23) % 62),
+    x: gutter(start), y: 18 + (((leaf * 3 + k) * 23) % 62),
     dx: (k - 1) * 3.2, dy: -(4 + k * 2),
     size: k === 1 ? 17 : 11, at: start + 0.14 + k * 0.05, duration: 0.8, kind: 'star',
   }))),
@@ -1174,6 +1201,27 @@ const OPEN_SPARKS: OpenSpark[] = [
     size: index % 3 === 0 ? 5 : 3, at: 8.2 + (index % 8) * 0.09, duration: 2.2 + (index % 4) * 0.3, kind: 'dot',
   })),
 ]
+// 絵の本：閉じた本の紋章は本の箱の 71.7%, 42.1%。表紙のふちは、画面に映るところ
+const OPEN_SPARKS = openSparks({
+  emblem: { x: 71.7, y: 42.1 },
+  rim: (at) => (coverAngle(at) < 80 ? projectedCoverEdge(coverAngle(at), coverSlide(at)) : null),
+  landed: 1,
+  gutter: () => COVER_HINGE_X,
+})
+// 立体の本：同じ粒を、その本の、それぞれの時刻の姿に合わせて置く（絵の本とは、目の場所も、本の横のすべりもちがう）
+const solidSparks = ({ pose, deep }: Pick<SolidOpening, 'pose' | 'deep'>) => {
+  const spot = (at: number, px: number, py: number) => {
+    const { x, y } = coverSpot(pose(at), px, py, deep)
+    return { x: x * 100, y: (y * 100 * 746) / 569 }
+  }
+  return openSparks({
+    emblem: spot(OPEN_UNLOCK, OPENING_BOOK_ART.emblem.x, OPENING_BOOK_ART.emblem.y),
+    rim: (at) => (pose(at).spread.cover < 80 ? spot(at, 100, 50).x : null),
+    landed: spot(OPEN_SETTLE[0], 100, 50).x + 1,
+    gutter: (at) => COVER_HINGE_X + pose(at).x * 100,
+  })
+}
+const SOLID_SPARKS = solidSparks({ pose: openingSwing, deep: FULL_THICKNESS })
 // 光の粒を置いておく時刻：最後の粒（最初の見開きの上を漂うほこり）が消えおわるまで
 const SPARKS_UNTIL = Math.max(...OPEN_SPARKS.map((spark) => spark.at + spark.duration)) + 0.05
 // 光の粒を物語の時計でも薄めはじめる時刻（早送りのときだけ効く）
@@ -1503,6 +1551,11 @@ function Riffle({ blank = false }: { blank?: boolean }) {
   )
 }
 
+// 紋章のひらめき（明るさと大きさは writeFrame が書く）
+function Flare({ style }: { style?: CSSProperties }) {
+  return <span className="opening-cover-flare" style={style}><i className="is-glow" /><i className="is-ring" /><i className="is-star" /></span>
+}
+
 // 表紙の金の飾りのきらめき（2.2 秒で一回）：0〜60% は消えていて、78% でいちばん明るく大きく（45° 回る）、100% でまた消える
 const GLINT_PERIOD = 2.2
 function writeGlint(el: HTMLElement, seconds: number) {
@@ -1551,7 +1604,7 @@ function CoverBox({ reduced, carry }: { reduced: boolean; carry?: ReactNode }) {
           <img src={siteUrl(art.cover)} alt="" draggable={false} />
           <i className="opening-cover-shade" />
           <span className="opening-cover-shine"><i /></span>
-          {!reduced && <span className="opening-cover-flare" style={{ left: `${art.emblem.x}%`, top: `${art.emblem.y}%` }}><i className="is-glow" /><i className="is-ring" /><i className="is-star" /></span>}
+          {!reduced && <Flare style={{ left: `${art.emblem.x}%`, top: `${art.emblem.y}%` }} />}
         </div>
         <div className="opening-cover-back">
           <div className="opening-cover-back-book">
@@ -1577,14 +1630,14 @@ function CoverBox({ reduced, carry }: { reduced: boolean; carry?: ReactNode }) {
 }
 
 // 表紙がひらくときの光の粒。置いた時刻（t0）から数えて、それぞれの at にきらめかせる
-function OpenSparks({ t0 }: { t0: number }) {
+function OpenSparks({ t0, sparks = OPEN_SPARKS }: { t0: number; sparks?: OpenSpark[] }) {
   // 紋章からはじける粒は、本の絵の紋章の位置へ（物語の本の紋章からのずれを、本の箱の % にして足す）
   const { emblem } = useContext(BookArtContext)
   const shiftX = (COVER_IMAGE_WIDTH * (emblem.x - OPENING_BOOK_ART.emblem.x)) / 100
   const shiftY = (COVER_IMAGE_HEIGHT * (emblem.y - OPENING_BOOK_ART.emblem.y)) / 100
   return (
     <div className="opening-open-sparks" aria-hidden="true">
-      {OPEN_SPARKS.map((spark, index) => (
+      {sparks.map((spark, index) => (
         <i
           key={index}
           className={`is-${spark.kind}`}
@@ -1600,6 +1653,17 @@ function OpenSparks({ t0 }: { t0: number }) {
         />
       ))}
     </div>
+  )
+}
+
+// 立体の本がひらくとき、その手前で光るもの：紋章のひらめき・光の粒・とじ目のひらめき（ひらめきの場所は、opening-solid-stage.ts の moveFlashes が書く）
+function FrontLights({ view, sparks }: { view: BookView; sparks?: OpenSpark[] | null }) {
+  return (
+    <>
+      {view.cover && <Flare />}
+      {view.sparks !== null && sparks && <OpenSparks t0={view.sparks} sparks={sparks} />}
+      {view.burst !== null && <i className="opening-flash" />}
+    </>
   )
 }
 
@@ -1770,6 +1834,13 @@ function Overlay({ state, reduced }: { state: OverlayState; reduced: boolean }) 
   }
 }
 
+// 立体の本のページに刷る絵：見開き index を、カメラが progress（0〜1）まで動いたときの見え方で（opening-solid-print.ts）
+const printedBook = (root: HTMLElement, index: number, progress: number) => {
+  const spread = OPENING_SPREADS[index]
+  const wide = root.querySelector('.opening-book-wrap')?.getBoundingClientRect().width ?? 746
+  return printedSpread(spread, cameraAt(spread, progress, false), wide)
+}
+
 /* ---------- 本体 ---------- */
 
 export default function OpeningStorybook({ revealed, preview, initialName, error, onConfirmName, onFinished }: OpeningStorybookProps) {
@@ -1785,6 +1856,9 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const [waiting, setWaiting] = useState(false)
   const [taps, setTaps] = useState(0)
   const [glowing, setGlowing] = useState(false)
+  // 立体の学びの書が見えているか（はじめ・おわり）。見えているあいだ、絵の本の表紙とめくれる紙は置かない
+  const [solid, setSolid] = useState(() => !reduced && fromTop && openingBook() !== null)
+  const [solidClose, setSolidClose] = useState(false)
   const [value, setValue] = useState(initialName === 'あなた' ? '' : initialName)
   const [inputError, setInputError] = useState('')
   const [confirmedName, setConfirmedName] = useState('')
@@ -1815,8 +1889,9 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   const soundFromRef = useRef(Number.POSITIVE_INFINITY)
   const soundDoneRef = useRef(new Set<number>())
   const firedRef = useRef<FiredEffect[]>([])
-  // 立体の学びの書の動き（「動きを減らす」と ?openingAt では、絵の本だけ）
+  // 立体の学びの書の動き。はじめ（「動きを減らす」と ?openingAt では、絵の本だけ）と、おわり（「動きを減らす」では、絵の本だけ）
   const solidRef = useRef<OpeningSolid | null>(null)
+  const closingRef = useRef<ClosingSolid | null>(null)
 
   useEffect(() => {
     finishedRef.current = onFinished
@@ -1845,8 +1920,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     const boost = stage === 'loading' ? 0 : boostRef.current
     writeFrame(els, t, reduced, boost, stage === 'movie' ? view.flip : -1)
     // 歓迎：ひらいた本の絵で上書きしたままにせず、閉じていく途中（閉じた本）を書きなおす
-    if (stage === 'welcome' || stage === 'leaving') writeClose(els, (performance.now() - welcomeStartRef.current) / 1000, reduced)
-  }, [stage, view, reduced])
+    if (stage === 'welcome' || stage === 'leaving') writeClose(els, (performance.now() - welcomeStartRef.current) / 1000, reduced, closingRef.current?.covers() ?? false)
+  }, [stage, view, reduced, solid, solidClose])
 
   // 暗転があけたら始める。曲（とセリフの声）がまだ読めていなければ、閉じた本のまま最大 6 秒待つ（?openingAt では待たない）
   useEffect(() => {
@@ -1904,7 +1979,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         const wait = fromTop ? waitingClock(0, (performance.now() - revealedAtRef.current) / 1000) : { t: startOffset, boost: 0 }
         lastTimeRef.current = wait.t
         solidRef.current?.frame({ now: performance.now(), t: wait.t, tb: wait.t + wait.boost, line: -1, waiting: false, ready: false })
-        writeFrame(els, wait.t, reduced, wait.boost, -1)
+        writeFrame(elsRef.current, wait.t, reduced, wait.boost, -1)
         return
       }
       if (stageRef.current !== 'movie') return
@@ -1949,7 +2024,9 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       }
       const line = clockRef.current.next
       solidRef.current?.frame({ now: performance.now(), t, tb: t + boostRef.current, line: t >= (OPENING_CAPTIONS[line]?.start ?? t) ? line : line - 1, waiting: step.waiting, ready })
-      writeFrame(els, t, reduced, boostRef.current, viewRef.current.flip)
+      closingRef.current?.hold(!step.waiting)
+      // 立体の本を途中でやめたときは、絵の本の表紙がいま置かれたところなので、つかみなおしたものに書く
+      writeFrame(elsRef.current, t, reduced, boostRef.current, viewRef.current.flip)
       if (t >= OPENING_BOOKPLATE_AT) {
         // 読みおえた：曲がまだムービーの曲なら、名前のループ曲へ受け渡す（もう渡っていれば、そのまま）
         session.skipToName()
@@ -1957,6 +2034,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         waitingRef.current = false
         setWaiting(false)
         setStage('name')
+        closingRef.current?.hold(false)
       }
     }
     frame = window.requestAnimationFrame(tick)
@@ -2005,6 +2083,17 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       air: (speed) => sessionRef.current?.air(speed),
       rustle: (kind) => sessionRef.current?.rustle(kind),
       music: () => playing()?.time() ?? null,
+      shown: (on) => {
+        if (on || stageRef.current !== 'movie') { setSolid(on); return }
+        // ひらくとちゅうで描けなくなった：その瞬間の絵の本に、すぐに入れかえる（光の粒は、いまの時刻から）
+        flushSync(() => {
+          const now = deriveView(lastTimeRef.current, reduced, null)
+          viewRef.current = now
+          setView(now)
+          setSolid(false)
+        })
+      },
+      picture: () => printedBook(root, 0, 0),
     })
     solidRef.current = solid
     return () => {
@@ -2012,6 +2101,21 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       if (solidRef.current === solid) solidRef.current = null
     }
   }, [reduced, fromTop, tap])
+
+  // 物語のおわりにとじる、立体の学びの書：さいごの見開きまで来たら、もう出てこない絵を手ばなして、用意をはじめる
+  const last = OPENING_SPREADS.length - 1
+  const nearEnd = !reduced && revealed && stage !== 'loading' && (stage !== 'movie' || (view.main === last && view.flip < 0))
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root || !nearEnd) return
+    forgetOpeningSpreads(last)
+    const closing = createClosingSolid(root, { ready: setSolidClose, picture: () => printedBook(root, last, 1) })
+    closingRef.current = closing
+    return () => {
+      closing.stop()
+      if (closingRef.current === closing) closingRef.current = null
+    }
+  }, [nearEnd, last])
 
   // 「次へ」のボタンをキーボードで押したときは、次のテロップでボタンがまた出たところへ選択を戻す
   // （押すとボタンが消えて、選択が画面のいちばん上へ飛んでしまうため）
@@ -2098,19 +2202,20 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     }
   }, [cardOpen])
 
-  // 歓迎：本を閉じる動き。閉じおえて、表紙の上を光が横切りおえたら止める（きらめきは CSS で続く）
+  // 歓迎：本を閉じる動き。閉じおえて、表紙の上を光が横切りおえたら止める（きらめきは CSS で続く）。
+  // 立体の本は、光に覆われて暗転しはじめるまで、静かに息をしている
   useEffect(() => {
     if (stage !== 'welcome' && stage !== 'leaving') return
     const until = reduced ? WELCOME_REDUCED_CLOSE[1] + 0.1 : WELCOME_CLOSE[1] + 1.5
+    const left = stage === 'leaving' ? performance.now() : Infinity
     let frame = 0
     const tick = () => {
-      const root = rootRef.current
-      const s = (performance.now() - welcomeStartRef.current) / 1000
-      if (root) {
-        const els = elsRef.current ?? collectFrameEls(root)
-        writeClose(els, s, reduced)
-      }
-      if (s < until) frame = window.requestAnimationFrame(tick)
+      const now = performance.now()
+      const s = (now - welcomeStartRef.current) / 1000
+      closingRef.current?.frame(s)
+      const covered = closingRef.current?.covers() ?? false
+      if (elsRef.current) writeClose(elsRef.current, s, reduced, covered)
+      if (s < until || (covered && now < left + 600)) frame = window.requestAnimationFrame(tick)
     }
     frame = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(frame)
@@ -2232,7 +2337,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
   }
 
   const captionItems = stage === 'movie' ? [view.leaving, view.caption].filter((index) => index >= 0).sort((a, b) => a - b) : []
-  const sheetIndices = view.main < 0 ? [] : view.flip >= 0 ? [view.main, view.main + 1].filter((index) => index < OPENING_SPREADS.length) : [view.main]
+  // 立体の本がひらくときは、その下に出てくる最初の見開きを、はじめから置いておく
+  const sheetIndices = view.main < 0 ? (solid ? [0] : []) : view.flip >= 0 ? [view.main, view.main + 1].filter((index) => index < OPENING_SPREADS.length) : [view.main]
   const flipping = stage === 'movie' && view.flip >= 0
   // めくる紙が描けたか（PageFlip を参照）。描けるまでは今の見開きを見せ、次の見開きは隠す。
   // 描けたら今の見開きを隠し、次の見開きを（めくる紙と半分ずつの絵の下で）先に描いておく（めくりおえたとき、そのまま見えるように）
@@ -2297,8 +2403,8 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
               {flipping && !reduced && <PageFlip key={view.flip} from={view.flip} ready={flipShown} onReady={setFlipReady} />}
             </div>
             {stage === 'movie' && view.overlay && <Overlay state={view.overlay} reduced={reduced} />}
-            {stage === 'movie' && view.burst !== null && <span className="opening-page-glow"><i className="is-right" /><i className="is-wide" /></span>}
-            {(view.cover || welcome) && (
+            {stage === 'movie' && view.burst !== null && !solid && <span className="opening-page-glow"><i className="is-right" /><i className="is-wide" /></span>}
+            {((view.cover && !solid) || (welcome && !solidClose)) && (
               <CoverBox
                 reduced={reduced}
                 carry={welcome ? (closingSpread ? (
@@ -2308,13 +2414,18 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
                 ) : false) : undefined}
               />
             )}
-            {stage === 'movie' && view.cover && !reduced && <Riffle />}
-            {stage === 'movie' && view.introMotes !== null && <IntroMotes t0={view.introMotes} />}
-            {stage === 'movie' && view.sparks !== null && <OpenSparks t0={view.sparks} />}
-            {stage === 'movie' && view.burst !== null && <i className="opening-flash" />}
+            {stage === 'movie' && view.cover && !reduced && !solid && <Riffle />}
+            {stage === 'movie' && view.introMotes !== null && !solid && <IntroMotes t0={view.introMotes} />}
+            {stage === 'movie' && view.sparks !== null && !solid && <OpenSparks t0={view.sparks} />}
+            {stage === 'movie' && view.burst !== null && !solid && <i className="opening-flash" />}
           </div>
-          {/* 立体の学びの書（中身は opening-solid.ts が入れる） */}
+          {/* 立体の学びの書（中身は opening-solid.ts と opening-solid-close.ts が入れる）と、ひらくときに本の手前で光るもの */}
           <div className="opening-solid" />
+          {solid && stage === 'movie' && (view.cover || view.sparks !== null) && (
+            <div className="opening-solid-front">
+              <FrontLights view={view} sparks={SOLID_SPARKS} />
+            </div>
+          )}
         </div>
       </div>
 
@@ -2424,68 +2535,41 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
 /* ---------- 学びのページを開くとき ---------- */
 
 // 学びのページ（記憶の回廊のコレクション）を開くときの、学びの書がひらく演出。
-// 本は降りてこない：はじめから画面のまんなかに閉じた本を置き、物語で封がとけるのを待つ姿（LEARNING_HOLD 秒）で止めておく。
-// 画面をタップすると、物語と同じく紋章がひらめいて封がとけ、表紙が持ちあがってひらき、ページがぱらぱらとめくれる。
-// 左へスライドすると、指の動きにあわせて表紙が持ちあがる（物語の時計を指で動かす。learningDragTime）。
-// 指をはなしたとき、表紙が少し持ちあがっていれば（または左へはらえば）そのままひらき、そうでなければ閉じた姿へもどる。
+// 本は降りてこない：手に取って回せる立体の本（src/archive/BookTurntable.tsx）が正面へ向きなおったら、
+// 物語で封がとけるのを待つ姿（LEARNING_HOLD 秒）から始める。物語と同じく紋章がひらめいて封がとけ、表紙が持ちあがってひらき、ページがぱらぱらとめくれる。
+// 本は、手に取っていたその立体の本のまま、ここの時計で描く（solid）。ここは、本のうしろの明かりと影・手前の光（別の入れもの .is-lights）を受けもち、
+// 立体の本が、ひらいた本の絵（.opening-book-open。見えないほど薄く、先に描いておく）とぴったり重なったら、絵のほうへ渡す。
+// 立体のままひらけないとき（WebGL のない端末・描くところを失ったとき）は、絵の本（CoverBox・Riffle）で、同じ時刻からひらく。
 // ひらいたら、LEARNING_UNTIL 秒（ひらいた本の光が落ちつくところ）で、ひらいた本ごと薄れて学びのページへ。
 // 描き方（writeFrame）・時刻・光の粒は物語のものをそのまま使う。ページには何も刷らない（ひらいた本の紙のまま）。
-// 「動きを減らす」：表紙は回さない。閉じた本で待ち、タップ（または左へスライド）で、閉じた本をフェードで消してひらいた本を出す。
-// どちらもスキップのボタン・Esc で飛ばせる（Enter・スペースはタップと同じく本をひらく）
+// 「動きを減らす」：表紙は回さない。閉じた本をフェードで消して、ひらいた本を出す。
+// どちらもスキップのボタン・Esc で飛ばせる
 const LEARNING_HOLD = OPEN_UNLOCK - 0.05
-// 指で動かすとき：はじめの LEARNING_DRAG_UNLOCK の割合で封がとけて表紙が少し浮き（物語の OPEN_SWING[0] 秒まで）、
-// 残りで表紙が指の動きにそって LEARNING_DRAG_ANGLE 度（真上を少し過ぎたところ）まで持ちあがる
-const LEARNING_DRAG_UNLOCK = 0.1
-const LEARNING_DRAG_ANGLE = 95
-// 表紙がその角度になる物語の時刻（表紙が大きくひらくあいだは、角度が時刻とともに増えていくので、二分法で探す）
-function learningTimeForAngle(angle: number): number {
-  let low: number = OPEN_SWING[0]
-  let high: number = OPEN_SETTLE[0]
-  for (let i = 0; i < 24; i += 1) {
-    const mid = (low + high) / 2
-    if (coverAngle(mid) < angle) low = mid
-    else high = mid
-  }
-  return (low + high) / 2
-}
-// 指の進み（0〜1）を、物語の時刻へ
-function learningDragTime(hold: number, progress: number): number {
-  if (progress <= LEARNING_DRAG_UNLOCK) return hold + (OPEN_SWING[0] - hold) * (progress / LEARNING_DRAG_UNLOCK)
-  const q = (progress - LEARNING_DRAG_UNLOCK) / (1 - LEARNING_DRAG_UNLOCK)
-  return learningTimeForAngle(AJAR_REST + q * (LEARNING_DRAG_ANGLE - AJAR_REST))
-}
-// 指をはなしたときに、そのままひらく持ちあがりの割合と、左へはらう速さ（px/ms）
-const LEARNING_DRAG_COMMIT = 0.22
-const LEARNING_FLING = -0.45
-// スライドとみなす横の動き（px）・タップとみなす動きの上限（px）
-const LEARNING_DRAG_START = 10
-const LEARNING_TAP_SLOP = 12
-// 指をはなして閉じた姿へもどる秒
-const LEARNING_RETURN = 0.28
 const LEARNING_UNTIL = 8.8
 const LEARNING_REDUCED_HOLD = INTRO.coverOpen[0] - 0.35
 const LEARNING_REDUCED_UNTIL = INTRO.coverOpen[0] + 0.75
-// 本と文字があらわれる秒・終わりに薄れて学びのページへ渡る秒・飛ばしたときに薄れる秒（どれも実際の秒）
-const LEARNING_FADE_IN = 0.35
+// 終わりに薄れて学びのページへ渡る秒・飛ばしたときに薄れる秒（どちらも実際の秒）
 const LEARNING_FADE_OUT = 0.6
 const LEARNING_SKIP_FADE = 0.24
-// 本の絵の読み込みを待つのは、ここまで（遅い回線でも、それ以上は待たせずに始める）
-const LEARNING_READY_MAX_MS = 900
+// 立体の本から、絵の本へ渡す秒・手に取っていたときのうしろの明かりから、ひらくときの明かりへ移る秒
+const LEARNING_HAND_OVER = 0.15
+const LEARNING_LIGHT_IN = 0.3
 
-// hold：閉じた本で待っている・drag：指で表紙を動かしている・return：指をはなして閉じた姿へもどっている・play：ひらいている
-type LearningClock =
-  | { phase: 'hold' }
-  | { phase: 'drag'; t: number }
-  | { phase: 'return'; from: number; at: number }
-  | { phase: 'play'; from: number; at: number }
-
-type LearningPointer = { id: number; x: number; y: number; dragging: boolean; samples: { x: number; at: number }[] }
+/** この演出の時計で動かす、立体の学びの書（src/archive/BookTurntable.tsx が渡す） */
+export type SolidOpening = {
+  /** 本の厚み（表紙の幅を 1 とした長さ） */
+  deep: number
+  /** 時刻 t の姿 */
+  pose: (t: number) => Swing
+  draw: (t: number) => void
+  /** 本ぜんたいの濃さ */
+  fade: (opacity: number) => void
+}
 
 type LearningBookOpeningProps = {
   /** 本の三枚の絵（生命力に合わせて、きれいな本か古びた本） */
   art: OpeningBookArt
   reduced: boolean
-  caption?: string
   /** 本が薄れはじめたとき（うしろの学びのページを出しはじめる） */
   onReveal: () => void
   /** 薄れおえたとき */
@@ -2493,59 +2577,39 @@ type LearningBookOpeningProps = {
   /** スキップのボタンを押したとき（学びのページのボタンの音と光の輪を出す。この演出は学びのページの画面の外に置くため、画面のボタンの音と輪が自動では出ない）。
    *  point：押した場所（キー操作で押したときは null） */
   onSkipButton?: (point: { x: number; y: number } | null) => void
-  /** 本がひらきはじめたとき（タップ・スライドをはなしたとき・Enter）。オープニングと同じ表紙がひらく音を鳴らす。
-   *  delay：封がとける瞬間（物語の OPEN_UNLOCK 秒）まであと何秒か（指で表紙を持ちあげたあとは負になる） */
+  /** 本がひらきはじめたとき。オープニングと同じ表紙がひらく音を鳴らす。delay：封がとける瞬間（物語の OPEN_UNLOCK 秒）まであと何秒か */
   onOpenStart?: (delay: number) => void
   /** 飛ばしたとき（スキップのボタン・Esc）：鳴っている音を消す */
   onSkipped?: () => void
-  /** 閉じた本のかわりに、手に取って回せる立体の本（src/archive/BookTurntable.tsx）を手前に置いているとき。
-   *  'waiting' … 閉じた本と文字は隠し、タップ・スライド・Enter も受けない（背景とスキップだけ出す）
-   *  'open' … 立体の本がこの閉じた本に重なったので、すぐに出して、ひらく
+  /** 手前に置いてある、手に取って回せる立体の本のようす。
+   *  'waiting' … まだ手に取っている（背景とスキップだけ出す）
+   *  'open' … 正面へ向きなおった（または、この演出の閉じた本に重なった）ので、すぐにひらく
    *  'missing' … 絵が読めなかったので、本は見せずに薄れる */
-  table?: 'waiting' | 'open' | 'missing'
+  table: 'waiting' | 'open' | 'missing'
+  /** 立体のままひらく本。null なら、まだ手に取っている。undefined なら、絵の本でひらく（とちゅうで undefined になったら、その時刻の絵の本にかわる） */
+  solid: SolidOpening | null | undefined
+  /** 立体の本から、ひらいた本の絵へ渡しおえたとき */
+  onPainted: () => void
 }
 
-export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, onSkipButton, onOpenStart, onSkipped, table }: LearningBookOpeningProps) {
+export function LearningBookOpening({ art, reduced, onReveal, onDone, onSkipButton, onOpenStart, onSkipped, table, solid, onPainted }: LearningBookOpeningProps) {
   const hold = reduced ? LEARNING_REDUCED_HOLD : LEARNING_HOLD
   const until = reduced ? LEARNING_REDUCED_UNTIL : LEARNING_UNTIL
+  const painted = solid === undefined
   const [view, setView] = useState<BookView>(() => deriveBookView(hold, reduced, null))
-  const [ready, setReady] = useState(false)
-  // ひらきはじめたか（タップ・スライドの案内を消す）
-  const [opening, setOpening] = useState(false)
   const rootStyle = useMemo(() => bookRootStyle(art), [art])
+  const sparks = useMemo(() => solid && solidSparks(solid), [solid])
   const rootRef = useRef<HTMLDivElement>(null)
+  const lightsRef = useRef<HTMLDivElement>(null)
   const elsRef = useRef<FrameEls | null>(null)
   const viewRef = useRef(view)
   const timeRef = useRef(hold)
-  const readyRef = useRef(false)
-  const tableRef = useRef(table)
-  const clockRef = useRef<LearningClock>({ phase: 'hold' })
-  const pointerRef = useRef<LearningPointer | null>(null)
+  // ひらきはじめた時刻（まだなら null）
+  const startRef = useRef<number | null>(null)
   // 終わり（または飛ばしたとき）に薄れはじめた時刻・薄れる秒・そのときの不透明度
   const exitRef = useRef<{ at: number; seconds: number; from: number } | null>(null)
-  const callbacks = useRef({ onReveal, onDone, onOpenStart, onSkipped })
-  useEffect(() => { callbacks.current = { onReveal, onDone, onOpenStart, onSkipped } })
-
-  // 本の絵を読みこんでから見せる（表紙のない数フレームを見せない）
-  useEffect(() => {
-    let cancelled = false
-    const begin = () => {
-      if (cancelled || readyRef.current) return
-      readyRef.current = true
-      setReady(true)
-    }
-    const timer = window.setTimeout(begin, LEARNING_READY_MAX_MS)
-    const loads = [art.cover, art.open, art.inside].map((path) => {
-      const image = new Image()
-      image.src = siteUrl(path)
-      return image.decode().catch(() => undefined)
-    })
-    void Promise.all(loads).then(begin)
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [art])
+  const callbacks = useRef({ onReveal, onDone, onOpenStart, onSkipped, onPainted })
+  useEffect(() => { callbacks.current = { onReveal, onDone, onOpenStart, onSkipped, onPainted } })
 
   const leave = useCallback((seconds: number) => {
     if (exitRef.current) return
@@ -2559,40 +2623,26 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
     leave(LEARNING_SKIP_FADE)
   }, [leave])
 
-  // ひらく：いまの時刻（閉じた姿、または指で持ちあげたところ）から、ふつうの速さで進める
-  const open = useCallback(() => {
-    if (!readyRef.current || exitRef.current || clockRef.current.phase === 'play' || tableRef.current === 'waiting') return
-    clockRef.current = { phase: 'play', from: timeRef.current, at: performance.now() }
-    setOpening(true)
-    // 物語と同じく、封がとける瞬間に表紙がひらく音（このあと時計はふつうの速さで進むので、残りの秒がそのまま待つ秒）
-    callbacks.current.onOpenStart?.(OPEN_UNLOCK - timeRef.current)
-  }, [])
-
-  // 立体の本が閉じた本に重なったら、ひらく
+  // ひらいているとちゅうで絵の本にかわったら、光の粒も、いまの時刻から置きなおす
   useLayoutEffect(() => {
-    tableRef.current = table
+    if (painted && startRef.current !== null) setView(deriveBookView(timeRef.current, reduced, null))
+  }, [painted, reduced])
+
+  // 立体の本が正面に着いたら、ひらく
+  useLayoutEffect(() => {
     // 絵が読めなかった：本は見せずに、スキップと同じように薄れる
     if (table === 'missing') leave(LEARNING_SKIP_FADE)
-    if (table !== 'open') return
-    readyRef.current = true
-    setReady(true)
-    open()
-  }, [table, open, leave])
+    if (table !== 'open' || exitRef.current || startRef.current !== null) return
+    startRef.current = performance.now()
+    // 物語と同じく、封がとける瞬間に表紙がひらく音（時計はふつうの速さで進むので、残りの秒がそのまま待つ秒）
+    callbacks.current.onOpenStart?.(OPEN_UNLOCK - timeRef.current)
+  }, [table, leave])
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') skip()
-      else if ((event.key === 'Enter' || event.key === ' ') && !tableRef.current) {
-        // スキップのボタンを選んでいるときは、ボタンのほうを押す
-        const target = event.target instanceof Element ? event.target : null
-        if (target && rootRef.current?.contains(target) && target.closest('button')) return
-        event.preventDefault()
-        open()
-      }
-    }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') skip() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [skip, open])
+  }, [skip])
 
   // 描きなおしたあと：動く要素をつかみなおし、いまの時刻の姿を描いてから画面に出す
   useLayoutEffect(() => {
@@ -2600,48 +2650,58 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
     const root = rootRef.current
     if (!root) return
     const els = collectFrameEls(root)
-    elsRef.current = els
-    writeFrame(els, timeRef.current, reduced, 0, -1)
-  }, [view, reduced])
+    // 立体の本の手前の光は、別の入れものから
+    const lights = lightsRef.current && collectFrameEls(lightsRef.current)
+    elsRef.current = lights
+      ? { ...els, flareGlow: lights.flareGlow, flareRing: lights.flareRing, flareStar: lights.flareStar, flash: lights.flash, sparks: lights.sparks }
+      : els
+    writeFrame(elsRef.current, timeRef.current, reduced, 0, -1)
+  }, [view, reduced, painted])
 
-  // ただひとつの requestAnimationFrame：本を描き、あらわれる・薄れる不透明度を書く
+  // ただひとつの requestAnimationFrame：本を描き、薄れる不透明度を書く
   useEffect(() => {
+    const box = rootRef.current?.querySelector('.opening-book-wrap')
+    const shadow = solid && box ? createOpenShadow(box) : null
     let frame = 0
-    let startedAt: number | null = null
     let finished = false
+    let handed = false
     const tick = () => {
       frame = window.requestAnimationFrame(tick)
       const root = rootRef.current
       if (!root) return
       const now = performance.now()
-      if (readyRef.current && startedAt === null) startedAt = now
-      const clock = clockRef.current
-      let t = hold
-      if (clock.phase === 'drag') t = clock.t
-      else if (clock.phase === 'play') t = Math.min(until, clock.from + (now - clock.at) / 1000)
-      else if (clock.phase === 'return') {
-        const q = clamp01((now - clock.at) / 1000 / LEARNING_RETURN)
-        t = clock.from + (hold - clock.from) * easeOut(q)
-        if (q >= 1) clockRef.current = { phase: 'hold' }
-      }
+      const started = startRef.current
+      const t = started === null ? hold : Math.min(until, hold + (now - started) / 1000)
       timeRef.current = t
       const next = deriveBookView(t, reduced, viewRef.current)
       if (!sameBookView(next, viewRef.current)) {
         viewRef.current = next
         setView(next)
       }
-      const els = elsRef.current ?? collectFrameEls(root)
-      elsRef.current = els
-      writeFrame(els, t, reduced, 0, -1)
-      const shown = tableRef.current ? Number(tableRef.current === 'open') : startedAt === null ? 0 : easeOut(clamp01((now - startedAt) / 1000 / LEARNING_FADE_IN))
-      put(root.querySelector<HTMLElement>('.opening-stage'), 'opacity', shown.toFixed(3))
-      put(root.querySelector<HTMLElement>('.opening-captions'), 'opacity', shown.toFixed(3))
-      if (clock.phase === 'play' && t >= until) leave(LEARNING_FADE_OUT)
+      if (t >= until) leave(LEARNING_FADE_OUT)
       const exit = exitRef.current
-      if (!exit) return
-      const p = clamp01((now - exit.at) / 1000 / exit.seconds)
+      const p = exit ? clamp01((now - exit.at) / 1000 / exit.seconds) : 0
       // 読む本が、この本の場所から近づきはじめたら（reader/bookArrival.ts）、うしろと本は、そちらで別々に薄れさせる
-      put(root, 'opacity', root.dataset.handed === undefined ? (exit.from * (1 - easeInOut(p))).toFixed(3) : '1')
+      const opacity = exit && root.dataset.handed === undefined ? exit.from * (1 - easeInOut(p)) : 1
+      const light = painted ? Number(started !== null) : easeInOut(span(LEARNING_HOLD, LEARNING_HOLD + LEARNING_LIGHT_IN, t))
+      put(root.querySelector<HTMLElement>('.opening-stage'), 'opacity', light.toFixed(3))
+      if (started !== null && solid && !handed) {
+        solid.draw(t)
+        const swing = solid.pose(t)
+        // 重なりおえたら、同じ影のついた、ひらいた本の絵にかわる
+        shadow?.write(swing, Number(t < RIFFLE_DONE))
+        moveFlashes(lightsRef.current, swing, art.emblem, solid.deep)
+        const left = 1 - span(RIFFLE_DONE, RIFFLE_DONE + LEARNING_HAND_OVER, t)
+        solid.fade(left * opacity)
+        handed = left <= 0
+        if (handed) {
+          shadow?.remove()
+          callbacks.current.onPainted()
+        }
+      }
+      writeFrame(elsRef.current ?? collectFrameEls(root), t, reduced, 0, -1)
+      if (!exit) return
+      for (const item of [root, lightsRef.current]) put(item, 'opacity', opacity.toFixed(3))
       if (p >= 1 && !finished) {
         finished = true
         window.cancelAnimationFrame(frame)
@@ -2649,90 +2709,23 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
       }
     }
     frame = window.requestAnimationFrame(tick)
-    return () => window.cancelAnimationFrame(frame)
-  }, [hold, until, reduced, leave])
-
-  // 指で表紙を持ちあげる幅：閉じた本の表紙の幅くらい（左へこれだけ動かすと、表紙がほぼ真上に立つ）
-  const dragSpan = () => {
-    const book = rootRef.current?.querySelector<HTMLElement>('.opening-book')
-    const width = book?.getBoundingClientRect().width ?? 0
-    return Math.max(140, width * 0.5)
-  }
-
-  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    // ほかの指がふれているあいだの二本めの指は受けない（新しくふれた最初の指なら、前の指の続きは捨てる）
-    if (!readyRef.current || tableRef.current || exitRef.current || (pointerRef.current && !event.isPrimary) || clockRef.current.phase === 'play') return
-    if (event.pointerType === 'mouse' && event.button !== 0) return
-    pointerRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false, samples: [{ x: event.clientX, at: event.timeStamp }] }
-    try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* つかめなくても、動きは受けとれる */ }
-  }
-
-  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const pointer = pointerRef.current
-    if (!pointer || pointer.id !== event.pointerId || clockRef.current.phase === 'play') return
-    const dx = event.clientX - pointer.x
-    const dy = event.clientY - pointer.y
-    pointer.samples.push({ x: event.clientX, at: event.timeStamp })
-    if (pointer.samples.length > 6) pointer.samples.shift()
-    if (!pointer.dragging) {
-      if (dx > -LEARNING_DRAG_START || Math.abs(dx) < Math.abs(dy)) return
-      pointer.dragging = true
+    return () => {
+      window.cancelAnimationFrame(frame)
+      shadow?.remove()
     }
-    // 「動きを減らす」では表紙を指で回さない（はなしたときに、ひらくかどうかだけを決める）
-    if (reduced) return
-    const progress = clamp01(-dx / dragSpan())
-    clockRef.current = { phase: 'drag', t: learningDragTime(hold, progress) }
-  }
-
-  const release = (event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) => {
-    const pointer = pointerRef.current
-    if (!pointer || pointer.id !== event.pointerId) return
-    pointerRef.current = null
-    if (clockRef.current.phase === 'play') return
-    const dx = event.clientX - pointer.x
-    const dy = event.clientY - pointer.y
-    if (!pointer.dragging) {
-      // タップ：その場でひらく
-      if (!cancelled && Math.hypot(dx, dy) <= LEARNING_TAP_SLOP) open()
-      return
-    }
-    const first = pointer.samples[0]
-    const velocity = first && event.timeStamp > first.at ? (event.clientX - first.x) / (event.timeStamp - first.at) : 0
-    const progress = clamp01(-dx / dragSpan())
-    if (!cancelled && (progress >= LEARNING_DRAG_COMMIT || velocity <= LEARNING_FLING || (reduced && dx <= -40))) {
-      open()
-      return
-    }
-    // 閉じた姿へもどる
-    if (clockRef.current.phase === 'drag') clockRef.current = { phase: 'return', from: clockRef.current.t, at: performance.now() }
-  }
+  }, [hold, until, reduced, leave, solid, painted, art])
 
   // 学びのページの画面の外（body の直下）に置く。学びのページの CSS には同じ名前の部品（.opening-book など）があり、中に置くとその形がかかってしまう
   return createPortal(
-    <div
-      ref={rootRef}
-      className={`opening-storybook is-learning is-stage-movie${reduced ? ' is-reduced' : ''}${opening ? ' is-opening' : ''}`}
-      style={rootStyle}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={(event) => release(event, false)}
-      onPointerCancel={(event) => release(event, true)}
-      onLostPointerCapture={(event) => release(event, true)}
-      role="presentation"
-    >
-      <BookArtContext.Provider value={art}>
+    <BookArtContext.Provider value={art}>
+      <div ref={rootRef} className={`opening-storybook is-learning${reduced ? ' is-reduced' : ''}`} style={rootStyle} role="presentation">
         <div className="opening-backdrop" aria-hidden="true">
           {!reduced && BACKDROP_MOTES.map((style, index) => <i key={index} style={style} />)}
         </div>
 
         <div className="opening-topbar">
           <div className="opening-controls">
-            <button
-              type="button"
-              className="opening-pill opening-skip"
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => { event.stopPropagation(); if (!exitRef.current) onSkipButton?.(event.detail > 0 ? { x: event.clientX, y: event.clientY } : null); skip() }}
-            >
+            <button type="button" className="opening-pill opening-skip" onClick={(event) => { if (!exitRef.current) onSkipButton?.(event.detail > 0 ? { x: event.clientX, y: event.clientY } : null); skip() }}>
               スキップ
             </button>
           </div>
@@ -2748,33 +2741,34 @@ export function LearningBookOpening({ art, reduced, caption, onReveal, onDone, o
             )}
             <div className="opening-book">
               <img className="opening-book-open" src={siteUrl(art.open)} alt="" draggable={false} />
-              {/* ひらいた本のページには何も刷らない（ページの光の切り抜きだけに使う） */}
-              <div className="opening-pages" />
-              {view.burst !== null && <span className="opening-page-glow"><i className="is-right" /><i className="is-wide" /></span>}
-              {view.cover && <CoverBox reduced={reduced} />}
-              {view.cover && !reduced && <Riffle blank />}
-              {view.introMotes !== null && <IntroMotes t0={view.introMotes} />}
-              {view.sparks !== null && <OpenSparks t0={view.sparks} />}
-              {view.burst !== null && <i className="opening-flash" />}
+              {painted && (
+                <>
+                  {/* ひらいた本のページには何も刷らない（ページの光の切り抜きだけに使う） */}
+                  <div className="opening-pages" />
+                  {view.burst !== null && <span className="opening-page-glow"><i className="is-right" /><i className="is-wide" /></span>}
+                  {view.cover && <CoverBox reduced={reduced} />}
+                  {view.cover && !reduced && <Riffle blank />}
+                  {view.introMotes !== null && <IntroMotes t0={view.introMotes} />}
+                  {view.sparks !== null && <OpenSparks t0={view.sparks} />}
+                  {view.burst !== null && <i className="opening-flash" />}
+                </>
+              )}
             </div>
           </div>
         </div>
+      </div>
 
-        <div className="opening-captions" aria-hidden="true">
-          {ready && caption && !table && (
-            <p className="opening-caption is-in" style={{ '--opening-caption-chars': captionLongestLine(caption) } as CSSProperties}>
-              {caption}
-            </p>
-          )}
-          {ready && !table && (
-            <p className="opening-open-hint">
-              <span>タップ、または左へスライドしてひらく</span>
-              <i />
-            </p>
-          )}
+      {/* 立体の本の手前の光：紋章のひらめき・光の粒・とじ目のひらめき */}
+      {!painted && (
+        <div ref={lightsRef} className="opening-storybook is-learning is-lights" aria-hidden="true">
+          <div className="opening-stage">
+            <div className="opening-book-wrap">
+              <FrontLights view={view} sparks={sparks} />
+            </div>
+          </div>
         </div>
-      </BookArtContext.Provider>
-    </div>,
+      )}
+    </BookArtContext.Provider>,
     document.body,
   )
 }

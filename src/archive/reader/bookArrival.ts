@@ -32,14 +32,15 @@ const mid = (a: number, b: number, t: number) => a + (b - a) * t
 const between = (a: Point, b: Point, t: number): Point => ({ x: mid(a.x, b.x, t), y: mid(a.y, b.y, t) })
 const mix = (a: Box, b: Box, t: number): Box => ({ x: mid(a.x, b.x, t), y: mid(a.y, b.y, t), w: mid(a.w, b.w, t), h: mid(a.h, b.h, t) })
 
-/** ひらききった演出の本（まだひらいていない・飛ばした・動きを減らしているときは、null） */
-function openedBook(): { root: HTMLElement; wrap: HTMLElement; art: Box } | null {
+/** ひらききった演出の本（まだひらいていない・飛ばした・動きを減らしているときは、null）。wraps … 本の箱と、その手前に重ねた光の箱 */
+function openedBook(): { root: HTMLElement; wraps: HTMLElement[]; art: Box } | null {
   const root = document.querySelector<HTMLElement>('.opening-storybook.is-learning:not(.is-reduced)')
-  const wrap = root?.querySelector<HTMLElement>('.opening-book-wrap')
   const open = root?.querySelector('.opening-book-open')
-  if (!root || !wrap || !open || root.querySelector('.opening-cover-ground')) return null
+  // 絵の本の表紙が残っている・立体の本がまだひらいていて、絵は見えないほど薄い
+  if (!root || !open || root.querySelector('.opening-cover-ground') || Number(getComputedStyle(open).opacity) < 1) return null
   const art = boxOf(open)
-  return art.w > 0 && art.h > 0 ? { root, wrap, art } : null
+  const wraps = [...document.querySelectorAll<HTMLElement>('.opening-storybook.is-learning .opening-book-wrap')]
+  return art.w > 0 && art.h > 0 ? { root, wraps, art } : null
 }
 
 /** うしろへ薄れて消す。演出が毎コマ書いている不透明度の上から効くように、動きとして重ねる */
@@ -102,7 +103,7 @@ export function bringBook(stage: HTMLElement, { onPrint, onDone }: { onPrint: ()
   const cutEnd = half ? reach - gap - back : 0
 
   // ---------- 動かすもの ----------
-  const theirs = pieceOf(film.wrap)
+  const theirs = film.wraps.map(pieceOf)
   const cut = (width: number) => { if (half) book.style.setProperty('--pt-cut', `${width}px`) }
   const facing = (width: number) => { if (!spread) book.style.setProperty('--br-facing', `${width}px`) }
   cut(0)
@@ -168,7 +169,7 @@ export function bringBook(stage: HTMLElement, { onPrint, onDone }: { onPrint: ()
     }
     // 演出の本も、薄れて消えるまで、いっしょに動く
     const [rx, ry] = [paperNow.w / from.w, paperNow.h / from.h]
-    if (theirs) put(theirs, rx, 0, ry, paperNow.x - (from.x - theirs.at.x) * rx, paperNow.y - (from.y - theirs.at.y) * ry)
+    for (const wrap of theirs) if (wrap) put(wrap, rx, 0, ry, paperNow.x - (from.x - wrap.at.x) * rx, paperNow.y - (from.y - wrap.at.y) * ry)
   }
 
   // 演出は、うしろだけを薄れさせて、本は残す（LearningBookOpening は、この印があれば、全体を薄れさせない）
@@ -176,7 +177,7 @@ export function bringBook(stage: HTMLElement, { onPrint, onDone }: { onPrint: ()
   // 夜の色は、本と同じ時計で薄れさせる（べつべつに進めると、描くのが遅れたとき、演出の本だけが先に消えて、本が夜の色に沈む）
   const night = ['.opening-backdrop', '.opening-halo', '.opening-rays'].map((name) => melt(film.root.querySelector(name), COMING * NIGHT_GONE)).filter((fade) => fade !== undefined)
   for (const fade of night) fade.pause()
-  film.wrap.style.willChange = 'transform, opacity'
+  for (const wrap of film.wraps) wrap.style.willChange = 'transform, opacity'
 
   let frame = 0
   let printed = false
@@ -189,7 +190,7 @@ export function bringBook(stage: HTMLElement, { onPrint, onDone }: { onPrint: ()
     const t = Math.min(1, spent / COMING)
     for (const fade of night) fade.currentTime = Math.min(spent, COMING * NIGHT_GONE)
     draw(ease(part(t, MOVE_AT, 1)), half ? ease(part(t, FOLD_AT, 1)) : 0)
-    film.wrap.style.opacity = `${1 - ease(part(t, MOVE_AT, FILM_GONE))}`
+    for (const wrap of film.wraps) wrap.style.opacity = `${1 - ease(part(t, MOVE_AT, FILM_GONE))}`
     if (t >= PRINT_AT && !printed) { printed = true; onPrint() }
     if (t < 1) { frame = requestAnimationFrame(step); return }
     finish()

@@ -32,11 +32,12 @@
 
 /* 学びのページを開くときの、学びの書がひらく演出（LearningBookOpening）。動きは物語と同じで、
    学びのページの画面の上にかぶせる。背景は学びのページの夜の色にして、薄れて学びのページへ渡るときに色が変わらないようにする。
-   本と文字は、本の絵を読みこんでから JS でゆっくり出す */
+   指の動きは、手に取って回せる立体の本が受けとる（画面のスクロールやズームにはしない） */
 .opening-storybook.is-learning {
   --opening-night: radial-gradient(ellipse at 50% 46%, rgba(40, 78, 130, 0.45), transparent 62%), #051223;
   z-index: 80;
   background: var(--opening-night);
+  touch-action: none;
 }
 
 /* 読む本へ受けわたすあいだ（reader/bookArrival.ts）：夜の色を、本とは別に薄れさせる */
@@ -58,66 +59,19 @@
   transition-duration: 0.001ms !important;
 }
 
-.opening-storybook.is-learning .opening-stage,
-.opening-storybook.is-learning .opening-captions {
+.opening-storybook.is-learning .opening-stage {
   opacity: 0;
 }
 
-/* 学びの書は、タップまたは左へのスライドでひらく（指の動きはJSで受けとるので、画面のスクロールやズームにはしない） */
-.opening-storybook.is-learning {
-  cursor: pointer;
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
+/* 立体の本（.bt-root）の手前に重ねる光。本の箱は、うしろの演出と同じ場所になる */
+.opening-storybook.is-lights {
+  z-index: 82;
+  background: none;
+  pointer-events: none;
 }
 
-.opening-storybook.is-learning.is-opening {
-  cursor: default;
-}
-
-/* 本の下の「学びの書をひらく」に添える、ひらき方の案内。ひらきはじめたら消す */
-.opening-open-hint {
-  grid-area: 2 / 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin: 6px 0 0;
-  color: rgba(245, 230, 184, 0.86);
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  line-height: 1.4;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
-  animation: opening-fade-in 0.6s 0.5s ease-out both;
-}
-
-/* 左を向いた矢印が、左へ小さく揺れる（左へスライドの手がかり） */
-.opening-open-hint i {
-  width: 7px;
-  height: 7px;
-  border-bottom: 1.5px solid currentColor;
-  border-left: 1.5px solid currentColor;
-  transform: rotate(45deg);
-  order: -1;
-  animation: opening-hint-nudge 1.6s ease-in-out infinite;
-}
-
-/* 表示のアニメーションが不透明度を持っているので、消すときもアニメーションで消す */
-.opening-storybook.is-opening .opening-open-hint {
-  animation: opening-hint-out 0.3s ease-in both;
-}
-
-.opening-storybook.is-reduced .opening-open-hint i {
-  animation: none;
-}
-
-@keyframes opening-hint-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
-@keyframes opening-hint-nudge {
-  0%, 100% { translate: 0 0; }
-  50% { translate: -4px 0; }
+.opening-storybook.is-lights .opening-stage {
+  opacity: 1;
 }
 
 /* ---------- 背景の金の粒 ---------- */
@@ -515,7 +469,8 @@
 .opening-cover-ground,
 .opening-cover-seam,
 .opening-cover-shadow,
-.opening-cover-leak {
+.opening-cover-leak,
+.opening-solid-shadow > span {
   will-change: opacity;
 }
 
@@ -524,7 +479,9 @@
 .opening-cover-shadow > span,
 .opening-cover-ground i,
 .opening-cover-seam i,
-.opening-cover-shadow i {
+.opening-cover-shadow i,
+.opening-solid-shadow span,
+.opening-solid-shadow i {
   position: absolute;
   inset: 0;
 }
@@ -544,20 +501,37 @@
   transform: translateY(2.4cqw);
 }
 
-/* 左へ倒れた表紙の影（ひらいた本の左半分と同じ影。とじ目より右は、ひらいた本の影がある） */
-.opening-cover-shadow {
+/* 左へ倒れた表紙の影（ひらいた本の左半分と同じ影。とじ目より右は、ひらいた本の影がある）。
+   立体の本の影は、左も右もこれと同じもの（濃さと場所は opening-solid-stage.ts が書く） */
+.opening-cover-shadow,
+.opening-solid-shadow > span {
   position: absolute;
   inset: 0;
   opacity: 0;
   pointer-events: none;
+}
+
+.opening-cover-shadow {
   clip-path: inset(-20% 50.4% -20% -20%);
 }
 
-.opening-cover-shadow > span {
+/* 立体の本では、ぼかす前に、とじ目で切る（片方だけのときに、切り口が見えないように）。
+   左右がそろったときに、ひらいた本の影とちょうど同じ濃さになるぶん、少し重ねておく */
+.opening-solid-shadow .is-left i {
+  clip-path: inset(-20% 50% -20% -20%);
+}
+
+.opening-solid-shadow .is-right i {
+  clip-path: inset(-20% -20% -20% 49.2%);
+}
+
+.opening-cover-shadow > span,
+.opening-solid-shadow > span > span {
   filter: blur(1.5cqw);
 }
 
-.opening-cover-shadow i {
+.opening-cover-shadow i,
+.opening-solid-shadow i {
   background: rgba(0, 4, 12, 0.55);
   transform: translateY(2.6cqw);
   -webkit-mask: var(--opening-book-open) 0 0 / 100% 100% no-repeat;
@@ -668,7 +642,8 @@
 }
 
 .opening-cover-shade,
-.opening-cover-shine {
+.opening-cover-shine,
+.opening-solid-shine {
   position: absolute;
   inset: 0;
   opacity: 0;
@@ -683,11 +658,18 @@
 }
 
 /* つやの帯（表紙の 2.6 倍の幅）。帯を横へ動かすだけで、表紙の上を光が横切る */
-.opening-cover-shine {
+.opening-cover-shine,
+.opening-solid-shine {
   overflow: hidden;
 }
 
-.opening-cover-shine > i {
+/* 立体の本では、板の上だけ（背は、まるく奥へまわりこんでいる。とじ目は、表紙の絵の左から 74px） */
+.opening-solid-shine {
+  clip-path: inset(0 0 0 9.9%);
+}
+
+.opening-cover-shine > i,
+.opening-solid-shine > i {
   position: absolute;
   top: 0;
   left: 0;
@@ -698,11 +680,11 @@
   will-change: transform;
 }
 
-/* 紋章のひらめき：硬貨（表紙の絵の 48.27%, 40.79%）の上に、やわらかい光・四つの角の星・ひろがる光の輪 */
+/* 紋章のひらめき：硬貨の上に、やわらかい光・四つの角の星・ひろがる光の輪（場所は CoverBox が、立体の本では opening-solid-stage.ts が書く） */
 .opening-cover-flare {
   position: absolute;
-  left: 48.27%;
-  top: 40.79%;
+  left: 0;
+  top: 0;
   width: 0;
   height: 0;
   pointer-events: none;
@@ -1047,9 +1029,9 @@
   background: linear-gradient(270deg, rgba(92, 60, 18, 0.36), rgba(110, 76, 30, 0.16));
 }
 
-/* ---------- 立体の学びの書（はじめの 4 つのテロップのあいだ） ---------- */
+/* ---------- 立体の学びの書（降りてきてひらくまでと、おわりにとじるとき） ---------- */
 
-/* 中身（canvas と、金具のきらめき）は opening-solid.ts が入れて、場所と大きさも書く。絵の本の手前、降りてくるきらめきの奥 */
+/* 中身（影・canvas・金具のきらめき）は opening-solid.ts と opening-solid-close.ts が入れて、場所と大きさも書く。絵の本の手前、降りてくるきらめきの奥 */
 .opening-solid {
   position: absolute;
   z-index: 2;
@@ -1062,6 +1044,20 @@
   position: absolute;
   display: block;
   max-width: none;
+}
+
+.opening-solid-shadow {
+  position: absolute;
+  inset: 0;
+  will-change: translate;
+}
+
+/* ひらくときに、本の手前で光るもの（FrontLights） */
+.opening-solid-front {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
 }
 
 .opening-solid-stars i {
@@ -1077,6 +1073,13 @@
 .opening-solid-stars i.is-emblem {
   width: 46px;
   height: 46px;
+}
+
+/* とじて休んでいる本のきらめきは、絵の本の表紙と同じ形（星と、うしろのやわらかい光） */
+.opening-solid-stars.is-resting i {
+  isolation: isolate;
+  background: none;
+  clip-path: none;
 }
 
 /* 触れたところの光。画面の位置で置くので、本の箱（container-type を持つ）の外に置く */
@@ -1107,7 +1110,7 @@
   background: radial-gradient(circle, transparent 0 52%, rgba(255, 236, 186, 0.75) 60%, rgba(255, 224, 156, 0.25) 66%, transparent 71%);
 }
 
-/* 指で回せるあいだは、画面のスクロールやズームにしない。表紙に集まる光の粒は、本のほうが光るので出さない */
+/* 指で回せるあいだは、画面のスクロールやズームにしない */
 .opening-storybook[data-solid] {
   touch-action: none;
   -webkit-user-select: none;
@@ -1123,8 +1126,9 @@
   cursor: grabbing;
 }
 
-.opening-storybook[data-solid] .opening-intro-motes {
-  visibility: hidden;
+/* 立体の本に重ねておく絵の表紙（入れかわるときだけある）。描く用意だけさせて、見せるときは opening-solid.ts が濃さを書く */
+.opening-storybook[data-solid] .opening-coverbox {
+  opacity: 0.002;
 }
 
 /* ---------- 降りてくる本のきらめき ---------- */
@@ -1169,7 +1173,8 @@
 /* 四つの角の星と、そのうしろのやわらかい光 */
 .opening-fall-sparkles i::before,
 .opening-cover-glints i::before,
-.opening-open-sparks i::before {
+.opening-open-sparks i::before,
+.opening-solid-stars.is-resting i::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -1179,7 +1184,8 @@
 
 .opening-fall-sparkles i::after,
 .opening-cover-glints i::after,
-.opening-open-sparks i::after {
+.opening-open-sparks i::after,
+.opening-solid-stars.is-resting i::after {
   content: '';
   position: absolute;
   z-index: -1;
@@ -2316,12 +2322,6 @@
   0% { opacity: 0; transform: translate(-50%, 0) scale(0.5); }
   30% { opacity: 0.95; }
   100% { opacity: 0; transform: translate(-50%, var(--rise)) scale(1); }
-}
-
-@keyframes opening-spark {
-  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
-  25% { opacity: 1; }
-  100% { opacity: 0; transform: translate(0, var(--spark-rise)) scale(1); }
 }
 
 @keyframes opening-drift {

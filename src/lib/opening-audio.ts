@@ -133,7 +133,7 @@ const EFFECT_LEAD_MAX = 0.3
 // ふつうに読めば鳴りおえているが、早めにタップして進めると、光る音（3.8 秒）や資産の音（2.0 秒）の終わりが、めくる音や次の見開きにかかるため
 const PAGE_TURN_FADE = 0.3
 
-// 立体の学びの書（opening-solid.ts）の音。回るときの風・降りて止まるとき（settle）・横たわって絵に渡すとき（lay）。
+// 立体の学びの書（opening-solid.ts）の音。回るときの風・降りて止まるとき（settle）・正面に着いて、ひらく姿になるとき（lay）。
 // どれも空気と紙と革の、高さのない音なので、調は合わせない。効果音と同じ道を通り、セリフを読んでいるあいだは半分の大きさにする
 const AIR = { quiet: 25, full: 700, level: 0.05, low: 380, perDegree: 2.2, high: 1600, smooth: 0.06 }
 // [ふるいの種類, はじめの高さ, 終わりの高さ（Hz）, 長さ, 立ちあがり（秒）, 大きさ]
@@ -373,7 +373,7 @@ export type OpeningAudioSession = {
   effectLead: () => number
   /** 立体の学びの書が回る、風の音。毎フレーム呼ぶ。speed：1 秒に回る角度（速いほど大きく高い。0 なら静かになる・null なら、おしまい） */
   air: (speed: number | null) => void
-  /** 立体の学びの書が、降りて止まる（settle）・横たわる（lay）ときの、紙と革の音 */
+  /** 立体の学びの書が、降りて止まる（settle）・正面に着く（lay）ときの、紙と革の音 */
   rustle: (kind: keyof typeof RUSTLES) => void
   /** 名前を決めたとき：ループ曲を 1.2 秒で消し、歓迎の曲を鳴らす */
   playWelcome: () => void

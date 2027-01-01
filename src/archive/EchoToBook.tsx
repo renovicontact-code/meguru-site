@@ -26,6 +26,8 @@ export type EchoToBookProps = {
   leaving: boolean
   /** 相棒が見えたとき */
   onShown: () => void
+  /** 相棒が止まっていて、本の用意のつづきを進めてもよいのは、いつまでか（performance.now() の時刻） */
+  onCalm: (until: number) => void
   onSound: (part: 'gather' | 'become') => void
   /** 本を出すとき（絵を読みこめなかったときも、ここへ進む） */
   onBook: () => void
@@ -65,7 +67,7 @@ function bodyBox(image: HTMLImageElement) {
   return x1 > x0 ? { x: x0 / n, y: y0 / n, right: x1 / n, bottom: y1 / n } : box
 }
 
-export default function EchoToBook({ companion, book, pose, thickness, ready, reduced, leaving, onShown, onSound, onBook, onDone }: EchoToBookProps) {
+export default function EchoToBook({ companion, book, pose, thickness, ready, reduced, leaving, onShown, onCalm, onSound, onBook, onDone }: EchoToBookProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const echoRef = useRef<HTMLDivElement>(null)
@@ -75,8 +77,8 @@ export default function EchoToBook({ companion, book, pose, thickness, ready, re
   const [step, setStep] = useState<'stand' | 'close' | 'light' | 'book'>('stand')
   const stepRef = useRef(step)
   const hurryRef = useRef(false)
-  const calls = useRef({ onShown, onSound, onBook, onDone })
-  useEffect(() => { calls.current = { onShown, onSound, onBook, onDone } })
+  const calls = useRef({ onShown, onCalm, onSound, onBook, onDone })
+  useEffect(() => { calls.current = { onShown, onCalm, onSound, onBook, onDone } })
   const go = useCallback((next: typeof step) => { stepRef.current = next; setStep(next) }, [])
 
   // 絵がないまま、本から始める
@@ -124,7 +126,9 @@ export default function EchoToBook({ companion, book, pose, thickness, ready, re
   const [stood, setStood] = useState(false)
   useEffect(() => {
     if (!shown) return
-    const timer = window.setTimeout(() => setStood(true), reduced ? STAND_REDUCED : STAND)
+    const stand = reduced ? STAND_REDUCED : STAND
+    calls.current.onCalm(performance.now() + stand)
+    const timer = window.setTimeout(() => setStood(true), stand)
     return () => window.clearTimeout(timer)
   }, [shown, reduced])
   useEffect(() => {
@@ -139,7 +143,9 @@ export default function EchoToBook({ companion, book, pose, thickness, ready, re
   }, [shown, stood, ready, leaving, reduced, go])
   useEffect(() => {
     if (step === 'close') {
-      const timer = window.setTimeout(() => go('light'), hurryRef.current ? 120 : CLOSE)
+      const close = hurryRef.current ? 120 : CLOSE
+      calls.current.onCalm(performance.now() + close)
+      const timer = window.setTimeout(() => go('light'), close)
       return () => window.clearTimeout(timer)
     }
     if (step === 'book' && reduced) {

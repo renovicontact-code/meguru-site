@@ -24,6 +24,8 @@ const STARS = [
   [83, 12.3, 24, 20, -1], [8.8, 86.9, -14, 26, -1], [83.1, 86.9, 10, 34, -1], [46.7, 40.1, 30, 16, -1],
 ] as const
 const LAMP = [-0.176, 0.255, 0.951]
+/** とじて休んでいる本：表の 7 か所が、絵の本の表紙（opening-assets.ts の glints）と同じ順と間合いで、ひとつずつきらめく（秒） */
+const RESTING = { period: 2.2, late: [0.1, 0.65, 1.2, 1.65, 1.45, 0.35, 0.95] }
 const RAD = Math.PI / 180
 
 const light = (parent: HTMLElement | null, name: string) => {
@@ -93,13 +95,13 @@ export function createStars() {
   const emblem = light(box, 'is-emblem')
   return {
     box,
-    /** origin：canvas の中の、絵の表紙のまん中・unit：絵の表紙の幅（px）・name：「学びの書」と読んでからの秒（まだなら負） */
-    write: (now: number, pose: SolidPose, origin: { x: number; y: number }, unit: number, deep: number, name: number) => {
+    /** origin：canvas の中の、絵の表紙のまん中・unit：絵の表紙の幅（px）・name：「学びの書」と読んでからの秒（まだなら負）・rest：とじて休みはじめてからの秒（物語のおわりだけ） */
+    write: (now: number, pose: SolidPose, origin: { x: number; y: number }, unit: number, deep: number, name: number, rest?: number) => {
       const size = unit * pose.scale
       const roll = -(pose.lean ?? 0) * RAD
       /** 表紙（裏表紙）の絵の % の場所が、canvas の中のどこに見えるか */
       const spot = (px: number, py: number, side: number) => {
-        const [x, low] = project([(px / 100 - 0.5) * side, (0.5 - py / 100) * HALF_TALL * 2, (deep / 2 + 0.015) * side], pose.turn, pose.tilt, deep)
+        const [x, low] = project([(px / 100 - 0.5) * side, (0.5 - py / 100) * HALF_TALL * 2, (deep / 2 + 0.015) * side], pose.turn, pose.tilt, deep, 4 * (pose.spread?.lens ?? 1))
         const y = low + (pose.rise ?? 0) / 777
         return `translate3d(${(origin.x + (x * Math.cos(roll) - y * Math.sin(roll)) * size).toFixed(1)}px, ${(origin.y + pose.y - (x * Math.sin(roll) + y * Math.cos(roll)) * size).toFixed(1)}px, 0) translate(-50%, -50%)`
       }
@@ -110,8 +112,10 @@ export function createStars() {
         const b = along * RAD
         const [x, y, z] = turned([Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b) * side], pose.turn, pose.tilt)
         const flash = span(0.955, 0.995, x * LAMP[0] + y * LAMP[1] + z * LAMP[2])
-        const twinkle = Math.max(0, Math.sin((now / 1000) * (1.3 + 0.13 * index) + index * 1.9)) ** 6
-        const bright = span(0.12, 0.4, facing * side) * solid * Math.min(1, flash + 0.55 * twinkle)
+        const own = rest === undefined
+          ? 0.55 * Math.max(0, Math.sin((now / 1000) * (1.3 + 0.13 * index) + index * 1.9)) ** 6
+          : bell((((rest + RESTING.period * 0.6 - (RESTING.late[index] ?? 0)) % RESTING.period) / RESTING.period - 0.6) / 0.4, 0.45)
+        const bright = span(0.12, 0.4, facing * side) * solid * Math.min(1, flash + own)
         shine(stars[index], bright, () => `${spot(px, py, side)} scale(${((0.5 + 0.7 * bright) * Math.min(1.5, size / 230)).toFixed(3)}) rotate(${(20 * flash).toFixed(1)}deg)`)
       })
       const p = span(0, GLINT_SECONDS, name)

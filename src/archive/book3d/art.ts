@@ -23,7 +23,7 @@ export type Rest = (left?: number) => Promise<void> | void
 /** 絵の出どころ：置き場所か、別に読んでいる中身（動いている絵の中へ出す本。絵をほどく仕事が、画面とは別のところで進む） */
 export type Source = string | Promise<Blob>
 
-async function picture(source: Source): Promise<HTMLImageElement | ImageBitmap> {
+export async function picture(source: Source): Promise<HTMLImageElement | ImageBitmap> {
   if (typeof source !== 'string') return createImageBitmap(await source)
   const image = new Image()
   image.src = source
@@ -62,7 +62,7 @@ function field(values: Float32Array | Uint8Array | Uint8ClampedArray, width: num
   }
 }
 
-function finish(texture: Texture): Texture {
+export function finish(texture: Texture): Texture {
   texture.generateMipmaps = true
   texture.minFilter = LinearMipmapLinearFilter
   texture.magFilter = LinearFilter

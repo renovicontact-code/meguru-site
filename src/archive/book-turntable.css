@@ -15,7 +15,7 @@
 .bt-root.is-ready { opacity: 1; }
 /* 相棒が変わった本は、光の形とぴったり入れかわるように、すぐに出す */
 .bt-root.is-born:not(.is-reduced):not(.is-leaving) { transition: none; }
-.bt-root.is-born.is-ready:not(.is-reduced, .is-landing) .bt-panel { animation: bt-fade 0.7s 0.9s ease backwards; }
+.bt-root.is-born.is-ready:not(.is-reduced, .is-landing, .is-opening) .bt-panel { animation: bt-fade 0.7s 0.9s ease backwards; }
 .bt-root.is-leaving { opacity: 0; transition-duration: 0.22s; pointer-events: none; }
 .bt-table { position: absolute; inset: 0; cursor: grab; touch-action: none; }
 .bt-table:active { cursor: grabbing; }
@@ -36,6 +36,10 @@
 .bt-solid { position: absolute; inset: calc(-56px - env(safe-area-inset-top)) 0 0; pointer-events: none; }
 .bt-solid canvas { display: block; width: 100%; height: 100%; }
 
+/* ひらきはじめたら、濃さは、開く演出が決める（飛ばしたときも、いっしょに薄れる）。うしろの明かりも、そちらのものにかわる。指の動きも、そちらが受けとる */
+.bt-root.is-opening { opacity: 1; transition: none; }
+.bt-root.is-opening, .bt-root.is-opening * { pointer-events: none; }
+.bt-root.is-opening .bt-halo { opacity: 0; transition: opacity 0.3s ease-in-out; }
 .bt-halo { position: absolute; inset: -42% -62%; border-radius: 50%; background: radial-gradient(closest-side, rgba(242, 210, 138, 0.2), rgba(242, 210, 138, 0.07) 46%, transparent 74%); }
 .bt-shadow { position: absolute; left: -8%; right: -8%; bottom: -7.5%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 4, 12, 0.72), rgba(0, 4, 12, 0.34) 52%, transparent); }
 

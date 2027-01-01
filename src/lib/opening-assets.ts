@@ -139,20 +139,40 @@ export function openingOverlayImages(overlay: OpeningOverlay): readonly string[]
 // 読みこみ中の Image を持っておく（読み終わる前に捨てられないように）
 const requested = new Map<string, HTMLImageElement>()
 
+// すでに URL になっているもの（siteUrl() を通したもの）は、そのまま使う
+const addressOf = (path: string) => (/^([a-z][a-z0-9+.-]*:|\/|\.)/i.test(path) ? path : siteUrl(path))
+function request(path: string): HTMLImageElement {
+  const url = addressOf(path)
+  const image = requested.get(url) ?? new Image()
+  if (!requested.has(url)) {
+    image.decoding = 'async'
+    image.src = url
+    requested.set(url, image)
+  }
+  return image
+}
+
 /** 画像を先に読みこみ、描ける状態（デコード済み）にしておく。返す約束は、どれも読みおえたとき（読めなかったときも）に果たされる */
 export function preloadOpeningImages(paths: ReadonlyArray<string | null | undefined>): Promise<unknown> {
   return Promise.all(paths.map((path) => {
-    if (!path) return
-    // すでに URL になっているもの（siteUrl() を通したもの）は、そのまま使う
-    const url = /^([a-z][a-z0-9+.-]*:|\/|\.)/i.test(path) ? path : siteUrl(path)
-    const image = requested.get(url) ?? new Image()
-    if (!requested.has(url)) {
-      image.decoding = 'async'
-      image.src = url
-      requested.set(url, image)
-    }
-    if (typeof image.decode === 'function') return image.decode().catch(() => { /* 表示のときに読みなおす */ })
+    const image = path ? request(path) : null
+    if (typeof image?.decode === 'function') return image.decode().catch(() => { /* 表示のときに読みなおす */ })
   }))
+}
+
+/** canvas に描くための画像。読めなければ、約束は断られる */
+export async function openingPicture(path: string): Promise<HTMLImageElement> {
+  const image = request(path)
+  await image.decode()
+  return image
+}
+
+/** もう出てこない見開き（index より前）の絵を手ばなす */
+export function forgetOpeningSpreads(index: number) {
+  const kept = new Set(OPENING_SPREADS.slice(index).flatMap((spread) => [spread.url, ...openingOverlayImages(spread.overlay)]))
+  for (const spread of OPENING_SPREADS.slice(0, index)) for (const path of [spread.url, ...openingOverlayImages(spread.overlay)]) {
+    if (path && !kept.has(path)) requested.delete(addressOf(path))
+  }
 }
 
 /** 入口の画面で：学びの書と紙、最初の二つの見開きの絵 */

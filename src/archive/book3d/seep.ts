@@ -1,6 +1,6 @@
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshStandardMaterial, NormalBlending, ShaderMaterial } from 'three'
 
-// ページのあいだからもれる光。物語のはじめの本（src/lib/opening-book3d.ts）だけが使い、学びの書の画面の本には入れない。
+// ページのあいだからもれる光（index.ts の lit の本だけ）。物語のはじめの本と、学びの書の画面の本が、ひらく前に使う。
 // 束の横の 7 つのすきまが、それぞれの速さで息づき、そこから光のすじが外へのびる。
 
 export type Seep = { power: { value: number }; at: { value: number } }
@@ -11,25 +11,36 @@ float seepHome(float n) { return 0.12 + 0.125 * n + 0.03 * sin(n * 5.3 + 1.0); }
 float seepBreath(float n) { return 0.62 + 0.38 * sin(uSeepAt * (0.7 + 0.11 * n) + n * 1.9); }
 float seepSlits(float across) {
   float sum = 0.0;
+  #ifdef SEEP_FINE
+  float blur = 0.75 * uSeepFine * fwidth(across);
+  #endif
   for (int i = 0; i < 7; i += 1) {
     float n = float(i);
-    float d = (across - seepHome(n) - 0.006 * sin(uSeepAt * 0.6 + n * 2.1)) / (0.0075 + 0.003 * sin(n * 3.7));
-    sum += seepBreath(n) * (exp(-d * d) + 0.085 * exp(-abs(d) * 0.17));
+    float wide = 0.0075 + 0.003 * sin(n * 3.7);
+    float bright = seepBreath(n);
+    #ifdef SEEP_FINE
+    bright *= wide;
+    wide = sqrt(wide * wide + blur * blur);
+    bright /= wide;
+    #endif
+    float d = (across - seepHome(n) - 0.006 * sin(uSeepAt * 0.6 + n * 2.1)) / wide;
+    sum += bright * (exp(-d * d) + 0.085 * exp(-abs(d) * 0.17));
   }
   return sum;
 }
 vec3 seepTint(float k) { return mix(vec3(1.0, 0.46, 0.13), vec3(1.0, 0.72, 0.36), clamp(k, 0.0, 1.0)); }`
 
-/** ページの束の横を、中から光がもれる紙にする */
-export function litLeaves<T extends MeshStandardMaterial>(material: T, seep: Seep): T {
+/** ページの束の横を、中から光がもれる紙にする。fine：ひらいていく本では、画面の 1 点より細いすきまの光を、その 1 点の幅へならす（0〜1。ならさないと、ななめに見たとき、光が点々にちらつく） */
+export function litLeaves<T extends MeshStandardMaterial>(material: T, seep: Seep, fine?: { value: number }): T {
   const before = material.onBeforeCompile
   const name = material.customProgramCacheKey()
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer)
     shader.uniforms.uSeep = seep.power
     shader.uniforms.uSeepAt = seep.at
+    if (fine) shader.uniforms.uSeepFine = fine
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uSeep;\nuniform float uSeepAt;\n${SLITS}`)
+      .replace('#include <common>', `#include <common>\nuniform float uSeep;\nuniform float uSeepAt;\n${fine ? '#define SEEP_FINE\nuniform float uSeepFine;\n' : ''}${SLITS}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       if (uSeep > 0.0) {
         float ink = dot(sampledDiffuseColor.rgb, vec3(0.3333));
@@ -40,7 +51,7 @@ export function litLeaves<T extends MeshStandardMaterial>(material: T, seep: See
         totalEmissiveRadiance += seepTint(slit) * uSeep * (0.035 + 0.22 * gap + 2.4 * slit);
       }`)
   }
-  material.customProgramCacheKey = () => `${name}-lit`
+  material.customProgramCacheKey = () => `${name}-lit${fine ? '-fine' : ''}`
   return material
 }
 
