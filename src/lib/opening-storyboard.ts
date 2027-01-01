@@ -305,7 +305,7 @@ export const OPENING_SPREADS: OpeningSpreadView[] = OPENING_STORYBOARD.spreads
 export type OpeningTimedCaption = { text: string; start: number; end: number; hold: number; key: string; spread: number; voice?: string }
 
 /* ---------- タップで進む絵本 ----------
-   絵本は、テロップを一つ見せるごとに物語の時計を止め、画面をタップ（Enter・スペース・→）するまで待つ。
+   絵本は、テロップを一つ見せるごとに物語の時計を止め、画面をタップ（Enter・スペース・→）するまで待つ（はじめの立体の本の上のタップは、本が回るだけ）。
    止める時刻は、テロップが消えはじめる 0.35 秒前。重ねた絵のある見開きでは、重ねた絵が消えはじめる前（9 秒の見開きなら 7.3 秒、2 こまなら 16.3 秒）までに止め、
    読んでいるあいだに絵が消えないようにする。テロップが出きる（0.5 秒）より前には止めない。 */
 export const OPENING_HOLD_BEFORE_END = 0.35
