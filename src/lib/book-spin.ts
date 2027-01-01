@@ -64,6 +64,22 @@ export function outline(turn: number, tilt: number, deep: number, ribbon = 1): {
   return reach
 }
 
+/** 本の上か。right・up：置き場所からどれだけ右・上か・slack：輪郭の外へ、どこまではみ出してよいか。
+ *  輪郭は 8 つのかどを囲む形。ななめを向いた本のわきの、何もないところは、本ではない */
+export function covers(right: number, up: number, turn: number, tilt: number, deep: number, slack: number): boolean {
+  const corners = [-0.5, 0.5].flatMap((x) => [-HALF_TALL, HALF_TALL].flatMap((y) => [-deep / 2, deep / 2].map((z) => project([x, y, z], turn, tilt, deep))))
+  return corners.every((a, i) => corners.slice(i + 1).every((b) => {
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (long < 1e-6) return true
+    /** かど a と b を通る線から、どちらへどれだけ離れているか */
+    const off = ([x, y]: [number, number]) => ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / long
+    const sides = corners.map(off)
+    const away = off([right, up])
+    // すべてのかどが片側にある線だけが、輪郭のふち
+    return (Math.min(...sides) < -1e-9 || away >= -slack) && (Math.max(...sides) > 1e-9 || away <= slack)
+  }))
+}
+
 /** 本を置ける枠（画面の px）。top〜foot：上の帯の下から、テロップの上まで・caption：2 行のテロップの上のはし・unit：表紙の幅 */
 export type Room = { width: number; top: number; foot: number; caption: number; unit: number }
 

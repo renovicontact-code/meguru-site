@@ -1,11 +1,12 @@
 // 物語のはじめの、立体の学びの書の動き：降りてくる・指で回る・声に答える・正面へ向きなおって、絵の表紙に渡す。
+// 回るのは、本そのものに触れたときだけ。本の外のタップは「次へ」で、本は動かさない（この 2 つは、どちらか一方だけが起きる）。
 // 本を描くのは src/archive/book3d（用意は src/lib/opening-book3d.ts）、姿勢の数字は src/lib/book-spin.ts、まわりの光は opening-solid-lights.ts。
 // 自分の時計は持たず、物語の毎フレーム（OpeningStorybook.tsx）から frame() を呼ばれて動く。
 // 立体の本がないとき・途中で描けなくなったときは、いつでも絵の本（CoverBox）にもどり、物語はそのまま進む。
 import type { SolidPose } from '@/archive/book3d'
 import {
   FALL_REST, HALF_TALL, HAND_OVER, PAGES_HOME, REST_TILT, SPINE_HOME, TILT_LIMIT,
-  bell, clamp, clearing, clockwise, dodge, easeInOut, fallPose, fit, glide, landingSeconds, outline, span, spring, wobble, wrap,
+  bell, clamp, clearing, clockwise, covers, dodge, easeInOut, fallPose, fit, glide, landingSeconds, outline, span, spring, wobble, wrap,
 } from '@/lib/book-spin'
 import type { Room, Way } from '@/lib/book-spin'
 import type { OpeningLine } from '@/lib/opening-audio'
@@ -37,6 +38,10 @@ const TILT_PER_PX = 0.22
 const SLOP = 9
 // ふるえた指のタップ：この長さと時間に収まる動きは、スライドではなくタップとして受ける
 const SHAKY = { far: 16, ms: 260 }
+// 本の外では、スライドですることがないので、もう少し大きくずれても「次へ」のタップとして受ける
+const SHAKY_ASIDE = 36
+// 本の輪郭から、この長さ（px）外までは、本に触れたことにする
+const EDGE = 8
 // いっぱいの厚みの本の重さ：指に少しだけ遅れてついてくる（1 秒あたり。bookHeft.ts の follow と同じ）
 const FOLLOW = 27
 const FRICTION = 1.8
@@ -44,7 +49,9 @@ const FLING_MAX = 1080
 // 目に見えて回っている速さと、ちょんと触れるだけで止まる速さ（1 秒あたりの角度）
 const TURNING = 15
 const CATCH = 80
-// 回っている本に、この長さ（ミリ秒）指をそえていたら、止めたとみなす（物語は進めない）。
+// 光の指がなでるとき、本がかたむく大きさ（度）
+const STROKE_LEAN = 9
+// 回っている本に、この長さ（ミリ秒）指をそえていたら、止めたとみなす（はなしても、ひと回ししない）。
 // 自分ではらって回した本・ひとりで回っている本（つづけてたたくタップを取りこぼさないように、長め）
 const HOLD = { flung: 120, other: 300 }
 // 回したあとに、おまけで届く click を受けない長さ
@@ -88,8 +95,8 @@ export type SolidStory = {
 }
 export type OpeningSolid = {
   frame: (scene: SolidScene) => void
-  /** タップ・「次へ」・キー：時計回りにひと回し。x・y：触れたところ（なければ光の輪を出さない） */
-  tap: (x?: number, y?: number) => void
+  /** 絵本のタップ。本に触れたタップなら、時計回りにひと回しして true（物語は進めない）。本の外のタップなら、何もしないで false */
+  tap: (x: number, y: number) => boolean
   /** セリフが耳に届く時刻（performance.now()）。声が聞こえないときは null */
   voice: (line: OpeningLine, at: number | null) => void
   /** 物語の時計が at をこえるときに、本が正面に着くまで待たせる。負：まだこれだけ待つ・正：これだけ過ぎた・null：待たない（秒） */
@@ -127,8 +134,9 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
   let released = false
 
   /* 向き：降りてくる動き（fallPose）に、手で回したぶん（hand・tip）と、息のゆれ（sway）・押したときの沈み（tug）を足す */
-  let mode: 'rest' | 'drag' | 'coast' | 'stop' | 'whirl' | 'drift' | 'stroke' = 'rest'
+  let mode: 'rest' | 'drag' | 'coast' | 'stop' | 'whirl' | 'drift' = 'rest'
   let hand = 0
+  let kept = 0             // 落ち着いている向き。見せたい向き（home）が次のテロップで変わっても、さわられるまでは、このまま
   let want = 0
   let spin = 0
   let goal = 0
@@ -140,7 +148,7 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
   let calmAt = 0
   let sway = 0
   let turns = 0            // 手で何回転したか。そのぶん、ページのあいだに光がたまる
-  let slid = false
+  let touched = false
   let touchedAt = -1e9
   let hopAt = -1e9
   const tug = { x: 0, y: 0, vx: 0, vy: 0, wantX: 0, wantY: 0 }
@@ -175,9 +183,11 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
   let opensAt = 0
 
   let press: Press | null = null
+  let aside: { id: number; x: number; y: number; far: number } | null = null     // 本の外を押している指
+  let onto: boolean | null = null       // さいごに押したのは、本の上か（タップとして受けたら null）
   let veto = 0             // この時刻（event.timeStamp）までの click は、回したあとのおまけ
   let shaky: { x: number; y: number } | null = null
-  let stroke: (Stroke & { from: number; far: number; goal: number; run: ((time: number) => number) | null }) | null = null
+  let stroke: Stroke | null = null
   const stroked: number[] = []
 
   const landed = () => tb >= FALL_TO
@@ -235,12 +245,12 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
 
   const centre = () => ({ x: middle.x, y: middle.y + shown.y })
   const reach = () => shown.scale * (room?.unit ?? 1)
+  /** 画面のその場所が、いまさわれる本の上か */
   const onBook = (x: number, y: number) => {
-    if (!on) return false
+    if (!on || phase !== 'live' || !landed()) return false
     const at = centre()
     const k = reach()
-    const { left, right, up, down } = outline(shown.turn, shown.tilt, on.book.deep)
-    return x > at.x - left * k - 14 && x < at.x + right * k + 14 && y > at.y - up * k - 14 && y < at.y + down * k + 14
+    return covers((x - at.x) / k, (at.y - y) / k, shown.turn, shown.tilt, on.book.deep, EDGE / k)
   }
 
   /* ---------- 指 ---------- */
@@ -261,21 +271,30 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
     const control = (event.target as Element).closest(CONTROLS)
     // ボタンの上で押して、外ではなしたときの click も、絵本のタップにしない
     veto = control ? event.timeStamp + 3000 : 0
+    // 指で回しているとちゅうで、マウスでも押したとき：先の指は、はなしたことにする
+    if (mode === 'drag') mode = 'stop'
     press = null
+    aside = null
+    onto = null
     shaky = null
     if (control || (event.pointerType === 'mouse' && event.button !== 0)) return
     const { clientX: x, clientY: y } = event
-    const over = phase === 'live' && landed() && onBook(x, y)
-    // 回っている本は、手をそえると止まる（止めただけなので、物語は進めない）。ゆっくり回っている本を、ちょんとたたいたときは、ただのタップ
-    const speed = over ? Math.abs(spin) : 0
+    onto = onBook(x, y)
+    if (!onto) {
+      // 本の外：「次へ」のタップ。本には何もしない（回っている本も、そのまま回しておく）
+      aside = { id: event.pointerId, x, y, far: 0 }
+      return
+    }
+    // 回っている本は、手をそえると止まる（止めただけで、ひと回しはしない）。ゆっくり回っている本を、ちょんとたたいたときは、ただのタップ
+    const speed = Math.abs(spin)
     const flung = mode === 'coast' && speed > TURNING
     const least = speed > TURNING ? (flung ? HOLD.flung : HOLD.other) : Infinity
+    touched = true
     touchedAt = performance.now()
-    // （drag：指で回しているとちゅうで、マウスでも押したとき。先の指は、はなしたことにする）
-    if (mode === 'coast' || mode === 'stroke' || mode === 'drift' || mode === 'drag') mode = 'stop'
+    if (mode === 'coast' || mode === 'drift') mode = 'stop'
     cut(touchedAt)
-    if (over) lean(x, y, 4.5)
-    if (phase === 'live') touches.press(x, y)
+    lean(x, y, 4.5)
+    touches.press(x, y)
     press = { id: event.pointerId, x, y, fromX: x, fromY: y, at: event.timeStamp, far: 0, moved: false, trail: [{ x, at: event.timeStamp }], since: touchedAt, hold: least, caught: flung && speed > CATCH, flung }
   }
   /** 回っている本に指をそえて、ms たった：長ければ、止めたことにする */
@@ -286,10 +305,17 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
   }
   const move = (event: PointerEvent) => {
     const { clientX: x, clientY: y } = event
-    if (event.pointerType === 'mouse' && !press && phase === 'live') {
-      // マウス：本はポインターのほうへ、ほんの少し顔を向ける
-      if (landed()) lean(x, y, 2.5)
-      root.dataset.solid = landed() && onBook(x, y) ? 'over' : ''
+    if (aside?.id === event.pointerId) {
+      if (event.pointerType === 'mouse' && !event.buttons) aside = null
+      else aside.far = Math.max(aside.far, Math.hypot(x - aside.x, y - aside.y))
+      return
+    }
+    if (event.pointerType === 'mouse' && !press) {
+      // マウス：本の上にあるあいだだけ、本はポインターのほうへ、ほんの少し顔を向ける
+      const over = onBook(x, y)
+      if (over) lean(x, y, 2.5)
+      else if (root.dataset.solid) level()
+      root.dataset.solid = over ? 'over' : ''
     }
     if (!press || press.id !== event.pointerId) return
     if (event.pointerType === 'mouse' && !event.buttons) { release(event, false); return }
@@ -305,7 +331,7 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
     }
     touchedAt = performance.now()
     touches.move(x, y)
-    if (phase === 'live' && landed()) {
+    if (phase === 'live') {
       if (mode !== 'drag') {
         bake()
         level()
@@ -314,7 +340,6 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
         tipWant = tip
         if (event.pointerType === 'mouse') root.dataset.solid = 'held'
       }
-      slid = true
       want += (x - press.x) * perPx
       // ほとんど横のスライドでは、かたむけない
       const steep = Math.max(0, Math.abs(y - press.y) - 0.35 * Math.abs(x - press.x)) * Math.sign(y - press.y)
@@ -325,6 +350,13 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
   }
   const release = (event: PointerEvent, lifted: boolean) => {
     if (veto) veto = event.timeStamp + VETO_MS
+    if (aside?.id === event.pointerId) {
+      const { far } = aside
+      aside = null
+      if (far >= SHAKY_ASIDE) veto = event.timeStamp + VETO_MS
+      else if (lifted && far >= SLOP && event.pointerType !== 'mouse') shaky = { x: event.clientX, y: event.clientY }
+      return
+    }
     if (!press || press.id !== event.pointerId) return
     hold(event.timeStamp - press.at)
     const { trail, moved, caught, far, at, flung: turning } = press
@@ -335,7 +367,7 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
     if (root.dataset.solid === 'held') root.dataset.solid = 'over'
     const light = lifted && moved && !turning && far < SHAKY.far && event.timeStamp - at < SHAKY.ms
     if (light) shaky = { x: event.clientX, y: event.clientY }
-    if ((moved && !light) || caught) veto = event.timeStamp + VETO_MS
+    if ((moved && !light) || caught) { veto = event.timeStamp + VETO_MS; onto = null }
     if (mode !== 'drag') return
     // はなす前の 0.1 秒の速さで回りつづける。指を止めてからはなしたら、そこで止まる
     const to = trail[trail.length - 1]
@@ -348,7 +380,8 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
   const cancel = (event: PointerEvent) => release(event, false)
   // すべりはじめた touchmove を止めておく（Android は、次のタップを「はらった勢いを止めるタップ」とみなして、click を出さなくなる）
   const slide = (event: TouchEvent) => {
-    if (press?.moved && (press.far >= SHAKY.far || event.timeStamp - press.at > SHAKY.ms) && event.cancelable) event.preventDefault()
+    const sliding = aside ? aside.far >= SLOP : press?.moved && (press.far >= SHAKY.far || event.timeStamp - press.at > SHAKY.ms)
+    if (sliding && event.cancelable) event.preventDefault()
   }
   const lift = (event: TouchEvent) => {
     if (event.touches.length || (event.target as Element).closest(CONTROLS)) return
@@ -396,6 +429,7 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
   const finish = () => {
     phase = 'done'
     press = null
+    aside = null
     watcher.disconnect()
     listen(false)
     delete root.dataset.solid
@@ -430,8 +464,9 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
     bake()
     cut(now)
     const going = mode === 'whirl'
+    kept = home()
     // 回っているとちゅうなら、もう 1 回転たす（ほとんど回りおえていたら、はじめから 1 回転）
-    const next = clockwise(going ? Math.min(hand, goal + 149) : hand, home(), 150)
+    const next = clockwise(going ? Math.min(hand, goal + 149) : hand, kept, 150)
     // 続けてたたいても、ためるのは 3 回転まで
     if (!going || hand - next <= 1100) goal = next
     rate = clamp(4 * Math.sqrt(360 / Math.max(1, hand - goal)), 2.6, 4)
@@ -446,44 +481,34 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
     const seconds = landingSeconds(music)
     const speed = mode === 'rest' || mode === 'drag' ? 0 : clamp(spin, -FLING_MAX, 240)
     const { turn, tilt, flat, scale, y } = shown
-    const front = clockwise(turn, 0, Math.max(200, 0.42 * Math.abs(speed) * seconds))
-    const run = glide(turn, front, speed > 0 ? speed : Math.min(speed, -60), seconds)
+    // 止まっている本は、正面までの残りだけ。回っている本は、そのいきおいのぶんも回ってから
+    const front = clockwise(turn, 0, 0.42 * Math.abs(speed) * seconds)
+    const run = glide(turn, front, speed > 0 ? speed : Math.min(speed, 0.19 * (front - turn)), seconds)
+    const thin = Math.min(45, turn - front)
     const way: Way = (p) => {
       const left = run(p * seconds) - front
       const away = 1 - easeInOut(span(0.12, 1, p))
       return {
         turn: left, tilt: tilt * (1 - easeInOut(span(0, 0.82, p))), scale: 1 + (scale - 1) * away, y: y * away,
         // 厚みが消えるのは、正面までさいごの 45 度だけ（背や小口が見えているうちに、ぺしゃんこにしない）
-        flat: Math.max(easeInOut(1 - span(0, 45, Math.abs(left))), flat * (1 - span(0, 0.2, p))),
+        flat: Math.max(easeInOut(1 - span(0, thin, Math.abs(left))), flat * (1 - span(0, 0.2, p))),
       }
     }
     landing = { at: now, seconds, way, ...(room && on ? clearing(way, room, middle.y, on.book.deep) : { shrink: 0, lift: 0 }), rustled: false }
     press = null
+    aside = null
     cut(now)
     touches.leave(now)
     phase = 'land'
   }
-  /** 光の指が、本をなでて回す。なでた速さのまま、時計回りにひと回りして、もとの向きへ */
-  const strokeHand = (now: number, dt: number) => {
-    if (!stroke) { mode = 'stop'; return }
-    const s = (now - stroke.at) / 1000 - STROKE.in
-    if (s < 0) return
-    const before = hand
-    if (s < STROKE.across) hand = stroke.from + stroke.far * strokeAlong(s / STROKE.across)
-    else {
-      stroke.run ??= glide(stroke.from + stroke.far, stroke.goal, (stroke.far * 1.4) / STROKE.across, STROKE.on)
-      hand = stroke.run(s - STROKE.across)
-      if (s >= STROKE.across + STROKE.on) { stroke = null; spin = 0; mode = 'rest'; return }
-    }
-    if (dt > 0) spin = (hand - before) / dt
-  }
   const moveHand = (now: number, dt: number) => {
     const before = hand
     if (press) hold(now - press.since)
-    if (mode === 'rest' && !press && landed() && now - touchedAt > 3000 && Math.abs(wrap(hand + sway - home())) > 50) {
-      // しばらくさわられなければ、見せたい向きへ、ゆっくり時計回りにもどる
+    if (mode === 'rest' && !press && landed() && now - touchedAt > 3000 && Math.abs(wrap(hand + sway - kept)) > 50) {
+      // 手で回したまま、しばらくさわられなければ、見せたい向きへ、ゆっくり時計回りにもどる
       bake()
-      goal = clockwise(hand, home(), 0)
+      kept = home()
+      goal = clockwise(hand, kept, 0)
       rate = 1.1
       mode = 'drift'
     }
@@ -501,8 +526,8 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
       hand += (spin * (1 - fade)) / drag
       spin *= fade
       if (Math.abs(spin) < 4) { spin = 0; mode = 'rest' }
-    } else if (mode === 'stroke') strokeHand(now, dt)
-    if (mode !== 'stroke' && mode !== 'drift') turns += Math.abs(hand - before) / 360
+    }
+    if (mode !== 'drift') turns += Math.abs(hand - before) / 360
     // 前後のかたむきは、はなしてから少しおいて、もとへ
     if (mode === 'drag') { tip += (tipWant - tip) * (1 - Math.exp(-FOLLOW * dt)); tipSpeed = 0 }
     else [tip, tipSpeed] = spring(tip, tipSpeed, now - touchedAt > 250 ? 3.6 : 0.6, dt)
@@ -532,19 +557,25 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
     return s
   }
 
-  /** まだだれも回していなければ、光の指が本をなでてみせる（ちがうテロップで 2 回まで） */
+  /** 光の指が、本をなでる。本は、指の通るほうへ少しかたむくだけで、回らない */
+  const followStroke = (now: number) => {
+    if (!stroke || stroke.cut) return
+    const s = (now - stroke.at) / 1000 - STROKE.in
+    if (s >= 0 && s < STROKE.across) lean(stroke.x0 + (stroke.x1 - stroke.x0) * strokeAlong(s / STROKE.across), stroke.y, STROKE_LEAN)
+    else if (s >= STROKE.across) level()
+    if (s > STROKE.across + STROKE.out) stroke = null
+  }
+  /** まだだれも本にさわっていなければ、光の指が本をなでて、さわれることを知らせる（ちがうテロップで 2 回まで） */
   const maybeStroke = (now: number, scene: SolidScene) => {
-    if (slid || stroke || stroked.length > 1 || stroked.includes(line) || line < 0 || line >= LAST || mode !== 'rest' || press || leaving() || now - touchedAt < 1400) return
+    if (touched || stroke || stroked.length > 1 || stroked.includes(line) || line < 0 || line >= LAST || aside || leaving()) return
     // はじめのテロップでは「次へ」が出てから。あとのテロップでは、声を聴いているあいだに。
     // 3 つめのテロップでは、ページのあいだの光を見せたいので、まだ一度も出ていないときだけ
     if (line === 0 ? !scene.ready || now - readyAt < 1600 : now - lineAt < 1500 || (line > 1 && stroked.length > 0)) return
     const at = centre()
     const k = limit * (room?.unit ?? 0)
     const far = 0.3 * k
-    bake()
-    stroke = { at: now, x0: at.x + far, x1: at.x - far, y: at.y + far, radius: Math.max(26, 0.13 * k), cut: 0, from: hand, far: -2 * far * perPx, goal: clockwise(hand, home(), 300), run: null }
+    stroke = { at: now, x0: at.x + far, x1: at.x - far, y: at.y + far, radius: Math.max(26, 0.13 * k), cut: 0 }
     stroked.push(line)
-    mode = 'stroke'
   }
 
   /* ---------- 毎フレーム ---------- */
@@ -652,7 +683,8 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
       paceOpeningBook(quiet ? 'gentle' : 'still')
       if (quiet) attach()
       if (!on) return
-      rise = { at: now, to: clockwise(0, SPINE_HOME + home(), 0) }
+      kept = home()
+      rise = { at: now, to: clockwise(0, SPINE_HOME + kept, 0) }
       phase = 'rise'
     }
     if (phase === 'done') {
@@ -674,6 +706,7 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
     const gathered = Math.max(0.35 * (1 - Math.exp(-turns / 2.5)), easeInOut(span(4.3, 5.75, t)))
     const before = shown.turn
     if (phase === 'live') {
+      followStroke(now)
       shown = livePose(now, dt, on.book.deep, room, gathered)
       maybeStroke(now, scene)
       if (!settled && tb >= FALL_TO - 0.68) { settled = true; if (fell < FALL_TO - 0.68) story.rustle('settle') }
@@ -688,7 +721,7 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
     if (stroke?.cut && now - stroke.cut > 180) stroke = null
 
     // 息をしているだけのあいだは、1 コマおきに描く（電池のため）
-    skipped = !skipped && phase === 'live' && calm === 1 && answers.size === 0 && Math.abs(tug.vx) + Math.abs(tug.vy) < 0.2
+    skipped = !skipped && phase === 'live' && calm === 1 && answers.size === 0 && !stroke && Math.abs(tug.vx) + Math.abs(tug.vy) < 0.2
     if (skipped) return
     if (halo) {
       halo.style.translate = `0 ${(shown.y * 0.8).toFixed(1)}px`
@@ -716,11 +749,16 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
   return {
     frame: (scene) => { try { step(scene) } catch { finish() } },
     tap: (x, y) => {
-      if (phase !== 'live' || !landed()) return
+      // 本の上かどうかは、押した瞬間の姿で決める（はなすまでに、本が回って動くことがある）
+      const mine = onto ?? onBook(x, y)
+      onto = null
+      if (!mine || phase !== 'live') return false
+      // さいごのテロップを進めたあとは、門（gate）が正面へ向ける
+      if (leaving()) return false
       const now = performance.now()
-      if (x !== undefined && y !== undefined) touches.ring(x, y, now)
-      // さいごのテロップを進めるタップでは、門（gate）が正面へ向ける
-      if (!leaving()) whirl(now)
+      touches.ring(x, y, now)
+      whirl(now)
+      return true
     },
     voice: (spoken, at) => {
       const reply = ANSWERS[spoken]

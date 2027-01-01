@@ -4,8 +4,8 @@ import type { SolidPose } from '@/archive/book3d'
 import { HALF_TALL, bell, easeInOut, easeOut, project, span, turned } from '@/lib/book-spin'
 import { OPENING_BOOK_ART } from '@/lib/opening-assets'
 
-/** 光の指が本をなでる動き（秒）：あらわれる・横切る。そのあと、本がひと回りするまで */
-export const STROKE = { in: 0.26, across: 0.62, on: 2.6 }
+/** 光の指が本をなでる動き（秒）：あらわれる・横切る・消える */
+export const STROKE = { in: 0.26, across: 0.62, out: 0.32 }
 /** 光の指。x0 から x1 へなでる（画面の px）。cut：とちゅうでやめた時刻 */
 export type Stroke = { at: number; x0: number; x1: number; y: number; radius: number; cut: number }
 export const strokeAlong = (p: number) => p * p * (1.6 - 0.6 * p)
@@ -55,7 +55,7 @@ export function createTouchLights(layer: HTMLElement | null) {
   const path = (stroke: Stroke, time: number) => {
     const p = span(STROKE.in, end, time)
     return {
-      x: stroke.x0 + (stroke.x1 - stroke.x0) * strokeAlong(p) - 60 * easeOut(span(end, end + 0.32, time)),
+      x: stroke.x0 + (stroke.x1 - stroke.x0) * strokeAlong(p) - 60 * easeOut(span(end, end + STROKE.out, time)),
       y: stroke.y + 6 * Math.sin(p * Math.PI),
     }
   }
@@ -72,7 +72,7 @@ export function createTouchLights(layer: HTMLElement | null) {
       disc(ring, rung?.x ?? 0, rung?.y ?? 0, 14 + 62 * easeOut(q), 0.85 * (1 - easeInOut(q)))
       if (q >= 1) rung = null
       const s = stroke ? (now - stroke.at) / 1000 : 0
-      const bright = stroke ? easeOut(span(0, 0.22, s)) * (1 - easeInOut(span(end - 0.04, end + 0.32, s))) * (stroke.cut ? 1 - span(0, 180, now - stroke.cut) : 1) : 0
+      const bright = stroke ? easeOut(span(0, 0.22, s)) * (1 - easeInOut(span(end - 0.04, end + STROKE.out, s))) * (stroke.cut ? 1 - span(0, 180, now - stroke.cut) : 1) : 0
       const head = stroke ? path(stroke, s) : { x: 0, y: 0 }
       disc(guide, head.x, head.y, (stroke?.radius ?? 0) * (1.25 - 0.25 * easeOut(span(0, STROKE.in, s))), bright)
       tail.forEach((element, index) => {

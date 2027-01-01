@@ -1983,10 +1983,9 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     setTaps((count) => count + 1)
   }, [])
 
-  // タップ・「次へ」・キー：先へ進め、立体の本をひと回しする（声を読んでいるあいだは、本が回るだけ）
-  const turn = useCallback((x?: number, y?: number) => {
-    advance()
-    solidRef.current?.tap(x, y)
+  // 絵本のタップ：立体の本に触れたときは、本が回るだけ。それ以外のところなら、先へ進む（本は回さない）
+  const tap = useCallback((x: number, y: number) => {
+    if (!solidRef.current?.tap(x, y)) advance()
   }, [advance])
 
   // 立体の学びの書：入口の画面で用意した本を受けとって、物語の時計で動かす
@@ -2002,7 +2001,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     }
     const solid = createOpeningSolid(root, {
       clock: () => clockRef.current,
-      tapped: turn,
+      tapped: tap,
       air: (speed) => sessionRef.current?.air(speed),
       rustle: (kind) => sessionRef.current?.rustle(kind),
       music: () => playing()?.time() ?? null,
@@ -2012,15 +2011,15 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       solid.stop()
       if (solidRef.current === solid) solidRef.current = null
     }
-  }, [reduced, fromTop, turn])
+  }, [reduced, fromTop, tap])
 
   // 「次へ」のボタンをキーボードで押したときは、次のテロップでボタンがまた出たところへ選択を戻す
   // （押すとボタンが消えて、選択が画面のいちばん上へ飛んでしまうため）
   const cueKeyboardRef = useRef(false)
   const pressCue = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     cueKeyboardRef.current = event.detail === 0
-    turn()
-  }, [turn])
+    advance()
+  }, [advance])
   const cueRef = useCallback((element: HTMLButtonElement | null) => {
     if (!element || !cueKeyboardRef.current) return
     const active = document.activeElement
@@ -2036,11 +2035,11 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       // ボタン（音・次へ）を選んでいるときの Enter・スペースは、そのボタンのもの。→ と PageDown はいつでも次へ
       if ((event.key === 'Enter' || event.key === ' ') && target?.closest('button, a')) return
       event.preventDefault()
-      if (!event.repeat) turn()
+      if (!event.repeat) advance()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [turn])
+  }, [advance])
 
   // 見ている見開きの次の絵を、先に読みこんでおく
   useEffect(() => {
@@ -2175,7 +2174,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         time: () => (sessionRef.current?.isStarted() ? clockRef.current.t : lastTimeRef.current),
         get phase() { return phaseRef.current },
         waiting: () => waitingRef.current,
-        advance: turn,
+        advance,
         musicTime: () => sessionRef.current?.time() ?? 0,
         audioState: () => openingAudioContextState(),
         activeSources: () => sessionRef.current?.activeSources() ?? 0,
@@ -2187,7 +2186,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
         if (window.__openingDebug === handle) delete window.__openingDebug
       }
     }
-  }, [startOffset, turn])
+  }, [startOffset, advance])
 
   const soundOn = !audio.muted
   const soundActive = soundOn && audio.status !== 'silent'
@@ -2247,10 +2246,10 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
       className={`opening-storybook is-stage-${stage}${reduced ? ' is-reduced' : ''}${glowing ? ' is-glowing' : ''}${revealed ? ' is-revealed' : ''}`}
       style={ROOT_STYLE}
       onClick={(event) => {
-        // 絵本の上のどこをタップしても次へ（ボタンや蔵書票の上は除く）。曲を待っているあいだも、降りてきた本は回せる
+        // 立体の本に触れたときは本が回り、それ以外のどこをタップしても次へ（ボタンや蔵書票の上は除く）。曲を待っているあいだも、降りてきた本は回せる
         if (stage !== 'movie' && stage !== 'loading') return
         if ((event.target as HTMLElement).closest('button, a, input, textarea, select, form')) return
-        turn(event.clientX, event.clientY)
+        tap(event.clientX, event.clientY)
       }}
     >
       <div className="opening-backdrop" aria-hidden="true">
