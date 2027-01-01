@@ -76,6 +76,8 @@ export type BookHandling = {
   /** 手に取って置いてあるあいだの、ごく小さなゆれ：大きさ（度）と、ゆれの長さ（ミリ秒） */
   sway: number
   beat: number
+  /** ほこりをぬぐう指に押されて、かたむく大きさ（度） */
+  give: number
 }
 
 /** 薄い冊子は、指にぴたりとついてきて、さっと回って、すぐ止まる。厚い本は、少し遅れてついてきて、ゆっくり回りだし、長く回って、静かに止まる */
@@ -84,7 +86,7 @@ export function bookHandling(weight: number): BookHandling {
   const between = (thin: number, thick: number) => thin * (thick / thin) ** w
   return {
     follow: between(130, 27), carry: between(1, 0.68), gather: between(90, 9), drag: between(4.2, 1.35), rub: between(55, 24),
-    level: between(5.4, 2.5), pace: between(0.8, 1.3), sway: between(5.6, 4.6), beat: between(1300, 1750),
+    level: between(5.4, 2.5), pace: between(0.8, 1.3), sway: between(5.6, 4.6), beat: between(1300, 1750), give: between(2.1, 1.1),
   }
 }
 

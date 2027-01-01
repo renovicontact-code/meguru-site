@@ -2,20 +2,23 @@ import type { AssetPages } from '../archive/BookTurntable'
 import { isAdmin } from './account'
 
 // 確認用（管理者だけ）：全体管理の「学びの書（テスト用）」で選んだとおりの本を、学びのページで手に取る。
-// sessionStorage に置くので、読み込み直しても続き、タブを閉じると終わる。会員の記録（獲得したページ）は変えない。
+// sessionStorage に置くので、読み込み直しても続き、タブを閉じると終わる。会員の記録（獲得したページ・本をひらいた日時）は変えない。
 const TEST_KEY = 'meguru-book-test-v1'
 
 /** ためす中身。書いていない項目は、自分の記録のまま。ためすものが増えたら、ここと readBookTest に足す */
 export type BookTest = {
   /** 本にとじてある、学びのページの数 */
   pages?: number
+  /** ひらかなかった日数（表紙のほこり。0 は、ほこりなし） */
+  dust?: number
 }
 
 export function readBookTest(): BookTest {
   if (!isAdmin()) return {}
   try {
-    const { pages } = JSON.parse(window.sessionStorage.getItem(TEST_KEY) ?? '{}') as BookTest
-    return { ...(Number.isInteger(pages) && pages! >= 0 && pages! <= 2000 ? { pages } : null) }
+    const { pages, dust } = JSON.parse(window.sessionStorage.getItem(TEST_KEY) ?? '{}') as BookTest
+    const within = (value: number | undefined, most: number) => Number.isInteger(value) && value! >= 0 && value! <= most
+    return { ...(within(pages, 2000) ? { pages } : null), ...(within(dust, 365) ? { dust } : null) }
   } catch { return {} }
 }
 

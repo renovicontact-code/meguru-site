@@ -8,7 +8,7 @@ import { loadSalonProfile } from '@/lib/salon-profile'
 import type { CompanionArt } from '@/lib/companion-art'
 import { holdPicture } from '@/lib/held-picture'
 import { siteUrl } from '@/lib/site-root'
-import { playBookMove, playBookOpenSound, playEchoToBook, preloadBookOpenSound, stopBookOpenSound, stopEchoToBook } from './lib/sound'
+import { playBookMove, playBookOpenSound, playDustWipe, playEchoToBook, preloadBookOpenSound, stopBookOpenSound, stopEchoToBook } from './lib/sound'
 import type { BookMove } from './lib/sound'
 import BookTurntable from './BookTurntable'
 import type { AssetPages } from './BookTurntable'
@@ -36,7 +36,7 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
 // 本は、いまの学びの書：最初のドラゴンの本か、シーン8で選んだエコーの本の姿（12 冊）。生命力が 51％を切っているあいだは、古びた本。
 // 静止設定：本はゆれず、表紙も回さず、フェードしてコレクションへ。どちらもスキップ・Esc で飛ばせる。
 // 音：ひらくときに、オープニングの絵本で表紙がひらくときと同じ音を鳴らす（学びのページの「音の演出」と音量の設定に従う。飛ばしたら消す）。
-export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages, companion, onReveal, onDone, onSkipButton }: { reduced: boolean; soundOn: boolean; soundVolume: number; pages: AssetPages; companion: CompanionArt | null; onReveal: () => void; onDone: () => void; onSkipButton?: (point: { x: number; y: number } | null) => void }) {
+export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages, dust, companion, onTended, onReveal, onDone, onSkipButton }: { reduced: boolean; soundOn: boolean; soundVolume: number; pages: AssetPages; dust: number; companion: CompanionArt | null; onTended?: () => void; onReveal: () => void; onDone: () => void; onSkipButton?: (point: { x: number; y: number } | null) => void }) {
   // 本の姿は、この演出のあいだ変えない（見せている途中で、生命力の段が下がったり、ほかの画面で本を選びなおしたりしても）
   const wearNow = useWornPages().wear
   const bookNow = useEchoBook()
@@ -59,6 +59,7 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
   useEffect(() => { if (soundOn) preloadBookOpenSound() }, [soundOn])
   useEffect(() => () => window.clearTimeout(timerRef.current), [])
   const onSound = useCallback((move: BookMove, weight: number, force?: number) => { if (soundOn) playBookMove(move, weight, force, soundVolume) }, [soundOn, soundVolume])
+  const onWipe = useCallback((speed: number | null) => { if (soundOn || speed === null) playDustWipe(speed, soundVolume) }, [soundOn, soundVolume])
   const onTransform = useCallback((part: 'gather' | 'become') => { if (soundOn) playEchoToBook(part, worn, soundVolume) }, [soundOn, soundVolume, worn])
   const solid = useMemo(() => solidArt(book.id, level), [book.id, level])
   const landing = useCallback(() => document.querySelector('.opening-storybook.is-learning .opening-cover-ground')?.getBoundingClientRect() ?? null, [])
@@ -138,7 +139,10 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
           joined={joinedOn()}
           bookName={book.chosen ? book.name : null}
           landing={landing}
+          dust={dust}
           onSound={onSound}
+          onWipe={onWipe}
+          onTended={onTended}
           onLanded={onLanded}
           onMissing={onMissing}
           late={late}

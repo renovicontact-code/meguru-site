@@ -247,12 +247,13 @@ export function playSound(kind: ArchiveSoundKind, volume = soundVolume) {
 // 立体の学びの書（BookTurntable.tsx）を動かす音。学びのページが増えて本が重くなるほど、低く、ふくよかに、少し長く鳴る。
 //  turn：裏返す（紙のぱらつき。重い本では、本が空気を押す音がつづく）  swing：いきおいよく回した（空気の音だけ）
 //  take：表紙・裏表紙をひらきにいく  spread：裏表紙がひらいた  close：奥付をとじる  shut：裏表紙が、ぱたんと閉じた
-export type BookMove = 'turn' | 'swing' | 'take' | 'spread' | 'close' | 'shut'
+//  puff：ひらくときに、残っていたほこりが、ふわりと飛ぶ（force＝残っていた量）
+export type BookMove = 'turn' | 'swing' | 'take' | 'spread' | 'close' | 'shut' | 'puff'
 
 /** 効果音の 5 音の音階（ド・レ・ミ・ソ・ラ）を、低いドから数えて n 番目の高さ */
 const rung = (n: number) => 65.41 * 2 ** (Math.floor(n / 5) + [0, 2, 4, 7, 9][((n % 5) + 5) % 5] / 12)
 
-/** weight：本の重さ（bookHeft.ts の bookWeight。0＝薄い冊子・1＝196 ページの本）。force：swing の強さ（0〜1） */
+/** weight：本の重さ（bookHeft.ts の bookWeight。0＝薄い冊子・1＝196 ページの本）。force：swing と puff の強さ（0〜1） */
 export function playBookMove(move: BookMove, weight: number, force = 1, volume = soundVolume) {
   try {
     setSoundVolume(volume)
@@ -276,6 +277,10 @@ export function playBookMove(move: BookMove, weight: number, force = 1, volume =
       tone(context, rung(15 - down), now, 0.22 * long, 0.018 + 0.008 * w)
       tone(context, rung(17 - down), now + 0.08, 0.35 * long, 0.014 + 0.006 * w)
       if (w > 0.15) tone(context, rung(10 - down), now, 0.32 * long, 0.02 * w, 'triangle', 0.03)
+    } else if (move === 'puff') {
+      // 息をふきかけたような、やわらかい空気の音だけ
+      hiss(context, now, 0.42, 1500, 420, 0.016 + 0.05 * force, 0.5, 'bandpass', 0.05)
+      hiss(context, now + 0.03, 0.3, 5200, 2600, 0.004 + 0.012 * force, 0.6, 'bandpass', 0.05)
     } else if (move === 'spread') {
       hiss(context, now, 0.26 * long, 2200 * dull, 700 * dull, 0.055, 0.7)
       ;[18, 20, 22].forEach((note, index) => bell(context, rung(note - down), now + 0.06 + index * 0.06, 0.6 * long, 0.024 - index * 0.003))
@@ -290,6 +295,70 @@ export function playBookMove(move: BookMove, weight: number, force = 1, volume =
     }
   } catch {
     // 音は飾り。鳴らせなくても、本は動く
+  }
+}
+
+// 表紙のほこりを、指でぬぐう音：かわいた、やわらかい雑音。指が速いほど、少し大きく、明るくなる。高さのない音なので、BGM には合わせない。
+let wipeVoice: { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode } | null = null
+let wipeBuffer: AudioBuffer | null = null
+
+/** speed：指の速さ（0＝とまっている・1＝とても速い）。ぬぐっているあいだ、呼びつづける。null：指をはなした */
+export function playDustWipe(speed: number | null, volume = soundVolume) {
+  try {
+    if (speed === null) {
+      const voice = wipeVoice
+      if (!voice || !audioContext) return
+      wipeVoice = null
+      const now = audioContext.currentTime
+      voice.gain.gain.cancelScheduledValues(now)
+      voice.gain.gain.setTargetAtTime(0, now, 0.035)
+      voice.source.stop(now + 0.3)
+      return
+    }
+    const context = getContext()
+    if (!wipeVoice) {
+      if (speed < 0.02) return
+      setSoundVolume(volume)
+      if (!wipeBuffer || wipeBuffer.sampleRate !== context.sampleRate) {
+        // 指の下で粉がこすれる音：雑音に、細かいざらつき（強くなったり弱くなったり）をつける
+        wipeBuffer = context.createBuffer(1, Math.floor(context.sampleRate * 2.6), context.sampleRate)
+        const data = wipeBuffer.getChannelData(0)
+        const grain = Math.floor(context.sampleRate / 62)
+        let from = 0.6
+        let to = 0.6
+        for (let index = 0; index < data.length; index += 1) {
+          const k = (index % grain) / grain
+          if (!k) { from = to; to = 0.32 + 0.68 * Math.random() ** 1.6 }
+          data[index] = (Math.random() * 2 - 1) * (from + (to - from) * k)
+        }
+        // くり返しのつなぎ目で、ざらつきの強さが飛ばないように
+        for (let index = 0; index < grain; index += 1) data[data.length - 1 - index] *= index / grain + 0.35 * (1 - index / grain)
+      }
+      const source = context.createBufferSource()
+      const filter = context.createBiquadFilter()
+      const gain = context.createGain()
+      source.buffer = wipeBuffer
+      source.loop = true
+      filter.type = 'bandpass'
+      filter.Q.value = 0.55
+      filter.frequency.value = 1500
+      gain.gain.value = 0
+      source.connect(filter)
+      filter.connect(gain)
+      gain.connect(getMaster(context))
+      source.start(0, Math.random() * 2)
+      wipeVoice = { source, filter, gain }
+    }
+    const now = context.currentTime
+    const quick = Math.min(1, speed)
+    wipeVoice.gain.gain.cancelScheduledValues(now)
+    wipeVoice.gain.gain.setTargetAtTime(quick < 0.01 ? 0 : 0.012 + 0.05 * quick ** 0.8, now, 0.03)
+    // ぬぐっているとちゅうで、ほかのタブに替わると、次の知らせが来ない。そのときは、ひとりでに消える
+    wipeVoice.gain.gain.setTargetAtTime(0, now + 0.25, 0.06)
+    wipeVoice.filter.frequency.setTargetAtTime(1300 + 2300 * quick, now, 0.05)
+    wipeVoice.source.playbackRate.setTargetAtTime(0.7 + 0.55 * quick, now, 0.05)
+  } catch {
+    // 音は飾り。鳴らせなくても、ほこりは取れる
   }
 }
 

@@ -41,6 +41,8 @@ export type MeguruAccountApi = {
 /** Worker がページに埋め込む起動時の情報（中身は account-sync.js が使う。アプリが読むのは member だけ） */
 export type MeguruBoot = {
   v: number
+  /** ページを返したときの、サーバーの時刻（ミリ秒） */
+  now?: number
   /** joinedOn … 入会した日（YYYY-MM-DD）。会員管理で直せる */
   member: MeguruMember & { joinedOn?: string | null }
   progress?: unknown
@@ -97,6 +99,19 @@ export function joinedOn(): string | null {
   const value = window.__MEGURU_BOOT__?.member?.joinedOn
   return typeof value === 'string' ? value : null
 }
+
+// 端末の時計が、サーバーの時計からずれているぶん（ページを受けとったときに 1 度だけくらべる）
+const clockGap = (() => {
+  try {
+    const now = window.__MEGURU_BOOT__?.now
+    return typeof now === 'number' && Number.isFinite(now) ? now - Date.now() : 0
+  } catch {
+    return 0
+  }
+})()
+
+/** いまの時刻（ミリ秒）。時計がずれた端末でも、ほかの端末とそろう。会員機能がないときは、端末の時計のまま */
+export const salonNow = () => Date.now() + clockGap
 
 export const ROLE_LABELS: Record<MeguruRole, string> = { admin: '管理者', member: '一般' }
 

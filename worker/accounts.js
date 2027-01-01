@@ -33,7 +33,7 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
 // 端末側の public/meguru/account-sync.js との約束の版。あちらの読み込み URL（?v=）にも使う
-export const SYNC_VERSION = 8
+export const SYNC_VERSION = 9
 export const SESSION_TTL = 60 * DAY // 最後に使ってから 60 日でログアウト
 const SESSION_TOUCH = HOUR // ログインの有効期限の延長は 1 時間に 1 回まで（書き込みを減らす）
 const MEMBER_TOUCH = MINUTE // 会員の「最終利用」の更新は 1 分に 1 回まで
@@ -84,7 +84,7 @@ const PROGRESS_KEYS = new Set([
   'meguru-self-analysis-v1', 'meguru-echo-inheritance-v1', 'meguru-echo-inheritance-applied-v1',
   'meguru-learning-loop-v1', 'meguru-learning-quiz-v1',
   'meguru-video-playback-v1', 'meguru-video-site-progress-v1', 'meguru-video-seen-v1', 'meguru-video-story-guide-seen-v1',
-  'meguru-salon-chat-seen-v1', 'meguru-quadrant2-v1', 'meguru-work-treasure-v1',
+  'meguru-salon-chat-seen-v1', 'meguru-quadrant2-v1', 'meguru-work-treasure-v1', 'meguru-book-opened-v1',
 ])
 const SCENE_PROGRESS_KEY = /^meguru-scene\d{1,2}-progress-v1$/
 const isProgressKey = (key) => PROGRESS_KEYS.has(key) || SCENE_PROGRESS_KEY.test(key)
@@ -913,7 +913,8 @@ export class AccountHub extends DurableObject {
 
     const member = { id: me.id, loginId: me.loginId, name: me.name, role: me.role, joinedOn: me.joinedOn }
     // <script> にそのまま埋め込める形にしてから返す（大きな記録の書き換えを、CPU の上限が 10 ms の Worker でしないように）
-    const json = scriptSafeJson(JSON.stringify({ v: 1, member, progress: { rev: me.progressRev, mode, items, revs }, content, syncVersion: SYNC_VERSION }))
+    // now … サーバーの時刻。端末の時計はずれていることがあるので、日数を数えるもの（学びの書のほこり）は、これに合わせる
+    const json = scriptSafeJson(JSON.stringify({ v: 1, now, member, progress: { rev: me.progressRev, mode, items, revs }, content, syncVersion: SYNC_VERSION }))
     // booksRev・videoSiteRev … Worker がページに読み込ませるスクリプトの URL に付ける版（まだ保存されていなければ null）
     const rev = (name) => (Object.prototype.hasOwnProperty.call(contentRevs, name) ? contentRevs[name] : null)
     return { member: memberPublic(me), json, booksRev: rev('learning-books'), videoSiteRev: rev('video-site') }

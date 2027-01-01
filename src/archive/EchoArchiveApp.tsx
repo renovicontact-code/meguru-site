@@ -23,6 +23,8 @@ import { learningPages, quizPageUrl, quizStorageKey, stagesUnlocked, type Learni
 import { persistArchiveState, readArchiveState, usePersistentState } from './hooks/usePersistentState'
 import { accountsEnabled, errorMessage, isAdmin, publishContent } from '../lib/account'
 import { readBookTest, testAssetPages } from '../lib/book-test'
+import { daysUnopened, rememberBookOpened } from '../lib/book-opened'
+import { dustAmount } from './bookDust'
 import { isArchiveSoundKind, playSound, setSoundVolume } from './lib/sound'
 import { vimeoEmbedUrl } from '../lib/video-learning'
 import { localVideoUrl } from '../lib/local-video'
@@ -735,6 +737,8 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   const [bookIntro, setBookIntro] = useState<'closed' | 'revealing' | 'done'>(storyLearning ? 'done' : 'closed')
   // 全体管理の「学びの書（テスト用）」で選んだ本（管理者だけ）
   const [bookTest] = useState(readBookTest)
+  // 何日もひらかなかった本の、表紙のほこり。この画面を開いたときに 1 度だけ数える（ひらいた日時を書いたあとも、いまの本は変わらない）
+  const [bookDust] = useState(() => dustAmount(bookTest.dust ?? daysUnopened(state.books) ?? 0))
   const [readingStage, setReadingStage] = useState<VolumeStage>(1)
   const [readingReturnScreen, setReadingReturnScreen] = useState<'detail' | 'collection'>('detail')
   const [libraryGenre, setLibraryGenre] = useState<GenreId>('financial')
@@ -1077,6 +1081,13 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
   }
 
   const showBookIntro = screen === 'collection' && !storyLearning && bookIntro !== 'done'
+  // 本を手入れした（ひらいた・表紙のほこりをぬぐった）日時を残す。テスト用の本では、自分の記録を変えない
+  const tendBook = () => { if (bookTest.pages === undefined && bookTest.dust === undefined) rememberBookOpened() }
+  // コレクションがあらわれた（飛ばしたときも）
+  const revealCollection = () => {
+    setBookIntro('revealing')
+    tendBook()
+  }
   // 立体の学びの書の厚みと、ページの束の横に出す 4 色：獲得した初級・中級・上級のページを 1 枚ずつ、資産ごとに数える
   const assetPages = bookTest.pages !== undefined ? testAssetPages(bookTest.pages) : state.books.reduce((counts, book) => ({ ...counts, [book.genre]: counts[book.genre] + acquiredStage(book) }), { financial: 0, human: 0, relationship: 0, experience: 0 })
   const quiet = screen !== 'collection'
@@ -1087,7 +1098,7 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
       <Atmosphere quiet={quiet} />
       {!storyLearning && <Header screen={screen} soundOn={state.soundOn} onSound={toggleSound} onLibrary={openLibrary} onManage={() => openManage(canManage ? undefined : 'gifts')} onSettings={() => { setSettingsOpen(true); setConfirmReset(false) }} onExit={exitToTop} canManage={canManage} />}
       {renderScreen()}
-      {showBookIntro && <BookOpeningIntro reduced={reduced} soundOn={state.soundOn} soundVolume={state.soundVolume} pages={assetPages} companion={companion} onReveal={() => setBookIntro('revealing')} onDone={() => setBookIntro('done')} onSkipButton={(point) => { sound('tap'); if (point && shellElement && !reduced) addTouchRing(shellElement, point.x, point.y, false) }} />}
+      {showBookIntro && <BookOpeningIntro reduced={reduced} soundOn={state.soundOn} soundVolume={state.soundVolume} pages={assetPages} dust={bookDust} companion={companion} onTended={tendBook} onReveal={revealCollection} onDone={() => setBookIntro('done')} onSkipButton={(point) => { sound('tap'); if (point && shellElement && !reduced) addTouchRing(shellElement, point.x, point.y, false) }} />}
       {tutorialOpen && screen === 'collection' && bookIntro === 'done' && (
         <ArchiveTutorial
           reduced={reduced}

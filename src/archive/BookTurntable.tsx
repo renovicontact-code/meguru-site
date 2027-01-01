@@ -9,6 +9,9 @@ import type { GenreId } from './types'
 import type { BookMove } from './lib/sound'
 import type { SolidBook } from './book3d'
 import EchoToBook from './EchoToBook'
+import { dustOnWorn, reachDust, straighten } from './bookDust'
+import type { BookDust, FingerSpot } from './bookDust'
+import { createDustSheet, sheetTouch, spineFilm } from './bookDustSheet'
 import { bookBuild, bookHandling, bookThickness, bookWeight, chase, coast } from './bookHeft'
 import { farAway, lookAt, stepNear } from './bookNear'
 import type { CompanionArt } from '@/lib/companion-art'
@@ -21,6 +24,9 @@ import './book-turntable.css'
 //   ・2 本の指でひらくと（パソコンではホイールで）、本に目を近づけられる。小口の線は、獲得したページの数とちょうど同じ本数ある。
 //   ・表が見えているときに本をタップ（または「本をひらく」）すると、正面へ向きなおって、これまでの「学びの書がひらく演出」へ渡す。
 //   ・裏が見えているときは「奥付をひらく」：裏表紙がひらいて、いちばん後ろのページ（奥付）が読める。
+//   ・何日もひらかなかった本の表紙には、うっすらほこりが積もっている（bookDust.ts）。ほこりの上から指を動かすと、本は回らずに、
+//     なぞったところだけほこりが取れる。もうきれいなところをなぞるとき・裏・小口・本の外から動かすときは、いつものように回る。残りは、本をひらくときに、ふわりと飛ぶ。
+//     あらかたぬぐったら、ひらかずに帰っても、手入れをした日として残す（onTended）。
 //   ・ページの束の横（小口・天・地）には、獲得した学びのページの資産の割合が、4 色の筋で見える。
 // 本の見た目は二とおり。ふだんは WebGL の立体の本（src/archive/book3d/。凹凸・金具のつや・影まで本物の形で作る）。
 // WebGL が使えない端末や、読みこめなかったときは、面を組み立てた本（CSS の 3D。表紙・裏表紙・丸い背・ページの束の三つの横）。
@@ -36,6 +42,10 @@ const BACK_REST = -143
 const TILT_REST = -15          // 少し上から見た角度（天の 4 色も見える）
 const TURN_PER_PX = 0.42       // 1px で何度回るか
 const TAP_SLOP = 9
+const DUSTY = 0.3              // 指の下に、はじめのこの割合よりほこりが残っていれば、回さずにぬぐう
+const RUBBED = 18              // ほこりの上で、これだけの道のりを指が行き来したら、せまいところをこすっている（ひらかずに、ぬぐう）
+const HELD = 700               // ほこりの上に、これより長く指を置いていたら、タップではなく、指紋を残す（ミリ秒。ゆっくりしたタップでは、本がひらくように）
+const TENDED = 1 / 3           // 残りがこれより少なくなったら、手入れのすんだ本
 const SEAL = `url("${siteUrl('meguru/scene3/assets/emblem-gold.png')}")`
 const ASSETS = Object.keys(GENRES) as GenreId[]
 
@@ -45,6 +55,8 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 const easeOut = (p: number) => 1 - (1 - p) ** 3
 const easeInOut = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2)
 const radians = (degrees: number) => (degrees * Math.PI) / 180
+/** 指先の大きさ（半径）。ほこりは、この太さで取れる。マウスは、大きめに見える本に合わせて少し太く。指の大きさのわからない端末では、ふつうの指先ほど */
+const fingertip = ({ pointerType, width, height }: { pointerType: string; width: number; height: number }) => (pointerType === 'mouse' ? 26 : pointerType === 'pen' ? 13 : width > 12 ? clamp(Math.max(width, height) / 2, 19, 28) : 22)
 /** 2 本の指の、あいだの長さと、まん中 */
 const spread = ([a, b]: Finger[]) => ({ gap: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 
@@ -78,9 +90,15 @@ function edgeInk(pages: AssetPages, direction: string): string {
 
 // flat：開く演出へ渡すとき、立体の本を、元の表紙の絵へ重ねていく（0＝立体・1＝絵のまま）
 type Pose = { turn: number; tilt: number; open: number; x: number; y: number; scale: number; flat: number }
+const NOT_ZOOMED = { x: 0, y: 0, scale: 0 }
 type Tween = { from: Pose; to: Pose; at: number; ms: number; ease: (p: number) => number; done?: () => void }
-type Drag = { id: number; x: number; y: number; turn: number; tilt: number; /** 指が、本をどの向きにしたいか */ goal: { turn: number; tilt: number }; moved: boolean; samples: { x: number; at: number }[] }
-type Size = { width: number; height: number; x: number; y: number }
+type Drag = { id: number; x: number; y: number; turn: number; tilt: number; /** 指が、本をどの向きにしたいか */ goal: { turn: number; tilt: number }; moved: boolean; samples: { x: number; at: number }[]; /** ほこりの上に置いた指 */ wipe?: Wipe }
+/** ほこりの積もった表紙に置いた指。x・y・at＝なぞり終えたところ・path＝そのあと指が通ったところ（場所は、本を描いているところの中の px）・on＝ぬぐいはじめた・finger＝指先の半径・
+ *  clean＝置いたところは、もうきれい・rubbed＝ぬぐいはじめるまでに、小さく行き来した道のり・turned＝それを数えたところ・road＝前のコマから動いた長さ・
+ *  speed＝指の速さ（px／秒）・flow＝ほこりの取れぐあい */
+type Wipe = FingerSpot & { path: FingerSpot[]; on: boolean; finger: number; clean: boolean; rubbed: number; turned: FingerSpot; road: number; speed: number; flow: number }
+/** 本の大きさと、まん中の場所。lead＝本を描いているところが、本を置くところより上へ広いぶん（.bt-solid） */
+type Size = { width: number; height: number; x: number; y: number; lead: number }
 type Finger = { id: number; x: number; y: number }
 
 const IDLE: Pose = { turn: FRONT_REST, tilt: TILT_REST, open: 0, x: 0, y: 0, scale: 1, flat: 0 }
@@ -172,8 +190,14 @@ type BookTurntableProps = {
   bookName: string | null
   /** 開く演出の、閉じた本の位置（ここへぴったり重なってから渡す） */
   landing: () => DOMRect | null
-  /** weight：本の重さ（bookHeft.ts）。重いほど、低くてふくよかな音にする。force：いきおいよく回したときの強さ（0〜1） */
+  /** 表紙に積もったほこりの量（0〜1。bookDust.ts の dustAmount）。0 なら、きれいな本 */
+  dust?: number
+  /** weight：本の重さ（bookHeft.ts）。重いほど、低くてふくよかな音にする。force：いきおいよく回したとき・ほこりが飛ぶときの強さ（0〜1） */
   onSound: (move: BookMove, weight: number, force?: number) => void
+  /** ほこりをぬぐっているあいだ、指の速さ（0〜1）を知らせつづける。はなしたら null */
+  onWipe?: (speed: number | null) => void
+  /** 表紙のほこりを、あらかたぬぐったとき（1 度だけ） */
+  onTended?: () => void
   /** 正面へ向きなおって、閉じた本に重なったとき */
   onLanded: () => void
   /** 表紙の絵が、どうしても読めなかったとき（表紙のない本は出さない） */
@@ -187,7 +211,7 @@ type BookTurntableProps = {
   onTransform: (part: 'gather' | 'become') => void
 }
 
-export default function BookTurntable({ cover, back, solid, edge, wear, reduced, pages, author, joined, bookName, landing, onSound, onLanded, onMissing, late, leaving, companion, onTransform }: BookTurntableProps) {
+export default function BookTurntable({ cover, back, solid, edge, wear, reduced, pages, author, joined, bookName, landing, dust = 0, onSound, onWipe, onTended, onLanded, onMissing, late, leaving, companion, onTransform }: BookTurntableProps) {
   const worn = wear > 0
   const [size, setSize] = useState<Size | null>(null)
   const [ready, setReady] = useState(false)
@@ -216,6 +240,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const leanRef = useRef(0)                          // かたむきの速さ
   const pushRef = useRef<number | null>(null)       // 指がはなれたあと、これから乗る速さ
   const nearRef = useRef(farAway())                 // 目の近さ（bookNear.ts）
+  const zoomedRef = useRef(NOT_ZOOMED)              // 目を近づけたまま本をひらいたとき、本の動きのほうへ移した、近さのぶん
   const fingersRef = useRef<Finger[]>([])
   const pinchRef = useRef<{ gap: number; goal: number } | null>(null)
   const tableRef = useRef<HTMLDivElement>(null)
@@ -225,6 +250,14 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const homeRef = useRef(1)
   const swayRef = useRef(!reduced)
   const swayNowRef = useRef(0)
+  const dustRef = useRef<BookDust | null>(null)
+  const dustSheetRef = useRef<HTMLCanvasElement>(null)
+  const giveRef = useRef({ turn: 0, tilt: 0, spin: 0, lean: 0 })      // ぬぐう指に押されて、かたむいているぶん
+  const seenRef = useRef<Pose>({ ...IDLE })         // いま描いてある姿勢
+  const wipeSoundRef = useRef(onWipe)
+  const tendRef = useRef(onTended)
+  useEffect(() => { wipeSoundRef.current = onWipe; tendRef.current = onTended })
+  const tendedRef = useRef(false)
   const frontRef = useRef(true)
   const sizeRef = useRef<Size | null>(null)
   const arrivalRef = useRef(arrival)
@@ -239,11 +272,20 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const weight = bookWeight(total)
   const hand = useMemo(() => bookHandling(weight), [weight])
   const sound = useCallback((move: BookMove, force?: number) => onSound(move, weight, force), [onSound, weight])
+  const dusty = worn ? dustOnWorn(dust) : dust
+  // ほこりのようす（言葉の案内を変える）。none：ない、または、あらかたぬぐった・whole：積もったまま・touched：ひとなでした
+  const [film, setFilm] = useState<'none' | 'whole' | 'touched'>('none')
+  const layOn = useCallback((coat: BookDust | null) => {
+    dustRef.current = coat
+    tendedRef.current = !coat
+    setFilm(coat ? 'whole' : 'none')
+  }, [])
 
   // 立体の本（WebGL）を用意する。使えないとき・間に合わないときは、面を組み立てた本（paper）で始める
   const stageBoxRef = useRef<HTMLDivElement>(null)
   const solidRef = useRef<SolidBook | null>(null)
   const [look, setLook] = useState<'solid' | 'paper' | null>(null)
+  const cleanRef = useRef(false)
   // 手もとに置いた、表紙・裏表紙・背の絵（面を組み立てた本に貼る）
   const [skins, setSkins] = useState<{ cover: string; back: string; spine: string } | null>(null)
   const missingRef = useRef(onMissing)
@@ -283,12 +325,14 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       thickness, sheets: total,
       inks: ASSETS.filter((id) => pages[id]).map((id) => ({ colour: ASSET_INK[id], share: pages[id] })),
       colophon: colophonContent(author, joined, bookName),
-      // 描くところを失ったら、面を組み立てた本に代える
-      onLost: () => { solidRef.current = null; canvas.remove(); setLook('paper') },
+      dust: dusty,
+      // 描くところを失ったら、面を組み立てた本に代える（ほこりは、どこまでぬぐったかわからなくなるので、積もっていない本に）
+      onLost: () => { solidRef.current = null; layOn(null); cleanRef.current = true; canvas.remove(); setLook('paper') },
     })).then((book) => {
       if (!live) { book.dispose(); return }
       window.clearTimeout(timer)
       solidRef.current = book
+      layOn(book.dust)
       setLook('solid')
     }).catch(paper)
     return () => {
@@ -303,8 +347,24 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cover, back, solid, wear])
 
-  // 本の用意ができてから見せる（表紙の絵は、もう手もとにある）
-  useEffect(() => { if (look) setReady(true) }, [look])
+  // 本の用意ができてから見せる（表紙の絵は、もう手もとにある。面を組み立てた本は、積もったほこりができるのも、0.9 秒まで待つ）
+  useEffect(() => {
+    if (!look) return
+    const sheet = dustSheetRef.current
+    if (look === 'solid' || !sheet || dusty <= 0 || cleanRef.current) { setReady(true); return }
+    let live = true
+    const show = () => { if (live) setReady(true) }
+    const timer = window.setTimeout(show, 900)
+    // 凹凸の絵が読めなければ、平らな表紙に積もらせる
+    void holdPicture(siteUrl(solid.frontRelief)).then(({ url }) => url, () => '').then((url) => createDustSheet(sheet, dusty, worn, url, (shown) => bookRef.current?.style.setProperty('--bt-film', shown.toFixed(3)))).then((coat) => {
+      if (!live) return
+      layOn(reachDust(coat, (x, y) => {
+        const book = sizeRef.current
+        return book && sheetTouch({ ...book, y: book.y + book.lead }, thickness, seenRef.current)(x, y)
+      }))
+    }).catch(() => undefined).then(show)
+    return () => { live = false; window.clearTimeout(timer) }
+  }, [look, dusty, worn, solid, thickness, layOn])
   // 電波が弱くて長くかかるときは、立っている相棒の下に、用意していることを出す
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -321,9 +381,10 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       if (!root || !panel) return
       const room = panel.top - root.top
       const height = Math.round(Math.max(150, Math.min(room * 0.86 - 14, 540, (root.width * 0.66) / COVER_RATIO)))
-      const next = { width: Math.round(height * COVER_RATIO), height, x: root.width / 2, y: Math.max(height / 2 + 6, room / 2 - height * 0.03) }
+      const lead = -(stageBoxRef.current?.offsetTop ?? 0)
+      const next = { width: Math.round(height * COVER_RATIO), height, x: root.width / 2, y: Math.max(height / 2 + 6, room / 2 - height * 0.03), lead }
       sizeRef.current = next
-      setSize((current) => (current && current.width === next.width && current.height === next.height && current.x === next.x && current.y === next.y ? current : next))
+      setSize((current) => (current && current.width === next.width && current.height === next.height && current.x === next.x && current.y === next.y && current.lead === next.lead ? current : next))
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -332,7 +393,37 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     return () => observer.disconnect()
   }, [])
 
-  const moveTo = useCallback((to: Partial<Pose>, ms: number, ease: Tween['ease'], done?: () => void) => {
+  // 画面の場所を、本を描いているところの中の場所に直す（ほこりは、この場所で受けとる）
+  const onStage = (steps: PointerEvent[]): FingerSpot[] => {
+    const box = stageBoxRef.current?.getBoundingClientRect()
+    return steps.map(({ clientX, clientY, timeStamp }) => ({ x: clientX - (box?.x ?? 0), y: clientY - (box?.y ?? 0), at: timeStamp }))
+  }
+  // 指の通った道を、まとめてなぞる。1 コマに 1 回だけ：指の動きは 1 コマに何度も届くので、そのたびになぞると、力の弱いスマホでは追いつかない
+  const sweep = useCallback((wipe: Wipe) => {
+    for (const { x, y, at } of straighten(wipe, wipe.path.splice(0))) {
+      wipe.flow = dustRef.current?.stroke(x, y, wipe.finger, (at - wipe.at) / 1000, !reduced) ?? 0
+      wipe.road += Math.hypot(x - wipe.x, y - wipe.y)
+      Object.assign(wipe, { x, y, at })
+    }
+  }, [reduced])
+  // ぬぐう指をはなす（本がほかの動きを始めたときも）
+  const endWipe = useCallback(() => {
+    const drag = dragRef.current
+    if (!drag?.wipe) return
+    const { wipe } = drag
+    // きれいなところに置いて、まだ動かしていない指は、本を回す指に
+    if (wipe.clean && !wipe.on) { drag.wipe = undefined; return }
+    dragRef.current = null
+    if (!wipe.on) return
+    sweep(wipe)
+    dustRef.current?.release()
+    wipeSoundRef.current?.(null)
+    tableRef.current?.classList.remove('is-wiping')
+  }, [sweep])
+  useEffect(() => endWipe, [endWipe])
+
+  const moveTo = useCallback((to: Partial<Pose>, ms: number, ease: Tween['ease'], done?: () => void, wait = 0) => {
+    endWipe()
     spinRef.current = 0
     leanRef.current = 0
     pushRef.current = null
@@ -340,8 +431,8 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     swayNowRef.current = 0
     swayRef.current = false
     const from = { ...poseRef.current }
-    tweenRef.current = { from, to: { ...from, ...to }, at: performance.now(), ms: reduced ? 0 : ms * hand.pace, ease, done }
-  }, [hand, reduced])
+    tweenRef.current = { from, to: { ...from, ...to }, at: performance.now() + wait, ms: reduced ? 0 : ms * hand.pace, ease, done }
+  }, [endWipe, hand, reduced])
 
   // 目を近づける・離す（x・y は、見つめる画面の場所）。面を組み立てた本には、近づいて見るほど細かいところがないので、そのまま
   const comeNear = useCallback((goal: number, x: number, y: number, follow?: boolean) => {
@@ -354,6 +445,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const lookAway = useCallback(() => {
     const { x, y, now } = nearRef.current
     const pose = poseRef.current
+    zoomedRef.current = { x, y, scale: pose.scale * (now - 1) }
     Object.assign(pose, { x: pose.x + x, y: pose.y + y, scale: pose.scale * now })
     nearRef.current = farAway()
   }, [])
@@ -375,7 +467,8 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     const root = rootRef.current
     if (!scene || !root) return
     const solidBook = solidRef.current
-    if (solidBook) solidBook.resize({ ...size, roomWidth: root.clientWidth, roomHeight: root.clientHeight })
+    const { lead } = size
+    if (solidBook) solidBook.resize({ ...size, y: size.y + lead, roomWidth: root.clientWidth, roomHeight: root.clientHeight + lead })
     if (arrival === 'echo') {
       // 相棒を見せているあいだに、見えないところで一度描いておく（あらわれる瞬間に引っかからないように）
       solidBook?.draw({ ...IDLE, ...BORN, glow: 1 })
@@ -399,6 +492,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     let last = performance.now()
     let swayFrom = 0
     let drawn = ''
+    let dusted = 0             // ほこりを描き直した回数
     // 描くのが間に合わない端末では、立体の本の細かさを下げる（2 回まで）
     let counted = 0
     let slow = 0
@@ -413,12 +507,15 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       const near = nearRef.current
       const pinching = pinchRef.current !== null
       if (pinching || near.now !== near.goal) stepNear(near, size, seconds, pinching || reduced)
+      let rest = 0             // 動きの残り（1＝これから・0＝着いた）
       if (tween) {
-        const p = tween.ms ? clamp((now - tween.at) / tween.ms, 0, 1) : 1
+        const p = now < tween.at ? 0 : tween.ms ? clamp((now - tween.at) / tween.ms, 0, 1) : 1
         const k = tween.ease(p)
         for (const key of Object.keys(pose) as (keyof Pose)[]) pose[key] = tween.from[key] + (tween.to[key] - tween.from[key]) * k
+        rest = 1 - k
         if (p >= 1) {
           tweenRef.current = null
+          zoomedRef.current = NOT_ZOOMED
           swayFrom = now
           tween.done?.()
         }
@@ -448,23 +545,49 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       // まだふれていないあいだは、ごくゆっくり左右にゆれて、立体であることを知らせる
       const sway = swayRef.current && !tweenRef.current ? hand.sway * Math.sin((now - swayFrom) / hand.beat) : 0
       swayNowRef.current = sway
-      const turn = pose.turn + sway
+      // ほこりをぬぐう指に押されて、押されたほうが、ほんの少し奥へかたむく
+      const wipe = dragRef.current?.wipe
+      const give = giveRef.current
+      const press = { turn: 0, tilt: 0 }
+      if (wipe?.on) {
+        sweep(wipe)
+        if (!reduced) {
+          press.turn = hand.give * clamp(((wipe.x - size.x - near.x) * 2) / (size.width * near.now), -1, 1)
+          press.tilt = hand.give * -0.8 * clamp(((wipe.y - lead - size.y - near.y) * 2) / (size.height * near.now), -1, 1)
+        }
+        wipe.speed += (wipe.road / Math.max(0.004, gap / 1000) - wipe.speed) * (1 - Math.exp(-seconds * 20))
+        wipe.road = 0
+        // ほこりの取れないところでは、音も小さく
+        wipeSoundRef.current?.(clamp(wipe.speed / 1300, 0, 1) * (0.5 + 0.5 * wipe.flow))
+      }
+      ;[give.turn, give.spin] = chase(give.turn, give.spin, press.turn, 13, seconds)
+      ;[give.tilt, give.lean] = chase(give.tilt, give.lean, press.tilt, 13, seconds)
+      if (dustRef.current?.step(seconds)) dusted += 1
+      if (!tendedRef.current && dustRef.current && dustRef.current.left() < TENDED) {
+        tendedRef.current = true
+        setFilm('none')
+        tendRef.current?.()
+      }
+      const turn = pose.turn + sway + give.turn
       // 止まっているあいだは、描き直さない
       const glow = bornRef.current ? 1 - clamp((now - bornRef.current - 120) / GLOW_MS, 0, 1) : 0
-      const seen = { ...pose, turn, x: pose.x + near.x, y: pose.y + near.y, scale: pose.scale * near.now }
-      const next = [...Object.values(seen), glow].map((value) => value.toFixed(3)).join()
+      const seen = { ...pose, turn, tilt: pose.tilt + give.tilt, x: pose.x + near.x, y: pose.y + near.y, scale: pose.scale * near.now }
+      const next = [...Object.values(seen), glow, dusted].map((value) => value.toFixed(3)).join()
       if (next === drawn) { counted = 0; slow = 0; return }
       drawn = next
+      seenRef.current = seen
       const isLarge = seen.scale > homeRef.current * 1.02
       if (isLarge !== isNearRef.current) {
         isNearRef.current = isLarge
         setIsNear(isLarge)
       }
-      // うしろの明かりは、目を近づけても、そのまま
-      scene.style.transform = `translate3d(${pose.x.toFixed(2)}px, ${pose.y.toFixed(2)}px, 0) scale(${pose.scale.toFixed(4)})`
+      // うしろの明かりは、目を近づけても、そのまま（近づけたまま本をひらいたときに、明かりまで、いきなり大きくならないように）
+      const zoomed = zoomedRef.current
+      scene.style.transform = `translate3d(${(pose.x - zoomed.x * rest).toFixed(2)}px, ${(pose.y - zoomed.y * rest).toFixed(2)}px, 0) scale(${(pose.scale - zoomed.scale * rest).toFixed(4)})`
       write(seen, glow)
       if (!solidBook) scene.style.filter = glow > 0 ? `brightness(${(1 + 2.6 * glow * glow).toFixed(3)})` : ''
-      root.dataset.turn = turn.toFixed(1)        // いまの向き（動きの確認に使う）
+      root.dataset.turn = turn.toFixed(1)        // いまの向きと、残っているほこり（動きの確認に使う）
+      if (dustRef.current) root.dataset.dust = dustRef.current.left().toFixed(3)
       if (solidBook && eased < 2) {
         counted += 1
         if (gap > 42) slow += 1
@@ -482,13 +605,19 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     }
     frame = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(frame)
-  }, [size, ready, look, reduced, arrival, echoShown, hand, thickness])
+  }, [size, ready, look, reduced, arrival, echoShown, hand, thickness, sweep])
 
-  // 本をひらく：正面へ向きなおりながら、開く演出の閉じた本の位置へ
-  const openFront = useCallback(() => {
+  // 本をひらく：正面へ向きなおりながら、開く演出の閉じた本の位置へ。ほこりが残っていれば、at（たたいたところ）から、ふわりと飛ばす
+  const openFront = useCallback((at?: { x: number; y: number }) => {
     if (stageRef.current !== 'table' || !sizeRef.current) return
     goStage('landing')
     setTouched(true)
+    const rest = dusty * (dustRef.current?.left() ?? 0)
+    const blown = rest > 0.004 ? Math.min(1, 0.4 + rest * 2) : 0
+    if (blown) {
+      dustRef.current?.puff(reduced ? 0.26 : 0.4, !reduced, at)
+      sound('puff', rest)
+    }
     lookAway()
     sound('take')
     const now = sizeRef.current
@@ -500,8 +629,9 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     homeRef.current = Math.max(1, target.scale)
     const turn = nearest(0)
     const far = Math.abs(turn - poseRef.current.turn)
-    moveTo({ turn, tilt: 0, flat: 1, ...target }, 420 + far * 2.2, easeInOut, onLanded)
-  }, [goStage, landing, lookAway, moveTo, onLanded, sound])
+    // ほこりが飛ぶあいだ、ほんの少しためてから、ゆっくりめに向きなおる
+    moveTo({ turn, tilt: 0, flat: 1, ...target }, 420 + far * 2.2 + 260 * blown, easeInOut, onLanded, blown && (reduced ? 280 : 110 * blown))
+  }, [dusty, goStage, landing, lookAway, moveTo, onLanded, reduced, sound])
 
   // 裏表紙をひらいて、奥付を読む
   const openBack = useCallback(() => {
@@ -570,6 +700,32 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     return () => window.removeEventListener('keydown', onKey, true)
   }, [closeBack, moveTo, openBack, openFront])
 
+  // はじいた（すばやく動かして、はなした）すぐあとのタップを、ブラウザがのみこまないようにする。Chrome は、はじいた指の動きを
+  // ページが滑っているものと受けとって、次のタップを「滑りを止めるためのもの」として捨てる。動いた指のできごとを、こちらで
+  // 受けとったと知らせると、滑りは始まらない。ふれて離しただけの、ふつうのタップには何もしない
+  useEffect(() => {
+    const table = tableRef.current
+    let from: { x: number; y: number } | null = null
+    let moved = false
+    const onStart = ({ touches }: TouchEvent) => {
+      moved = touches.length > 1
+      from = { x: touches[0].clientX, y: touches[0].clientY }
+    }
+    const onMoved = (event: TouchEvent) => {
+      const [touch] = event.touches
+      if (touch && from && Math.hypot(touch.clientX - from.x, touch.clientY - from.y) >= TAP_SLOP) moved = true
+      if (moved && event.cancelable) event.preventDefault()
+    }
+    table?.addEventListener('touchstart', onStart, { passive: true })
+    table?.addEventListener('touchmove', onMoved, { passive: false })
+    table?.addEventListener('touchend', onMoved, { passive: false })
+    return () => {
+      table?.removeEventListener('touchstart', onStart)
+      table?.removeEventListener('touchmove', onMoved)
+      table?.removeEventListener('touchend', onMoved)
+    }
+  }, [])
+
   // ホイールで、目を近づける・離す（ページの拡大縮小のかわりに受けとるので、React のしくみを通さない）
   useEffect(() => {
     const table = tableRef.current
@@ -601,10 +757,17 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     const fingers = fingersRef.current
     if (stageRef.current !== 'table' || !ready || fingers.length > 1) return
     if (event.pointerType === 'mouse' && event.button !== 0) return
+    // ぬぐっているあいだは、ほかの指がふれても気にしない
+    if (dragRef.current?.wipe?.on) return
     fingers.push({ id: event.pointerId, x: event.clientX, y: event.clientY })
     try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* つかめなくても、動きは受けとれる */ }
     if (fingers.length === 1) {
       grab(fingers[0], event.timeStamp, false)
+      const [spot] = onStage([event.nativeEvent])
+      const finger = fingertip(event)
+      const lay = dustRef.current?.under(spot.x, spot.y, finger) ?? null
+      const clean = lay !== null && lay <= DUSTY
+      if (dragRef.current && lay !== null && !(clean && tendedRef.current)) dragRef.current.wipe = { ...spot, path: [], on: false, finger, clean, rubbed: 0, turned: spot, road: 0, speed: 0, flow: 0 }
       return
     }
     // 2 本めの指：本を回すのをやめて、目を近づける
@@ -616,6 +779,19 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     pinchRef.current = { gap, goal: now }
     comeNear(now, x, y)
     setTouched(true)
+  }
+  // 指の行く先（指先 2 つぶんまで）に、まだほこりがあるか
+  const headsForDust = ({ x, y, finger }: Wipe, to: FingerSpot) => {
+    const far = Math.hypot(to.x - x, to.y - y)
+    for (let d = finger; d < far + finger * 2; d += finger) if ((dustRef.current?.under(x + ((to.x - x) / far) * d, y + ((to.y - y) / far) * d, finger) ?? 0) > DUSTY) return true
+    return false
+  }
+  // ほこりに指をつける
+  const startWipe = (wipe: Wipe) => {
+    wipe.on = true
+    dustRef.current?.press(wipe.x, wipe.y, wipe.finger)
+    tableRef.current?.classList.add('is-wiping')
+    setFilm((now) => (now === 'whole' ? 'touched' : now))
   }
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const finger = fingersRef.current.find(({ id }) => id === event.pointerId)
@@ -632,6 +808,26 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     if (!drag || drag.id !== event.pointerId) return
     const dx = event.clientX - drag.x
     const dy = event.clientY - drag.y
+    const { wipe } = drag
+    if (wipe) {
+      // 指の通った道をぜんぶ（コマのあいだの細かい動きも）ためておき、次のコマでなぞる
+      const steps = event.nativeEvent.getCoalescedEvents?.() ?? []
+      wipe.path.push(...onStage(steps.length ? steps : [event.nativeEvent]))
+      if (wipe.on) return
+      // せまいところをこする指は、はじめの場所からはなれない。行き来した道のりを足していく（ふるえるだけの指は、数えない）
+      const spot = wipe.path[wipe.path.length - 1]
+      const step = Math.hypot(spot.x - wipe.turned.x, spot.y - wipe.turned.y)
+      if (step > 3) { wipe.rubbed += step; wipe.turned = spot }
+      const far = Math.hypot(dx, dy)
+      if (far < TAP_SLOP && wipe.rubbed < RUBBED) return
+      // もうきれいなところからでも、行く先にほこりがあれば、ぬぐう（同じところから、向きを変えて、何度もなぞる人のために）。なければ、本を回す
+      if (!wipe.clean || far < TAP_SLOP || headsForDust(wipe, spot)) {
+        drag.moved = true
+        startWipe(wipe)
+        return
+      }
+      drag.wipe = undefined
+    }
     if (!drag.moved && Math.hypot(dx, dy) < TAP_SLOP) return
     if (!drag.moved) {
       drag.moved = true
@@ -655,6 +851,13 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     }
     const drag = dragRef.current
     if (!drag || drag.id !== event.pointerId) return
+    const { wipe } = drag
+    if (wipe && !wipe.on && !wipe.clean && !cancelled && event.timeStamp - wipe.at > HELD) {
+      // じっと置いた指は、本をひらかない。はなしたところに、指紋が残る
+      wipe.path = []
+      startWipe(wipe)
+    }
+    if (wipe?.on) { endWipe(); return }
     dragRef.current = null
     if (drag.moved) {
       const first = drag.samples[0]
@@ -674,7 +877,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     const near = nearRef.current
     const inside = Math.abs(event.clientX - root.x - area.x - near.x) <= (area.width * near.now) / 2 + 12 && Math.abs(event.clientY - root.y - area.y - near.y) <= (area.height * near.now) / 2 + 14
     if (!inside) return
-    if (frontRef.current) openFront()
+    if (frontRef.current) openFront(onStage([event.nativeEvent])[0])
     else openBack()
   }
 
@@ -685,7 +888,8 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     const sheet = sheetRef.current
     const root = rootRef.current?.getBoundingClientRect()
     const place = pageRef.current?.getBoundingClientRect()
-    const page = solidRef.current?.page() ?? (place && root ? { x: place.x - root.x, y: place.y - root.y, width: place.width, height: place.height } : null)
+    const drawn = solidRef.current?.page()
+    const page = drawn ? { ...drawn, y: drawn.y - (sizeRef.current?.lead ?? 0) } : place && root ? { x: place.x - root.x, y: place.y - root.y, width: place.width, height: place.height } : null
     if (!sheet || !page || !sheet.offsetWidth) return
     const box = { x: sheet.offsetLeft, y: sheet.offsetTop, width: sheet.offsetWidth, height: sheet.offsetHeight }
     setSheetFrom(`translate(${(page.x + page.width / 2 - box.x - box.width / 2).toFixed(1)}px, ${(page.y + page.height / 2 - box.y - box.height / 2).toFixed(1)}px) scale(${(page.width / box.width).toFixed(4)})`)
@@ -709,6 +913,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const picture = (url?: string) => (url ? `url("${url}")` : 'none')
   const coverUrl = picture(skins?.cover)
   const backUrl = picture(skins?.back)
+  const coverMask: CSSProperties = { WebkitMaskImage: coverUrl, maskImage: coverUrl, WebkitMaskSize: `${w}px ${h}px`, maskSize: `${w}px ${h}px` }
   const boardStyle = (z: number): CSSProperties => ({ left: spine, width: w - spine, height: h, backgroundImage: coverUrl, backgroundSize: `${w}px ${h}px`, transform: `translateZ(${z.toFixed(2)}px)` })
   const backStyle = (z: number): CSSProperties => ({ inset: 0, backgroundImage: backUrl, backgroundSize: '100% 100%', transform: `translateZ(${z.toFixed(2)}px) rotateY(180deg)` })
   // 背の絵は、つぶさずに、まん中から要るぶんだけ使う（革は端から端まで続き、羽根は背のまん中に置く）
@@ -741,6 +946,10 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
         : null,
     }
   })
+  const spineDust = (normal: number) => {
+    const lay = dusty > 0 ? spineFilm(dusty, worn, Math.cos(radians(normal))) : 0
+    return lay > 0 && <i className="bt-film" style={{ '--lay': lay.toFixed(3) } as CSSProperties} />
+  }
   const legend = ASSETS.filter((id) => pages[id] > 0)
   // 本のページのままで字が読める大きさなら、奥付の紙を大きくしない
   const inPlace = (look === 'solid' ? w * 0.879 : blockWidth) >= 318
@@ -762,11 +971,11 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
               {/* 表紙の板（ふちの厚みは、同じ絵を少しずつうしろへ重ねて出す） */}
               <i className="bt-board" style={boardStyle(deep / 2 - board)} />
               <i className="bt-board" style={boardStyle(deep / 2 - board / 2)} />
-              <div className="bt-board" data-normal="0" style={boardStyle(deep / 2)}><i className="bt-shade is-front" style={{ WebkitMaskImage: coverUrl, maskImage: coverUrl, WebkitMaskSize: `${w}px ${h}px`, maskSize: `${w}px ${h}px` }} /><span className="bt-shine is-front" style={{ WebkitMaskImage: coverUrl, maskImage: coverUrl, WebkitMaskSize: `${w}px ${h}px`, maskSize: `${w}px ${h}px` }}><i /></span></div>
+              <div className="bt-board" data-normal="0" style={boardStyle(deep / 2)}><span className="bt-shine is-front" style={coverMask}><i /></span>{dusty > 0 && <span className="bt-dust" style={coverMask}><canvas ref={dustSheetRef} style={{ width: w, height: h }} /></span>}<i className="bt-shade is-front" style={coverMask} /></div>
               {/* 背：表紙から続く平らなところ（薄い冊子だけ）と、丸み。上下のふた */}
               {[0, 1].map((bottom) => <i key={bottom} className="bt-cap" data-normal={bottom} data-flat="true" style={{ left: 0, width: spine * 1.06, height: deep, top: (bottom ? h - top * 0.25 : top * 0.25) - deep / 2, borderRadius: `${bulge}px 0 0 ${bulge}px / 50% 0 0 50%`, transform: `rotateX(${bottom ? -90 : 90}deg)` }} />)}
-              {bulge < spine && [0, 180].map((side) => <div key={side} className="bt-slice" data-normal={side} style={{ left: bulge - 0.4, width: spine - bulge + 0.8, height: h, backgroundImage: coverUrl, backgroundSize: `${w}px ${h}px`, backgroundPosition: `${(0.4 - bulge).toFixed(2)}px 0`, transform: `translateZ(${(side ? -deep / 2 : deep / 2).toFixed(2)}px)` }}><i className="bt-shade" /></div>)}
-              {slices.map((slice, index) => <div key={index} className="bt-slice" data-normal={slice.normal} style={slice.style}>{slice.leaf && <i className="bt-leaf" style={slice.leaf} />}<i className="bt-shade" /></div>)}
+              {bulge < spine && [0, 180].map((side) => <div key={side} className="bt-slice" data-normal={side} style={{ left: bulge - 0.4, width: spine - bulge + 0.8, height: h, backgroundImage: coverUrl, backgroundSize: `${w}px ${h}px`, backgroundPosition: `${(0.4 - bulge).toFixed(2)}px 0`, transform: `translateZ(${(side ? -deep / 2 : deep / 2).toFixed(2)}px)` }}>{spineDust(side)}<i className="bt-shade" /></div>)}
+              {slices.map((slice, index) => <div key={index} className="bt-slice" data-normal={slice.normal} style={slice.style}>{slice.leaf && <i className="bt-leaf" style={slice.leaf} />}{spineDust(slice.normal)}<i className="bt-shade" /></div>)}
               {/* ページの束：小口・天・地。資産の割合が 4 色の筋で見える */}
               <div className="bt-edge" data-normal="90" style={{ left: w - inner - blockDeep / 2, top, width: blockDeep, height: h - top * 2, transform: 'rotateY(90deg)', '--ink': edgeInk(pages, '90deg'), '--lines': '90deg', '--line': `${line.toFixed(3)}px` } as CSSProperties}><i className="bt-ink" /><i className="bt-lines" /><i className="bt-shade" /></div>
               <div className="bt-edge" data-normal="0" data-flat="true" style={{ left: blockLeft, top: top - blockDeep / 2, width: blockWidth, height: blockDeep, transform: 'rotateX(90deg)', '--ink': edgeInk(pages, '0deg'), '--lines': '0deg' } as CSSProperties}><i className="bt-ink" /><i className="bt-lines is-soft" /><i className="bt-shade" /></div>
@@ -795,10 +1004,10 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
             : <p>学びのページを獲得すると、ページの束に資産の色が入ります</p>}
         </div>
         <div className="bt-actions">
-          <button type="button" className="is-main" disabled={waiting} onClick={front ? openFront : openBack}>{front ? '本をひらく' : '奥付をひらく'}</button>
+          <button type="button" className="is-main" disabled={waiting} onClick={() => (front ? openFront() : openBack())}>{front ? '本をひらく' : '奥付をひらく'}</button>
           <button type="button" disabled={waiting} onClick={turnOver}>{front ? '裏を見る' : '表を見る'}</button>
         </div>
-        <p className={`bt-hint${touched ? ' is-done' : ''}`}>スライドで回す・タップでひらく</p>
+        <p className={`bt-hint${(film === 'none' ? touched : film === 'touched' || !front) ? ' is-done' : ''}`}>{film === 'none' ? 'スライドで回す・タップでひらく' : 'なぞると、ほこりが取れます'}</p>
       </div>
 
       {(stage === 'colophon' || stage === 'closing') && (

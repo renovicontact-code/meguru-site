@@ -19,6 +19,8 @@
 .bt-root.is-leaving { opacity: 0; transition-duration: 0.22s; pointer-events: none; }
 .bt-table { position: absolute; inset: 0; cursor: grab; touch-action: none; }
 .bt-table:active { cursor: grabbing; }
+/* ほこりは、ひらいた手でぬぐう */
+.bt-table.is-wiping { cursor: grab; }
 .bt-scene { position: absolute; perspective-origin: 50% 50%; pointer-events: none; will-change: transform; }
 .bt-book, .bt-back-board { position: absolute; transform-style: preserve-3d; }
 .bt-book { inset: 0; will-change: transform; }
@@ -30,8 +32,8 @@
 .bt-wait.is-below { top: auto; bottom: calc(env(safe-area-inset-bottom) + 15%); transform: none; animation-delay: 0s; }
 .bt-wait.is-reduced { animation-duration: 0.01s; }
 
-/* 立体の本（WebGL）を描くところ */
-.bt-solid { position: absolute; inset: 0; pointer-events: none; }
+/* 立体の本（WebGL）を描くところ。本を置くところより上へ、画面のいちばん上まで広げる（ひらくときに舞い上がるほこりが、とちゅうで、まっすぐ切れて見えないように） */
+.bt-solid { position: absolute; inset: calc(-56px - env(safe-area-inset-top)) 0 0; pointer-events: none; }
 .bt-solid canvas { display: block; width: 100%; height: 100%; }
 
 .bt-halo { position: absolute; inset: -42% -62%; border-radius: 50%; background: radial-gradient(closest-side, rgba(242, 210, 138, 0.2), rgba(242, 210, 138, 0.07) 46%, transparent 74%); }
@@ -46,6 +48,12 @@
 .bt-shine { position: absolute; inset: 0; overflow: hidden; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: 100% 0; mask-position: 100% 0; }
 .bt-shine > i { position: absolute; top: 0; left: 0; width: 400%; height: 100%; background: linear-gradient(112deg, transparent 40%, rgba(255, 248, 222, 0.34) 48%, rgba(255, 236, 182, 0.14) 52%, transparent 58%); }
 .bt-root.is-worn .bt-shine { opacity: 0.35; }
+/* 表紙のほこり（bookDustSheet.ts）。つやの上、かげの下に重ねる。--bt-film は、残っている濃さ */
+.bt-dust { position: absolute; inset: 0; overflow: hidden; opacity: var(--bt-film, 0); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+.bt-dust > canvas { position: absolute; top: 0; right: 0; }
+/* 背のほこり。正面を向いたところほど濃く（--lay）。ここは、指ではぬぐえない */
+.bt-film { position: absolute; inset: 0.6% 0; background: #948c7e; opacity: calc(var(--lay) * var(--bt-film, 0)); }
+.bt-root.is-worn .bt-film { background: #c3b8a6; }
 .bt-cap { background: var(--bt-edge); }
 .bt-endpaper { inset: 1.2% 1% 1.2% 0; border-radius: 0 2.4% 2.4% 0 / 0 1.7% 1.7% 0; background: linear-gradient(90deg, rgba(96, 66, 30, 0.42), transparent 9%), linear-gradient(#f3e6c6, #ead9b2); }
 

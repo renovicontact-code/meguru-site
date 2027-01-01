@@ -157,6 +157,8 @@ const PROGRESS_STORAGE_KEYS = [
   'meguru-video-story-guide-seen-v1',
   // スリープモードの時間と宝箱（lib/work-treasure.ts）
   'meguru-work-treasure-v1',
+  // 学びの書を最後にひらいた日時（lib/book-opened.ts）。最初からやり直した本に、前のほこりは積もらない
+  'meguru-book-opened-v1',
 ] as const
 
 const VITALITY_RISE_KEY = 'meguru-vitality-rise-v1'
