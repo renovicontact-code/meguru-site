@@ -267,9 +267,73 @@
   }
 }
 
+/* 低い画面：ひらいてすぐ、下のボタンまで見えるように */
+@media (max-height: 620px) {
+  .notify-prompt {
+    max-height: calc(100dvh - 16px);
+    padding-block: 14px 10px;
+  }
+
+  .notify-prompt-portrait {
+    width: 52px;
+    height: 52px;
+    margin-bottom: 8px;
+  }
+
+  .notify-prompt-bell {
+    right: -10px;
+    width: 26px;
+    height: 26px;
+  }
+
+  .notify-prompt-lead {
+    margin-top: 6px;
+    line-height: 1.65;
+  }
+
+  .notify-prompt-list,
+  .notify-prompt-steps {
+    margin-top: 12px;
+    padding-block: 10px;
+    gap: 7px;
+  }
+
+  .notify-prompt-actions {
+    margin-top: 12px;
+    gap: 2px;
+  }
+
+  .notify-prompt-fine {
+    margin-top: 0;
+  }
+}
+
+@media (max-height: 500px) {
+  .notify-prompt-portrait {
+    display: none;
+  }
+}
+
+/* 横に持ったスマートフォン：左にお願いとボタン、右に中身 */
+@media (min-width: 600px) and (max-height: 500px) {
+  .notify-prompt.is-asking {
+    width: min(720px, calc(100% - 32px));
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 24px;
+  }
+
+  .is-asking > .notify-prompt-list,
+  .is-asking > .notify-prompt-steps {
+    grid-area: 1 / 2 / span 5;
+    align-self: center;
+    margin-top: 0;
+  }
+}
+
 /* 設定画面の「通知」の行 */
-.notify-settings-row:not(:has(.setting-switch)) .settings-preference-copy {
-  grid-column: 2 / -1;
+.notify-settings-row {
+  padding-block: 14px;
 }
 
 .notify-settings-test {

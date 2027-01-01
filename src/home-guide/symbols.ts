@@ -1,6 +1,11 @@
 // 端末のボタンの絵を、線だけで描いたもの。24 × 24 の枠の中の、SVG の path の d。
-// 字幕（<svg>）と動画（Path2D）が、同じものを使う。線の端と角は丸く、太さは 2（dot のあるものは、塗り）。
-export type SymbolName = 'lines' | 'speaker-lines' | 'dots' | 'kebab' | 'share' | 'plus-box' | 'down' | 'install'
+// 字幕と「ボタンがちがうとき」（<svg>）と、動画（Path2D）が、同じものを使う。線の端と角は丸く描く（dot のあるものは、塗り）。
+
+/** 押すボタン */
+type Pressed = 'lines' | 'speaker-lines' | 'dots' | 'kebab' | 'share' | 'plus-box' | 'down' | 'install' | 'circle'
+/** ブラウザのバーの、押さないボタン */
+type Beside = 'back' | 'forward' | 'reload' | 'tabs' | 'page' | 'books' | 'house' | 'plus' | 'tab'
+export type SymbolName = Pressed | Beside
 
 export const SYMBOLS: Record<SymbolName, { line?: string; dot?: string }> = {
   lines: { line: 'M5 7h14M5 12h14M5 17h9' },
@@ -11,4 +16,15 @@ export const SYMBOLS: Record<SymbolName, { line?: string; dot?: string }> = {
   'plus-box': { line: 'M7.500 4h9A3.500 3.500 0 0 1 20 7.500v9a3.500 3.500 0 0 1-3.500 3.500h-9A3.500 3.500 0 0 1 4 16.500v-9A3.500 3.500 0 0 1 7.500 4zM12 8.200v7.600M8.200 12h7.600' },
   down: { line: 'M5.500 9l6.500 6.500L18.500 9' },
   install: { line: 'M12.500 4H5.500A1.500 1.500 0 0 0 4 5.500v10A1.500 1.500 0 0 0 5.500 17h13a1.500 1.500 0 0 0 1.500-1.500V13M9 20.500h6M17 3v7M14 7.200l3 3l3-3' },
+  circle: { line: 'M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0' },
+
+  back: { line: 'M14.500 5L7.500 12l7 7' },
+  forward: { line: 'M9.500 5l7 7l-7 7' },
+  reload: { line: 'M18.800 12.500a6.800 6.800 0 1 1-2.300-5.300M17 3v4.600h-4.600' },
+  tabs: { line: 'M10 8.500h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM4 15.500V6.500a3 3 0 0 1 3-3h8.500' },
+  page: { line: 'M6.500 4.500h11A1.500 1.500 0 0 1 19 6v4a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 10V6a1.500 1.500 0 0 1 1.500-1.500zM5 16h14M5 20h9' },
+  books: { line: 'M12 6.800C10 5.200 7.200 4.600 3.500 4.800v13c3.700-.2 6.500.4 8.500 2c2-1.600 4.800-2.200 8.500-2v-13C16.800 4.600 14 5.200 12 6.800zM12 6.800v13' },
+  house: { line: 'M4 11.500L12 4.500l8 7M6.500 9.800V19.500h11V9.800' },
+  plus: { line: 'M12 5v14M5 12h14' },
+  tab: { line: 'M7.500 4.500h9a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3z' },
 }

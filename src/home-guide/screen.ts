@@ -42,12 +42,12 @@ export function openScreen({ canvas, stage, captions, film, from, still, onStep,
   let slow = 0
   let finest = 3
 
-  /** 字幕の濃さ。次の手順の直前に消え、次の手順といっしょに現れる。止めているあいだは、いつでも読める */
+  /** 字幕の濃さ。次の手順の直前に消え、次の手順といっしょに現れる（いちばんはじめだけは、もう出ている）。止めているあいだは、いつでも読める */
   const level = (index: number) => {
     if (index !== at) return 0
-    if (!frame || index === 0) return 1
+    if (!frame) return 1
     const until = film.steps[index + 1]?.from ?? Infinity
-    return Math.max(0, Math.min(1, (t - film.steps[index].from) / 0.35, (until - t) / 0.2))
+    return Math.max(0, Math.min(1, index ? (t - film.steps[index].from) / 0.35 : 1, (until - t) / 0.2))
   }
   const paint = () => {
     let now = 0
@@ -113,7 +113,6 @@ export function openScreen({ canvas, stage, captions, film, from, still, onStep,
     play()
     paint()
   }
-  at = from
   t = film.steps[from][still ? 'still' : 'from']
   play()
   measure()

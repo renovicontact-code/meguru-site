@@ -2,6 +2,7 @@
 // ・通知の受け取りは public/sw.js（Service Worker）、送り先の保存と朝夜の送信は worker/notify.js。
 // ・iPhone / iPad では、ホーム画面に追加したアイコンから開いたときだけ通知を受け取れる（Apple の仕様）。
 // ・エコーの名前や生命力はサーバーへ送らず、この端末の IndexedDB にだけ置き、通知の文面は端末で作る。
+import { openedFromIcon } from './home-screen'
 import { siteUrl } from './site-root'
 
 export type NotifySupport = 'supported' | 'ios-needs-home-screen' | 'unsupported'
@@ -34,7 +35,9 @@ export function notifySupport(): NotifySupport {
   if (typeof window === 'undefined') return 'unsupported'
   if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) return 'supported'
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  return ios ? 'ios-needs-home-screen' : 'unsupported'
+  // iOS 16.3 までは、ホーム画面に追加しても受け取れない。できないことは、すすめない
+  const old = openedFromIcon() || Number(/Version\/(\d+\.\d+)/.exec(navigator.userAgent)?.[1]) < 16.4
+  return ios && !old ? 'ios-needs-home-screen' : 'unsupported'
 }
 
 function readPrompt(): PromptState | null {
@@ -53,6 +56,14 @@ export function rememberPromptAnswer(answer: PromptState['answer']) {
   } catch { /* 保存できなくても、通知の設定そのものは続ける */ }
 }
 
+/** 通知を止めている人への案内。ホーム画面のアイコンからひらいているときは、スマートフォンの設定の中で変える */
+export const unblockHint = () => (openedFromIcon()
+  ? '通知が止められています。スマートフォンの「設定」→「通知」→「めぐる」で、オンにしてください'
+  : 'ブラウザで通知がブロックされています。ブラウザの設定で、このサイトの通知を「許可」にしてください')
+
+/** 開いたときの知らせなおし（refreshNotificationSubscription）が終わるまで */
+let refreshed: Promise<void> = Promise.resolve()
+
 // はじめてサイトを開いたとき（と、「今はしない」から少し日がたったとき）に、通知をお願いするかどうか
 export async function shouldAskForNotifications(): Promise<boolean> {
   const support = notifySupport()
@@ -60,10 +71,10 @@ export async function shouldAskForNotifications(): Promise<boolean> {
   const prompt = readPrompt()
   if (support === 'ios-needs-home-screen') return !prompt
   if (Notification.permission === 'denied') return false
+  await refreshed
   if (Notification.permission === 'granted' && await currentSubscription()) return false
-  // Android では、ホーム画面に追加すると、許可も送り先もまっさらに戻ることがある。オンにしていた人には、もう一度お願いする
-  const lost = prompt?.answer === 'accepted' && Notification.permission === 'default'
-  const due = !prompt || lost || (prompt.answer !== 'accepted' && prompt.asks < PROMPT_MAX_ASKS && Date.now() - prompt.at > PROMPT_RETRY_DAYS * DAY)
+  // オンにしていたのに、いまは届かない（Android では、ホーム画面に追加すると、許可や送り先が消えることがある）人には、もう一度お願いする
+  const due = !prompt || prompt.answer === 'accepted' || (prompt.asks < PROMPT_MAX_ASKS && Date.now() - prompt.at > PROMPT_RETRY_DAYS * DAY)
   if (!due) return false
   // 通知の窓口がまだ用意されていない公開先（本番の切り替え前など）では、お願いを出さない
   try {
@@ -170,19 +181,24 @@ export async function sendTestNotification(): Promise<'sent' | 'too-soon' | 'fai
   }
 }
 
-// サイトを開くたびに、この端末の送り先をサーバーに知らせなおす（サーバー側で消えていても戻る）
-export async function refreshNotificationSubscription() {
+async function refresh() {
   if (notifySupport() !== 'supported' || Notification.permission !== 'granted') return
   try {
     const subscription = await currentSubscription()
-    if (!subscription) return
+    // 許可は残っていて、送り先だけが消えた：オンにしていた人のものだけを、作りなおす
+    if (!subscription && readPrompt()?.answer !== 'accepted') return
     const { publicKey } = await api<{ publicKey: string }>('key')
-    if (!sameKey(subscription.options.applicationServerKey, keyBytes(publicKey))) {
+    if (!subscription || !sameKey(subscription.options.applicationServerKey, keyBytes(publicKey))) {
       await enableNotifications()
       return
     }
     await api('subscribe', { subscription: subscription.toJSON() })
   } catch { /* 通信できないときは、次に開いたときに知らせなおす */ }
+}
+
+// サイトを開くたびに、この端末の送り先をサーバーに知らせなおす（サーバー側で消えていても戻る）
+export function refreshNotificationSubscription() {
+  refreshed = refresh()
 }
 
 export type EchoNotifyState = {

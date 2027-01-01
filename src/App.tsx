@@ -855,7 +855,7 @@ export default function App() {
 
   // 通知：サイトを開くたびに、この端末の送り先をサーバーに知らせなおす
   useEffect(() => {
-    void refreshNotificationSubscription()
+    refreshNotificationSubscription()
   }, [])
 
   // どの画面からも開けるチャット（右下のボタン・public/meguru/floating-chat.js）：

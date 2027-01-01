@@ -163,26 +163,29 @@ export type Shot = {
   h: number
   /** 近さ。1 で、端末の幅が、場所の幅いっぱい */
   near: number
-  /** 端末の横の外を、どこまで見せるか。はしのボタンでは、手の入る分だけ広くする */
+  /** 端末の横の外と、下の外を、どこまで見せるか。はしのボタンでは、手の入る分だけ広くする */
   air?: number
+  foot?: number
+  /** まんなかより、どれだけ左に寄せるか */
+  lean?: number
 }
 export type Camera = { k: number; x: number; y: number }
 
 /** 場所の広さに合わせて、見る範囲を決める。端末の外は、ふちのまわりの少しだけしか見せない */
-export const aim = ({ x, y, w, h, near, air = 12 }: Shot, [px, py, pw, ph]: Box, { stage, width, height }: FilmView): Camera => {
+export const aim = ({ x, y, w, h, near, air = 12, foot = 12, lean = 0 }: Shot, [px, py, pw, ph]: Box, { stage, width, height }: FilmView): Camera => {
   const full = stage.width / (pw + air * 2)
   // 字幕が横にある画面では、端末の幅をぜんぶ見せる。下に字幕がない画面では、手の入る分を、下にあける
-  const beside = stage.x + stage.width < width - 1, foot = stage.y + stage.height > height - 1 ? 40 : 12
+  const beside = stage.x + stage.width < width - 1, below = Math.max(foot, stage.y + stage.height > height - 1 ? 40 : 0)
   // 大きな画面では、同じ範囲を大きく見せる。小さな画面では、かならず見せる広さを守る
   const k = Math.min(stage.width / w, stage.height / h, (beside ? Math.min(near, 1) : near) * Math.min(full, Math.max(1, stage.height / 470)))
   const place = (focus: number, low: number, size: number, room: number) => {
     const seen = room / k
     return seen >= size ? low + size / 2 - seen / 2 : clamp(focus - seen / 2, low, low + size - seen)
   }
-  return { k, x: stage.x - place(x, px - air, pw + air * 2, stage.width) * k, y: stage.y - place(y, py - 12, ph + 12 + foot, stage.height) * k }
+  return { k, x: stage.x - (place(x, px - air, pw + air * 2, stage.width) + lean) * k, y: stage.y - place(y, py - 12, ph + 12 + below, stage.height) * k }
 }
 export const mixCamera = (a: Camera, b: Camera, u: number): Camera => ({ k: mix(a.k, b.k, u), x: mix(a.x, b.x, u), y: mix(a.y, b.y, u) })
 
 export const { paper, rim, tile, pale, line, ink, gold, leaf, garden } = COLORS
-/** 押さないものの色：うすい棒・濃いめの棒・となりの行の名前・見出し・ブラウザの段 */
-export const BAR = '#e3ddcd', BEND = '#cbc4b0', NAME = '#7d7869', HEAD = '#57554c', SHELF = '#f2ecde'
+/** 押さないものの色：うすい棒・濃いめの棒・となりの行の名前・見出し・ブラウザの段・端末のふち（白いカードと見分けがつくように、少し濃い） */
+export const BAR = '#e3ddcd', BEND = '#cbc4b0', NAME = '#7d7869', HEAD = '#57554c', SHELF = '#f2ecde', SHELL = '#f2ecdd'

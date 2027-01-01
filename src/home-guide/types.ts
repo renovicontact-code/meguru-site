@@ -3,15 +3,16 @@
 // だから、どの瞬間へ飛んでも、止めても、mp4 に書き出しても、同じ絵になる。
 
 /**
- * はじめに押すボタンごとに 1 本。
+ * はじめに押すボタンごとに 1 本（共有ボタンが下のまんなかにある人だけは、そのあとの画面が iOS でちがうので 2 本）。
  * ・iphone-lines … 下の「≡」（iOS 27 の Safari）
  * ・iphone-dots … 右下の「•••」（iOS 26 の Safari）
- * ・iphone-share … 下のまんなかの共有ボタン（iOS 18 までの Safari と、タブを「下」「上」にした人）
+ * ・iphone-share-26 … 下のまんなかの共有ボタン（iOS 26 からの Safari で、タブを「下」「上」にした人）
+ * ・iphone-share … 下のまんなかの共有ボタン（iOS 18 までの Safari）
  * ・iphone-share-top … 右上の共有ボタン（iPhone の Chrome、iPad）
  * ・android-top … 右上の「⋮」（Chrome）
  * ・android-bottom … 右下の「⋮」（ボタンが下に移った Chrome）
  */
-export type FilmName = 'iphone-lines' | 'iphone-dots' | 'iphone-share' | 'iphone-share-top' | 'android-top' | 'android-bottom'
+export type FilmName = 'iphone-lines' | 'iphone-dots' | 'iphone-share-26' | 'iphone-share' | 'iphone-share-top' | 'android-top' | 'android-bottom'
 
 export type FilmPictures = {
   /** すみか（トップページ）。エコーは描いていない */
@@ -39,7 +40,7 @@ export type FilmStep = {
 }
 
 export type Film = {
-  /** 秒。最後の瞬間は、できあがりの絵で、そのまま止まっていられる */
+  /** 秒。最後の瞬間は、自分で押すところの絵で、そのまま止まっていられる */
   duration: number
   /** steps.ts の同じ名前の手順と、同じ数・同じ順 */
   steps: FilmStep[]

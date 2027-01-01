@@ -3,13 +3,12 @@ import { Bell, BellOff, Play, Send } from 'lucide-react'
 import { useEchoText } from '../lib/echo-name'
 import type { Phone } from '../lib/home-screen'
 import type { NotifyStatus } from '../lib/notify'
-import { disableNotifications, enableNotifications, notifyStatus, rememberPromptAnswer, sendTestNotification } from '../lib/notify'
+import { disableNotifications, enableNotifications, notifyStatus, rememberPromptAnswer, sendTestNotification, unblockHint } from '../lib/notify'
 import './NotificationPrompt.css'
 
-const STATUS_TEXT: Record<NotifyStatus, string> = {
+const STATUS_TEXT: Record<Exclude<NotifyStatus, 'blocked'>, string> = {
   on: '朝 8:00 と夜 21:00 に、エコーからひとことが届きます',
   off: 'オンにすると、朝と夜にエコーからひとことが届きます',
-  blocked: 'ブラウザで通知がブロックされています。ブラウザの設定で、このサイトの通知を「許可」にしてください',
   'ios-needs-home-screen': 'iPhone・iPad では、「めぐる」をホーム画面に追加して、そこからひらくと、オンにできます',
   unsupported: 'このブラウザでは通知を受け取れません',
 }
@@ -52,11 +51,11 @@ export default function NotificationSettings({ onOpenHomeGuide }: { onOpenHomeGu
 
   const switchable = status === 'on' || status === 'off'
   return (
-    <div className="settings-preference-row notify-settings-row">
+    <div className={`settings-preference-row notify-settings-row${switchable ? '' : ' is-wide'}`}>
       <div className="settings-preference-icon" aria-hidden="true">{status === 'on' ? <Bell size={20} /> : <BellOff size={20} />}</div>
       <div className="settings-preference-copy">
         <strong>通知</strong>
-        <span>{status ? echoText(STATUS_TEXT[status]) : '確認しています…'}</span>
+        <span>{!status ? '確認しています…' : status === 'blocked' ? unblockHint() : echoText(STATUS_TEXT[status])}</span>
         {status === 'on' && (
           <button type="button" className="notify-settings-test" onClick={test} disabled={busy}><Send size={14} aria-hidden="true" />テスト通知を送る</button>
         )}

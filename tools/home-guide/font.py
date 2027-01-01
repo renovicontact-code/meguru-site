@@ -19,7 +19,7 @@ FILES = [*(APP / 'src/home-guide').glob('*.ts'), *(APP / 'src/components').glob(
 
 KANA = ''.join(map(chr, [*range(0x3041, 0x3095), *range(0x30A1, 0x30F5)]))
 RARE = 'ゎゐゑゔヮヰヱ'
-MARKS = string.ascii_letters + string.digits + ' .,:/!?()-+%&' + '、。・ー「」『』（）！？…〜：／'
+MARKS = string.ascii_letters + string.digits + ' .,:/!?()-+%&=_' + '、。・ー「」『』（）！？…〜：／'
 
 words = ''
 for file in FILES:

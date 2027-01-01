@@ -14,7 +14,7 @@ const picture = async (src: string) => {
 
 /** 字幕と動画の文字。届かなくても、端末の文字で見られる */
 async function loadLetters() {
-  const face = new FontFace('Meguru Guide', `url(${siteUrl('meguru/home-guide/guide.woff2?v=2')}) format('woff2')`, { weight: '700' })
+  const face = new FontFace('Meguru Guide', `url(${siteUrl('meguru/home-guide/guide.woff2?v=3')}) format('woff2')`, { weight: '700' })
   document.fonts.add(await face.load())
 }
 let letters: Promise<void> | null = null

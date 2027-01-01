@@ -3,7 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { Bell, BellRing, MessagesSquare, MoonStar, Play, SquarePlus, Sun } from 'lucide-react'
 import { useEchoText } from '../lib/echo-name'
 import type { Phone } from '../lib/home-screen'
-import { enableNotifications, notifySupport, rememberPromptAnswer, sendTestNotification } from '../lib/notify'
+import { enableNotifications, notifySupport, rememberPromptAnswer, sendTestNotification, unblockHint } from '../lib/notify'
 import './NotificationPrompt.css'
 
 type Phase = 'ask' | 'working' | 'on' | 'blocked' | 'failed'
@@ -31,16 +31,17 @@ export default function NotificationPrompt({ avatarSrc, onOpenHomeGuide, onClose
       setTestNote(sent === 'sent' ? 'ためしに通知を1つ送りました。届いていれば準備完了です。' : '')
       return
     }
-    setPhase(result.status === 'blocked' ? 'blocked' : 'failed')
+    // 許可の小さな窓を、答えずに閉じただけなら、もとのお願いにもどる
+    setPhase(result.status === 'blocked' ? 'blocked' : result.error ? 'failed' : 'ask')
   }
 
   const ios = support === 'ios-needs-home-screen'
 
   return (
-    <Dialog.Root open onOpenChange={(open) => { if (!open) (phase === 'on' ? onClose() : later()) }}>
+    <Dialog.Root open onOpenChange={(open) => { if (!open) (phase === 'on' ? onClose : later)() }}>
       <Dialog.Portal>
         <Dialog.Overlay className="notify-prompt-overlay" />
-        <Dialog.Content className="notify-prompt" aria-describedby="notify-prompt-lead">
+        <Dialog.Content className={`notify-prompt${phase === 'on' ? '' : ' is-asking'}`} aria-describedby="notify-prompt-lead">
           <div className="notify-prompt-portrait" aria-hidden="true">
             <img src={avatarSrc} alt="" />
             <span className="notify-prompt-bell">{phase === 'on' ? <BellRing size={16} /> : <Bell size={16} />}</span>
@@ -77,7 +78,7 @@ export default function NotificationPrompt({ avatarSrc, onOpenHomeGuide, onClose
                 <li><MoonStar size={17} aria-hidden="true" /><span><strong>夜 21:00</strong> に、今日をふり返るひとこと</span></li>
                 <li><MessagesSquare size={17} aria-hidden="true" /><span>チャットルームの新しい投稿や新着動画は、すみかのボタンに印でお知らせします</span></li>
               </ul>
-              {phase === 'blocked' && <p className="notify-prompt-alert" role="alert">通知がブロックされています。ブラウザの設定で、このサイトの通知を「許可」にしてください。</p>}
+              {phase === 'blocked' && <p className="notify-prompt-alert" role="alert">{unblockHint()}</p>}
               {phase === 'failed' && <p className="notify-prompt-alert" role="alert">通知の準備ができませんでした。通信の状態を確かめて、もう一度お試しください。</p>}
               <div className="notify-prompt-actions">
                 <button type="button" className="notify-prompt-primary" onClick={turnOn} disabled={phase === 'working'} aria-busy={phase === 'working'}>

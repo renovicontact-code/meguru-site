@@ -8,7 +8,7 @@ import { useEchoText } from '../lib/echo-name'
 import { ECHO_APPEARANCES, ECHO_NAME_MAX_LENGTH, echoAppearance, financialEchoVitalityState } from '../lib/echo'
 import type { EchoAppearanceOptions, EchoAvatar, EchoStage } from '../lib/echo'
 import type { GenreId } from '../lib/data'
-import { homeScreenDevice, openedFromIcon } from '../lib/home-screen'
+import { homeScreenDevice } from '../lib/home-screen'
 import type { Phone } from '../lib/home-screen'
 import { salonAvatarSrc } from '../lib/salon-profile'
 import SalonAvatarPicker from './SalonAvatarPicker'
@@ -53,8 +53,6 @@ const SANCTUARY_BGM_OPTIONS: Array<{ id: SanctuaryBgmChoice; title: string; note
   ...SANCTUARY_BGM_TRACKS.map((track) => ({ id: track.id, title: track.title, note: 'この曲をくり返す' })),
 ]
 
-const HOME_GUIDES: Record<Phone, string> = { iphone: 'iPhoneのやり方', android: 'Androidのやり方' }
-
 const FINANCIAL_VITALITY_PRESETS = [
   { value: 100, label: '通常' },
   { value: 60, label: 'しょんぼり' },
@@ -76,7 +74,7 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, sanctuaryB
   // 生命力を手で変える確認用の操作は、管理者だけ（会員の記録はサーバーに保存され、管理者が見るため）
   const canTestVitality = isAdmin()
   // ホーム画面に追加する方法は、いま使っている端末のものを先に出す。動画は、押したらすぐ始まるように、先に取ってきておく
-  const [phone] = useState(() => homeScreenDevice().phone)
+  const [{ phone, ipad, fromIcon }] = useState(homeScreenDevice)
   useEffect(() => { fetchHomeFilm().catch(() => {}) }, [])
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
@@ -135,7 +133,7 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, sanctuaryB
             <div>
               <span className="settings-kicker">SANCTUARY SETTINGS</span>
               <Dialog.Title>すみかの設定</Dialog.Title>
-              <Dialog.Description id="settings-description">{echoText('音と演出、通知を設定できます。')}</Dialog.Description>
+              <Dialog.Description id="settings-description">音・通知・ホーム画面への追加など</Dialog.Description>
             </div>
             <Dialog.Close asChild>
               <button type="button" className="settings-close" aria-label="設定を閉じる"><X size={20} /></button>
@@ -153,7 +151,7 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, sanctuaryB
                   </div>
                   <span className="settings-state">{ROLE_LABELS[member.role]}</span>
                 </div>
-                <div className="overall-management-book-actions" style={{ marginTop: 12 }}>
+                <div className="overall-management-book-actions">
                   <a className="overall-management-book-open" href={siteUrl('account/')}><UserRound size={16} /><span>アカウント設定</span></a>
                   {member.role === 'admin' && <a className="overall-management-book-open" href={siteUrl('admin/')}><Users size={16} /><span>会員管理</span></a>}
                   <button type="button" className="overall-management-book-open" onClick={signOut} disabled={loggingOut} aria-busy={loggingOut}><LogOut size={16} /><span>{loggingOut ? 'ログアウトしています…' : 'ログアウト'}</span></button>
@@ -163,17 +161,18 @@ export default function SettingsDialog({ soundOn, reduced, bgmVolume, sanctuaryB
               </section>
             )}
 
-            <section className="settings-admin-section" aria-labelledby="settings-home-screen-title">
-              <div className="settings-preference-row">
-                <div className="settings-preference-icon" aria-hidden="true"><Smartphone size={20} /></div>
-                <div className="settings-preference-copy" style={{ gridColumn: '2 / -1' }}>
+            <section className="settings-admin-section settings-home-section" aria-labelledby="settings-home-screen-title">
+              {/* 行そのものを押しても、いまの端末のやり方がひらく */}
+              <button type="button" className="settings-preference-row is-wide" onClick={(event) => onOpenHomeGuide(phone ?? 'iphone', event.currentTarget)}>
+                <span className="settings-preference-icon" aria-hidden="true"><Smartphone size={20} /></span>
+                <span className="settings-preference-copy">
                   <strong id="settings-home-screen-title">ホーム画面に追加</strong>
-                  <span>{openedFromIcon() ? 'いまは、ホーム画面の「めぐる」からひらいています' : <>アイコンを置くと、1回押すだけでひらけます。<br />やり方を、短い動画で見られます</>}</span>
-                </div>
-              </div>
-              <div className="overall-management-book-actions" style={{ marginTop: 12 }}>
+                  <span>{fromIcon ? 'いまは、ホーム画面の「めぐる」からひらいています' : <>アイコンひとつで、ひらけます。<br />やり方を、短い動画で見られます</>}</span>
+                </span>
+              </button>
+              <div className="overall-management-book-actions">
                 {(phone === 'android' ? ['android', 'iphone'] as const : ['iphone', 'android'] as const).map((id) => (
-                  <button key={id} type="button" className={`overall-management-book-open${id === phone ? ' is-create' : ''}`} onClick={(event) => onOpenHomeGuide(id, event.currentTarget)}><Play size={16} /><span>{HOME_GUIDES[id]}</span></button>
+                  <button key={id} type="button" className={`overall-management-book-open${id === phone ? ' is-create' : ''}`} onClick={(event) => onOpenHomeGuide(id, event.currentTarget)}><Play size={16} /><span>{id === 'android' ? 'Android' : ipad ? 'iPad' : 'iPhone'}のやり方</span></button>
                 ))}
               </div>
             </section>

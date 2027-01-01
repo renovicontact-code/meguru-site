@@ -5,34 +5,36 @@ import type { Android } from './android'
 import { hand } from './drawings'
 import { iphone } from './iphone'
 import type { IPhone } from './iphone'
-import { aim, calm, clamp, faded, gold, inOut, inside, mix, mixCamera, paper, plate, quick, rim, shade, slowStart, soft, span, trace } from './kit'
+import { aim, calm, clamp, faded, gold, inOut, inside, mix, mixCamera, paper, plate, quick, shade, SHELL, slowStart, soft, span, trace } from './kit'
 import type { Box, Camera, Ctx } from './kit'
 import { OPENING, SETTLED } from './parts'
 import type { Beat, Spot, Touch } from './parts'
-import { STEPS } from './steps'
+import { stepsOf } from './steps'
 import type { Step, Word } from './steps'
 import type { Film, FilmName, FilmPictures, FilmView } from './types'
 
 // ───── 時刻（言葉から決まる） ─────
 const letters = (words: Word[] = []) => words.reduce((sum, word) => sum + (typeof word === 'string' ? word.length : 'press' in word ? word.press.length : 1), 0)
-/** 言葉が出てから、指がふれるまで。長い言葉ほど、ゆっくり */
-const reading = ({ kind, say, note }: Step) => {
-  if (kind === 'done') return 3.1
-  const push = say.some((word) => typeof word === 'string' && word.includes('上へ動かして'))
-  return push ? 5.2 : clamp(1 + letters(say) / 6 + letters(note) / 12, 2.35, 3.4)
+/** 指がふれてから、次の言葉まで。次に押すところは、そのあいだに、すべって着く */
+const AFTER_PRESS = 1
+/** 庭がひらいてから、「こんどは、ご自分で」まで */
+const GARDEN = 3.1
+/** 言葉が出てから、指がふれるまで。小さな字の、ひとことも読み終わる長さ。press のほかは、その絵を見せる長さ */
+const reading = ({ kind, say, note, push }: Step) => {
+  if (kind === 'title') return OPENING
+  if (kind === 'done') return 5
+  if (kind === 'open') return 3.2
+  if (kind === 'self') return 4
+  return push ? 6.8 : clamp((letters(say) + letters(note)) / 4.6 - AFTER_PRESS, 2.6, 5.6)
 }
-/** 指がふれてから、次の言葉まで（押したあとに出てくるものを、見てもらう） */
-const AFTER_PRESS = 1.25
 
 const plan = (steps: Step[]) => {
-  const beats: Beat[] = [{ from: 0, press: OPENING }]
-  let from = OPENING
-  steps.slice(1).forEach((step, n, all) => {
-    const press = from + reading(step)
-    beats.push({ from, press })
-    from = press + (n === all.length - 2 ? SETTLED : AFTER_PRESS)
+  let from = 0
+  return steps.map((step, n): Beat => {
+    const beat = { from, press: from + reading(step) }
+    from = beat.press + (step.kind === 'open' ? GARDEN : step.kind !== 'press' ? 0 : steps[n + 1].kind === 'press' ? AFTER_PRESS : SETTLED)
+    return beat
   })
-  return beats
 }
 
 // ───── 手 ─────
@@ -100,13 +102,14 @@ const edges = (ctx: Ctx, { width, height, stage }: FilmView, [, y, , h]: Box, ca
 
 // ───── 1 本 ─────
 export const createFilm = (name: FilmName, pictures: FilmPictures): Film => {
-  const beats = plan(STEPS[name]), [phone, ...kind] = name.split('-')
+  const beats = plan(stepsOf(name)), end = beats[beats.length - 1].press, [phone, ...kind] = name.split('-')
   const scene = phone === 'iphone' ? iphone(kind.join('-') as IPhone, beats, pictures) : android(kind[0] as Android, beats, pictures)
   return {
-    duration: scene.end,
-    steps: beats.map(({ from, press }, n) => ({ from, still: press - (n ? 0.1 : 0.6) })),
+    duration: end,
+    // はじまりは、エコーの立つ庭。そのほかは、手が届いたところ
+    steps: beats.map(({ from, press }, n) => ({ from, still: press - (n ? 0.1 : 1.1) })),
     draw: (ctx, time, view) => {
-      const t = clamp(time, 0, scene.end), { stage, scale } = view
+      const t = clamp(time, 0, end), { stage, scale } = view
       const camera = scene.cuts.reduce<Camera | null>((now, [at, length, shot]) => {
         const next = aim(shot, scene.phone, view)
         return now ? mixCamera(now, next, calm(span(t, at, length))) : next
@@ -123,7 +126,7 @@ export const createFilm = (name: FilmName, pictures: FilmPictures): Film => {
       ctx.scale(camera.k, camera.k)
       const body = scene.body(t), screen = scene.view(t)
       shade(ctx, body, 16, 44, 0.17)
-      plate(ctx, body, rim)
+      plate(ctx, body, SHELL)
       inside(ctx, screen, () => scene.paint(ctx, t))
       ctx.strokeStyle = 'rgba(20,35,58,.09)'
       ctx.lineWidth = 1.6
