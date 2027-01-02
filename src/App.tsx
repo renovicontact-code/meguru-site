@@ -952,13 +952,11 @@ export default function App() {
     syncLearningBookBgm(!archiveOpen && learningBookActive, soundOn, bgmVolume)
   }, [archiveOpen, openingVisible, view, showLearningPrelude, showEvolutionPrelude, showEvolution, showBirth, teachingBook, showHowTo, showSalonLearning, dragonGiftBook, soundOn, bgmVolume])
 
+  // 画面のどこかにふれたら、まだ鳴っていない曲を鳴らす。iPhone が音を許すのは、指を置いたとき（pointerdown）ではなく、離したとき
   useEffect(() => {
-    window.addEventListener('pointerdown', resumeBackgroundAudio, { passive: true })
-    window.addEventListener('keydown', resumeBackgroundAudio)
-    return () => {
-      window.removeEventListener('pointerdown', resumeBackgroundAudio)
-      window.removeEventListener('keydown', resumeBackgroundAudio)
-    }
+    const types = ['touchend', 'pointerup', 'click', 'keydown'] as const
+    types.forEach((type) => window.addEventListener(type, resumeBackgroundAudio, { capture: true, passive: true }))
+    return () => types.forEach((type) => window.removeEventListener(type, resumeBackgroundAudio, { capture: true }))
   }, [])
 
   useEffect(() => {
