@@ -8,6 +8,7 @@ import { ASSET_INK, GENRES } from './data'
 import type { GenreId } from './types'
 import type { BookMove } from './lib/sound'
 import type { SolidBook, SolidFrame } from './book3d'
+import { clearCanvas } from './book3d/gpu'
 import EchoToBook from './EchoToBook'
 import { EMBLEM } from './emblem'
 import { dustOnWorn, reachDust, straighten } from './bookDust'
@@ -376,7 +377,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
         if (stageRef.current === 'landing' && tweenRef.current) Object.assign(tweenRef.current.to, FLAT, { turn: nearest(0) })
         // 代わりの本を、すぐに画面に出してから片づける（1 コマでも、本が消えないように）
         flushSync(() => { layOn(null); setLook('paper'); flatRef.current() })
-        canvas.remove()
+        clearCanvas(canvas)
         lose(false)
       },
     })).then((book) => {

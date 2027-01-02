@@ -1,6 +1,7 @@
 // 立体の学びの書を、物語の画面に置くところ：本を描く canvas の場所と大きさ・ひらいた本の下の影・本についていくひらめき。
 // はじめに降ってきてひらく本（opening-solid.ts）と、おわりにとじる本（opening-solid-close.ts）で、同じものを使う。
 // 影とひらめきは、学びのページで手に取っていた本がひらくとき（OpeningStorybook.tsx の LearningBookOpening）も、同じもの。
+import { clearCanvas } from '@/archive/book3d/gpu'
 import { span } from '@/lib/book-spin'
 import { coverSpot, standIn } from '@/lib/book-swing'
 import type { Swing } from '@/lib/book-swing'
@@ -69,7 +70,7 @@ export function createSolidStage(host: HTMLElement, { canvas, book }: OpeningBoo
       frame = key
     },
     shade: shadow.write,
-    remove: (...over: HTMLElement[]) => { shadow.remove(); for (const item of [canvas, ...over]) item.remove() },
+    remove: (...over: HTMLElement[]) => { shadow.remove(); for (const item of over) item.remove(); clearCanvas(canvas) },
   }
 }
 export type SolidStage = ReturnType<typeof createSolidStage>

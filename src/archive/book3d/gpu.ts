@@ -18,3 +18,12 @@ export function solidContext(canvas: HTMLCanvasElement): WebGL2RenderingContext 
 export function leaveContext(gl: WebGL2RenderingContext) {
   if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext()
 }
+
+/** canvas を画面からはずす。描くところを失ったとき（絵の本に代わるとき）だけは、3 コマおくれてはずす。
+ *  Safari は、はずした canvas をすぐに消し、いま置いた絵の本は少しあとから出すので、すぐにはずすと、本のない絵がはさまる */
+export function clearCanvas(canvas: HTMLCanvasElement) {
+  if (!canvas.isConnected || !canvas.getContext('webgl2')?.isContextLost()) { canvas.remove(); return }
+  let left = 3
+  const wait = () => { if (left-- > 0) window.requestAnimationFrame(wait); else canvas.remove() }
+  wait()
+}
