@@ -1,5 +1,5 @@
-import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { CSSProperties, PointerEvent } from 'react'
+import { Fragment, useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
+import type { CSSProperties, PointerEvent, Ref, RefObject } from 'react'
 import { keepFinger } from '@/lib/keep-finger'
 import { siteUrl } from '@/lib/site-root'
 import { useWorkTreasure } from '@/hooks/use-work-treasure'
@@ -8,6 +8,8 @@ import { WORK_COMPANIONS, isHandsFree } from '@/lib/work-companion'
 import type { WorkCompanion } from '@/lib/work-companion'
 import { shuffledWorkLines } from '@/lib/work-lines'
 import type { WorkLine } from '@/lib/work-lines'
+import { MOOD_COLUMNS, moodRows, playWorkMotion, previewWorkMoods, workMoods } from '@/lib/work-moods'
+import type { WorkMotion } from '@/lib/work-moods'
 import { WORK_SCENES, readWorkScene, saveWorkScene, workAct } from '@/lib/work-scenes'
 import type { WorkScene } from '@/lib/work-scenes'
 import { SKY_TONES, lampAt, mixColor, skyAt } from '@/lib/work-sky'
@@ -19,6 +21,7 @@ import './WorkScreen.css'
 // 作業用画面：トップページを開いたまま放置すると、BGM はそのままで、この画面に切り替わる。
 // いまの相棒と同じ姿のドット絵（lib/work-companion.ts）と、いまの時刻。空は、早朝・朝・昼・夕方・夜と、時刻に合わせて少しずつ変わる。エコーは 1 分ごとに、励ましの言葉をかける（卵のあいだは、言葉なし）。
 // 「場面を変える」で、おさんぽ・筋トレ・トレーニング・ランニング・読書・勉強の画面に切り替わる（lib/work-scenes.ts）。
+// どの場面でも、ときどき、表情の変わる短いしぐさをはさむ（lib/work-moods.ts）。
 // 1 日に出していた時間の合計が 1 時間・3 時間になると、宝箱をもらえる（lib/work-treasure.ts）。
 // 「ミュート」と音量のつまみは、この画面で流れる音（BGM・宝箱・戻るときの音）だけに効く。トップページに戻ると、サイトの設定の音に戻る。
 // 管理者だけに「キャラを変える」が出る。この画面の見た目だけを変えるもので、エコーの記録は変えない（トップページに戻ると、いまの相棒に戻る）。
@@ -216,30 +219,62 @@ function Tones({ layer, sky }: { layer: Layer; sky: ReturnType<typeof skyAt> }) 
   })
 }
 
-// 場面ごとのエコーの動き。コマの順番と長さは lib/work-scenes.ts
-function Act({ scene, companion, reduced }: { scene: WorkScene; companion: WorkCompanion; reduced: boolean }) {
-  const image = useRef<HTMLImageElement>(null)
+// 場面ごとのエコー。ふだんの絵（ws-day）の上に、とちゅうのしぐさの絵（is-mood。はじめは見えない）を重ねておく。動かすのは lib/work-moods.ts
+function Friend({ ref, scene, companion, reduced, shown, preview, lineAt }: {
+  ref: Ref<Pick<WorkMotion, 'look' | 'joy'>>
+  scene: WorkScene
+  companion: WorkCompanion
+  reduced: boolean
+  shown: boolean
+  preview: string | null
+  // 次の言葉が出る時刻
+  lineAt: RefObject<number>
+}) {
+  const day = useRef<HTMLDivElement>(null)
+  const film = useRef<HTMLImageElement>(null)
+  const motion = useRef<WorkMotion>(null)
   const act = workAct(scene, isHandsFree(companion))
+  const moods = reduced ? undefined : workMoods(scene.id, companion)
   useEffect(() => {
-    if (!act || reduced || !image.current) return
-    const total = act.steps.reduce((sum, [, ms]) => sum + ms, 0)
-    let passed = 0
-    const at = (cell: number) => `translate3d(${(-100 * cell) / act.cells}%, 0, 0)`
-    const frames: Keyframe[] = act.steps.map(([cell, ms]) => {
-      const frame = { transform: at(cell), offset: passed / total, easing: 'steps(1, end)' }
-      passed += ms
-      return frame
-    })
-    frames.push({ transform: at(act.steps[0][0]), offset: 1 })
-    const motion = image.current.animate(frames, { duration: total, iterations: Infinity })
-    return () => motion.cancel()
-  }, [act, reduced])
-  if (!act) return null
+    if (reduced || !day.current) return
+    // drawn を付けておくと、端末に残っている古い絵と、新しい表が組にならない
+    const src = moods ? `${friendArt(companion, `mood-${scene.id}`)}?v=${moods.drawn}` : ''
+    const player = playWorkMotion({ scene, companion, day: day.current, film: film.current, src, preview, lineAt: () => lineAt.current })
+    motion.current = player
+    return () => {
+      motion.current = null
+      player.stop()
+    }
+  }, [scene, companion, reduced, moods, preview, lineAt])
+  useEffect(() => { motion.current?.show(shown) }, [scene, companion, reduced, moods, preview, lineAt, shown])
+  useImperativeHandle(ref, () => ({
+    look: (say) => { if (motion.current) motion.current.look(say); else say() },
+    joy: () => motion.current?.joy(),
+  }), [])
   return (
-    <div className="ws-act" aria-hidden="true">
-      <img ref={image} className="is-act" src={friendArt(companion, `scene-${scene.id}-echo`)} alt="" draggable={false} style={{ '--cells': act.cells } as CSSProperties} />
-      <img className="is-smile" src={friendArt(companion, `scene-${scene.id}-smile`)} alt="" draggable={false} style={{ '--cells': 4 } as CSSProperties} />
-    </div>
+    <>
+      <div className={act ? 'ws-act' : 'ws-echo'} aria-hidden="true">
+        <div ref={day} className="ws-day">
+          {act ? <img className="is-act" src={friendArt(companion, `scene-${scene.id}-echo`)} alt="" draggable={false} style={{ '--cells': act.cells } as CSSProperties} /> : (
+            <>
+              <img src={friendArt(companion, 'echo-walk')} alt="" draggable={false} />
+              <div className="ws-lids"><img className="is-blink" src={friendArt(companion, 'echo-walk')} alt="" draggable={false} /></div>
+            </>
+          )}
+        </div>
+        {act ? <img className="is-smile" src={friendArt(companion, `scene-${scene.id}-smile`)} alt="" draggable={false} style={{ '--cells': 4 } as CSSProperties} /> : (
+          <>
+            <img className="is-turn-shadow" src={friendArt(companion, 'echo-turn')} alt="" draggable={false} />
+            <img className="is-turn" src={friendArt(companion, 'echo-turn')} alt="" draggable={false} />
+          </>
+        )}
+      </div>
+      {moods && (
+        <div className="ws-act is-mood" aria-hidden="true">
+          <img ref={film} alt="" decoding="sync" draggable={false} style={{ '--cells': MOOD_COLUMNS, '--rows': moodRows(moods) } as CSSProperties} />
+        </div>
+      )}
+    </>
   )
 }
 
@@ -457,7 +492,8 @@ export default function WorkScreen({ companion: ownCompanion, canSwitch, reduced
   onClose: () => void
 }) {
   const now = useNow()
-  const [scene, setScene] = useState(readWorkScene)
+  const [preview] = useState(() => previewWorkMoods(window.location.search))
+  const [scene, setScene] = useState(() => preview.scene ?? readWorkScene())
   const [companion, setCompanion] = useState(ownCompanion)
   const sky = useSky(now, scene)
   const lamp = lampAt(now)
@@ -475,6 +511,8 @@ export default function WorkScreen({ companion: ownCompanion, canSwitch, reduced
   const target = next ?? { scene, companion }
   const { treasure, won, clearWon } = useWorkTreasure(phase === 'shown')
   const screen = useRef<HTMLDivElement>(null)
+  const friend = useRef<Pick<WorkMotion, 'look' | 'joy'>>(null)
+  const lineAt = useRef(0)
   const sceneButton = useRef<HTMLButtonElement>(null)
   const companionButton = useRef<HTMLButtonElement>(null)
 
@@ -482,7 +520,7 @@ export default function WorkScreen({ companion: ownCompanion, canSwitch, reduced
   useEffect(() => {
     let cancelled = false
     const show = () => { if (!cancelled) setPhase((current) => current === 'loading' ? 'shown' : current) }
-    void loadScene(readWorkScene(), companion).then(show)
+    void loadScene(scene, companion).then(show)
     const timer = window.setTimeout(show, 5000)
     // 読み上げやキーボードの操作が、後ろのトップページに残らないようにする（ボタンは選ばない：キーに触れただけで戻らないように）
     screen.current?.focus({ preventScroll: true })
@@ -525,10 +563,11 @@ export default function WorkScreen({ companion: ownCompanion, canSwitch, reduced
     if (picked.scene.id !== target.scene.id || picked.companion !== target.companion) setNext(picked)
   }
 
-  // 宝箱をもらったら、音とお祝いの表示
+  // 宝箱をもらったら、音とお祝いの表示。相棒も、笑顔で跳ねる
   useEffect(() => {
     if (!won) return
     playWorkTreasureSound(!muted, effectLevel)
+    friend.current?.joy()
     const timer = window.setTimeout(clearWon, WON_MS)
     return () => window.clearTimeout(timer)
     // 音の有無や音量が途中で変わっても、鳴らし直さない
@@ -542,9 +581,15 @@ export default function WorkScreen({ companion: ownCompanion, canSwitch, reduced
   }, [phase, onCoverChange])
   useEffect(() => () => onCoverChange(false), [onCoverChange])
 
+  // 次の言葉。こちらを見るしぐさがある場面では、相棒が顔を上げたときに出す
   useEffect(() => {
     if (phase !== 'shown') return
-    const timer = window.setInterval(() => setSpoken((count) => count + 1), LINE_MS)
+    const count = () => { lineAt.current = performance.now() + LINE_MS }
+    const timer = window.setInterval(() => {
+      count()
+      friend.current?.look(() => setSpoken((spoken) => spoken + 1))
+    }, LINE_MS)
+    count()
     return () => window.clearInterval(timer)
   }, [phase])
 
@@ -629,14 +674,7 @@ export default function WorkScreen({ companion: ownCompanion, canSwitch, reduced
         </>
       )}
       <div className="ws-clock"><Clock now={now} /></div>
-      {scene.act ? <Act key={`${scene.id}-${companion}`} scene={scene} companion={companion} reduced={reduced} /> : (
-        <div className="ws-echo" aria-hidden="true">
-          <img src={friendArt(companion, 'echo-walk')} alt="" draggable={false} />
-          <img className="is-blink" src={friendArt(companion, 'echo-walk')} alt="" draggable={false} />
-          <img className="is-turn-shadow" src={friendArt(companion, 'echo-turn')} alt="" draggable={false} />
-          <img className="is-turn" src={friendArt(companion, 'echo-turn')} alt="" draggable={false} />
-        </div>
-      )}
+      <Friend key={`${scene.id}-${companion}`} ref={friend} scene={scene} companion={companion} reduced={reduced} shown={phase === 'shown'} preview={preview.moods} lineAt={lineAt} />
       <div className="ws-hearts" aria-hidden="true">
         {[0, 1, 2].map((heart) => <img key={heart} src={art('heart')} alt="" draggable={false} />)}
       </div>

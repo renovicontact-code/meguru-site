@@ -17,8 +17,8 @@
   --step-time: .96s; /* 8 コマで 1 周。地面はその間に 16 ドット流れる */
   --rise: 0; /* 空と山を持ち上げる高さ（部屋では、窓から地平線が見えるように） */
   --arc: 108; /* 太陽と月がのぼる高さ */
-  --head: 80; /* 相棒のいちばん上（角・葉っぱ・縄などを含む）の高さ。この上に時計や吹き出しを置く */
-  --side: 47; /* エコーの真ん中から、横の吹き出しまで */
+  --head: 80; /* 相棒のいちばん上（角・葉っぱ・縄などを含む）の高さ。この上に時計や吹き出しを置く（場面ごとの値を変えたら、tools/work-screen/pixel_mood_parts.py の HIDDEN も変える） */
+  --side: 50; /* エコーの真ん中から、横の吹き出しと宝箱のバーまで（とちゅうのしぐさの「！」や ♪ が、うしろにかくれないように） */
   position: fixed;
   inset: 0;
   z-index: 480;
@@ -33,9 +33,9 @@
 .work-screen:focus { outline: none; }
 .work-screen.is-room { --rise: 58; }
 .work-screen[data-scene='muscle'] { --head: 94; --side: 52; }
-.work-screen[data-scene='training'] { --head: 96; }
-.work-screen[data-scene='running'] { --head: 84; }
-.work-screen[data-scene='reading'] { --head: 88; }
+.work-screen[data-scene='training'] { --head: 96; --side: 56; }
+.work-screen[data-scene='running'] { --head: 84; --side: 56; }
+.work-screen[data-scene='reading'] { --head: 88; --side: 54; }
 .work-screen[data-scene='study'] { --head: 102; --side: 62; }
 .work-screen.is-shown { opacity: 1; transition: opacity var(--fade-in) ease; }
 .work-screen.is-greeting { opacity: 1; transition: opacity .3s ease; }
@@ -205,15 +205,13 @@
   max-width: none;
   height: calc(144 * var(--dot));
   image-rendering: pixelated;
-  animation: ws-walk var(--step-time) steps(8) infinite;
   will-change: transform;
 }
-.ws-echo img.is-blink {
-  top: calc(-72 * var(--dot));
-  animation: ws-walk var(--step-time) steps(8) infinite, ws-blink 5.4s step-end infinite;
-}
+/* まばたき：目を閉じた絵を重ねる。足もとの影（いちばん下の 2 マス）は半分透けているので、二重に濃くならないように、そこだけ重ねない */
+.ws-lids { position: absolute; inset: 0 0 calc(4 * var(--dot)); overflow: hidden; }
+.ws-echo img.is-blink { top: calc(-72 * var(--dot)); opacity: 0; will-change: transform, opacity; }
 
-/* 場面ごとのエコー（コマは横に並んだ 128 × 88 ドット。動きは Act が付ける） */
+/* 場面ごとのエコー（コマは横に並んだ 128 × 88 ドット。動きは lib/work-moods.ts が付ける） */
 .ws-act {
   position: absolute;
   z-index: 3;
@@ -235,7 +233,21 @@
   will-change: transform;
 }
 .ws-act img.is-smile { visibility: hidden; }
-.work-screen:is(.is-greeting, .is-leaving) .ws-act img.is-act { visibility: hidden; }
+
+/* とちゅうのしぐさ（おさんぽでも、絵の大きさはほかの場面と同じ）。ふだんの絵の上にいつも重ねてあり、入れ替えるのは、2 枚の濃さだけ */
+.ws-day { position: absolute; inset: 0; will-change: opacity; }
+.ws-act.is-mood img { height: calc(var(--rows) * 100%); opacity: 0; will-change: transform, opacity; }
+/* 立ち止まるしぐさのあいだと、宝箱をもらったときは、庭も止まる */
+.work-screen:is([data-halt], [data-joy]) .ws-strip { animation-play-state: paused; }
+/* かくすときは、絵そのものに書く。包む箱の visibility を変えると、Safari は、動きのとちゅうの姿を絵の元の姿だと思いこみ、あとで 2 匹に見える */
+.work-screen:is(.is-greeting, .is-leaving) :is(.ws-day, .is-mood) img { visibility: hidden; }
+
+/* 宝箱をもらったとき：笑顔で跳ねる */
+.work-screen[data-joy] .ws-day { opacity: 0; }
+.work-screen[data-joy] .ws-act img.is-smile { visibility: visible; animation: ws-joy 1.46s step-end infinite; }
+.work-screen[data-joy] .ws-echo img:is(.is-turn, .is-turn-shadow) { visibility: visible; }
+.work-screen[data-joy] .ws-echo img.is-turn { animation: ws-joy-turn 1.46s step-end infinite; }
+
 .work-screen:is(.is-greeting, .is-leaving) .ws-act img.is-smile { visibility: visible; animation: ws-smile-cells .44s steps(4, jump-none) 2; }
 
 /* 戻るとき：押した瞬間に笑顔でこちらを向き、ぴょこんと跳ねる */
@@ -245,10 +257,8 @@
   width: calc(440 * var(--dot));
   height: calc(72 * var(--dot));
   visibility: hidden;
-  animation: none;
 }
 .ws-echo img.is-turn-shadow { transform: translate3d(calc(-352 * var(--dot)), 0, 0); }
-.work-screen:is(.is-greeting, .is-leaving) .ws-echo img { visibility: hidden; }
 .work-screen:is(.is-greeting, .is-leaving) .ws-echo img:is(.is-turn, .is-turn-shadow) { visibility: visible; }
 .work-screen:is(.is-greeting, .is-leaving) .ws-echo img.is-turn { animation: ws-smile .34s step-end infinite, ws-hop .44s 2; }
 
@@ -401,7 +411,8 @@
   font: 400 13px / 1.3 'Work Screen Dot', 'Hiragino Sans', sans-serif;
   pointer-events: none;
 }
-.ws-treasure-text { display: flex; justify-content: space-between; gap: 8px; margin: 0; white-space: nowrap; }
+/* 横長の小さなスマホで、1 行に入らないときは、2 行にする */
+.ws-treasure-text { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; margin: 0; white-space: nowrap; }
 .ws-treasure-text span + span { color: #f2d28a; }
 .ws-treasure-track {
   position: relative;
@@ -608,7 +619,6 @@
 
 @keyframes ws-fade { from { opacity: 0; } }
 @keyframes ws-flow { to { transform: translate3d(calc(-320 * var(--dot)), 0, 0); } }
-@keyframes ws-walk { to { transform: translate3d(calc(-704 * var(--dot)), 0, 0); } }
 @keyframes ws-smile {
   0%, 100% { transform: translate3d(calc(-176 * var(--dot)), 0, 0); }
   50% { transform: translate3d(calc(-264 * var(--dot)), 0, 0); }
@@ -625,6 +635,18 @@
 @keyframes ws-cells { to { transform: translate3d(-100%, 0, 0); } }
 /* 笑顔の 4 コマ。動きが終わった位置も最後のコマなので、画面の更新が遅れても絵が消えない */
 @keyframes ws-smile-cells { to { transform: translate3d(-75%, 0, 0); } }
+/* 宝箱をもらったとき：2 回跳ねて、ひと休み */
+@keyframes ws-joy {
+  0%, 30%, 60%, 100% { transform: none; }
+  7.5%, 37.5% { transform: translate3d(-25%, 0, 0); }
+  15%, 45% { transform: translate3d(-50%, 0, 0); }
+  22.5%, 52.5% { transform: translate3d(-75%, 0, 0); }
+}
+@keyframes ws-joy-turn {
+  0%, 30%, 60%, 100% { transform: translate3d(calc(-264 * var(--dot)), 0, 0); }
+  7.5%, 22.5%, 37.5%, 52.5% { transform: translate3d(calc(-176 * var(--dot)), calc(-2 * var(--dot)), 0); }
+  15%, 45% { transform: translate3d(calc(-176 * var(--dot)), calc(-4 * var(--dot)), 0); }
+}
 @keyframes ws-rows { to { transform: translate3d(0, -100%, 0); } }
 @keyframes ws-swap { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 @keyframes ws-pop { from { opacity: 0; transform: translateY(8px); } }
@@ -638,7 +660,6 @@
   28% { transform: translateY(0) scale(1.06, .92); }
 }
 @keyframes ws-type { from { opacity: 0; } to { opacity: 1; } }
-@keyframes ws-blink { 0%, 100% { opacity: 0; } 62% { opacity: 1; } 65% { opacity: 0; } 67.5% { opacity: 1; } 70% { opacity: 0; } }
 @keyframes ws-twinkle { from { opacity: .45; } to { opacity: 1; } }
 @keyframes ws-dot-in {
   0% { fill: rgba(196, 210, 255, .07); transform: scale(.3); }
@@ -661,4 +682,3 @@
 .work-screen.is-still .ws-stage-floor + .ws-stage-floor,
 .work-screen.is-still .ws-stage-beam + .ws-stage-beam { opacity: 0; }
 .work-screen.is-still .ws-echo img:not(.is-turn-shadow) { transform: translate3d(calc(-176 * var(--dot)), 0, 0); }
-.work-screen.is-still .ws-echo img.is-blink { opacity: 0; }

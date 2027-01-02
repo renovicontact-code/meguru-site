@@ -5,7 +5,7 @@
 
 export type WorkSceneId = 'walk' | 'muscle' | 'training' | 'running' | 'reading' | 'study'
 
-// エコーの動き：コマの数と、見せる順番（コマの番号・見せる長さ ms）。歩くエコーは CSS で動かす
+// エコーの動き：コマの数と、見せる順番（コマの番号・見せる長さ ms）。歩くエコーの動きは work-moods.ts（WALK）
 export type WorkAct = { cells: number; steps: readonly (readonly [cell: number, ms: number])[] }
 
 export type WorkScene = {
