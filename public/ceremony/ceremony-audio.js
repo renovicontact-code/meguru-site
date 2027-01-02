@@ -4,7 +4,7 @@
    - ループの曲は「16 秒（loopLength で変えられる）＋ 頭 0.6 秒の複製」で書き出してあり、その長さごとに次を重ねて 0.6 秒で受け渡すので、つなぎ目が出ない。
    - 演出の曲から「そのあと」のループへは、押した瞬間から loopAt 秒ちょうどの時刻（音の時計）に受け渡す。
      演出の曲とループが同じ曲の続きとして作ってあれば（進化の間）、拍もずれずにそのままつながる。
-   - 最初に画面にふれたときに鳴り始める（ブラウザが自動再生を止めるため）。 */
+   - 音が許されていれば、画面が開いたときに、許されていなければ、最初に画面にふれたときに鳴り始める（ブラウザが自動再生を止めるため）。 */
 (() => {
   'use strict'
 
@@ -279,9 +279,17 @@
     })
 
     if (enabled) {
-      // 音がオンなら、先にファイルだけ取ってくる（再生はタッチのあと）
+      // 音がオンなら、先にファイルを取ってくる
       files.forEach((file) => fetchRaw(file).catch(() => {}))
-      ensureContext()
+      // ふれる前に音の経路が動き出したら、もう許されている（音の置き場 docs/sound-shell.md の中や、前の画面でふれたあとの Chrome など）
+      const context = ensureContext()
+      const begin = () => {
+        if (unlocked || !enabled || context?.state !== 'running') return
+        unlocked = true
+        applyScene()
+      }
+      context?.addEventListener('statechange', begin)
+      begin()
     }
 
     return {

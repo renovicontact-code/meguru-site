@@ -141,7 +141,7 @@
       if (context.state !== 'running' && fromGesture) void context.resume().catch(() => {})
       return context.state === 'running' || fromGesture
     }
-    // 画面を移っても音が止まらない置き場（sound-page.js）で、もう音が許されているときは、操作を待たずに作ってよい
+    // 画面を移っても音が止まらない置き場（docs/sound-shell.md）で、もう音が許されているときは、操作を待たずに作ってよい
     if (!fromGesture && !window.MeguruSoundPage?.unlocked()) return false
     const AudioContextClass = window.AudioContext || window.webkitAudioContext
     if (!AudioContextClass) return true

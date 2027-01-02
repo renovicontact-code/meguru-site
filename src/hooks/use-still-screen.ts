@@ -7,8 +7,13 @@ import { useLayoutEffect } from 'react'
 
 const WRITES = 'textarea, select, [contenteditable=true], input:not([type=range], [type=checkbox], [type=radio], [type=button], [type=submit], [type=file], [type=color])'
 
-// 拡大は、画面ぜんたいのこと。チャットの小窓（同じサイトの iframe）の中でも、外の画面で見る
-const wholeWindow = (): Window => { try { return window.parent.visualViewport ? window.parent : window } catch { return window } }
+declare global {
+  interface Window { MeguruSoundPage?: { top: boolean } }
+}
+
+// 拡大は、画面ぜんたいのこと。チャットの小窓（同じサイトの iframe）の中でも、外の画面で見る。
+// 音の置き場（docs/sound-shell.md）のすぐ中では、自分の visualViewport が置き場のものを映している（置き場のほうに付けると、ページが去っても残る）
+const wholeWindow = (): Window => { try { return window.parent.visualViewport && !window.MeguruSoundPage?.top ? window.parent : window } catch { return window } }
 
 /** 二本指で拡大しているあいだか。このあいだの一本の指は、見るところを動かす（すべらせて閉じる動きなどは、始めない）。
  *  倍率（scale）ではなく、見えている幅が画面の幅よりせまいかで見る：Safari の「ページの拡大」（115% など）にしてある人では、

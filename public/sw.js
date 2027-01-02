@@ -173,14 +173,28 @@ self.addEventListener('push', (event) => {
   event.waitUntil(showFor(payload))
 })
 
+// 開いている画面に「ここへ移って」と頼む。返事がなければ false（置き場ではない画面）
+function asked(client, url) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => resolve(true)
+    setTimeout(() => resolve(false), 600)
+    client.postMessage({ type: 'meguru:open', url }, [port2])
+  })
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const target = event.notification.data?.url || at('')
   event.waitUntil((async () => {
-    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    // 画面ぜんたいのページを先に（音の置き場の中のページ・チャットの小窓も、いっしょに並んでいる）
+    const windows = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).sort((a, b) => (a.frameType === 'nested') - (b.frameType === 'nested'))
     for (const client of windows) {
       if (new URL(client.url).origin === self.location.origin && 'focus' in client) {
         await client.focus()
+        // 音の置き場（docs/sound-shell.md）なら、置き場はそのままで、中のページだけを移してもらう（音が止まらない）。
+        // client.url は、はじめに開いたときの住所のまま変わらないので、もうそこにいるかどうかは、置き場が見る
+        if (await asked(client, target)) return
         if ('navigate' in client && client.url !== target) {
           try { await client.navigate(target) } catch { /* 開いている画面のまま */ }
         }

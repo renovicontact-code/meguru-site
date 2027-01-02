@@ -1594,6 +1594,7 @@ export default function App() {
           initialName={salonProfile.displayName}
           error={playerNameError}
           onRegister={registerPlayerName}
+          onSoundChange={setSoundOn}
           preview={openingPreview}
         />
       )}

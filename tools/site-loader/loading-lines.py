@@ -52,8 +52,9 @@ APP = os.path.normpath(os.path.join(HERE, '..', '..'))
 SITE_LOADER = os.path.join(APP, 'public', 'meguru', 'site-loader.js')
 STORE_KEY = 'meguru-loading-line'
 
-# ことばの見た目（もとの「読み込んでいます…」の小さな字より、少し大きく読みやすく）
-QUOTE_RULE = ('.meguru-site-loader__copy > small { justify-self: center; max-width: min(24em, 86vw); margin-top: 6px; '
+# ことばの見た目（もとの「読み込んでいます…」の小さな字より、少し大きく読みやすく）。
+# 高さは、1 行のときも 2 行のときも同じ：上の絵の場所が、ことばの長さで変わらない（音の置き場の、待っているあいだの絵と同じ場所になる）
+QUOTE_RULE = ('.meguru-site-loader__copy > small { justify-self: center; max-width: min(24em, 86vw); height: 2.6em; margin-top: 6px; '
               'color: #d9e6dd; font-family: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif; '
               'font-size: 14px; line-height: 1.8; letter-spacing: .08em; text-wrap: balance; word-break: auto-phrase; }')
 # 各ページの <head> の中では、CSS は JS の "…" の文字列の中に入っているので、" を \" にする

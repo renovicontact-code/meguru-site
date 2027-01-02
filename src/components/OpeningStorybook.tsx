@@ -71,7 +71,7 @@ import './OpeningStorybook.css'
 type OpeningStorybookProps = {
   /** 暗転があけはじめたら true（ここからムービーの時計を動かす） */
   revealed: boolean
-  /** シーン一覧から見るプレビュー（何も保存しない） */
+  /** シーン一覧から見るプレビュー（名前も進み具合も保存しない） */
   preview: boolean
   initialName: string
   /** 名前を保存できなかったときの文面（App から） */
@@ -80,6 +80,8 @@ type OpeningStorybookProps = {
   onConfirmName: (name: string) => boolean
   /** 歓迎の光がひろがったあと。ここから暗転してシーン1（プレビューはトップ）へ */
   onFinished: () => void
+  /** 音のボタンを押したとき。すみかの設定として残し、このあとの場面でもそのままにする */
+  onSoundChange: (on: boolean) => void
 }
 
 type Stage = 'loading' | 'movie' | 'name' | 'confirm' | 'welcome' | 'leaving'
@@ -1855,7 +1857,7 @@ const printedBook = (root: HTMLElement, index: number, progress: number) => {
 
 /* ---------- 本体 ---------- */
 
-export default function OpeningStorybook({ revealed, preview, initialName, error, onConfirmName, onFinished }: OpeningStorybookProps) {
+export default function OpeningStorybook({ revealed, preview, initialName, error, onConfirmName, onFinished, onSoundChange }: OpeningStorybookProps) {
   // 最初の物語はスキップできない。途中から始める ?openingAt は、確認用（開発中とプレビュー）だけ
   const [startOffset] = useState(() => (import.meta.env.DEV || preview ? readOpeningAt() : 0))
   // ふつうに始めるとき（?openingAt なし）だけ、曲を待ちながら本が降りてくるところから始める
@@ -2386,6 +2388,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
             className="opening-pill opening-sound"
             onClick={(event) => {
               sessionRef.current?.toggleSound()
+              onSoundChange(!soundActive)
               // マウス・指で押したあとは、ボタンにとどまらない（スペース・Enter を絵本の「次へ」に戻す）
               if (event.detail > 0) event.currentTarget.blur()
             }}

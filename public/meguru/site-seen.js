@@ -6,7 +6,7 @@
 // - タブやアプリを閉じたときは sessionStorage ごと消えるので、この見分けがなくても「また開いた」になる。
 (() => {
   'use strict'
-  if (window.top !== window) return // チャットの小窓（iframe）では動かない
+  if (window.top !== window && !window.MeguruSoundPage?.top) return // チャットの小窓（iframe）では動かない。音の置き場（docs/sound-shell.md）のすぐ中は、ふつうの画面
 
   const SEEN_KEY = 'meguru-site-seen-v1'
   const OFF_TIME_KEY = 'meguru-off-time-v1'

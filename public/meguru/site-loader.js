@@ -84,7 +84,7 @@
       font-weight: 400;
       letter-spacing: .1em;
     }
-    .meguru-site-loader__copy > small { justify-self: center; max-width: min(24em, 86vw); margin-top: 6px; color: #d9e6dd; font-family: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif; font-size: 14px; line-height: 1.8; letter-spacing: .08em; text-wrap: balance; word-break: auto-phrase; }
+    .meguru-site-loader__copy > small { justify-self: center; max-width: min(24em, 86vw); height: 2.6em; margin-top: 6px; color: #d9e6dd; font-family: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif; font-size: 14px; line-height: 1.8; letter-spacing: .08em; text-wrap: balance; word-break: auto-phrase; }
     .meguru-site-loader__line {
       position: relative;
       width: min(220px, 62vw);
@@ -154,7 +154,7 @@
   // 出すのは、サイトを開いて最初の画面だけ。音を消しているとき、もう音が許されているとき（パソコンや Android で、よく使う・
   // ホーム画面に追加した など）、ほかの画面の中に開いた小窓、自分の入口を持つ画面（data-own-entrance）では出さない。
   const ENTERED_KEY = 'meguru-entered-v1'
-  const host = window.MeguruSoundPage || null // 画面を移っても音が止まらない置き場（sound-page.js）の中にいるとき
+  const host = window.MeguruSoundPage || null // 画面を移っても音が止まらない置き場（docs/sound-shell.md）の中にいるとき
   const nested = window.parent !== window && !(host && host.top)
   let probe = null // 音が許されているかを、読み込みのあいだに確かめておく
   let inviting = false

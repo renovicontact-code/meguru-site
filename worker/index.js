@@ -45,6 +45,11 @@ const RANGE_PATTERN = /^bytes=(\d*)-(\d*)$/
 const MEDIA_PATTERN = /\.(mp4|webm|mp3)$/i
 const MEMBER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 const PUBLIC_FILES = new Set(['/sw.js', '/manifest.webmanifest'])
+// 画面を移っても音が止まらない「置き場」（public/sound-shell/index.html。docs/sound-shell.md）。false にすると、だれにも使わない
+const SOUND_SHELL_ON = true
+const SOUND_SHELL = '/sound-shell/'
+// 置き場の中で開いたページの <head> のはじめに入れる。外側へたどって置き場を見つけ、音の手わたしを受ける（見つからなければ、何もしない）
+const SOUND_SHELL_HOOK = '<script>try{for(let w=window;w!==w.parent;){w=w.parent;if(w.meguruSoundShell){w.meguruSoundShell.enter(window);break}}}catch{}</script>'
 // だれでも開けるページ（登録・ログイン）と、その部品
 const ENTRANCES = [
   { path: '/login', realm: 'member', home: '/' },
@@ -82,7 +87,9 @@ export default {
     try {
       if (url.pathname.startsWith('/api/')) return await handleApi(request, env, url)
       const entrance = ENTRANCES.find(({ path }) => url.pathname === path || url.pathname.startsWith(`${path}/`))
+      if ((entrance || isAdminPath(url.pathname)) && isFramed(request)) return breakOut(request)
       if (entrance) return await serveEntrance(request, env, url, entrance)
+      if (isPageRequest(request) && url.pathname.startsWith(SOUND_SHELL)) return finish(redirect('/'), request) // 置き場だけを、じかに開いても意味がない
       if (PUBLIC_FILES.has(url.pathname)) return finish(await env.ASSETS.fetch(request), request)
       if (!env.ACCOUNTS) return notReady(request)
       return await serveGated(request, env, url)
@@ -176,6 +183,28 @@ function isPageRequest(request) {
   return (request.headers.get('Accept') || '').includes('text/html')
 }
 
+const isFramed = (request) => request.method === 'GET' && request.headers.get('Sec-Fetch-Dest') === 'iframe'
+
+// 住所の ?shell=on・?shell=off（ほかのことばは、書いていないのと同じ）
+const askedShell = (url) => /^(?:on|off)$/.exec(url.searchParams.get('shell') || '')?.[0]
+
+// 音の置き場を使うか。Safari の仕組み（WebKit）で動くブラウザで、ページを画面ぜんたいに開くときだけ。iPhone・iPad はどのブラウザも、Mac は Safari など。
+// iPad は Mac と名のることが多いので、Mac と名のるものは、WebKit で、Chrome の仲間でないかを見る（Mac の Chrome・Edge・Firefox は使わない）。
+// ほかのブラウザは、一度ふれたら、同じサイトの次のページでも音を許すので要らない。?shell=off を付けて開くと、その端末では使わない（?shell=on で戻す）
+function wantsSoundShell(request, url) {
+  if (!SOUND_SHELL_ON || request.headers.get('Sec-Fetch-Dest') !== 'document') return false
+  const choice = askedShell(url) || /(?:^|;\s*)meguru_shell=(on|off)(?:;|$)/.exec(request.headers.get('Cookie') || '')?.[1]
+  if (choice === 'off') return false
+  const agent = request.headers.get('User-Agent') || ''
+  return /iPhone|iPad|iPod/.test(agent) || (/Macintosh.*AppleWebKit\//.test(agent) && !/Chrom(?:e|ium)\//.test(agent))
+}
+
+// ?shell=off・?shell=on で選んだほうを、この端末で覚えておく
+function soundShellChoice(url) {
+  const choice = askedShell(url)
+  return choice ? [`meguru_shell=${choice}; Path=/; Secure; SameSite=Lax; Max-Age=${choice === 'off' ? SESSION_MAX_AGE : 0}`] : []
+}
+
 const isAdminPath = (path) => path === '/admin' || path.startsWith('/admin/')
 const isHtml = (response) => (response.headers.get('Content-Type') || '').toLowerCase().startsWith('text/html')
 
@@ -223,6 +252,16 @@ function messagePage(request, status, title, detail) {
 <style>html{overscroll-behavior:none}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:#061426;color:#f2ead2;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;line-height:1.8;text-align:center}h1{margin:0 0 8px;color:#f2d28a;font-size:1.25rem;font-weight:600}p{margin:0;color:#cdc4ae}</style>
 </head><body><main><h1>${title}</h1><p>${detail}</p></main></body></html>`
   return finish(new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }), request)
+}
+
+// ログインと会員管理の画面は、ほかのページの中（iframe）には出さない。音の置き場の中から来たとき（ログインが切れたときなど）は、
+// 画面ぜんたいで開きなおす。チャットの小窓（?embed=chat）のログインが切れていたときは、開いているページごと開きなおす
+function breakOut(request) {
+  const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>めぐるマネーサロン</title><style>body{background:#061426}</style></head><body><script>
+if (/[?&]embed=/.test(new URLSearchParams(location.search).get('next') || '')) window.top.location.reload()
+else window.top.location.replace(location.href)
+</script></body></html>`
+  return finish(new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN' } }), request)
 }
 
 // ─── ファイルの配信 ───
@@ -335,6 +374,12 @@ async function servePage(request, env, url, token, tokenHash) {
     return serveFile(request, env, url, member)
   }
 
+  // 置き場には、会員の情報は何も入れない。中の枠が、同じ住所をもう一度たのみに来る（ログインは、そのとき確かめる）
+  if (wantsSoundShell(request, url)) {
+    await asset.body?.cancel()
+    return serveSoundShell(request, env, url)
+  }
+
   let boot
   try {
     boot = await accounts(env).pageBoot(tokenHash, readSyncCookie(request), Date.now())
@@ -357,7 +402,7 @@ async function servePage(request, env, url, token, tokenHash) {
   const books = Number.isSafeInteger(boot.booksRev) ? `<script src="${SHARED_BOOKS}?v=${boot.booksRev}-${role}"></script>` : ''
   // boot.json・result.body は、DO が <script> に埋め込める形にしてある（大きな記録を、ここで書き換えない）
   // site-seen.js は、サイトを離れて、また開いたかどうかの見分け（トップページの「ひとりの時間」の絵）
-  const injected = `<script>window.__MEGURU_BOOT__=${boot.json}</script><script src="/meguru/account-sync.js?v=${SYNC_VERSION}"></script><script src="/meguru/site-seen.js?v=1"></script>${books}`
+  const injected = `${isFramed(request) ? SOUND_SHELL_HOOK : ''}<script>window.__MEGURU_BOOT__=${boot.json}</script><script src="/meguru/account-sync.js?v=${SYNC_VERSION}"></script><script src="/meguru/site-seen.js?v=2"></script>${books}`
   // 会員の記録を埋め込んだページは、ブラウザに残さない（no-store）。no-cache では「戻る」のときに確かめずに使われ、
   // ログアウトや別の会員のログインのあとでも、前の人の画面（と記録）が戻ってきてしまう
   const pageHeaders = {
@@ -370,7 +415,7 @@ async function servePage(request, env, url, token, tokenHash) {
   response.headers.delete('Content-Length')
   response.headers.delete('ETag')
   response.headers.delete('Last-Modified')
-  withCookies(response, movedAdminCookies(request, boot.member, token))
+  withCookies(response, [...movedAdminCookies(request, boot.member, token), ...soundShellChoice(url)])
   // 会員の記録とスクリプトは、ロード画面（<head> のはじめの meguru-site-loader-boot）のすぐあとに入れる。
   // 先にロード画面（ことばも）が出て、記録やスクリプトを読むあいだも見えている。ページのほかのスクリプトよりは前。
   // ロード画面のないページは、<head> のはじめ（<meta charset> のあと）に入れる
@@ -387,6 +432,17 @@ async function servePage(request, env, url, token, tokenHash) {
     .on('head > *', place)
     .on('head', { element(element) { element.onEndTag((end) => { if (!placed) { placed = true; end.before(injected, { html: true }) } }) } })
   return finish(withVideoSiteRev(rewriter, boot.videoSiteRev).transform(response), request)
+}
+
+async function serveSoundShell(request, env, url) {
+  const asset = await fetchPage(new Request(new URL(SOUND_SHELL, url), { headers: request.headers }), env)
+  const response = new Response(asset.body, asset)
+  response.headers.set('Cache-Control', 'no-store')
+  response.headers.set('Vary', 'Sec-Fetch-Dest, User-Agent, Cookie')
+  response.headers.set('X-Frame-Options', 'DENY')
+  response.headers.delete('ETag')
+  response.headers.delete('Last-Modified')
+  return finish(withCookies(response, soundShellChoice(url)), request)
 }
 
 // 全員共通の学びのページ（管理者には下書きを含む一覧）。account-sync.js の MeguruAccount.receiveBooks に渡すスクリプト。

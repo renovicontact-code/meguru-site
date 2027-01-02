@@ -1261,7 +1261,7 @@
   // 曲を Web Audio につないでよいか。つなぐのはユーザー操作の中だけ
   // （操作前に作った音声の経路は、iPhone では止まったままになり、曲が聞こえなくなることがあるため）
   function canRouteBgmNow() {
-    return gestureActive || Boolean(audioContext && audioContext.state === 'running')
+    return gestureActive || Boolean(audioContext && audioContext.state === 'running') || Boolean(window.MeguruSoundPage?.unlocked()) // 音の置き場（docs/sound-shell.md）が、許された経路を手わたす
   }
 
   function bgmGainFor(element, initialLevel) {

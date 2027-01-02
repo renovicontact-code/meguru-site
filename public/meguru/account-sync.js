@@ -57,7 +57,7 @@
   let embedded = false
   try { embedded = window.top !== window && /[?&]embed=chat(?:&|$)/.test(window.location.search) && window.top.location.origin === window.location.origin } catch { embedded = false }
   const reloadPage = () => {
-    if (embedded) { try { window.top.location.reload(); return } catch { /* 親に届かなければ、小窓だけ */ } }
+    if (embedded) { try { window.parent.location.reload(); return } catch { /* 親に届かなければ、小窓だけ */ } }
     window.location.reload()
   }
 

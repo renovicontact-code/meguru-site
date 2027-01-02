@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <!--
+    画面を移っても音が止まらない「置き場」。iPhone・iPad・Mac の Safari にだけ、worker/index.js が、どのページの住所でもこのページを返す。
+    中の枠（iframe）に、その住所の本当のページを開く。画面を移るときは枠の中だけが入れかわり、この置き場は開いたままになる。
+    Safari は、画面にふれる前の音を許さない。許しは <audio> ひとつずつ・AudioContext ひとつずつに付き、新しいページには持ちこせない。
+    そこで、ふれたときに、許された <audio> と AudioContext をここで作りためておき、次のページへ手わたす。
+    くわしくは docs/sound-shell.md
+  -->
+  <title>めぐるマネーサロン</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>
+    // すみか・学びの書と、そのほかのページでは、画面のはしの使いかたが違う。中のページが来るまえから、同じにしておく（そのあとは follow() が合わせる）
+    if (/^\/(?:index\.html|echo-archive\/.*)?$/.test(location.pathname)) document.querySelector('meta[name="viewport"]').content = 'width=device-width, initial-scale=1.0'
+  </script>
+  <meta name="theme-color" content="#102d1c">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="めぐる">
+  <style>
+    html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: #091d16; }
+    /* position: fixed にはしない（新しい iPhone の Safari は、はしに固定したものの色を拾って、上下のバーの色にする） */
+    #page { position: relative; z-index: 1; display: block; width: 100%; height: 100%; height: 100dvh; border: 0; }
+    /* はじめのページが来るまでの絵（site-loader.js と同じ見た目）。中のページが描かれるまでは、枠の手前に置く */
+    #wait { position: absolute; z-index: 2; inset: 0; display: grid; place-content: center; justify-items: center; gap: 24px; height: 100dvh; background: radial-gradient(circle at 50% 38%, rgba(68, 106, 91, .32), transparent 36%), radial-gradient(circle at 50% 50%, #102d1c 0, #091d16 54%, #050d11 100%); text-align: center; }
+    #wait i { position: relative; display: grid; place-items: center; width: 108px; height: 108px; }
+    #wait i::before { content: ""; position: absolute; inset: 0; border: 1px solid rgba(242, 210, 138, .24); border-top-color: #f2d28a; border-right-color: rgba(134, 216, 255, .82); border-radius: 50%; box-shadow: 0 0 26px rgba(134, 216, 255, .12), inset 0 0 24px rgba(242, 210, 138, .06); animation: turn 2.2s linear infinite; }
+    #wait.is-still i::before { animation: none; }
+    #wait img { width: 58px; height: 58px; object-fit: contain; filter: drop-shadow(0 0 14px rgba(242, 210, 138, .24)); }
+    #wait p { display: grid; gap: 7px; margin: 0 0 74px; color: #86d8ff; font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .22em; }
+    #wait strong { color: #f2ead2; font: 400 clamp(21px, 5vw, 28px) "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif; letter-spacing: .1em; }
+    @keyframes turn { to { transform: rotate(360deg); } }
+    #lost, noscript p { position: fixed; z-index: 2; inset: auto 20px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 12px; justify-items: center; max-width: 26em; margin: 0 auto; padding: 18px 12px; border: 1px solid rgba(242, 210, 138, .4); border-radius: 16px; background: #0d2a20; color: #f2ead2; font: 15px/1.7 "Hiragino Kaku Gothic ProN", "Hiragino Sans", sans-serif; text-align: center; white-space: pre-line; }
+    #lost[hidden] { display: none; }
+    #lost button { min-height: 44px; padding: 0 22px; border: 1px solid #f2d28a; border-radius: 999px; background: none; color: inherit; font: inherit; }
+  </style>
+</head>
+<body>
+<div id="wait" role="status" aria-label="サイトを読み込んでいます"><i><img src="/meguru-salon-icon.png" alt="" width="58" height="58"></i><p>MEGURU MONEY SALON<strong>めぐるマネーサロン</strong></p></div>
+<div id="lost" role="alert" hidden><span></span><button type="button">もう一度読み込む</button></div>
+<noscript><p>このページを使うには、
+ブラウザの JavaScript を
+有効にしてください。</p></noscript>
+<script>
+(() => {
+  'use strict'
+
+  const AUDIOS = 24 // ためておく <audio>（ふれずに画面がいくつも続いても足りるように、1 画面で使う数よりずっと多く）
+  const CONTEXTS = 4 // ためておく AudioContext（ページが去ると戻ってきて、次のページがまた使う）
+  const SETTINGS_KEY = 'meguru-echo-prototype-v1'
+  const FIRST_PAGE = 20000 // この時間（ms）たっても中のページが来なければ、置き場を使わずに開きなおす
+  const LEAVING = 8000 // 移りはじめてからこの時間（ms）たっても次のページが来なければ、知らせる
+  const LOST = 'ページを読み込めませんでした。\n電波のよいところで、\nもう一度お試しください。' // ことばの途中で折れないように、改行は自分で入れる（1 行 16 字まで）
+  const SLOW = '読み込みに時間がかかっています。\nしばらくしても変わらないときは、\nもう一度お試しください。'
+  const AGAIN = 'もう一度、読み込んでいます。'
+
+  const audios = []
+  const contexts = []
+  const used = new WeakSet() // いちど手わたした AudioContext
+  let unlocked = false
+
+  const ContextClass = window.AudioContext || window.webkitAudioContext
+  const quietly = (run) => { try { return run() } catch { return undefined } }
+  const settings = () => quietly(() => JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')) ?? {}
+  const soundWanted = () => settings().soundOn !== false
+
+  function makeContext() {
+    const context = quietly(() => new ContextClass())
+    if (!context) return null
+    context.resume().then(() => {
+      unlocked = true
+      // 手わたすまでは止めておく（電池を使わないように）
+      if (contexts.includes(context)) return context.suspend()
+    }).catch(() => {})
+    return context
+  }
+
+  // ふれた操作の中で呼ぶ。足りない分だけ作る
+  function fill() {
+    // 去ったページが使った経路は、そのページの音のデータを抱えたままになる。ふれずに画面が続くときのつなぎにだけ使い、ここで新しいものに替える
+    for (const context of contexts.splice(0)) {
+      if (used.has(context)) void context.close().catch(() => {})
+      else contexts.push(context)
+    }
+    if (audios.length >= AUDIOS && contexts.length >= CONTEXTS) return
+    if (!soundWanted()) return // 音を消している人の端末では、音の仕組みを動かさない（ほかのアプリの音楽を止めないように）
+    while (audios.length < AUDIOS) audios.push(new Audio())
+    while (contexts.length < CONTEXTS) {
+      const context = makeContext()
+      if (!context) break
+      contexts.push(context)
+    }
+  }
+
+  // パソコンの Safari で「自動再生を許可」にしてあるときは、ふれる前から鳴らせる
+  quietly(() => { if (soundWanted()) { const probe = new ContextClass(); const see = () => { if (probe.state === 'running') { unlocked = true; probe.onstatechange = null; void probe.close().catch(() => {}) } }; probe.onstatechange = see; see() } })
+
+  function takeContext() {
+    for (;;) {
+      const context = contexts.shift()
+      if (!context) return null
+      if (context.state === 'closed') continue
+      used.add(context)
+      void context.resume().catch(() => {})
+      return context
+    }
+  }
+
+  // ページが去るとき、そのページの音を短く消して（ぷつっと切れないように）、経路を次のページのために戻す
+  function retire({ context, out, leave }) {
+    quietly(() => {
+      if (context.state === 'closed') return
+      context.onstatechange = null
+      leave.abort()
+      out.gain.cancelScheduledValues(context.currentTime)
+      out.gain.setTargetAtTime(0, context.currentTime, 0.045)
+      setTimeout(() => quietly(() => {
+        out.disconnect()
+        delete context.destination // はさんだ出口を外し、もとの出口に戻す
+        delete context.addEventListener
+        if (context.state === 'closed') return
+        if (contexts.length >= CONTEXTS) { void context.close().catch(() => {}); return }
+        contexts.push(context)
+        void context.suspend().catch(() => {})
+      }), 260)
+    })
+  }
+
+  /** 中のページが、いちばんはじめに呼ぶ（worker/index.js が <head> に入れる）。win … そのページ（チャットの小窓など、さらに中のページもある） */
+  function enter(win) {
+    const main = win.parent === window
+    const doc = win.document
+    const early = [] // 許される前に、このページが作ったもの
+    const mine = []
+    let touched = false // このページに、もうふれたか
+    let touching = false // いま、ふれた操作の最中か
+
+    const NativeAudio = win.Audio
+    function PageAudio(source) {
+      const spare = audios.shift()
+      if (!spare) {
+        const made = source === undefined ? new NativeAudio() : new NativeAudio(source)
+        if (!touched) early.push(made)
+        return made
+      }
+      // このページのものにする（音が、ページといっしょに止まる。住所の読みかたも、このページのもの）
+      const audio = doc.adoptNode(spare)
+      Object.setPrototypeOf(audio, win.HTMLAudioElement.prototype)
+      audio.preload = 'auto'
+      if (source !== undefined) audio.src = source
+      return audio
+    }
+    PageAudio.prototype = NativeAudio.prototype
+    win.Audio = PageAudio
+
+    const NativeContext = win.AudioContext || win.webkitAudioContext
+    if (NativeContext) {
+      const PageContext = function (options) {
+        const context = options ? null : takeContext()
+        if (!context) {
+          const made = options ? new NativeContext(options) : new NativeContext()
+          if (!touched) early.push(made)
+          return made
+        }
+        // 出口をひとつはさむ（ページが去るとき、まとめて小さくできるように）
+        const out = context.createGain()
+        out.connect(context.destination)
+        Object.defineProperty(context, 'destination', { configurable: true, get: () => out })
+        // ページが付けた耳は、ページといっしょに外す（残ると、去ったあとも動き、次のページの音を止めることがある）
+        const leave = new AbortController()
+        const listen = context.addEventListener.bind(context)
+        context.addEventListener = (type, listener, options) => listen(type, listener, { ...(typeof options === 'object' ? options : { capture: Boolean(options) }), signal: leave.signal })
+        mine.push({ context, out, leave })
+        return context
+      }
+      PageContext.prototype = NativeContext.prototype
+      win.AudioContext = PageContext
+      win.webkitAudioContext = PageContext
+    }
+
+    const onTouch = (event) => {
+      if (!event.isTrusted || (event.type === 'keydown' && !(win.navigator.userActivation?.isActive ?? true))) return
+      touched = true
+      touching = true
+      win.setTimeout(() => { touching = false }, 0)
+      for (const made of early.splice(0)) quietly(() => {
+        if (made instanceof win.HTMLMediaElement) { const { muted } = made; made.muted = !muted; made.muted = muted } // 操作の中で消音を切りかえると、あとから鳴らす許しがもらえる
+        else if (made.state !== 'closed') void made.resume().catch(() => {})
+      })
+      fill()
+      // この操作で「音を出す」に切りかえたときは、切りかわったあとで作る（操作のすぐあとなら、まだ許される）
+      if (!soundWanted()) win.setTimeout(fill, 0)
+    }
+    win.addEventListener('click', onTouch, { capture: true, passive: true })
+    win.addEventListener('keydown', onTouch, { capture: true, passive: true })
+    win.addEventListener('pagehide', () => { for (const used of mine.splice(0)) retire(used) })
+
+    win.MeguruSoundPage = Object.freeze({
+      /** 置き場のすぐ中のページか（チャットの小窓などは false） */
+      top: main,
+      /** もう音を出してよいか */
+      unlocked: () => unlocked,
+      /** いま new Audio() をすると、許されたものがもらえるか（ふれた操作の最中は、もともと何でも許されるので false） */
+      lends: () => unlocked && !touching && audios.length > 0,
+    })
+    if (main) mirror(win)
+  }
+
+  // ─── 外から見た姿を、中のページに合わせる ───
+
+  const frame = document.createElement('iframe')
+  const wait = document.getElementById('wait')
+  const lost = document.getElementById('lost')
+  const again = lost.querySelector('button')
+  const OUTSIDE = /^\/(?:login|register|admin)(?:\/|$)/ // 置き場の中では開けないページ
+  const WRITES = 'textarea, select, [contenteditable=true], input:not([type=range], [type=checkbox], [type=radio], [type=button], [type=submit], [type=file], [type=color])'
+  let current = null
+  let known = null // つながっているページの document
+  let leaving = 0
+  let wanted = '' // 行こうとしているページの住所（分からないときは空）
+  if (settings().motionPreference === 'reduced') wait.className = 'is-still'
+
+  const metaOf = (doc, name) => doc.querySelector(`meta[name="${name}"]`)?.content || ''
+  const setMeta = (name, value) => { const meta = document.querySelector(`meta[name="${name}"]`); if (value && meta.content !== value) meta.content = value }
+
+  function colourOf(win) {
+    const solid = (element) => { const colour = element ? win.getComputedStyle(element).backgroundColor : ''; return /^rgba\(.*, 0\)$|^transparent$/.test(colour) ? '' : colour }
+    return solid(win.document.documentElement) || solid(win.document.body) || metaOf(win.document, 'theme-color')
+  }
+
+  function follow(win) {
+    if (win !== current) return
+    quietly(() => {
+      const kept = history.state
+      if (kept?.page !== page || addressOf(win) !== addressOf(window) || JSON.stringify(kept.inner) !== JSON.stringify(win.history.state)) keep()
+    })
+    quietly(() => {
+      if (win.document.title) document.title = win.document.title
+      if (win.document.readyState === 'loading') return
+      setMeta('viewport', metaOf(win.document, 'viewport'))
+      setMeta('theme-color', metaOf(win.document, 'theme-color'))
+      if (win.document.readyState === 'complete') wait.remove()
+      const colour = colourOf(win)
+      if (colour) for (const element of [document.documentElement, document.body, ...(wait.isConnected ? [] : [frame])]) element.style.backgroundColor = colour
+    })
+  }
+
+  // キーボードを閉じたあとなどに、画面がずれたまま残らないように
+  let settling = 0
+  function settle() {
+    clearTimeout(settling)
+    settling = setTimeout(() => quietly(() => {
+      let at = current?.document.activeElement
+      while (at?.contentDocument) at = at.contentDocument.activeElement // チャットの小窓で打っているときは、その中の入力欄
+      if (at?.matches(WRITES)) return
+      if (window.scrollX || window.scrollY) window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+    }), 120)
+  }
+
+  // 画面の下の知らせ。もう一度読み込んでいるあいだは、ボタンを出さない
+  function tell(text) {
+    lost.firstElementChild.textContent = text
+    again.hidden = text === AGAIN
+    lost.hidden = false
+  }
+
+  // 次のページを待つ。なかなか来ないとき（電波が切れた・弱いときなど）は、知らせる。移る動きは、うしろで続いている
+  function expect(address) {
+    wanted = address
+    if (!again.hidden) lost.hidden = true
+    clearTimeout(leaving)
+    leaving = setTimeout(() => tell(SLOW), LEAVING)
+  }
+
+  function arrived() {
+    clearTimeout(leaving)
+    wanted = ''
+    going = ''
+    lost.hidden = true
+    again.hidden = false
+  }
+
+  // ─── 戻る・進む ───
+  // 枠の中の移動を、そのままブラウザの履歴にすると、置き場を読み込みなおしたあと、それより前へ戻れない（いまの Safari は、作りなおした枠を、前と同じ枠とは見ない）。
+  // そこで、履歴は置き場が足し、枠の中のページは入れかえる。history.state … { page: 中のページの番号, inner: そのページの history.state, top: 縦のスクロール位置 }
+
+  let page = 0
+  let going = 'back' // 次に届くページ … 'push': 履歴をひとつ足す、'back': いまの履歴のページが戻ってくる（読み込みなおしも）、'': いまの履歴のまま入れかわる
+  let put = null // いまのページの、もとのままの history.replaceState
+  let resting = 0
+  history.scrollRestoration = 'manual' // 縦の位置は、中のページのもの
+  const pathOf = ({ location: { pathname, search } }) => pathname + search
+  const addressOf = (win) => pathOf(win) + win.location.hash
+
+  // いまの画面を、いまの履歴に書きとめる
+  function keep() {
+    if (going === 'back') return // 履歴は、もう戻ってある（枠の中は、まだ前のページ）
+    quietly(() => history.replaceState({ page, inner: current.history.state, top: Math.round(current.scrollY) }, '', addressOf(current)))
+  }
+
+  // 次のページが届いた。戻ってきたページなら、書きとめてあったものを返す
+  function arrive(win) {
+    const kept = (going === 'back' && history.state) || {}
+    page = kept.page || Date.now()
+    // 画面ぜんたいで開くページは、すぐに外側から開きなおされるので、住所はまだ変えない（先に変えると、Safari は同じページを開くとみなし、「戻る」で中身が変わらなくなる）
+    if (going === 'push') quietly(() => history.pushState(null, '', OUTSIDE.test(win.location.pathname) ? undefined : addressOf(win)))
+    arrived()
+    return kept
+  }
+
+  // 戻ってきたページを、もとの位置まで送る（中身がそろって、背が伸びるのを待ちながら。さわったら、もうしない）
+  function scrollBack(win, top) {
+    const until = Date.now() + 5000
+    let free = true
+    for (const type of ['pointerdown', 'wheel', 'keydown']) win.addEventListener(type, () => { free = false }, { capture: true, passive: true })
+    const go = () => {
+      if (!free || win.history.scrollRestoration === 'manual') return
+      win.scrollTo({ top, left: 0, behavior: 'instant' })
+      if (win.scrollY < top - 1 && Date.now() < until) win.setTimeout(go, 100)
+    }
+    win.document.addEventListener('DOMContentLoaded', go)
+  }
+
+  // 同じページの中のこと（開いた窓など）なら、中のページに伝える。ちがうページなら、それを開く
+  window.addEventListener('popstate', () => {
+    if (!current) { open(); return }
+    const { page: which, inner = null, top = 0 } = history.state || {}
+    if (!quietly(() => current.document === known && (which === page || pathOf(current) === pathOf(window)))) {
+      going = 'back'
+      expect(location.href)
+      current.location.replace(location.href)
+      return
+    }
+    if (!history.state) { current.location.replace(location.href); return } // アドレスに、人が「#…」を足した
+    if (going === 'back') { current.stop(); arrived() } // 戻りかけていたページは、もう要らない
+    const { href: oldURL, hash } = current.location
+    const newURL = location.href
+    put(inner, newURL)
+    current.dispatchEvent(new current.PopStateEvent('popstate', { state: current.history.state }))
+    if (current.history.scrollRestoration === 'auto') current.scrollTo({ top, left: 0, behavior: 'instant' })
+    if (hash !== location.hash) current.setTimeout(() => current.dispatchEvent(new current.HashChangeEvent('hashchange', { oldURL, newURL })), 0)
+  })
+
+  function mirror(win) {
+    const kept = arrive(win)
+    current = win
+    known = win.document
+
+    // ページの中身が届くまで、Safari は枠の中を白く塗る。そのあいだは、前の画面の地の色にしておく（前のページが去ってから、ここが動くまでのすきまは、枠を消しておく）
+    const root = known.documentElement
+    root.style.backgroundColor = document.body.style.backgroundColor
+    frame.style.opacity = ''
+    win.addEventListener('pagehide', () => { frame.style.opacity = 0 })
+    // はじめのページが描かれたら、待っているあいだの絵を、枠のうしろへ
+    const drawn = () => { win.requestAnimationFrame(win.document.body ? () => { wait.style.zIndex = 0 } : drawn) }
+    drawn()
+
+    const now = () => follow(win)
+    let soon = 0
+    const later = () => { soon ||= win.setTimeout(() => { soon = 0; now() }, 200) }
+    // Navigation API のない Safari（26.1 まで）では、枠の中の移動を、入れかえに変えられない。置き場の履歴とまぜると「戻る」が止まる版もあるので、すべて枠の履歴のままにする
+    const { navigation } = win
+    const { pushState, replaceState } = win.history
+    put = (state, address) => replaceState.call(win.history, state, '', address)
+    if (kept.inner && navigation) put(kept.inner)
+    if (kept.top && pathOf(win) === pathOf(window)) scrollBack(win, kept.top)
+    win.history.pushState = function (...args) {
+      if (!navigation) { pushState.apply(this, args); now(); return }
+      keep()
+      history.pushState(null, '') // さきに足す（置き場が足すと、Safari は、中のページの history.state を空にする）
+      replaceState.apply(this, args)
+      keep()
+    }
+    win.history.replaceState = function (...args) { replaceState.apply(this, args); later() }
+    win.addEventListener('scroll', () => { clearTimeout(resting); resting = setTimeout(keep, 400) }, { passive: true })
+    for (const type of ['popstate', 'hashchange', 'load', 'meguru:site-loader-hidden']) win.addEventListener(type, now)
+    win.document.addEventListener('readystatechange', () => {
+      root.style.backgroundColor = ''
+      now()
+      if (win.document.readyState !== 'interactive') return
+      new win.MutationObserver(later).observe(win.document.head, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['content'] })
+      const look = new win.MutationObserver(later)
+      for (const element of [win.document.documentElement, win.document.body]) if (element) look.observe(element, { attributes: true, attributeFilter: ['class', 'style'] })
+    })
+    now()
+
+    // 拡大とキーボードは、画面ぜんたい（この置き場）のこと。中のページが、いつもどおり window.visualViewport で見られるように
+    const outer = window.visualViewport
+    if (outer) quietly(() => {
+      const view = new win.EventTarget()
+      const read = { pageLeft: () => outer.offsetLeft + win.scrollX, pageTop: () => outer.offsetTop + win.scrollY }
+      for (const name of ['width', 'height', 'offsetLeft', 'offsetTop', 'pageLeft', 'pageTop', 'scale']) Object.defineProperty(view, name, { enumerable: true, get: read[name] || (() => outer[name]) })
+      const pass = (event) => { view.dispatchEvent(new win.Event(event.type)) }
+      for (const type of ['resize', 'scroll']) outer.addEventListener(type, pass)
+      win.addEventListener('pagehide', () => { for (const type of ['resize', 'scroll']) outer.removeEventListener(type, pass) })
+      Object.defineProperty(win, 'visualViewport', { configurable: true, get: () => view })
+    })
+    win.addEventListener('focusout', settle)
+
+    // ほかのサイトと、置き場の中では開けないページ（ログイン・会員管理）は、画面ぜんたいで開く
+    win.addEventListener('click', (event) => {
+      const link = event.target?.closest?.('a[href]')
+      if (!link || link.target || link.hasAttribute('download') || !/^https?:$/.test(link.protocol)) return
+      if (link.origin !== location.origin || OUTSIDE.test(link.pathname)) link.target = '_top'
+    }, true)
+
+    // 次のページへ移りはじめたとき。Safari は、届かなくても何も言わず、前のページをそのまま残す（消えていく途中の、押せない画面のこともある）
+    if (navigation) navigation.addEventListener('navigate', (event) => {
+      const { destination: { url, sameDocument }, navigationType: type } = event
+      if (event.downloadRequest != null || (type === 'replace' && url === wanted)) return
+      // 履歴がひとつ増える移動か（読み込みの途中でひとりでに移るときと、いまと同じ住所へのときは、ブラウザも増やさない）
+      const push = type === 'push' && event.cancelable && !event.formData && url.startsWith(`${location.origin}/`) && url !== win.location.href
+        && (win.document.readyState === 'complete' || win.navigator.userActivation?.isActive)
+      if (sameDocument && !push) return
+      keep()
+      if (push) event.preventDefault()
+      if (sameDocument) { // 「#…」だけの移動
+        history.pushState(null, '', url)
+        win.location.replace(url)
+        keep()
+        return
+      }
+      going = push ? 'push' : type === 'reload' ? 'back' : ''
+      expect(url)
+      if (push) win.location.replace(url)
+    })
+    win.addEventListener('beforeunload', (event) => {
+      if (!navigation) expect('')
+      win.setTimeout(() => { if (event.defaultPrevented) { clearTimeout(leaving); lost.hidden = true } }, 0) // 「離れますか？」とブラウザがたずねたとき（保存の途中など）。とどまることもあるので、知らせは出さない
+    })
+    win.addEventListener('pageshow', () => {
+      frame.style.opacity = ''
+      if (document.activeElement !== frame) quietly(() => win.focus())
+    })
+  }
+
+  const open = () => { frame.src = location.pathname + location.search + location.hash }
+  again.addEventListener('click', () => {
+    fill() // ここも、ふれた操作
+    tell(AGAIN)
+    expect(wanted)
+    if (!current) open()
+    else if (!wanted || wanted === quietly(() => current.location.href)) current.location.reload()
+    else current.location.replace(wanted)
+  })
+  window.visualViewport?.addEventListener('resize', settle)
+  window.addEventListener('focus', () => quietly(() => { if (!document.activeElement || document.activeElement === document.body) current?.focus() }))
+
+  // 通知を押して戻ってきたとき、置き場はそのままで、中のページだけを移す（sw.js）
+  navigator.serviceWorker?.addEventListener('message', (event) => {
+    const { type, url } = event.data || {}
+    if (type !== 'meguru:open' || !current) return
+    const target = quietly(() => new URL(url, location.href))
+    if (!target || target.origin !== location.origin) return
+    event.ports[0]?.postMessage('ok')
+    if (target.href !== current.location.href) current.location.assign(target.href)
+  })
+
+  window.meguruSoundShell = Object.freeze({ enter })
+
+  frame.id = 'page'
+  frame.name = 'meguru-page'
+  frame.title = 'めぐるマネーサロン'
+  frame.allow = 'autoplay; fullscreen; picture-in-picture; screen-wake-lock; web-share; clipboard-write; clipboard-read'
+  frame.allowFullscreen = true
+  // 置き場とつながらないものが届いた（サーバーの「表示できませんでした」など）：そのまま見せる。中が見えないのは、届かなかったときのブラウザの画面
+  frame.addEventListener('load', () => {
+    frame.style.opacity = ''
+    const inside = quietly(() => frame.contentDocument)
+    if (!inside || inside.URL === 'about:blank') tell(LOST)
+    else if (inside !== known) { wait.remove(); arrive(frame.contentWindow) }
+  })
+  const start = () => { open(); document.body.prepend(frame) }
+  // 「戻る」で置き場ごと読み込まれたときは、読み込みが終わってから枠を作る（それまでにできた枠には、ブラウザが、前に枠にあったページを入れる。枠の中を入れかえてきたので、いまの住所のページとは限らない）
+  if (window.navigation && performance.getEntriesByType('navigation')[0]?.type === 'back_forward') window.addEventListener('load', () => setTimeout(start, 0))
+  else start()
+
+  // はじめのページが来ないとき
+  const empty = () => !current && (quietly(() => frame.contentWindow.location.href) ?? 'about:blank') === 'about:blank'
+  window.addEventListener('load', () => { if (frame.isConnected && empty() && !again.hidden) tell(LOST) }) // 置き場の読み込みは、枠の分も終わっている：もう失敗している
+  setTimeout(() => {
+    if (current) return
+    if (empty()) { if (lost.hidden) tell(SLOW); return } // まだ届いていない（電波が弱い）：知らせて、そのまま待つ
+    if (!quietly(() => frame.contentWindow.__MEGURU_BOOT__)) return
+    // ページは届いたのに、置き場とつながらない：この端末では 1 日、置き場を使わない（これまでどおりの開きかたに戻す）
+    document.cookie = 'meguru_shell=off; Path=/; Max-Age=86400; SameSite=Lax; Secure'
+    const plain = new URL(location.href)
+    if (plain.searchParams.has('shell')) { plain.searchParams.delete('shell'); history.replaceState(null, '', plain) } // ?shell=on が残っていると、また置き場に戻ってしまう
+    location.reload()
+  }, FIRST_PAGE)
+})()
+</script>
+</body>
+</html>

@@ -3,6 +3,7 @@
 
   const waitingPlays = new WeakMap()
   const inlineAudios = new WeakMap()
+  const aligned = new WeakSet() // 鳴りはじめに、映像とそろえおえた音声
   const inAppBrowser = /Line\/|FBAN|FBAV|Instagram|TikTok|Twitter|Discord|MicroMessenger|CriOS|FxiOS|EdgiOS|OPiOS|GSA\//i
 
   function isIosWebView() {
@@ -35,7 +36,8 @@
   function shouldForceInline(video) {
     if (video.dataset.forceInlineMuted === 'true') return true
     if (!audioSource(video)) return false
-    return isIosWebView() || keepsBgm(video)
+    // 音の置き場（docs/sound-shell.md）の中で、ふれた操作の最中でないとき：音の出る <video> は断られることがあるが、手わたされた <audio> なら必ず鳴らせる
+    return isIosWebView() || keepsBgm(video) || Boolean(window.MeguruSoundPage?.lends())
   }
 
   function forceInlineMuted(video, soundEnabled) {
@@ -46,14 +48,17 @@
   }
 
   function getInlineAudio(video) {
+    const source = audioSource(video)
     let audio = inlineAudios.get(video)
-    if (audio) return audio
-    audio = new Audio()
-    audio.src = audioSource(video)
-    audio.preload = 'auto'
-    audio.setAttribute('playsinline', '')
-    audio.setAttribute('webkit-playsinline', '')
-    inlineAudios.set(video, audio)
+    if (!audio) {
+      audio = new Audio()
+      audio.preload = 'auto'
+      audio.setAttribute('playsinline', '')
+      audio.setAttribute('webkit-playsinline', '')
+      inlineAudios.set(video, audio)
+    }
+    // 先に用意したあとで、流す映像が選びなおされることがある（本を閉じる映像など）
+    if (audio.getAttribute('src') !== source) audio.src = source
     return audio
   }
 
@@ -63,9 +68,10 @@
     try {
       audio.volume = Math.max(0, Math.min(1, Number(video.volume) || 1))
       audio.playbackRate = video.playbackRate || 1
-      if (Math.abs(audio.currentTime - video.currentTime) > 0.35) audio.currentTime = video.currentTime
+      if (Math.abs(audio.currentTime - video.currentTime) > (audio.paused ? 0.05 : 0.35)) audio.currentTime = video.currentTime
     } catch { /* 実音声の同期ずれは次の更新で補正する */ }
     if (audio.paused) {
+      aligned.delete(audio)
       const attempt = window.MeguruNativeMediaPlay.call(audio)
       if (attempt?.catch) attempt.catch(() => {})
     }
@@ -134,6 +140,8 @@
     try { if ('webkitPlaysInline' in video) video.webkitPlaysInline = true } catch { /* 属性指定は維持 */ }
     if (video.dataset.inlineSceneReturn === 'true') return
     video.dataset.inlineSceneReturn = 'true'
+    // 音の置き場（docs/sound-shell.md）の中で、ひとりでに始まる映像は、音声も映像といっしょに読み込んでおく（流しはじめてから読み込むと、その分だけ音が遅れる）
+    if (audioSource(video) && video.preload === 'auto' && window.MeguruSoundPage?.lends()) getInlineAudio(video)
     video.addEventListener('play', () => {
       syncInlineAudio(video)
       // 端末が再生開始を純正画面へ移した場合も、再生を止めずにページ内へ戻す。
@@ -144,9 +152,22 @@
     video.addEventListener('timeupdate', () => {
       const audio = inlineAudios.get(video)
       if (!audio || video.dataset.forceInlineMuted !== 'true') return
-      if (Math.abs(audio.currentTime - video.currentTime) > 0.35) {
+      // 鳴りはじめに一度だけ、細かくそろえる。そのあとは、大きくずれたときだけ（直すたびに、音がとぎれるため）
+      const begun = !audio.paused && !audio.seeking && audio.readyState > 2
+      const limit = begun && !aligned.has(audio) ? 0.1 : 0.35
+      if (begun) aligned.add(audio)
+      if (Math.abs(audio.currentTime - video.currentTime) > limit) {
         try { audio.currentTime = video.currentTime } catch { /* 次の更新で補正する */ }
       }
+    })
+    // 映像が、続きの届くのを待って止まっているあいだは、音も待つ
+    video.addEventListener('waiting', () => pauseInlineAudio(video))
+    video.addEventListener('playing', () => syncInlineAudio(video))
+    // 画面にふれたときなどに、映像の消音が外されても、音は別に鳴っている（二重に鳴らさない）
+    video.addEventListener('volumechange', () => {
+      if (video.muted || video.dataset.forceInlineMuted !== 'true') return
+      forceInlineMuted(video, true)
+      if (!video.paused) syncInlineAudio(video)
     })
     video.addEventListener('seeked', () => {
       const audio = inlineAudios.get(video)

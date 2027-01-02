@@ -13,6 +13,11 @@
 - BGM を足す・差し替えるときは、鳴らすところで `followBgm(audio)`（物語・動画サイトは `window.meguruSoundKey?.follow(audio)`）を呼び、`tools/sound-key/analyze.py` の `TRACKS` に書いて実行しなおす。
 - 録音ファイルの効果音を足すときは、はっきりした高さがないか確かめる。あるときは、BGM に合わせて `playbackRate` でずらすか、合成に置きかえる。
 
+## 音の置き場（Safari で、画面を移っても音が続くしくみ。くわしくは `docs/sound-shell.md`）
+
+- iPhone・iPad・Mac の Safari では、どのページも「置き場」（`public/sound-shell/index.html`）の中の枠（iframe）に開く。いちばん外側のページかどうかは、`window.top === window || window.MeguruSoundPage?.top` で見る（`window.top` だけでは見分けられない）。
+- ひとりでに鳴らす曲・セリフは、`new Audio()` か、引数なしの `new AudioContext()` で作る（置き場が、許された部品を手わたす）。HTML に書いた `<audio>` は、ふれるまで鳴らない。音の出る動画には、`data-inline-audio` で音声を別に付ける。
+
 ## 絵の出し方（iPhone の Safari で絵が消えないように、必ず守る）
 
 - 見えている `<img>` の `src` や、CSS の背景・型抜きの URL を、その場で差し替えない。Safari は、新しい絵が届いて描ける形になるまで、何も描かない（電波が弱いと、何秒も消える）。

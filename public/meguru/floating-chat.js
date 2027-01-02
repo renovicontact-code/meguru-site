@@ -15,7 +15,7 @@
 (() => {
   'use strict'
 
-  if (window.top !== window) return
+  if (window.top !== window && !window.MeguruSoundPage?.top) return // 音の置き場（docs/sound-shell.md）のすぐ中は、ふつうの画面
   if (new URLSearchParams(window.location.search).get('embed') === 'chat') return
   if (window.MeguruFloatingChat) return
 

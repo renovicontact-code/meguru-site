@@ -321,6 +321,7 @@
 
   function enableIntroSound() {
     if (introVideoFinished || !introFramePresented || mainState().soundOn === false) return
+    if (introVideo.dataset.inlineAudioSound === 'true') return // 音は、もう別に鳴っている（../inline-video.js）
     introVideo.muted = false
     if (introVideo.paused) {
       introVideo.play().catch(() => showIntroError('映像を再開できませんでした。「動画を再生する」を使うか、物語を開始してください。'))

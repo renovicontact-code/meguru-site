@@ -12,6 +12,8 @@ type PlayerNameRegistrationProps = {
   initialName: string
   error: string
   onRegister: (name: string) => boolean
+  /** オープニングの音のボタンで、音の設定を変えたとき（プレビューでも、設定は変わる） */
+  onSoundChange: (on: boolean) => void
   /** シーン一覧の「オープニング」から見るプレビュー。名前も進み具合も保存せず、最後はトップへ戻る */
   preview?: boolean
 }
@@ -24,7 +26,7 @@ const BOOK_WAIT_MS = 600
 const REST_AFTER_MS = 4000
 
 // 入口（サロンに参加する）→ 暗転 → 学びの書のオープニング（絵本のムービー → 蔵書票に名前） → 暗転 → シーン1
-export default function PlayerNameRegistration({ initialName, error, onRegister, preview = false }: PlayerNameRegistrationProps) {
+export default function PlayerNameRegistration({ initialName, error, onRegister, onSoundChange, preview = false }: PlayerNameRegistrationProps) {
   const joinCurtainRef = useRef<HTMLDivElement>(null)
   const departureCurtainRef = useRef<HTMLDivElement>(null)
   const [phase, setPhase] = useState<'entry' | 'opening'>('entry')
@@ -198,6 +200,7 @@ export default function PlayerNameRegistration({ initialName, error, onRegister,
           error={error}
           onConfirmName={confirmName}
           onFinished={finishOpening}
+          onSoundChange={onSoundChange}
         />
       )}
       {joining && createPortal(<div ref={joinCurtainRef} className={`player-name-join-curtain is-${joinStage}`} aria-hidden="true" />, document.body)}
