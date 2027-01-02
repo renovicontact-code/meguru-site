@@ -1,6 +1,6 @@
 import type { ReaderPage } from './bookTypes'
 import { hideFold, showFold, showUpTo, showWhole, standing, type FoldParts, type Slot } from './turnDom'
-import { Fingers, type Point } from './turnFingers'
+import { BACK, Fingers, type Point } from './turnFingers'
 import { LeafPainter, SEAM, type AirLeaf, type Sheet } from './turnGl'
 import { cornerBend, flatAt, fly, flownBend, heldBend, paperOf, pointUnder, progressOf, spaceAt, takeHold, takeRim, willTurn, type Flight, type Grip, type Paper } from './turnMotion'
 import { canTakePictures, takePicture } from './turnPicture'
@@ -142,7 +142,8 @@ export class TurnEngine {
   private riffle: Riffle | null = null
   private fade: Fade | null = null
   private later: (() => void) | null = null
-  private flick = 0
+  /** 静止設定のとき、持ったつもりの紙（描かない）。はなしたとき、めくるかどうかを、いつもと同じに決めるため */
+  private sham: Leaf | null = null
   /** 読みすすむ向き（プラス = 次へ）。その向きの紙を、一枚多く用意しておく */
   private heading = 2
 
@@ -286,6 +287,7 @@ export class TurnEngine {
     this.riffle = null
     this.fade = null
     this.later = null
+    this.sham = null
     this.dropPainter()
     this.root?.classList.remove('is-armed', 'is-busy', 'is-holding', 'is-firm')
     this.root = this.box = this.bed = null
@@ -787,7 +789,7 @@ export class TurnEngine {
   /** 一枚めくる（1 = 次へ、-1 = 前へ）。lean は、先に行く角（1 = 下、-1 = 上） */
   turn(step: 1 | -1, lean = 1) {
     if (!this.bed || !this.count) return
-    if (this.riffle || this.fade) { this.later = () => this.turn(step, lean); this.hurry(); return }
+    if (this.riffle || (this.fade && !this.state.reduced)) { this.later = () => this.turn(step, lean); this.hurry(); return }
     if (this.held) return
     this.arm()
     this.lastTurn = performance.now()
@@ -977,6 +979,8 @@ export class TurnEngine {
 
   private fadeTo(to: number) {
     this.finishAll()
+    // 入れかわりのとちゅうなら、そこで終わらせて、次へ（つづけてはらったぶんを、落とさない）
+    this.fade?.old.forEach((slot) => { slot.root.style.opacity = '' })
     const old = [this.rightOf(this.target), this.leftOf(this.target - 1)].flatMap((index) => this.slotAt(index) ?? [])
     this.fade = { to, at: null, since: performance.now(), old }
     this.target = to
@@ -1022,30 +1026,34 @@ export class TurnEngine {
 
   /** 指が横に動きはじめた。way は、めくる向き（1 = 次へ）。持てなければ false */
   private grab(point: Point, way: 1 | -1): boolean {
-    if (this.riffle || this.fade || !this.count) return false
-    if (this.state.reduced) { this.flick = way; return true }
+    const { reduced, spread } = this.state
+    if (this.riffle || !this.count || (reduced ? this.air.length : this.fade)) return false
     this.hasten()
+    const n = way > 0 ? this.target : this.target - 1
     const caught = this.under(point)
     let leaf: Leaf
     let at: { x: number; y: number } | null = null
-    if (caught && caught.leaf.left === way < 0) { leaf = caught.leaf; at = caught.at } else {
+    let lying = false
+    // 何枚も飛んでいるときは、いちばんあとの紙だけを引きもどす（一度はらって、一枚）
+    if (caught?.leaf.n === n) { leaf = caught.leaf; at = caught.at } else {
       if (!this.painter && this.air.length) this.finishAll()
-      const n = way > 0 ? this.target : this.target - 1
       const give = way > 0 ? n >= this.most : n < 0
       if (give && !this.canGive(way)) return false
       this.lower(n)
-      const flying = this.leafAt(n)
-      const fresh = !flying || flying.lift !== null
-      leaf = flying ?? this.raise(n, way > 0 ? 'right' : 'left', give)
+      const there = this.leafAt(n)
+      const fresh = !there || there.lift !== null
+      const side = way > 0 ? 'right' : 'left'
+      leaf = there ?? (reduced ? this.makeLeaf(n, spread && way < 0, side) : this.raise(n, side, give))
       leaf.give = give
       const x = this.mirrored(leaf, point.x)
-      const lying = fresh && leaf.bend.T > this.paper.W * 0.3
+      lying = fresh && leaf.bend.T > this.paper.W * 0.3
       if (!give && lying && x >= 0 && x <= this.paper.W) at = pointUnder(this.paper, leaf.bend, x, point.y) ?? { x, y: point.y }
     }
     const x = this.mirrored(leaf, point.x)
-    const finger = { x, y: point.y, mouse: point.mouse, limit: leaf.give ? (this.state.spread ? 46 : 38) : undefined }
+    const finger = { x, y: point.y, mouse: point.mouse, limit: leaf.give ? (spread ? 46 : 38) : undefined, lying: lying || leaf.give }
     // 一枚ずつのとき、前のページは、とじ目の向こうから引きだす
-    leaf.grip = way < 0 && !at && !this.state.spread ? takeRim(this.paper, leaf.bend, finger) : takeHold(this.paper, leaf.bend, finger, at)
+    leaf.grip = way < 0 && !at && !spread ? takeRim(this.paper, leaf.bend, finger) : takeHold(this.paper, leaf.bend, finger, at)
+    if (reduced) { this.sham = leaf; return true }
     leaf.flight = null
     leaf.lift = null
     leaf.done = false
@@ -1066,7 +1074,7 @@ export class TurnEngine {
     const gone = progressOf(this.paper, caught.leaf.bend.T)
     if (gone < 0.05 || gone > 0.95) return false
     const { leaf, at } = caught
-    leaf.grip = takeHold(this.paper, leaf.bend, { x: this.mirrored(leaf, point.x), y: point.y, mouse: point.mouse }, at)
+    leaf.grip = takeHold(this.paper, leaf.bend, { x: this.mirrored(leaf, point.x), y: point.y, mouse: point.mouse, lying: leaf.give }, at)
     leaf.flight = null
     leaf.rang = false
     this.root?.classList.add('is-holding')
@@ -1075,36 +1083,41 @@ export class TurnEngine {
     return true
   }
 
-  private get held() { return this.air.find((leaf) => leaf.grip) }
+  private get held() { return this.sham ?? this.air.find((leaf) => leaf.grip) }
 
   /** 指が動いた。逆の向きへ引きはじめたら false（つかみなおす） */
   private drag(point: Point): boolean {
-    if (this.flick) return true
     const leaf = this.held
     if (!leaf?.grip) return true
     leaf.grip.x = this.mirrored(leaf, point.x)
     leaf.grip.y = point.y
-    if (leaf.grip.kind === 'hold' && leaf.grip.soft >= 0 && leaf.grip.x - leaf.grip.sx > 16 && leaf.bend.T > this.paper.W - 2) { this.cancel(); return false }
-    if (leaf.grip.kind === 'pull' && leaf.grip.x - leaf.grip.sx < -16) { this.cancel(); return false }
-    return true
+    // 描かない紙の形は、ここで決める（ほかの紙は、一コマごと）
+    if (leaf === this.sham) leaf.bend = leaf.grip.bend = heldBend(this.paper, leaf.grip, 1000)
+    // 寝ていた紙を、もとのところより先へもどした（飛んでいるところを押さえた紙は、そこまで引きもどしても、持ったまま）
+    const past = leaf.grip.kind === 'pull' ? leaf.grip.sx - leaf.grip.x : leaf.grip.lying ? leaf.grip.x - leaf.grip.sx : 0
+    if (past > BACK) this.cancel()
+    return past <= BACK
   }
 
   /** 指をはなした。speed は指の速さ（右がプラス。px/ms）。swipe は、はっきりはらった向き（紙は、そちらへ寝る。0 なら、紙のところと速さで決める） */
   private drop(speed: number, swipe: 1 | -1 | 0) {
-    if (this.flick) { const way = this.flick as 1 | -1; this.flick = 0; if (swipe ? swipe === -way : speed * way < 0.12) this.turn(way); return }
     const leaf = this.held
     this.root?.classList.remove('is-holding')
     if (!leaf?.grip) return
-    if (leaf.give) { this.hooks.onSound('end', 0.4, 300); this.launch(leaf, leaf.left, { span: 300, swell: 0 }); return }
+    const { grip } = leaf
     const v = leaf.mirror ? -speed : speed
     const from = this.side(leaf, leaf.left)
-    const over = swipe ? (leaf.mirror ? swipe > 0 : swipe < 0) : willTurn(this.paper, leaf.bend, v, from)
+    // 飛んでいるところを押さえて、そのままはなした（引きもどしてから、もとへもどした）紙は、向かっていたほうへ
+    const onward = !grip.lying && Math.abs(v) <= 0.25 && (from === 'after' ? grip.x - grip.sx : grip.sx - grip.x) < 16
+    const over = swipe ? (leaf.mirror ? swipe > 0 : swipe < 0) : onward ? from === 'after' : willTurn(this.paper, leaf.bend, v, from)
     const left = over !== leaf.mirror
+    if (leaf === this.sham) { this.sham = null; if (left !== leaf.left) this.turn(left ? 1 : -1); return }
+    if (leaf.give) { this.hooks.onSound('end', 0.4, 300); this.launch(leaf, leaf.left, { span: 300, swell: 0 }); return }
     const before = this.target
     this.target = left ? Math.max(this.target, leaf.n + 1) : Math.min(this.target, leaf.n)
     this.heading = clamp(this.heading + Math.sign(this.target - before), -2, 2)
     this.hooks.onHead(this.index)
-    const lean = clamp((leaf.grip.gy / this.paper.H) * 2 - 1, -1, 1) * 0.8
+    const lean = clamp((grip.gy / this.paper.H) * 2 - 1, -1, 1) * 0.8
     const pace = Math.abs(leaf.speed) > 0.05 ? leaf.speed : v * 0.6
     const span = this.launch(leaf, left, { speed: pace, lean })
     // 上に重なっている紙も、行き先が変わる
@@ -1116,10 +1129,10 @@ export class TurnEngine {
 
   /** とちゅうでやめた（二本目の指など）。もとのところへもどす */
   private cancel() {
-    this.flick = 0
     const leaf = this.held
     this.root?.classList.remove('is-holding')
-    if (leaf) this.launch(leaf, leaf.left, { speed: 0 })
+    if (this.sham) this.sham = null
+    else if (leaf) this.launch(leaf, leaf.left, { speed: 0 })
   }
 
   /** そこに触れたら：右のほうは次へ（1）、左のほうは前へ（-1）、まん中と、本の上下では、めくらない（0）。本の左右の暗いところも、めくる */
@@ -1344,7 +1357,7 @@ export class TurnEngine {
     cancelAnimationFrame(this.raf)
     this.raf = 0
     this.fingers?.release()
-    this.flick = 0
+    this.sham = null
     this.root?.classList.remove('is-holding')
     this.fade?.old.forEach((slot) => { slot.root.style.opacity = '' })
     this.fade = null

@@ -27,7 +27,7 @@
 - 長いページの中の小さい枠（文を書く欄・短い一覧など）には、`overscroll-behavior` を書かない。書くと、その上では、指でもホイールでも、まわりのページが動かない。
 - 二本指で拡大しているあいだは、一本の指で、見るところを横にも、枠のはしから先へも動かせるようにしておく。アプリに枠を足したら、`src/App.css` の `html.is-zoomed` の並びにも足す。
 - 横に動かすもの（表・タブなど）は、その枠だけに `overflow-x: auto` を書き、中だけが動くようにする。
-- 指で引いて動かす部品（めくる・回す・つまみ・並べかえなど）は、指が動きだしたらすぐに `touchmove` を止める（つまみなどは `src/lib/keep-finger.ts` の `keepFinger`）。`touch-action` だけでは、iPhone の Safari がとちゅうで指を取り上げ（`pointercancel`）、動きが止まる。拡大しているかは、`isZoomed()`（`src/hooks/use-still-screen.ts`）で見る。
+- 指で引いて動かす部品（めくる・回す・つまみ・並べかえなど）は、指が動きだしたらすぐに `touchmove` を止める（つまみなどは `src/lib/keep-finger.ts` の `keepFinger`）。`touch-action` だけでは、iPhone の Safari がとちゅうで指を取り上げ（`pointercancel`）、動きが止まる。ただし、選んである文字の両はし（つまみ）の近くにふれた指は止めない（選ぶところを広げられなくなる）。拡大しているかは、`isZoomed()`（`src/hooks/use-still-screen.ts`）で見る。
 - アプリでないページ（`public/` の物語・動画サイト・ログインなど）にも、そのページの CSS に同じ決まりを書く。ただし、`touch-action` は書かない（拡大したとき、横へ動かせなくなる）。
 - 本を読む画面の下のメニューは、いつも出しておく（自動でも、押しても、かくさない）。
 

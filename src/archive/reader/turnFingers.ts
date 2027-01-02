@@ -6,11 +6,14 @@
 //   マウスは pointer の知らせ。ペンと、touch の知らせが来ない機種の指も、pointer の知らせ
 // ・はらえば、めくれる：横へ SWIPE より動かしてはなしたら、めくる。引いてからもどしたときと、少しだけ引いて長く止めたときは、紙のところと速さで決める。
 //   とちゅうで指を取り上げられても、横へ動いているさいちゅうだったら、めくる
+// ・引いた紙を、もとへもどしたら、はじめのまま（飛んでいた紙は、そのまま飛んでいく）。勢いで、ふれたところを少し行きすぎても同じ（速くはらったか、たくさん引いたときだけ、逆のページをめくる）。
+//   引いてもどした指は、押したことにしない
 // ・横に動かしたときだけ、めくる。画面は動かないので、縦に動かしても、何も起きない。はじめに少し縦へずれても、横へ向かえば、めくる
-// ・二本指の拡大と、拡大しているあいだの指の動きは、ブラウザーにまかせる（touch-action: pinch-zoom）
+// ・二本指の拡大と、拡大しているあいだの指の動きは、ブラウザーにまかせる（touch-action: pinch-zoom）。ずっと置いてあるだけの指（本を支えている親指など）は、数えない
 // ・ボタン・付箋・リンクは、押せばいつもそちらが勝つ。その上から横に引けば、めくる（そのときは、押したことにしない）
 // ・指を長く置いたら文字を選ぶ操作なので、めくらない。マウスは、文字の上から引けば文字を選び、小口の余白や、本の左右の暗いところから引けばめくる
-// ・文字が選んであっても、めくるところを押したら、印を消してめくる（押しても何も起きない、ということがないように）
+// ・文字が選んであっても、めくるところを押したら、印を消してめくる（押しても何も起きない、ということがないように）。
+//   選んである文字の両はしの、つまみの近くにふれた指だけは、はじめからおわりまでブラウザーにまかせる（選ぶところを広げる動き）
 // ・マウスを横取りする（setPointerCapture）のは、めくりはじめてから
 
 import { isZoomed } from '../../hooks/use-still-screen'
@@ -57,14 +60,16 @@ type Press = {
   moved: number
   /** 縦にずれた（はなしても、押したことにはしない） */
   strayed: boolean
-  /** 一度でも紙を持った */
+  /** 一度でも紙を持った（もう、押したことにはしない） */
   held: boolean
+  /** 持った紙をもどして、そのまま逆の向きへ行った */
+  again: boolean
+  /** 紙を持ったときの、指の横のところ */
+  from: number
   /** 飛んでいる紙を、押さえて止めた */
   caught: boolean
   /** 動きを、こちらで受けとった（ブラウザーには、何もさせない） */
   ours: boolean
-  /** 押したとき、画面にふれていた指の数（ずっと置いてある指があるとき、2） */
-  fingers: number
   /** いちばん遠くまで引いたところ（引いてから、もどしたかを見る） */
   peak: number
   /** ボタンなどの上で押した */
@@ -99,6 +104,10 @@ const ENOUGH = 80
 const ENOUGH_OF = 0.22
 /** 動かしはじめてから、このあいだにはなしたら、はらった */
 const QUICK = 500
+/** 引いた紙をもどした指が、持ったところをこれだけ過ぎたら、逆の向きへ引きはじめた */
+export const BACK = 16
+/** 引いた紙をもどした指が、そのまま逆の向きへはらった、とみなす速さ（px/ms） */
+const FAST = 0.5
 /** これだけ動かずに置いてある指は、支えているだけ */
 const REST = 700
 /** これだけもどしたら、やめるつもり */
@@ -107,6 +116,8 @@ const RETURN = 12
 const SHAKE = 10
 const LONG = 460
 const PRESS = 120
+/** 選んである文字の、つまみのまわり（つまみのまん中は、字のはしから 10px ほど外） */
+const KNOB = 30
 /** Safari の、画面のはしからの「戻る」の動きと取りあいになる幅 */
 const RIM = 22
 
@@ -121,6 +132,8 @@ export class Fingers {
   private touches = new Set<number>()
   /** いま画面にふれている指の数（touch の知らせ） */
   private fingers = 0
+  /** ふれている指（本の外の指も）の、いるところと、そこに落ちついたとき */
+  private places = new Map<number, { x: number; y: number; at: number }>()
   /** さわったところの要素にも、じかに聞いているとき、それをやめるもの */
   private unhear: (() => void) | null = null
   /** もう受けとった touch の知らせ（要素と本の、両方に来る） */
@@ -155,10 +168,14 @@ export class Fingers {
     const click = (event: MouseEvent) => this.click(event)
     const key = (event: KeyboardEvent) => this.key(event)
     const zoom = () => root.classList.toggle('is-zoomed', this.zoomed)
+    // 指がふれたこと・押したことだけは、本の外（下のメニューなど）でも聞く
+    window.addEventListener('touchstart', this.land, { capture: true, passive: true })
+    window.addEventListener('pointerdown', this.land, true)
     window.addEventListener('click', click, true)
     window.addEventListener('keydown', key)
     window.addEventListener('resize', zoom)
     window.visualViewport?.addEventListener('resize', zoom)
+    this.stops.push(() => window.removeEventListener('touchstart', this.land, true), () => window.removeEventListener('pointerdown', this.land, true))
     this.stops.push(() => window.removeEventListener('click', click, true), () => window.removeEventListener('keydown', key), () => window.removeEventListener('resize', zoom), () => window.visualViewport?.removeEventListener('resize', zoom))
   }
 
@@ -266,19 +283,51 @@ export class Fingers {
   private onMark({ clientX: x, clientY: y }: Spot): boolean {
     return [...this.marked?.getClientRects() ?? []].some((box) => x > box.left - 4 && x < box.right + 4 && y > box.top - 4 && y < box.bottom + 4)
   }
+  /** 選んである文字の、つまみ（はじめの字の上と、おわりの字の下に出る）の近くか */
+  private onKnob({ clientX: x, clientY: y }: Spot): boolean {
+    const boxes = this.marked?.getClientRects()
+    if (!boxes?.length) return false
+    const head = boxes[0]
+    const tail = boxes[boxes.length - 1]
+    return Math.hypot(x - head.left, y - head.top + 10) < KNOB || Math.hypot(x - tail.right, y - tail.bottom - 10) < KNOB
+  }
   /** 選んである文字の印を消す。紙が動きだすときも（印のついたページが、かくれてしまうので） */
   unmark() { if (this.marked) document.getSelection()?.removeAllRanges() }
 
   // ---------- 指（touch の知らせ） ----------
 
+  /** どこかを、新しく押した。前の指の click は、もう来ない */
+  private land = (event: TouchEvent | PointerEvent) => {
+    this.swallow = null
+    if (!('touches' in event)) return
+    const fresh = Array.from(event.changedTouches, (touch) => touch.identifier)
+    const { places } = this
+    this.places = new Map()
+    for (const { identifier, clientX: x, clientY: y } of Array.from(event.touches)) {
+      // 支えている指は、少しずつずれていくので、ところは、いつも見なおす。本が開くまえからふれていた、知らない指は、ずっと置いてあった指
+      this.places.set(identifier, { x, y, at: fresh.includes(identifier) ? event.timeStamp : places.get(identifier)?.at ?? 0 })
+    }
+  }
+
+  /** mine のほかにも、動いている指があるか（拡大の動き）。動かずに置いてあるだけの指（本を支えている親指など）は、数えない */
+  private crowded(event: TouchEvent, mine: number): boolean {
+    let moving = false
+    for (const { identifier, clientX: x, clientY: y } of Array.from(event.touches)) {
+      const place = this.places.get(identifier)
+      if (!place) continue
+      if (Math.hypot(x - place.x, y - place.y) > SHAKE) Object.assign(place, { x, y, at: event.timeStamp })
+      if (identifier !== mine && event.timeStamp - place.at <= REST) moving = true
+    }
+    return moving
+  }
+
   private touchDown = (event: TouchEvent) => {
     this.fingers = event.touches.length
     const touch = event.changedTouches[0]
     if (!touch) return
-    // 二本目の指：拡大の動き。持っている紙はもどして、指がぜんぶ離れるまで何もしない。ずっと置いてあるだけの指（本を支えている親指など）は、数えない
-    if (this.fingers > 1 && !(this.press?.state === 'wait' && !this.press.moved && event.timeStamp - this.press.at > REST)) { this.give(); return }
+    // 二本目の指：拡大の動き。持っている紙はもどして、指がぜんぶ離れるまで何もしない
+    if (this.crowded(event, touch.identifier)) { this.give(); return }
     // はじめの指。前の指の「はなした」が届いていなくても、ここでやりなおす（めくれないままにならないように）
-    this.swallow = null
     if (this.press) { this.give(); this.press = null }
     this.unhear?.()
     if (!this.hooks.active()) return
@@ -309,8 +358,8 @@ export class Fingers {
     const touch = this.touchOf(event)
     const { press } = this
     if (!touch || !press) return
-    // 本の外にふれた二本目の指
-    if (event.touches.length > press.fingers) this.give()
+    // 本の外に、二本目の指がふれた。置いてあるだけだった指も、動きだした
+    if (this.crowded(event, press.id)) this.give()
     this.slide(press, touch, event.timeStamp)
     if (press.ours && event.cancelable) event.preventDefault()
   }
@@ -339,7 +388,6 @@ export class Fingers {
     const mouse = event.pointerType === 'mouse'
     // 指は、touch の知らせで、もう受けとっている
     if (!mouse && this.fingers) return
-    this.swallow = null
     if (event.isPrimary) {
       // はじめの指。前の指の「はなした」が届いていなくても、ここでやりなおす（めくれないままにならないように）
       this.touches.clear()
@@ -397,13 +445,14 @@ export class Fingers {
     const control = this.control(target, mouse)
     const button = control instanceof HTMLElement ? control : null
     let chosen = this.chosen()
-    // 選びかたを変えるところ（Shift を押して広げる。印にふれて、写すための窓を出す）は、ブラウザーにまかせる
-    const picking = mouse ? extend : chosen && this.onMark(spot)
+    // 選びかたを変えるところ（Shift を押して広げる。つまみを引いて広げる。印にふれて、写すための窓を出す）は、ブラウザーにまかせる
+    const knob = !mouse && chosen && this.onKnob(spot)
+    const picking = mouse ? extend : knob || (chosen && this.onMark(spot))
     if (chosen && !picking && !control && this.hooks.turns(this.point(spot, mouse))) { this.unmark(); chosen = false }
     const press: Press = {
-      ...who, x: spot.clientX, y: spot.clientY, state: 'wait', moved: 0, strayed: false, held: false, caught: false, ours: false, peak: 0, control: control !== null || picking, button,
+      ...who, x: spot.clientX, y: spot.clientY, state: 'wait', moved: 0, strayed: false, held: false, again: false, from: spot.clientX, caught: false, ours: false, peak: 0, control: control !== null || picking, button,
       hidden: button && on instanceof Node && !button.contains(on) ? button : null,
-      fingers: Math.max(1, this.fingers), free: free && !this.stuck(target), chosen, picking, trail: [{ x: spot.clientX, at: who.at }],
+      free: free && !knob && !this.stuck(target), chosen, picking, trail: [{ x: spot.clientX, at: who.at }],
     }
     this.press = press
     this.hooks.press()
@@ -458,14 +507,19 @@ export class Fingers {
     const { clientX: x, clientY: y } = spot
     press.trail.push({ x, at })
     while (press.trail.length > 2 && at - press.trail[0].at > 90) press.trail.shift()
+    press.peak = Math.max(press.peak, Math.abs(x - press.x))
+    if (press.state === 'drag') {
+      if (this.hooks.drag(this.point(spot, press.mouse))) return
+      // 逆の向きへ引きはじめた：紙がもどったところから、つかみなおす（動きの知らせがまばらでも、そこから先を落とさない）
+      press.state = 'wait'
+      press.again = true
+      press.x = press.from + Math.sign(x - press.from) * BACK
+      press.y = y
+      press.at = at
+      press.moved = press.peak = 0
+    }
     const dx = x - press.x
     const dy = y - press.y
-    press.peak = Math.max(press.peak, Math.abs(dx))
-    if (press.state === 'drag') {
-      // 逆の向きへ引きはじめた：ここから、つかみなおす
-      if (!this.hooks.drag(this.point(spot, press.mouse))) { press.state = 'wait'; press.x = x; press.y = y; press.at = at; press.moved = 0; press.peak = 0 }
-      return
-    }
     if (!press.moved && Math.hypot(dx, dy) >= OWN) press.moved = at
     if (press.finger && press.moved && !press.ours && !press.picking && !this.foreign(press)) press.ours = true
     if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
@@ -479,6 +533,7 @@ export class Fingers {
     const start = press.strayed ? { clientX: x - Math.sign(dx) * START, clientY: y } : { clientX: press.x, clientY: press.y }
     // いま持てる紙がない（ぱらぱらめくっている、など）なら、次の動きで、もう一度。持てないまま、はなしたら、そこでめくる（end）
     if (!this.hooks.grab(this.point(start, press.mouse), dx < 0 ? 1 : -1)) { if (press.mouse) this.give(); return }
+    press.from = start.clientX
     this.begin(press)
     this.hooks.drag(this.point(spot, press.mouse))
   }
@@ -497,7 +552,9 @@ export class Fingers {
     if (press.mouse || far < SWIPE || press.peak - far > RETURN) return 0
     const { from, to, spread } = this.hooks.edge()
     const enough = Math.min(ENOUGH, ((to - from) / (spread ? 2 : 1)) * ENOUGH_OF)
-    if (far < enough && at - press.moved > QUICK && this.speedOf(press, at) * dx <= 0) return 0
+    const speed = this.speedOf(press, at) * Math.sign(dx)
+    // もどした紙の向こうへ行ったときは、速くはらったときだけ（少し行きすぎただけのことがあるので）
+    if (far < enough && (press.again ? speed < FAST : at - press.moved > QUICK && speed <= 0)) return 0
     return dx > 0 ? 1 : -1
   }
 
@@ -514,18 +571,25 @@ export class Fingers {
     const { clientX: x, clientY: y } = spot
     const way = this.flickOf(press, spot)
     if (way) { this.eat(x, y); this.hooks.flick(way); return }
-    let far = press.strayed || Math.hypot(x - press.x, y - press.y) > SHAKE
+    let far = press.strayed || press.again || Math.hypot(x - press.x, y - press.y) > SHAKE
     if (press.state === 'drag') {
       // 押しただけのつもりで、指が少しすべった：紙は持たなかったことにして、押したほうをきく
       const slip = !press.mouse && !press.caught && !far && press.peak <= SHAKE && at - press.at < LONG
-      if (!slip) { this.eat(x, y); this.hooks.drop(this.speedOf(press, at), this.swipeOf(press, x, at)); return }
+      if (!slip) {
+        this.eat(x, y)
+        const swipe = this.swipeOf(press, x, at)
+        // もどした紙の向こうへ、少し行きすぎただけなら、はじめのまま
+        if (press.again && !press.mouse && !swipe) this.hooks.cancel()
+        else this.hooks.drop(this.speedOf(press, at), swipe)
+        return
+      }
       this.hooks.cancel()
       press.held = false
       far = false
     }
     // 指で引いたあとにも、click が来ることがある（画面が動かないので、iPhone では、少し引いただけなら、押したことになる）
     if (press.held || (far && !press.mouse)) this.eat(x, y)
-    if (press.state === 'off' || far) return
+    if (press.state === 'off' || far || press.held) return
     // ブラウザーの動きを止めたあとは、click も来ないので、かわりに押す
     const button = press.hidden ?? (press.ours && !press.picking ? press.button : null)
     if (button) { this.eat(x, y); button.click(); return }
@@ -555,7 +619,7 @@ export class Fingers {
     if (press.held) this.eat(x, press.y, 1e4)
     if (press.state === 'off') return
     const dx = x - press.x
-    const way = this.swipeOf(press, x, at) || (!press.mouse && Math.abs(dx) >= START && speed * dx > 0 ? (dx > 0 ? 1 : -1) : 0)
+    const way = this.swipeOf(press, x, at) || (!press.mouse && !press.again && Math.abs(dx) >= START && speed * dx > 0 ? (dx > 0 ? 1 : -1) : 0)
     if (press.state === 'drag') { if (way) this.hooks.drop(speed, way); else this.hooks.cancel() }
     else if (way && !press.strayed && !this.foreign(press)) this.hooks.flick(way > 0 ? -1 : 1)
   }

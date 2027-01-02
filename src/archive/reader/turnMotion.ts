@@ -63,6 +63,8 @@ export type Grip = {
   gain: number
   /** 紙の点が指の下に追いつくまでの、指の動き。ページのまん中を持っても、紙がいきなり裏がえらないように */
   soft: number
+  /** 寝ている紙（本のはじめ・おわりで、たわむだけの紙も）を持った。小口のほうから起こす。でなければ、はじめから指についてくる（飛んでいるところを押さえた紙と、裏がえって寝ている紙） */
+  lying: boolean
   /** 本のはじめ・おわりで、紙がたわむだけの長さ（0 = 自由にめくれる） */
   limit: number
   /** 角を先に行かせるために、紙の点が指からそれてよい長さ */
@@ -145,7 +147,7 @@ export function heldBend(paper: Paper, grip: Grip, dt: number): Bend {
     bend = bendFor({ W, H, L, gx: grip.gx, gy: grip.gy, x: px, phi: grip.tilt, yc: grip.gy })
   }
   const exact = { ...bend }
-  if (travel < grip.soft) {
+  if (grip.lying && travel < grip.soft) {
     // はじめは、ふちを持って引いたときのように、小口のほうから起きあがる
     const early = foldFor(L, W, W - 2.1 * Math.max(0, travel))
     exact.T = mix(early, exact.T, smooth(travel / grip.soft))
@@ -155,7 +157,7 @@ export function heldBend(paper: Paper, grip: Grip, dt: number): Bend {
   return exact
 }
 
-export type GripAt = { x: number; y: number; mouse: boolean; limit?: number }
+export type GripAt = { x: number; y: number; mouse: boolean; limit?: number; lying: boolean }
 
 /** 平らに寝ている紙・宙にある紙の、紙の点 at を持つ。point がなければ（紙の外から引くとき）、小口を遠くから動かす */
 export function takeHold(paper: Paper, bend: Bend, finger: GripAt, point: { x: number; y: number } | null): Grip {
@@ -171,7 +173,7 @@ export function takeHold(paper: Paper, bend: Bend, finger: GripAt, point: { x: n
   const grip: Grip = {
     kind: 'hold', gx, gy, x: finger.x, y: finger.y, sx: finger.x, sy: finger.y,
     offset: point ? 0 : seen - finger.x, gain: point || finger.limit ? 1 : 1.6,
-    soft: flat && point && !finger.limit ? clamp(W * 0.9 - gx, 0, W * 0.38) : 0,
+    soft: flat && point && !finger.limit ? clamp(W * 0.9 - gx, 0, W * 0.38) : 0, lying: finger.lying,
     limit: finger.limit ?? 0, slack: finger.mouse ? 12 : 22, rim: 0, slip: 0, tilt: now.phi, bend: now,
   }
   // おさえられた傾きから、おさえる前の傾きにもどしておく（持った瞬間に、傾きが変わらないように）
@@ -184,7 +186,7 @@ export function takeHold(paper: Paper, bend: Bend, finger: GripAt, point: { x: n
 /** とじ目の向こうに寝ている紙を、引きだす */
 export function takeRim(paper: Paper, bend: Bend, finger: GripAt): Grip {
   const now = pivotAt(bend, clamp(finger.y, 0, paper.H))
-  const grip: Grip = { kind: 'pull', gx: paper.W, gy: now.yc, x: finger.x, y: finger.y, sx: finger.x, sy: finger.y, offset: 0, gain: 1, soft: 0, limit: finger.limit ?? 0, slack: 0, rim: rimOf(now), slip: 0, tilt: now.phi, bend: now }
+  const grip: Grip = { kind: 'pull', gx: paper.W, gy: now.yc, x: finger.x, y: finger.y, sx: finger.x, sy: finger.y, offset: 0, gain: 1, soft: 0, lying: finger.lying, limit: finger.limit ?? 0, slack: 0, rim: rimOf(now), slip: 0, tilt: now.phi, bend: now }
   grip.slip = now.T - heldBend(paper, grip, 0).T
   return grip
 }
