@@ -36,6 +36,8 @@ const RISE_SECONDS = [1, 1.6]
 /** 1 枚描くのにこれより長くかかることが 3 度あったら、立体の本はあきらめて、これだけかけて絵の本に入れかえる（ミリ秒）。ready：絵の本を、見えない濃さで先に描かせておく長さ */
 const CRAWL_MS = 250
 const LEAVE_MS = { ready: 150, fade: 300 }
+/** ひらくのに要る絵が間に合わないとき：正面に着くまでのさいごの lay ミリ秒で、絵の表紙にぴったり重なって、fade ミリ秒で絵の本に入れかわる */
+const LATE_MS = { lay: 420, fade: 120 }
 /** ひらくあいだに細かさを下げてよいのは、ここまで（さいごの紙が寝て、絵と重なるところでは変えない） */
 const EASE_UNTIL = 7.8
 
@@ -122,7 +124,8 @@ type Press = {
   since: number; hold: number; caught: boolean; flung: boolean
 }
 type Aside = { id: number; x: number; y: number; at: number; far: number; early: boolean }
-type Landing = { at: number; seconds: number; way: Way; shrink: number; lift: number; rustled: boolean }
+/** late：ひらくのに要る絵が間に合わなかった（絵の本がひらく） */
+type Landing = { at: number; seconds: number; way: Way; shrink: number; lift: number; rustled: boolean; late: boolean }
 
 export function createOpeningSolid(root: HTMLElement, story: SolidStory): OpeningSolid {
   const one = (name: string) => root.querySelector<HTMLElement>(name)
@@ -188,7 +191,7 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
   let slow = 0
   let crawl = 0
   let eased = 0
-  let parting = { at: 0, alpha: 1 }     // 絵の本に入れかえはじめる時刻と、そのときの濃さ
+  let parting = { at: 0, ms: 0, alpha: 1, cover: 0 }     // 絵の本に入れかえはじめる時刻と長さ、そのときの濃さ（立体の本・絵の表紙）
 
   let rise = { at: 0, to: 0 }
   let landing: Landing | null = null
@@ -546,7 +549,7 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
         flat: flat * (1 - span(0, 0.2, p)),
       }
     }
-    landing = { at: now, seconds, way, ...(room && on ? clearing(way, room, middle.y, on.book.deep) : { shrink: 0, lift: 0 }), rustled: false }
+    landing = { at: now, seconds, way, ...(room && on ? clearing(way, room, middle.y, on.book.deep) : { shrink: 0, lift: 0 }), rustled: false, late: false }
     opensAt = now + seconds * 1000
     press = null
     aside = null
@@ -637,7 +640,7 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
     const [enough, many] = swinging ? [10, 6] : [24, 15]
     if (!swinging && !leaving() && (crawl > 2 || (eased > 1 && landed() && frames >= enough && slow > many))) {
       phase = 'leave'
-      parting = { at: now + LEAVE_MS.ready, alpha }
+      parting = { at: now + LEAVE_MS.ready, ms: LEAVE_MS.fade, alpha, cover: 0 }
       refuseOpeningBook()
       story.shown(false)
       return
@@ -691,9 +694,15 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
       seep: gathered * e, seepAt: now / 1000, ajar: 1.2 * gathered * e,
     }
   }
-  const landPose = (now: number, { at, seconds, way, shrink, lift }: Landing, deep: number, space: Room, gathered: number): SolidPose => {
+  const landPose = (now: number, { at, seconds, way, shrink, lift, late }: Landing, deep: number, space: Room, gathered: number): SolidPose => {
     const p = clamp((now - at) / 1000 / seconds, 0, 1)
-    const { turn, tilt, flat, ...from } = way(p)
+    const from = way(p)
+    const lay = late ? easeInOut(1 - span(0, LATE_MS.lay, opensAt - now)) : 0
+    const [turn, tilt] = [from.turn * (1 - lay), from.tilt * (1 - lay)]
+    // 厚みが消えるのは、正面までさいごの 45 度だけ（背や小口が見えているうちに、ぺしゃんこにしない）
+    const flat = Math.max(from.flat, lay * easeInOut(1 - span(0, 45, Math.abs(turn))))
+    // 立体の本がふたをしているうちに、絵の表紙と、その影や光も出しておく
+    if (late) showCover(Math.max(0.002, easeInOut(span(0.7, 1, lay))))
     const settle = easeInOut(span(0.12, 1, p))
     const scale = from.scale * (1 - shrink * dodge(p))
     return {
@@ -710,7 +719,8 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
     const left = 1 - span(over, over + (printed ? HAND_OVER.seconds : HAND_OVER.blank), t)
     if (left <= 0) { finish(); return }
     show(left)
-    if (opened) return
+    // 表紙のきらめきは、もう出さない（show は、本の濃さを、きらめきにも書く）
+    if (opened) { stars.box.style.opacity = '0'; return }
     // 重なりおえたら、下の絵の本があらわれる（影も、絵の本の影にかわる）。立体の本は、もう描きなおさない
     opened = t >= OPENED_AT
     const open = openingSwing(t, above)
@@ -757,22 +767,23 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
     }
     if (!on) return
     if (phase === 'leave') {
-      const p = span(0, LEAVE_MS.fade, now - parting.at)
+      const p = span(0, parting.ms, now - parting.at)
       show(parting.alpha * (1 - p))
-      showCover(Math.max(0.002, p))
+      showCover(Math.max(0.002, parting.cover, p))
       if (p >= 1) finish()
       return
     }
     if (stale) measure()
     if (!room) return
-    if (!on.opens) {
+    if (!on.opens && !landing?.late) {
       // ひらくのに要る絵を足すのは、だれも本を回していないあいだに。さいごのテロップからは、もう待たない
       const resting = phase === 'live' && landed() && ((mode === 'rest' && !press) || line >= LAST)
-      paceOpeningBook(resting || phase === 'land' ? 'gentle' : 'still')
-      // 間に合わなかった：絵の本がひらく
-      if (phase === 'land' && t > GATE_AT) { stayFlat(); return }
+      const late = !!landing && now > opensAt - LATE_MS.lay
+      paceOpeningBook((resting || phase === 'land') && !late ? 'gentle' : 'still')
+      // 間に合わなかった：絵の本を用意して、着くまでに、その表紙に重なる姿になる
+      if (landing && late) { landing.late = true; story.shown(false) }
     }
-    if (phase === 'land' && t > GATE_AT) {
+    if (phase === 'land' && !landing?.late && t > GATE_AT) {
       phase = 'swing'
       letGo()
     }
@@ -786,9 +797,9 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
       maybeStroke(now, scene)
       if (!settled && tb >= FALL_TO - 0.68) { settled = true; if (fell < FALL_TO - 0.68) story.rustle('settle') }
       if (on.opens && tb >= FALL_TO + FALL_REST) ask()
-      // 刷るのは、息をしているだけの本が、ひと息の向きをかえる（止まって見える）ところで
-      const resting = scene.waiting && calm === 1 && answers.size === 0 && !stroke && !aside && Math.abs(Math.sin(breath(now) / 2)) > 0.97
-      if (resting) print()
+      // 刷るのは、描けたらすぐ、息をしているだけのところで（とてもゆっくりなので、少し止まっても見えない）。次々にタップする人でも、ひらくまえに済むように
+      const quiet = calm === 1 && !stroke && !aside && now - lineAt > 500 && [...answers.values()].every((at) => now < at)
+      if (quiet) print()
     } else if (phase === 'rise') shown = risePose(now, gathered)
     else if (landing) {
       if (!landing.rustled && now - landing.at >= landing.seconds * 1000 - 280) { landing.rustled = true; story.rustle('lay') }
@@ -810,6 +821,12 @@ export function createOpeningSolid(root: HTMLElement, story: SolidStory): Openin
     on.book.draw(shown)
     stars.write(now, shown, origin, room.unit, on.book.deep, answer(now, 'glint'))
     watchSpeed(now, gap, t)
+    // ぴったり重なった：絵の本がひらきはじめるまえに、入れかわる
+    if (landing?.late && t > GATE_AT) {
+      phase = 'leave'
+      parting = { at: now, ms: LATE_MS.fade, alpha: 1, cover: 1 }
+      letGo()
+    }
   }
 
   // まっ暗なあいだにできあがったら、すぐに置いて、本当の大きさで 1 枚描いておく（はじめに見える 1 枚が、引っかからないように）

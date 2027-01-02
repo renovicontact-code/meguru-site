@@ -5,6 +5,11 @@
 export type HeldPicture = {
   /** 手もとの絵の URL。<img>・CSS の背景・立体の本の、どこでも使える */
   url: string
+  /**
+   * 同じ絵を、型抜き（mask）にも使うときの、もう一つの URL。Safari は、型抜きの絵だけ、ほかの絵と別の読みかたをする。
+   * 一つの URL を背景と型抜きの両方に使うと、手もとの控えが入れかわりつづけ、見た目を計算しなおすたびに読みなおして、そのあいだ、型抜きした紙が丸ごと消える
+   */
+  cut: string
   /** 読みおわって、描ける形になっている絵 */
   image: HTMLImageElement
 }
@@ -82,7 +87,7 @@ export function holdPicture(src: string, priority: 'high' | 'low' | 'auto' = 'au
       }
     }
     ready.set(src, url)
-    return { url, image }
+    return { url, cut: URL.createObjectURL(blob), image }
   })
   held.set(src, picture)
   picture.catch(() => { held.delete(src) })

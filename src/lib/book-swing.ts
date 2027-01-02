@@ -4,7 +4,8 @@ import { HALF_TALL, clamp, easeInOut, project, span } from '@/lib/book-spin'
 // 立体の学びの書が、ひらく・とじる動きの数字（描くのは src/archive/book3d）。画面も時計も持たない、計算だけ。
 //   ひらく（openingSwing）：封がとける 5.85 → 表紙がふっと浮く 6.0 → 左へひらいて 7.45 に着く → 紙が 6 枚めくれて、8.56 に、ひらいた本の絵とぴったり重なる
 //   とじる（closingSwing）：3.0 まで、ひらいた本の絵のまま → 左の半分が、ひとかたまりで起き上がる → 4.4 に、ぱたんと着く → 4.8 には静かに休んでいる
-// 時刻は、音（src/lib/sound.ts）と、絵の本の動き（src/components/OpeningStorybook.tsx）に合わせてある。
+// 時刻は、音と、絵の本の動きにも合わせてある。ひらく音は tools/opening-audio/sfx.py が作り、物語では src/lib/opening-audio.ts（OPENING_EFFECTS の open）、
+// 学びのページでは src/archive/lib/sound.ts（BOOK_OPEN_SPRITES）が鳴らす。絵の本（src/components/OpeningStorybook.tsx）は、ここの AJAR・SWUNG・SHEETS・OPENED_AT を、そのまま使う。
 
 export type Swing = {
   spread: SpreadPose
@@ -42,11 +43,12 @@ function track(keys: Keys): (t: number) => number {
 
 /* ---------- ひらく ---------- */
 
-const AJAR = { at: 6, angle: 10 }
-const SWUNG = [6.38, 7.45] as const
+/** 表紙がふっと浮く時刻と角度・左へひらきはじめて、着く時刻 */
+export const AJAR = { at: 6, angle: 10 }
+export const SWUNG = [6.38, 7.45] as const
 const CALM = 7.82
 /** めくれる紙：めくれはじめる時刻と、かかる秒 */
-const SHEETS = [[7.15, 0.62], [7.33, 0.55], [7.48, 0.5], [7.6, 0.5], [7.72, 0.55], [7.86, 0.7]] as const
+export const SHEETS = [[7.15, 0.62], [7.33, 0.55], [7.48, 0.5], [7.6, 0.5], [7.72, 0.55], [7.86, 0.7]] as const
 /** 絵とぴったり重なって、止まる時刻 */
 export const OPENED_AT = 8.56
 
@@ -76,6 +78,8 @@ const OPENING = {
   scale: track([[5.85, 1], [6.25, 1.012], [7.1, 0.95], [8.2, 1]]),
   settle: track([[7.1, 0], [7.5, 0.14], [8, 0.62], [OPENED_AT, 1]]),
   left: track([[7.77, 0], [8.1, 0.5], [OPENED_AT, 1]]),
+  // 角の金具が、ページの角にかぶさる：めくる紙のなくなった右から。左は、さいごの紙が寝にきたところへ
+  clasps: [track([[7.77, 0], [7.87, 0.18], [8.13, 0.87], [8.21, 1]]), track([[8.2, 0], [8.28, 0.17], [8.47, 0.82], [8.55, 1]])],
   light: track([[5.8, 0.45], [6.15, 1], [6.8, 0.9], [7.6, 0.25], [8.4, 0]]),
   wake: track([[6.45, 0], [6.76, 1], [7.02, 0.5], [7.4, 0]]),      // 表紙を追って浮いた紙が、そのまま 1 枚めにめくれる
 }
@@ -94,7 +98,7 @@ export function openingSwing(t: number, above = ABOVE): Swing {
   return {
     spread: {
       cover: coverAt(t), left: OPENING.left(t), leaves: SHEETS.map(([from, long]) => sheetAt(t, from, long)), wake: OPENING.wake(t),
-      settle: OPENING.settle(t), light: OPENING.light(t), lens: OPENING.lens(t) + OPENING_LOW.lens(t) * tight,
+      settle: OPENING.settle(t), clasp: [OPENING.clasps[0](t), OPENING.clasps[1](t)], light: OPENING.light(t), lens: OPENING.lens(t) + OPENING_LOW.lens(t) * tight,
     },
     turn: OPENING.turn(t), tilt: OPENING.tilt(t) + OPENING_LOW.tilt(t) * tight, lean: 0,
     x: OPENING.x(t), y: OPENING_LOW.y(t) * tight, scale: OPENING.scale(t) + OPENING_LOW.scale(t) * tight,
@@ -124,13 +128,14 @@ const CLOSE = {
   scale: track([[3, 1], [3.6, 0.95], [4.4, 1], [4.8, 1]]),
   aside: track([[3, 0], [3.6, 1], [4.05, 1], [4.4, 0]]),
   settle: track([[3, 1], [3.35, 0.62], [3.8, 0]]),
+  clasp: track([[3.02, 1], [3.11, 0.88], [3.4, 0.2], [3.52, 0]]),
 }
 
 /** 「はじめる」を押してから s 秒の、とじていく本。above は、ひらくときと同じ */
 export function closingSwing(s: number, above = ABOVE): Swing {
   const tight = tightness(above) * CLOSE.aside(s)
   return {
-    spread: { cover: closingCover(s), left: 1, leaves: [], settle: CLOSE.settle(s), light: 0, lens: CLOSE.lens(s) },
+    spread: { cover: closingCover(s), left: 1, leaves: [], settle: CLOSE.settle(s), clasp: [CLOSE.clasp(s), CLOSE.clasp(s)], light: 0, lens: CLOSE.lens(s) },
     turn: CLOSE.turn(s), tilt: CLOSE.tilt(s) - 1.5 * tight, lean: 0, x: CLOSE.x(s),
     y: 0.035 * tight + 0.006 * easeInOut(span(4.3, 4.4, s)) * (1 - easeInOut(span(4.4, 4.75, s))), scale: CLOSE.scale(s) - 0.03 * tight,
   }

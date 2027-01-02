@@ -68,34 +68,54 @@ function trim(pen: Pen, dir: -1 | 1, foot: number) {
   board(pen, dir, foot)
   pen.fill('evenodd')
 }
-/** 本の絵を写して、角の金具の下を、すぐとなりの紙と革を折りかえした絵でうめる。blank：白い紙の本の絵。刷られた絵のときは、ページの角を、そこから写す */
+/** 角の金具の下になる、ページの束と革：すぐとなりを折りかえして続けた絵（絵の、そのすみのところだけ）。end：金具の、いちばんのど寄りのはし */
+function underCorner(from: CanvasImageSource, scale: number, dir: -1 | 1, top: boolean, end: number): HTMLCanvasElement {
+  const pen = sheet(CORNER.wide, CORNER.tall, scale)
+  const side = dir < 0 ? LEFT : RIGHT
+  pen.translate(dir < 0 ? 0 : CORNER.wide - width, top ? 0 : CORNER.tall - height)
+  const lean = slant(side)
+  const fold = top ? 222 : 893
+  pen.save()
+  pen.transform(1, 0, -2 * lean, -1, 2 * lean * fold, 2 * fold)
+  pen.drawImage(from, 0, 0, width, height)
+  pen.restore()
+  if (top) return pen.canvas
+  // 束の地の小口は、横に折りかえす（かどの高さに合わせて、少しかたむける）
+  const X = end - 2 * dir
+  const line = side.tail.map(([x, y]) => [y, x * dir] as const)
+  const level = (x: number) => lineAt(line, x * dir)
+  const [corner, foot] = [side.tail[side.tail.length - 1], side.foot[side.foot.length - 1]]
+  const rise = (corner[1] - level(2 * X - corner[0])) / (corner[0] - X)
+  within(pen, () => along(pen, [[X, level(X)], ...side.tail.filter(([x]) => (x - X) * dir > 0), foot, [foot[0], height], [X, height]]), () => {
+    pen.transform(-1, -rise, 0, 1, 2 * X, rise * X)
+    pen.drawImage(from, 0, 0, width, height)
+  })
+  return pen.canvas
+}
+/** 本の絵を写して、角の金具の下をうめる。blank：白い紙の本の絵（刷られた絵のときは、そこから写す） */
 function withoutCorners(from: CanvasImageSource, scale: number, blank?: CanvasImageSource): Pen {
   const pen = sheet(width, height, scale)
   pen.drawImage(from, 0, 0, width, height)
   for (const { dir, top, inner, outer, beyond } of CORNERS) {
     const region = (outside: Points) => () => { along(pen, inner, dir, top ? -1 : 1); along(pen, [...outside].reverse(), 0, 0, true) }
     within(pen, region(outer), () => within(pen, () => board(pen, dir, BORDER.bottom), () => {
-      const lean = slant(dir < 0 ? LEFT : RIGHT)
-      const fold = top ? 222 : 893
-      pen.save()
-      pen.transform(1, 0, -2 * lean, -1, 2 * lean * fold, 2 * fold)
-      pen.drawImage(from, 0, 0, width, height)
-      pen.restore()
+      const end = dir * Math.min(...inner.map(([x]) => x * dir))
       if (blank) pen.drawImage(blank, 0, 0, width, height)
+      else pen.drawImage(underCorner(from, scale, dir, top, end), dir < 0 ? 0 : width - CORNER.wide, top ? 0 : height - CORNER.tall, CORNER.wide, CORNER.tall)
     }))
     within(pen, region(beyond), () => trim(pen, dir, BORDER.bottom))
   }
   return pen
 }
 
-/** 角の金具だけを、四すみに寄せた絵 */
-function cornerSheet(from: CanvasImageSource, scale: number): Pen {
+/** 角の金具だけを、四すみに寄せた絵。from がないときは、金具の形の型（紙に落ちたかげは、入れない） */
+function cornerSheet(from: CanvasImageSource | null, scale: number): Pen {
   const pen = sheet(CORNER.wide * 2, CORNER.tall * 2, scale)
-  for (const { dir, top, inner, outer } of CORNERS) within(pen, () => {
+  for (const { dir, top, line, inner, outer } of CORNERS) within(pen, () => {
     pen.translate(dir < 0 ? 0 : CORNER.wide * 2 - width, top ? 0 : CORNER.tall * 2 - height)
-    along(pen, inner)
+    along(pen, from ? inner : line)
     along(pen, [...outer].reverse(), 0, 0, true)
-  }, () => pen.drawImage(from, 0, 0, width, height))
+  }, () => (from ? pen.drawImage(from, 0, 0, width, height) : pen.fillRect(0, 0, width, height)))
   return pen
 }
 
@@ -156,7 +176,7 @@ function bareBoard(open: Art, inside: Art, worn: boolean): Pen {
 
 /** ページに貼る絵と、角の金具（金具のきわの、細い紙のふちも付いている） */
 export type PageArt = { whole: Texture; corners: Texture }
-export type OpenArt = PageArt & { bare: Texture; blank: HTMLCanvasElement }
+export type OpenArt = PageArt & { shape: Texture; bare: Texture; blank: HTMLCanvasElement }
 
 /** 絵や文字の刷られた見開き（ひらいた本の絵ごと）を、立体に貼る絵にする */
 export const printed = (spread: CanvasImageSource, blank: HTMLCanvasElement): PageArt => ({ whole: pasted(withoutCorners(spread, 1, blank)), corners: pasted(cornerSheet(spread, 1)) })
@@ -172,5 +192,5 @@ export async function openArt(sources: { open: Source; inside: Source }, worn: b
   const blank = sheet(width, height, BLANK)
   blank.drawImage(whole.canvas, 0, 0, width, height)
   for (const art of [open, inside]) if ('close' in art) art.close()
-  return { whole: pasted(whole), corners: pasted(corners), bare: pasted(bare), blank: blank.canvas }
+  return { whole: pasted(whole), corners: pasted(corners), shape: pasted(cornerSheet(null, 0.5)), bare: pasted(bare), blank: blank.canvas }
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, RefObject } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { loadSolidBook } from 'virtual:solid-book'
 import { siteUrl } from '@/lib/site-root'
 import { echoPrintings, printedDate } from '@/lib/echo-printings'
@@ -82,6 +82,10 @@ const midway = (a: SolidFrame, b: SolidFrame, k: number): SolidFrame => {
 }
 /** 置き場所 a での姿勢を、見えかたを変えずに、置き場所 b での姿勢に言いかえる */
 const restated = <T extends { x: number; y: number; scale: number }>(pose: T, a: SolidFrame, b: SolidFrame): T => ({ ...pose, x: pose.x + a.x - b.x, y: pose.y + a.y - b.y, scale: (pose.scale * a.width) / b.width })
+/** 正面に着いて、ひらきはじめるところ（手に取っているときの場所から）。開く演出の箱が測れなければ、そのまま */
+const landingSpot = (stand: Stand | null, { x, y, width, lead }: Size) => (stand
+  ? { x: stand.frame.x + START.x * stand.wide - x, y: stand.frame.y + START.y * stand.wide - y - lead, scale: (START.scale * stand.frame.width) / width }
+  : { x: 0, y: 0, scale: 1 })
 /** 2 本の指の、あいだの長さと、まん中 */
 const spread = ([a, b]: Finger[]) => ({ gap: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 
@@ -367,13 +371,12 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       // 描くところを失ったら、面を組み立てた本に代える（ほこりは、どこまでぬぐったかわからなくなるので、積もっていない本に）
       onLost: () => {
         solidRef.current = null
-        layOn(null)
         cleanRef.current = true
-        canvas.remove()
-        setLook('paper')
-        flatRef.current()
         // 正面へ向きなおっているとちゅうなら、行き先を、平らな表紙の絵にかえる
         if (stageRef.current === 'landing' && tweenRef.current) Object.assign(tweenRef.current.to, FLAT, { turn: nearest(0) })
+        // 代わりの本を、すぐに画面に出してから片づける（1 コマでも、本が消えないように）
+        flushSync(() => { layOn(null); setLook('paper'); flatRef.current() })
+        canvas.remove()
         lose(false)
       },
     })).then((book) => {
@@ -549,6 +552,14 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     const { lead } = size
     const table: SolidFrame = { ...size, y: size.y + lead, roomWidth: root.clientWidth, roomHeight: root.clientHeight + lead }
     if (stageRef.current !== 'opening') solidBook?.resize(table)
+    // 正面へ向きなおっているあいだ（着いて、ひらくのを待っているあいだも）に画面の大きさが変わったら、着くところを測りなおす
+    const moved = stageRef.current === 'landing' ? measureStand() : null
+    if (moved) {
+      const spot = landingSpot(moved, size)
+      homeRef.current = Math.max(1, spot.scale)
+      if (standRef.current) standRef.current = moved
+      Object.assign(tweenRef.current?.to ?? poseRef.current, spot)
+    }
     if (arrival === 'echo') {
       // 相棒を見せているあいだに、見えないところで一度描いておく（あらわれる瞬間に引っかからないように）
       solidBook?.draw({ ...IDLE, ...BORN, glow: 1 })
@@ -568,6 +579,8 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       swayRef.current = true
     }
     introRef.current = true
+    // 面を組み立てた本は、次のコマを待たずに、いまの向きにしておく（描くところを失った立体の本に代わって出るとき、1 コマだけ正面を向かないように）
+    if (!solidBook) write(poseRef.current, 0, 0)
     let frame = 0
     let last = performance.now()
     let swayFrom = 0
@@ -696,7 +709,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     }
     frame = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(frame)
-  }, [size, ready, look, reduced, arrival, echoShown, hand, thickness, sweep])
+  }, [size, ready, look, reduced, arrival, echoShown, hand, thickness, sweep, measureStand])
 
   // 正面に着いた本を、開く演出の時計で描いていくもの（LearningBookOpening へ渡す）
   const opening = useCallback((book: SolidBook, landed: Stand): SolidOpening => {
@@ -736,9 +749,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     sound('take')
     const now = sizeRef.current
     const stand = measureStand()
-    const target = stand
-      ? { x: stand.frame.x + START.x * stand.wide - now.x, y: stand.frame.y + START.y * stand.wide - now.y - now.lead, scale: (START.scale * stand.frame.width) / now.width }
-      : { x: 0, y: 0, scale: 1 }
+    const target = landingSpot(stand, now)
     homeRef.current = Math.max(1, target.scale)
     const turn = nearest(0)
     const far = Math.abs(turn - poseRef.current.turn)
@@ -755,7 +766,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     standRef.current = stand
     if (!blown) dustRef.current?.puff(0.4, false)
     const ready = async () => {
-      if (await unfold && solidRef.current === book) return opening(book, stand)
+      if (await unfold && solidRef.current === book) return opening(book, standRef.current ?? stand)
       return new Promise<null>((done) => { moveTo({ ...FLAT, turn: nearest(0) }, poseRef.current.flat < 1 ? 260 : 0, easeInOut, () => done(null)) })
     }
     moveTo({ turn: nearest(START.turn), tilt: START.tilt, seep: START.spread.light, ...target }, ms, easeInOut, () => onLanded(ready), wait)

@@ -39,6 +39,7 @@
                   （glow と glow-reduced は、あとから足した音なので、ほかの音の頭の位置が変わらないよう、ファイルの最後に並べる）
 ■ 時刻は OpeningStorybook.tsx の OPEN_UNLOCK・OPEN_AJAR・OPEN_SWING・OPEN_SETTLE・RIFFLE_STARTS・RIFFLE_DURATIONS、
   coverAngle()・riffleEase・easeInOut と同じ（変えたら、ここも合わせて書きなおす）。
+  表紙とめくれる紙の時刻のもとは src/lib/book-swing.ts の AJAR・SWUNG・SHEETS（立体の本と絵の本が、どちらもそれを使う）。
 """
 import os
 import subprocess
@@ -57,7 +58,7 @@ from render import IR_ROOM, OUT, SR, block_power, decoded, limit, oversampled_pe
 NAME = 'opening-sfx.mp3'
 BITRATE = '192k'
 
-# ---------------------------------------------------------------- 絵本の時刻（OpeningStorybook.tsx と同じ）
+# ---------------------------------------------------------------- 絵本の時刻（src/lib/book-swing.ts・OpeningStorybook.tsx と同じ）
 OPEN_UNLOCK = 5.85
 OPEN_AJAR = (6.0, 6.3)
 OPEN_SWING = (6.38, 7.45)

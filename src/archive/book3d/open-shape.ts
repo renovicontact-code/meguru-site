@@ -108,12 +108,22 @@ const METAL: { dir: -1 | 1; inner: Line; outer: Line }[] = [
     outer: [[1480, 905], [1481, 940], [1483, 980], [1484, 1010], [1482, 1040], [1474, 1064], [1462, 1084], [1446, 1098], [1424, 1107], [1390, 1108], [1340, 1108], [1297, 1108]],
   },
 ]
-/** 切りとる金具：ふちの線と、紙に落ちたかげも、金具のほうに付ける（ページの側へ 9px、絵の外へ 6px 広げる。外側の両はしは、革のふちに直角にだけ）。beyond：板の外を消すときの、もう少し外の線（革のふちの切り口は、金具の下へ 1px もぐらせる） */
+/**
+ * 切りとる金具：ふちの線と、紙に落ちたかげも、金具のほうに付ける（ページの側へ 9px・かげの長い小口では、束にそって 34px と 30px、絵の外へ 6px 広げる。外側の両はしは、革のふちに直角にだけ）。
+ * line：ページに落ちたかげを入れない、金具だけのふち・beyond：板の外を消すときの、もう少し外の線（革のふちの切り口は、金具の下へ 1px もぐらせる）
+ */
 export const CORNERS = METAL.map(({ dir, inner, outer }) => {
   const top = inner[0][1] < 600
+  const { fore, foot } = dir < 0 ? LEFT : RIGHT
+  const shade = ([x, y]: readonly [number, number]): readonly [number, number] => {
+    const onFore = (x - lineAt(fore, y)) * dir > 0 && (lineAt(foot, y) - x) * dir > 2
+    if (top && onFore) return [x, y + 34]
+    if (!top && !onFore && y > 1010 && y < 1066) return [x - 30 * dir, y]
+    return [x - 9 * dir, y + (top ? 9 : -9)]
+  }
   const ends = top ? [0, outer.length - 1] : [outer.length - 1, 0]      // 天地の革の上のはしと、小口の革の上のはし
   const wider = (out: number, under: number) => outer.map(([x, y], i) => [x + (i === ends[0] ? under : out) * dir, y + (i === ends[1] ? under : out) * (top ? -1 : 1)] as const)
-  return { dir, top, inner: inner.map(([x, y]) => [x - 9 * dir, y + (top ? 9 : -9)] as const), outer: wider(6, 0), beyond: wider(10, 1) }
+  return { dir, top, line: inner.map((point, i) => (i % (inner.length - 1) ? point : shade(point))), inner: inner.map(shade), outer: wider(6, 0), beyond: wider(10, 1) }
 })
 /** 背の革の、地の側にのぞくところ：左はし・右はし・下のはし */
 export const SPINE_TAIL = { left: 625, right: 875, bottom: 1130 }

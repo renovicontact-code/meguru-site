@@ -174,7 +174,7 @@ export function PageTurner(props: PageTurnerProps) {
     // 束の厚みは 0.5px きざみ。革の外がわの線は、画素の境い目に
     '--pt-side': `${rim.side + (thick % 1)}px`, '--pt-head': `${rim.head}px`, '--pt-foot': `${rim.foot}px`, '--pt-back': `${rim.back}px`, '--pt-one': `${rim.scale}px`,
     '--pt-out': `${out}px`, '--pt-band': `${band}px`, '--pt-nook': `${nook}px`, '--pt-hem': `${hem}px`, '--pt-tuck': `${tuck}px`, '--pt-pin': `${pin}px`,
-    ...(worn ? { '--pt-sheet-left': `url("${worn.paper.left.url}")`, '--pt-sheet-right': `url("${worn.paper.right.url}")`, '--pt-stain-left': `url("${worn.stain.left.url}")`, '--pt-stain-right': `url("${worn.stain.right.url}")`, '--pt-under-left': `url("${worn.under.left.url}")`, '--pt-under-right': `url("${worn.under.right.url}")` } : {}),
+    ...(worn ? { '--pt-sheet-left': `url("${worn.paper.left.url}")`, '--pt-sheet-right': `url("${worn.paper.right.url}")`, '--pt-shape-left': `url("${worn.paper.left.cut}")`, '--pt-shape-right': `url("${worn.paper.right.cut}")`, '--pt-stain-left': `url("${worn.stain.left.url}")`, '--pt-stain-right': `url("${worn.stain.right.url}")`, '--pt-under-left': `url("${worn.under.left.url}")`, '--pt-under-right': `url("${worn.under.right.url}")` } : {}),
     '--pt-grain': grain ? `url("${grain.url}")` : 'none', '--pt-grain-size': `${grain?.size ?? 256}px`, ...(cover ? { '--pt-cover': cover } : {}),
   } as CSSProperties
   return (

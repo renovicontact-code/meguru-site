@@ -287,7 +287,8 @@
   object-fit: cover;
 }
 
-/* 水彩でない（厚塗りの）絵は、ごく軽く色をおさえて、絵本の水彩となじませる */
+/* 水彩でない（厚塗りの）絵は、ごく軽く色をおさえて、絵本の水彩となじませる。
+   この色と、下の .opening-sheet-print の見え方は、立体の本に刷る絵でも同じにしてある（opening-solid-print.ts。変えたら、そちらも変える） */
 .opening-sheet.is-painterly .opening-art {
   filter: saturate(0.92) contrast(0.96) sepia(0.08);
 }
@@ -1253,6 +1254,20 @@
 .opening-open-sparks i.is-dot::after {
   inset: -140%;
   background: radial-gradient(circle, rgba(255, 238, 190, 0.55), rgba(255, 218, 140, 0.16) 40%, transparent 70%);
+}
+
+/* 立体の本の白い紙の上にかかる粒：光は、紙を明るくするだけ（金色のままだと、紙より暗く黄色くなって、しみに見える。
+   紙は、いちばん明るいところで 255, 255, 250） */
+.opening-open-sparks i.is-pale::before {
+  background: #fff;
+}
+
+.opening-open-sparks i.is-pale.is-dot::before {
+  background: radial-gradient(circle, #fff 0 34%, rgba(255, 255, 250, 0) 72%);
+}
+
+.opening-open-sparks i.is-pale::after {
+  background: radial-gradient(circle, rgba(255, 255, 250, 0.8), rgba(255, 255, 250, 0.26) 38%, rgba(255, 255, 250, 0) 70%);
 }
 
 /* ---------- 重ねる絵 ---------- */
@@ -2230,7 +2245,8 @@
    横長の画面（パソコン・横向き）は、これまでどおり */
 @media (orientation: portrait) {
   .opening-storybook {
-    --opening-caption-gap: 20px;
+    /* 本とテロップのあいだ。とじた本のしおりが文字にかからないように、大きな画面では、本の大きさといっしょに広がる */
+    --opening-caption-gap: max(20px, 5.64vw - 2.2px);
     --opening-captions: calc(2 * 1.7 * clamp(17px, 2.3vw, 24px) + var(--opening-caption-gap));
     --opening-book-w: min(94vw, calc((var(--opening-vh) - var(--opening-top) - var(--opening-captions) - 24px) * 746 / 569), 1100px);
     --opening-book-h: calc(var(--opening-book-w) * 569 / 746);
@@ -2251,6 +2267,11 @@
     grid-row: 4;
     align-items: start;
     padding: var(--opening-caption-gap) 16px 0;
+  }
+
+  /* とじて休んでいる本のしおりの先が、文字にくっつかないように */
+  .opening-captions .opening-caption.is-welcome {
+    padding-top: 7px;
   }
 
   /* 蔵書票も本の真ん中に重ねる（本の上下に同じだけゆとりを残すので、札が本より高くても切れない） */

@@ -10,7 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal, flushSync } from 'react-dom'
 import { Volume2, VolumeX } from 'lucide-react'
 import { FULL_THICKNESS } from '@/archive/bookHeft'
-import { coverSpot, openingSwing, type Swing } from '@/lib/book-swing'
+import { AJAR, coverSpot, OPENED_AT, openingSwing, SHEETS, SWUNG, type Swing } from '@/lib/book-swing'
 import { siteUrl } from '@/lib/site-root'
 import { SALON_DISPLAY_NAME_MAX_LENGTH } from '@/lib/salon-profile'
 import { playUiPhrase } from '@/lib/sound'
@@ -253,13 +253,13 @@ const COVER_CENTER_SHIFT = 22.72
 // カメラは画面の真ん中にあり、本の箱がすべっても動かない
 const COVER_PERSPECTIVE = 190
 const CAMERA_Y = 44
-// 封がとけて表紙が少し浮く → 大きくひらいて左へ倒れる → 小さくはずんで落ちつく
+// 封がとけて表紙が少し浮く → 大きくひらいて左へ倒れる → 小さくはずんで落ちつく（時刻は、立体の本と同じもの）
 const OPEN_UNLOCK = 5.85
-const OPEN_AJAR = [6.0, 6.3] as const
-const OPEN_SWING = [6.38, 7.45] as const
-const OPEN_SETTLE = [7.45, 7.8] as const
+const OPEN_AJAR = [AJAR.at, 6.3] as const
+const OPEN_SWING = SWUNG
+const OPEN_SETTLE = [SWUNG[1], 7.8] as const
 const AJAR_ANGLE = 13
-const AJAR_REST = 10
+const AJAR_REST = AJAR.angle
 // 重い表紙：ゆっくり持ちあがり、真上を過ぎると速さを増して倒れる（最後はやわらかく）
 const swingEase = cubicBezier(0.42, 0.0, 0.62, 0.96)
 const popEase = cubicBezier(0.2, 0.9, 0.3, 1.25)
@@ -287,11 +287,11 @@ const spineRoll = (angle: number) => 88 * easeInOut(clamp01(angle / 70))
 
 // ページがぱらぱらとめくれる：一枚ずつの、めくりはじめの時刻と、めくれおわるまでの秒。
 // 最初はゆっくり、まんなかは続けざまに、最後の一枚（最初の見開きの絵の上の紙）はゆっくり
-const RIFFLE_STARTS = [7.15, 7.33, 7.48, 7.6, 7.72, 7.86] as const
-const RIFFLE_DURATIONS = [0.62, 0.55, 0.5, 0.5, 0.55, 0.7] as const
+const RIFFLE_STARTS = SHEETS.map(([start]) => start)
+const RIFFLE_DURATIONS = SHEETS.map(([, seconds]) => seconds)
 const RIFFLE_LAST = RIFFLE_STARTS.length - 1
 // 最後の一枚がめくれおわったら、表紙と重ねていた紙をはずして、ひらいた本そのものへ引きつぐ
-const RIFFLE_DONE = RIFFLE_STARTS[RIFFLE_LAST] + RIFFLE_DURATIONS[RIFFLE_LAST]
+const RIFFLE_DONE = OPENED_AT
 // 立体の本がひらくとき、その下に出てくる絵の本を、見えない濃さで描かせておく時刻：3 つめのテロップで待つところから（はじめから重ねておくと、降りてくる本の動きが重くなる）
 const UNDER_AT = OPENING_CAPTIONS[2].hold
 // 一枚目がめくれおわったら、見返しの柄はもう紙の下（表紙の裏を、ひらいた本の左半分の絵にかえる）
@@ -1157,7 +1157,11 @@ const FALL_SPARKLES = [...FALL_TRAIL, ...FALL_BURST]
 
 // 表紙がひらくときの光の粒（本の箱の %。at：物語の時刻）。star：四つの角の星、dot：丸い粒
 // emblem：表紙の紋章からはじける粒（本の絵の紋章の位置に合わせて動かす）
-type OpenSpark = { x: number; y: number; dx: number; dy: number; size: number; at: number; duration: number; kind: 'star' | 'dot'; emblem?: boolean }
+// on：紙の上にかかる粒（sheets：白い紙の上、spread：最初の見開きの上）。pale：その紙を、明るくするだけの、白い粒
+type OpenSpark = {
+  x: number; y: number; dx: number; dy: number; size: number; at: number; duration: number; kind: 'star' | 'dot'
+  emblem?: boolean; on?: 'sheets' | 'spread'; pale?: boolean
+}
 // 粒が出るところ（本の箱の %。at の時刻に）：紋章・表紙のふち（右のページが見えてきたら null）・倒れた表紙のふち・とじ目
 type SparkPlaces = { emblem: { x: number; y: number }; rim: (at: number) => number | null; landed: number; gutter: (at: number) => number }
 const openSparks = ({ emblem, rim, landed, gutter }: SparkPlaces): OpenSpark[] => [
@@ -1179,7 +1183,7 @@ const openSparks = ({ emblem, rim, landed, gutter }: SparkPlaces): OpenSpark[] =
     return {
       x: Math.min(98, Math.max(gutter(at) + 2.4, x)), y: 16 + ((index * 53) % 68),
       dx: (index % 2 ? 1 : -1) * (0.6 + (index % 4) * 0.7) - 1.5, dy: -(7 + ((index * 7) % 9)),
-      size: index % 4 === 0 ? 7 : 4, at, duration: 1.4 + (index % 5) * 0.12, kind: 'dot',
+      size: index % 4 === 0 ? 7 : 4, at, duration: 1.4 + (index % 5) * 0.12, kind: 'dot', on: 'sheets',
     }
   }),
   // 表紙が倒れたところ（本の左はし）で、ふわっと舞う
@@ -1192,13 +1196,13 @@ const openSparks = ({ emblem, rim, landed, gutter }: SparkPlaces): OpenSpark[] =
   ...RIFFLE_STARTS.flatMap((start, leaf) => [0, 1, 2].map((k): OpenSpark => ({
     x: gutter(start), y: 18 + (((leaf * 3 + k) * 23) % 62),
     dx: (k - 1) * 3.2, dy: -(4 + k * 2),
-    size: k === 1 ? 17 : 11, at: start + 0.14 + k * 0.05, duration: 0.8, kind: 'star',
+    size: k === 1 ? 17 : 11, at: start + 0.14 + k * 0.05, duration: 0.8, kind: 'star', on: 'sheets',
   }))),
   // 最初の見開きの上を、ほこりのように漂う
   ...Array.from({ length: 16 }, (_, index): OpenSpark => ({
     x: 14 + ((index * 41) % 72), y: 22 + ((index * 29) % 60),
     dx: (index % 2 ? 1 : -1) * (0.8 + (index % 3) * 0.6), dy: -(3 + (index % 5) * 1.2),
-    size: index % 3 === 0 ? 5 : 3, at: 8.2 + (index % 8) * 0.09, duration: 2.2 + (index % 4) * 0.3, kind: 'dot',
+    size: index % 3 === 0 ? 5 : 3, at: 8.2 + (index % 8) * 0.09, duration: 2.2 + (index % 4) * 0.3, kind: 'dot', on: 'spread',
   })),
 ]
 // 絵の本：閉じた本の紋章は本の箱の 71.7%, 42.1%。表紙のふちは、画面に映るところ
@@ -1208,8 +1212,9 @@ const OPEN_SPARKS = openSparks({
   landed: 1,
   gutter: () => COVER_HINGE_X,
 })
-// 立体の本：同じ粒を、その本の、それぞれの時刻の姿に合わせて置く（絵の本とは、目の場所も、本の横のすべりもちがう）
-const solidSparks = ({ pose, deep }: Pick<SolidOpening, 'pose' | 'deep'>) => {
+// 立体の本：同じ粒を、その本の、それぞれの時刻の姿に合わせて置く（絵の本とは、目の場所も、本の横のすべりもちがう）。
+// 立体の本の紙は、絵の本の紙より白いので、その上にかかる粒は白くする（blank：最初の見開きに、何も刷っていない本）
+const solidSparks = ({ pose, deep }: Pick<SolidOpening, 'pose' | 'deep'>, blank = false) => {
   const spot = (at: number, px: number, py: number) => {
     const { x, y } = coverSpot(pose(at), px, py, deep)
     return { x: x * 100, y: (y * 100 * 746) / 569 }
@@ -1217,9 +1222,10 @@ const solidSparks = ({ pose, deep }: Pick<SolidOpening, 'pose' | 'deep'>) => {
   return openSparks({
     emblem: spot(OPEN_UNLOCK, OPENING_BOOK_ART.emblem.x, OPENING_BOOK_ART.emblem.y),
     rim: (at) => (pose(at).spread.cover < 80 ? spot(at, 100, 50).x : null),
-    landed: spot(OPEN_SETTLE[0], 100, 50).x + 1,
+    // 本のすぐ外（紙にかからないところ）から舞う
+    landed: spot(OPEN_SETTLE[0], 100, 50).x - 2.6,
     gutter: (at) => COVER_HINGE_X + pose(at).x * 100,
-  })
+  }).map((spark): OpenSpark => ({ ...spark, pale: spark.on === 'sheets' || (blank && spark.on === 'spread') }))
 }
 const SOLID_SPARKS = solidSparks({ pose: openingSwing, deep: FULL_THICKNESS })
 // 光の粒を置いておく時刻：最後の粒（最初の見開きの上を漂うほこり）が消えおわるまで
@@ -1640,7 +1646,7 @@ function OpenSparks({ t0, sparks = OPEN_SPARKS }: { t0: number; sparks?: OpenSpa
       {sparks.map((spark, index) => (
         <i
           key={index}
-          className={`is-${spark.kind}`}
+          className={`is-${spark.kind}${spark.pale ? ' is-pale' : ''}`}
           style={{
             '--x': `${(spark.emblem ? spark.x + shiftX : spark.x).toFixed(2)}%`,
             '--y': `${(spark.emblem ? spark.y + shiftY : spark.y).toFixed(2)}%`,
@@ -2598,7 +2604,7 @@ export function LearningBookOpening({ art, reduced, onReveal, onDone, onSkipButt
   const painted = solid === undefined
   const [view, setView] = useState<BookView>(() => deriveBookView(hold, reduced, null))
   const rootStyle = useMemo(() => bookRootStyle(art), [art])
-  const sparks = useMemo(() => solid && solidSparks(solid), [solid])
+  const sparks = useMemo(() => solid && solidSparks(solid, true), [solid])
   const rootRef = useRef<HTMLDivElement>(null)
   const lightsRef = useRef<HTMLDivElement>(null)
   const elsRef = useRef<FrameEls | null>(null)
@@ -2702,7 +2708,8 @@ export function LearningBookOpening({ art, reduced, onReveal, onDone, onSkipButt
       writeFrame(elsRef.current ?? collectFrameEls(root), t, reduced, 0, -1)
       if (!exit) return
       for (const item of [root, lightsRef.current]) put(item, 'opacity', opacity.toFixed(3))
-      if (p >= 1 && !finished) {
+      // 読む本が、まだこの本の絵を使っているあいだ（data-handed が空）は、片づけない
+      if (p >= 1 && !finished && root.dataset.handed !== '') {
         finished = true
         window.cancelAnimationFrame(frame)
         callbacks.current.onDone()

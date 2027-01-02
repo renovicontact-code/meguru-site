@@ -22,6 +22,8 @@ export type SpreadPose = {
   wake?: number
   /** 0＝ふつうの立体 … 1＝ひらいた本の絵のながめ */
   settle: number
+  /** 角の金具の、ページの角へのかぶさり（右・左）：0＝ページの下 … 1＝絵のとおり。なければ 1 */
+  clasp?: readonly [right: number, left: number]
   /** ページのあいだからあふれる光（0〜1） */
   light: number
   /** 目の遠さ（いつもの何倍か。なければ 1）。遠いほど、立った板や紙が大きく張り出さず、束の厚みがよく見える。settle＝1 では 1 */
@@ -31,21 +33,20 @@ export type SpreadPose = {
 /** 絵の四すみ：絵のまん中から、縦と横にこれだけ離れたところの外（絵の大きさを 1 とした割合） */
 const OUTER = [0.5 - CORNER.wide / BOX.width, 0.5 - CORNER.tall / BOX.height] as const
 const vec2 = (x: number, y: number) => `vec2(${x.toFixed(6)}, ${y.toFixed(6)})`
+/** 絵の中の長さ（px）を、絵を 1 とした割合に */
+const boxed = (x: number, y: number) => vec2(x / BOX.width, y / BOX.height)
 const smooth = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k) }
 /** 紙ごとの、しなり方のちがい：外側がどれだけ遅れるか・天と地のどちらが先に行くか */
 const BENDS = (i: number) => ({ lag: 0.64 + 0.1 * Math.sin(i * 2.3 + 2.2), twist: 0.07 * Math.sin(i * 1.7 + 0.4) })
 /** ページの長さ（おおよそ）と、紙がはね返す光の割合 */
 const REACH = 690
 const PAPER = 0.86
-/** 紙の角が寝にくるあいだ、金具が手前へ来る長さ（まだ浮いている紙の角より、手前になる） */
-const RAISE = 420
 /** 絵のこまかさを、ブラウザが縮めて見せる絵とそろえる */
 const SHARP = '-0.5'
-
-// 絵の四すみの中の場所：まん中の側が 0・外のはしが 1
-const OUTWARD = /* glsl */ `
-const vec2 OUTER = ${vec2(...OUTER)};
-vec2 outward(vec2 at) { return (abs(at - 0.5) - OUTER) / (0.5 - OUTER); }`
+/** ページの角にかぶさる金具が、外へこれだけすべると、ページの上から、すっかりいなくなる（絵の px。天の角・地の角） */
+const SLIP = [42, 84] as const
+/** ページの角にかぶさる金具の、手前へ来る長さ（左は、寝にくるさいごの紙の、まだ少し浮いている角よりも手前） */
+const OVER = [14, 160] as const
 // 光の来る向き（index.ts の key と同じ）
 const SUN = 'const vec3 SUN = vec3(-0.334, 0.485, 0.808);'
 // place：絵の中の場所 × 目からの遠さ・目からの遠さ／still：絵のとおりの姿のときの、面の向き
@@ -101,11 +102,7 @@ varying float vAloft;
 varying vec2 vBare;
 #endif
 #ifdef METAL
-uniform float uHeld;
-uniform float uPull;
 varying float vBoard;
-varying float vFront;
-${OUTWARD}
 #endif
 void main() {
   #ifdef BOARD
@@ -127,21 +124,14 @@ void main() {
   vec4 worldPosition = modelMatrix * vec4(position, 1.0);
   vec4 sight = viewMatrix * worldPosition;
   gl_Position = projectionMatrix * sight;
-  // 角の金具は、厚みのぶん手前に、ページののどと同じ高さの板は、少し奥にあることにする。刷られた紙は、左へたおれたら、ほかの紙より手前
+  // ページの角にかぶさる金具は、手前に、ページののどと同じ高さの板は、少し奥にあることにする。刷られた紙は、左へたおれたら、ほかの紙より手前
   float thick = uNear * length(modelMatrix[0].xyz);
   #if defined(SHEET)
   thick *= 1.0 + vLast * uLast.y;
   #elif defined(METAL)
-  thick *= gl_VertexID < METAL ? 0.0 : uHeld;
+  thick *= 1.0 - vBoard;
   #endif
   vec4 near = projectionMatrix * (sight + vec4(0.0, 0.0, thick, 0.0));
-  #ifdef METAL
-  // 紙が寝にくるあいだは、金具のほうが、先から順に手前へ来る。紙の角は、金具のふちのとおりに、下へもぐりこむ
-  vec2 tip = outward(place.xy / place.z);
-  vFront = clamp(3.0 * uPull - 2.0 + tip.x + tip.y, 0.0, 1.0);
-  vec4 raised = projectionMatrix * (sight + vec4(0.0, 0.0, ${RAISE}.0 * length(modelMatrix[0].xyz), 0.0));
-  near = mix(near / near.w, raised / raised.w, vFront);
-  #endif
   gl_Position.z = near.z / near.w * gl_Position.w;
   // かげの線のこまかいしま模様（自分で自分に落とすかげ）が出ないように、調べる点を、いつも光の来るほうへ寄せる
   if (dot(transformedNormal, SUN) < 0.0) transformedNormal = -transformedNormal;
@@ -206,12 +196,10 @@ varying float vAloft;
 varying vec2 vBare;
 #endif
 #ifdef METAL
-uniform float uHeld;
+uniform sampler2D shape;
+uniform float uAway;
 varying float vBoard;
-varying float vFront;
-${OUTWARD}
-/** 左の板の金具の、ページの束にかくれているところか（天の角では、束の下のかどから上のかどへ、ななめの線がある） */
-bool buried(vec2 at, vec2 tip) { return at.y > 0.5 ? tip.x < 0.7 && tip.y < 0.655 && 0.915 * tip.x + tip.y < 1.145 : tip.x < 0.785 && tip.y < 0.7; }
+const vec2 OUTER = ${vec2(...OUTER)};
 /** 角の金具：絵の四すみだけを寄せた絵から読む */
 vec4 cornerAt(sampler2D art, vec2 at) {
   return any(lessThan(abs(at - 0.5), OUTER)) ? vec4(0.0) : texture2D(art, (at - step(0.5, at) * ${vec2(2 * OUTER[0], 2 * OUTER[1])}) * ${vec2(BOX.width / CORNER.wide / 2, BOX.height / CORNER.tall / 2)}, ${SHARP});
@@ -240,13 +228,12 @@ void main() {
   #endif
   vec2 at = place.xy / place.z;
   #if defined(METAL)
-  // ページの角には、外のほうからかぶさる。手前へ来ているあいだ、板の金具は、ページの束の外に見えているところだけ
-  vec2 tip = outward(at);
-  float shown = smoothstep(0.0, 0.16, 0.5 * (tip.x + tip.y) - 1.0 + 1.16 * uHeld);
-  if (vBoard > 0.5) shown = vFront > 0.0 && buried(at, tip) ? 0.0 : 1.0;
-  vec4 art = mix(cornerAt(map, at), cornerAt(over, at), over1) * shown;
-  // 紙より手前に来ているところには、紙のかげは落ちない
-  open = max(open, vFront);
+  // ページの角にかぶさっている金具は、外へすべって、ページの上から出ていく。板の金具は動かない
+  float away = uAway * (1.0 - vBoard);
+  vec2 from = at - sign(at - 0.5) * away * (at.y > 0.5 ? ${boxed(SLIP[0], SLIP[0])} : ${boxed(SLIP[1], SLIP[1])});
+  vec4 art = mix(cornerAt(map, from), cornerAt(over, from), over1);
+  // すべりはじめたら、絵に描かれたかげ（切りとった紙のふち）は、板の金具からも消える
+  if (uAway > 0.0) art *= mix(1.0, cornerAt(shape, from).a, smoothstep(0.0, 0.1, uAway));
   #elif defined(BOARD)
   vec4 art = mix(texture2D(map, vBare, ${SHARP}), texture2D(over, at, ${SHARP}), vBare.x < 0.0 ? 1.0 : over1);      // 背の革（uv がマイナス）は、いつも絵のまま
   #else
@@ -309,7 +296,7 @@ export type Spread = {
 
 export function createSpread(art: OpenArt, build: Build, edges: MeshStandardMaterial, keep: <T extends { dispose: () => void }>(item: T) => T): Spread {
   const body = createBody(build)
-  for (const texture of [art.whole, art.corners, art.bare]) keep(texture)
+  for (const texture of [art.whole, art.corners, art.shape, art.bare]) keep(texture)
   const group = new Group()
   const around = new Sphere(new Vector3(), 2000)
   const moving = (from: Float32Array) => { const attribute = new BufferAttribute(from, 3); attribute.setUsage(DynamicDrawUsage); return attribute }
@@ -321,7 +308,7 @@ export function createSpread(art: OpenArt, build: Build, edges: MeshStandardMate
   edge.setUsage(DynamicDrawUsage)
 
   const lights = UniformsUtils.clone(UniformsLib.lights)
-  const shared = { uTurn: { value: new Matrix3() }, uShade: { value: 1 }, uSoft: { value: new Vector2() }, uGlow: { value: 0 }, uHeld: { value: 1 } }
+  const shared = { uTurn: { value: new Matrix3() }, uShade: { value: 1 }, uSoft: { value: new Vector2() }, uGlow: { value: 0 } }
   // 左右それぞれの、向かいのページ：その両はしの線（x・z）と、囲みと照り返しの強さ
   const facings = [0, 1].map(() => ({ uNook: { value: new Vector4() }, uFold: { value: new Vector2() } }))
   const [right, left] = facings
@@ -333,7 +320,7 @@ export function createSpread(art: OpenArt, build: Build, edges: MeshStandardMate
   keep({ dispose: () => { wipe(); art.blank.width = 0 } })
   const painted = (map: Texture, side: typeof right, { near = 0, over = print.whole, ...look }: Partial<{ near: number; over: typeof whole; transparent: boolean; side: Side; defines: Record<string, string> }> = {}) => keep(new ShaderMaterial({
     lights: true, vertexShader: PAINTED.vertex, fragmentShader: PAINTED.fragment, premultipliedAlpha: true, toneMapped: false, side: FrontSide, ...look,
-    uniforms: { ...lights, ...shared, ...side, map: { value: map }, over, uOver: { value: 0 }, uThere: { value: 1 }, uNear: { value: near }, uPull: { value: 0 } },
+    uniforms: { ...lights, ...shared, ...side, map: { value: map }, over, uOver: { value: 0 }, uThere: { value: 1 }, uNear: { value: near } },
   }))
   const add = (attributes: Record<string, BufferAttribute>, index: number[], material: Material, cast: boolean, order = 0) => {
     const geometry = keep(new BufferGeometry())
@@ -365,7 +352,8 @@ export function createSpread(art: OpenArt, build: Build, edges: MeshStandardMate
   const corner = (n: number) => [0, 1].every((a) => Math.abs(body.place[n * 3 + a] / body.place[n * 3 + 2] - 0.5) > OUTER[a])
   const metals = body.sides.map(({ top, walls }, i) => {
     const plate = weave([body.plates[i]], corner)
-    const material = painted(art.corners, facings[i], { over: print.corners, transparent: true, near: 14, defines: { METAL: String(body.sides[0].top.start) } })
+    const material = painted(art.corners, facings[i], { over: print.corners, transparent: true, near: OVER[i], defines: { METAL: String(body.sides[0].top.start) } })
+    Object.assign(material.uniforms, { shape: { value: art.shape }, uAway: { value: 0 } })
     return { mesh: add(points, [...plate, ...weave([top, ...walls], corner)], material, false, 2), material, plate: plate.length }
   })
 
@@ -411,7 +399,7 @@ export function createSpread(art: OpenArt, build: Build, edges: MeshStandardMate
   return {
     group,
     hinge: body.hinge,
-    maps: [art.whole, art.corners, art.bare],
+    maps: [art.whole, art.corners, art.shape, art.bare],
     print: (picture, where) => {
       wipe()
       ink = picture && printed(picture, art.blank)
@@ -420,7 +408,7 @@ export function createSpread(art: OpenArt, build: Build, edges: MeshStandardMate
       on = picture && where
       return ink ? [ink.whole, ink.corners] : []
     },
-    pose: ({ left: part, leaves, wake, settle, light }, turn, there, facing, soft) => {
+    pose: ({ left: part, leaves, wake, settle, clasp = [1, 1], light }, turn, there, facing, soft) => {
       body.pose(turn, part, settle)
       position.needsUpdate = true
       normal.needsUpdate = true
@@ -432,10 +420,7 @@ export function createSpread(art: OpenArt, build: Build, edges: MeshStandardMate
       for (const mesh of arrived) mesh.visible = part > 0
       metals[1].mesh.geometry.setDrawRange(0, part > 0 ? Infinity : metals[1].plate)
       for (const board of [rightBoard, leftBoard]) board.uniforms.uThere.value = there
-      for (const { material } of metals) material.uniforms.uThere.value = smooth(6, 40, turn)
-      // 角の金具は板のもの。ページの角にかぶさるのは、絵のながめになるとき
-      const held = smooth(0.4, 0.92, settle)
-      shared.uHeld.value = held
+      metals.forEach(({ material: { uniforms } }, i) => { uniforms.uThere.value = smooth(6, 40, turn); uniforms.uAway.value = 1 - clasp[i] })
       // さいごの 1 枚が持ち上がると、その下の右のページに、寝おわると、左のページに、刷られた絵が出ている
       const last = leaves.length ? leaves[leaves.length - 1] : 1
       rightPage.uniforms.uOver.value = on === 'all' || (on === 'last' && last > 0) ? 1 : 0
@@ -443,14 +428,7 @@ export function createSpread(art: OpenArt, build: Build, edges: MeshStandardMate
       metals[0].material.uniforms.uOver.value = on === 'all' ? 1 : on === 'last' ? smooth(0, 0.15, last) : 0
       metals[1].material.uniforms.uOver.value = on === 'all' ? 1 : on === 'last' ? smooth(0.85, 1, last) : 0
       const flying = body.fly(leaves, BENDS, wake)
-      // 左へ寝にきた紙の角が、金具の下へもぐりこむあいだ。金具がページの角にかぶさりはじめてから（右の金具は、紙が持ち上がるときには、まだかぶさっていない）
-      let landing = 0
-      flying.forEach((i, slot) => {
-        const flight = leaves[i]
-        aloft[slot] = smooth(0, 0.25, flight) * smooth(0, 0.25, 1 - flight)
-        landing = Math.max(landing, smooth(0.68, 0.92, flight) * smooth(0.001, 0.006, 1 - flight))
-      })
-      metals[1].material.uniforms.uPull.value = landing * smooth(0.36, 0.5, held)
+      flying.forEach((i, slot) => { aloft[slot] = smooth(0, 0.25, leaves[i]) * smooth(0, 0.25, 1 - leaves[i]) })
       sheets.visible = flying.length > 0
       if (flying.length) {
         sheet.uniforms.uOver.value = on === 'all' ? 1 : 0

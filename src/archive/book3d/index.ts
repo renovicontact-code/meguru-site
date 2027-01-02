@@ -570,6 +570,20 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
     strands.filter(([, , , , , material]) => marked || material !== yarn).forEach(([x, y, z, long, lean, material], i) => add(threads, threadShape(long * thinner(0.6), lean, i + 1), material).position.set(x, y * (y < 0 ? thinner(0.6) : 1), z * slim))
     solid.add(threads)
   }
+  // ひらいていく本では、しおりと糸は、縮まずに、そのままの形で、束の中へ引きこまれる（束のふちより上は、紙のあいだにかくれる）
+  const hanging = [ribbon, ...threads.children as Mesh[]].map(({ geometry, position: { y } }) => {
+    const at = geometry.getAttribute('position')
+    return { at, hung: at.array.slice(), top: Math.max(0, INSET + 1 - y) }
+  })
+  let pulled = 0
+  const pullIn = (up: number) => {
+    if (up === pulled) return
+    pulled = up
+    for (const { at, hung, top } of hanging) {
+      for (let i = 1; i < hung.length; i += 3) at.array[i] = Math.min(hung[i] + up, top)
+      at.needsUpdate = true
+    }
+  }
 
   // ひらいていく本の中身（板の内側・左右のページ・めくれる紙）
   if (rest) await rest()
@@ -698,9 +712,8 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
     }
     for (const band of bands) band.visible = !open || (left === 0 && cover < 90)
     const away = smooth(8, 60, cover)
-    threads.scale.y = Math.max(0.001, 1 - away)
+    pullIn(130 * thinner(0.6) * away)
     threads.visible &&= away < 1
-    ribbon.scale.y *= 1 - away
     ribbon.visible &&= away < 1
     shadowMaterial.opacity *= 1 - away
     const { hinge } = spread
@@ -743,6 +756,8 @@ export async function createSolidBook(options: SolidBookOptions): Promise<SolidB
   }
 
   const draw = (pose: SolidPose) => {
+    // 描くところを失った知らせ（webglcontextlost）は、次のコマが画面に出てから届くことがある。描くまえにも確かめて、本のないコマを出さない
+    if (context.isContextLost()) { options.onLost(); return }
     last = { ...pose }
     aim(pose)
     const size = frame.width / W

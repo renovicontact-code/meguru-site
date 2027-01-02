@@ -329,13 +329,15 @@
 .echo-archive-app.pages-worn .page-turner { --pt-paper: #d8b289; --pt-dusk: 78, 44, 14; --pt-gleam: 255, 226, 178; --pt-sheen: 244, 208, 156; --pt-below: #a67a4a; --pt-deep: #7b5833; --leaf-1: #cfa670; --leaf-2: #a27848; --leaf-3: #c39963; --leaf-4: #875f35; }
 .echo-archive-app.pages-tattered .page-turner { --pt-paper: #b98f63; --pt-dusk: 56, 30, 9; --pt-gleam: 246, 206, 150; --pt-sheen: 214, 170, 116; --pt-below: #80592f; --pt-deep: #543a1f; --leaf-1: #b0844f; --leaf-2: #7d5730; --leaf-3: #a07545; --leaf-4: #664523; }
 
-/* 紙の絵があるとき（wornPaper.ts）：ひらく演出の本と、同じ紙・同じしみ・同じ穴。破れたふちと穴は、その絵で型抜きするので、下の紙がのぞく。
+/* 紙の絵があるとき（wornPaper.ts）：ひらく演出の本と、同じ紙・同じしみ・同じ穴。破れたふちと穴は、その絵で型抜きするので、下の紙がのぞく
+   （型抜き用の --pt-shape と、背景用の --pt-sheet は、同じ絵の別の URL。held-picture.ts の cut）。
    重ねる順は、紙・しみ・光・刷ったもの（めくる紙の絵を作る turnShelf.ts と同じ）。しみは紙一枚ごとに代わり、裏のページでは左右が逆。
    紙の目は、絵のほうに入っている */
 .echo-archive-app [data-ruin] .pt-grain { display: none; }
-.echo-archive-app [data-ruin] :is(.pt-sheet, .pt-shade) { --cut: var(--pt-sheet-right, none); -webkit-mask: var(--cut) 0 0 / 100% 100% no-repeat; mask: var(--cut) 0 0 / 100% 100% no-repeat; }
-.echo-archive-app [data-ruin] :is(.pt-sheet, .pt-shade).is-left { --cut: var(--pt-sheet-left, none); }
-.echo-archive-app [data-ruin] .pt-sheet { isolation: isolate; background: var(--cut) 0 0 / 100% 100% no-repeat; }
+.echo-archive-app [data-ruin] :is(.pt-sheet, .pt-shade) { --cut: var(--pt-shape-right, none); -webkit-mask: var(--cut) 0 0 / 100% 100% no-repeat; mask: var(--cut) 0 0 / 100% 100% no-repeat; }
+.echo-archive-app [data-ruin] :is(.pt-sheet, .pt-shade).is-left { --cut: var(--pt-shape-left, none); }
+.echo-archive-app [data-ruin] .pt-sheet { isolation: isolate; background: var(--pt-sheet-right, none) 0 0 / 100% 100% no-repeat; }
+.echo-archive-app [data-ruin] .pt-sheet.is-left { background-image: var(--pt-sheet-left, none); }
 .echo-archive-app [data-ruin] .pt-sheet::before, .echo-archive-app [data-ruin] .pt-sheet::after { content: ''; position: absolute; z-index: -2; inset: 0; pointer-events: none; }
 .echo-archive-app [data-ruin] .pt-sheet::before { background: var(--pt-stain-right, none) 0 0 / 100% 100% no-repeat; }
 .echo-archive-app [data-ruin] .pt-sheet[data-leaf=odd]::before { background-image: var(--pt-stain-left, none); }

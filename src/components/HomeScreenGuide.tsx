@@ -302,6 +302,12 @@ export default function HomeScreenGuide({ phone: first, companion, reduced, open
     return () => window.removeEventListener('appinstalled', onAdded)
   }, [device])
 
+  // うしろの画面を描かせない（HomeScreenGuide.css）
+  useLayoutEffect(() => {
+    document.body.classList.add('has-home-guide')
+    return () => document.body.classList.remove('has-home-guide')
+  }, [])
+
   const shown = page === 'film' && late ? 'plain' : page
   // そのボタンの場所がはっきりしているときだけ、終わりに、本物のほうを指す
   const real = shown === 'film' && viewer.place === 'here' && (device.sure || chosen[phone] === name)

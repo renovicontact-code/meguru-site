@@ -32,8 +32,9 @@
   animation: home-guide-in .22s ease-out both;
 }
 @keyframes home-guide-in { from { opacity: 0; } }
-/* ひらききったら、うしろの画面は描かせない。すりガラスの窓の下で庭が動くたびに全部が描きなおされて、動画がなめらかに動かなくなる */
-body:has(> .home-guide) > :not(.home-guide) { visibility: hidden; transition: visibility 0s .25s; }
+/* ひらききったら、うしろの画面は描かせない。すりガラスの窓の下で庭が動くたびに全部が描きなおされて、動画がなめらかに動かなくなる。
+   body:has(> .home-guide) では書かない（Chrome は、この画面をひらいていなくても、どこかの部品が増えたり減ったりするたびに、ページぜんたいの見た目を計算しなおす） */
+body.has-home-guide > :not(.home-guide) { visibility: hidden; transition: visibility 0s .25s; }
 
 :where(.home-guide) button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.3; }
 .home-guide button:focus-visible { outline: 3px solid #8a5f1c; outline-offset: 2px; }
