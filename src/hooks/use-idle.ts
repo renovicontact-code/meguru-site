@@ -40,14 +40,22 @@ export function useIdle(active: boolean, limitMs: number, onIdle: () => void) {
       last = Date.now()
     }
     const onVisible = () => {
-      if (document.visibilityState === 'visible') check()
+      if (document.visibilityState === 'visible' && !document.documentElement.classList.contains('meguru-content-waiting')) check()
     }
 
-    check()
+    // ロード画面（音の入口「画面にふれて、はじめる」をふくむ）が消えてから数えはじめる
+    const begin = () => {
+      last = Date.now()
+      check()
+    }
+    const waiting = document.documentElement.classList.contains('meguru-content-waiting')
+    if (waiting) window.addEventListener('meguru:site-loader-hidden', begin, { once: true })
+    else begin()
     ACTIVITY_EVENTS.forEach((type) => window.addEventListener(type, onActivity, { passive: true, capture: true }))
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       window.clearTimeout(timer)
+      window.removeEventListener('meguru:site-loader-hidden', begin)
       ACTIVITY_EVENTS.forEach((type) => window.removeEventListener(type, onActivity, { capture: true }))
       document.removeEventListener('visibilitychange', onVisible)
     }

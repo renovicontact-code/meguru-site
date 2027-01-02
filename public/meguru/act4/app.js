@@ -716,7 +716,7 @@
     advance();
   });
 
-  document.addEventListener("pointerdown", () => sound.ensure(), { once: true, passive: true });
+  document.addEventListener("click", () => sound.ensure(), { once: true, passive: true }); // iPhone が音を許すのは、指を離したとき
   document.addEventListener("keydown", (event) => {
     const activeTag = document.activeElement?.tagName;
     const focusIsControl = ["BUTTON", "A", "TEXTAREA", "INPUT", "SELECT"].includes(activeTag || "");

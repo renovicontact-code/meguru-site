@@ -197,7 +197,8 @@
       if (this instanceof HTMLVideoElement && !document.documentElement.classList.contains('meguru-content-waiting')) {
         return playVideo(this, ...args)
       }
-      if (!document.documentElement.classList.contains('meguru-content-waiting')) return nativePlay.apply(this, args)
+      const waiting = document.documentElement.classList
+      if (!waiting.contains('meguru-content-waiting') || (waiting.contains('meguru-entered') && !(this instanceof HTMLVideoElement))) return nativePlay.apply(this, args)
       if (waitingPlays.has(this)) return waitingPlays.get(this)
       const element = this
       const pending = new Promise((resolve, reject) => {
@@ -211,6 +212,17 @@
           }
         }
         window.addEventListener('meguru:site-loader-hidden', start, { once: true })
+        // 音の入口（site-loader.js の「画面にふれて、はじめる」）でふれたとき：曲は、その操作の中で鳴らしはじめる（あとからでは iPhone が許さない）。
+        // 動画は画面が見えてから始める。音の出る動画も、そのとき鳴らせるように、操作の中で一度動かして、すぐ止めておく
+        window.addEventListener('meguru:site-entered', () => {
+          if (!(element instanceof HTMLVideoElement)) {
+            window.removeEventListener('meguru:site-loader-hidden', start)
+            start()
+          } else if (!element.muted) {
+            nativePlay.call(element)?.catch?.(() => {})
+            element.pause()
+          }
+        }, { once: true })
       })
       waitingPlays.set(this, pending)
       return pending

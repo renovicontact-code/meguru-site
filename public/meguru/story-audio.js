@@ -1411,10 +1411,31 @@
     bgmFadeFrame = window.requestAnimationFrame(fade)
   }
 
+  // ロード画面のあいだは、曲を始めずに待つ。音の入口（「画面にふれて、はじめる」）が出たときは、ふれた操作の中で始める
+  // （iPhone は、その操作の中で音声の経路につなぎ、鳴らしはじめないと、音が出ない・小さくならない）
+  let bgmAwaiting = false
+  function awaitContentForBgm() {
+    if (bgmAwaiting) return
+    bgmAwaiting = true
+    const start = () => {
+      window.removeEventListener('meguru:site-entered', start)
+      window.removeEventListener('meguru:site-loader-hidden', start)
+      bgmAwaiting = false
+      playBgm()
+    }
+    window.addEventListener('meguru:site-entered', start)
+    window.addEventListener('meguru:site-loader-hidden', start)
+  }
+
   function playBgm() {
     if (!bgmElement || bgmStopped || !bgmWanted || bgmStarting || !bgmElement.paused) return
     const settings = soundSettings()
     if (!settings.enabled || settings.volume <= 0) return
+    const page = document.documentElement.classList
+    if (page.contains('meguru-content-waiting') && !page.contains('meguru-entered')) {
+      awaitContentForBgm()
+      return
+    }
     const element = bgmElement
     const targetVolume = bgmTargetVolume()
     window.cancelAnimationFrame(bgmFadeFrame)

@@ -141,7 +141,8 @@
       if (context.state !== 'running' && fromGesture) void context.resume().catch(() => {})
       return context.state === 'running' || fromGesture
     }
-    if (!fromGesture) return false
+    // 画面を移っても音が止まらない置き場（sound-page.js）で、もう音が許されているときは、操作を待たずに作ってよい
+    if (!fromGesture && !window.MeguruSoundPage?.unlocked()) return false
     const AudioContextClass = window.AudioContext || window.webkitAudioContext
     if (!AudioContextClass) return true
     try {
@@ -257,7 +258,8 @@
     if (!blocked && audio && !audio.paused) return
     sync(true)
   }
-  for (const type of ['pointerdown', 'touchend', 'click', 'keydown']) {
+  // iPhone が音を許すのは、指を置いたとき（pointerdown）ではなく、離したとき
+  for (const type of ['touchend', 'pointerup', 'click', 'keydown']) {
     document.addEventListener(type, onGesture, { capture: true, passive: true })
   }
   document.addEventListener('visibilitychange', () => {

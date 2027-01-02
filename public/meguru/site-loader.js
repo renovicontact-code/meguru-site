@@ -148,6 +148,83 @@
   root.classList.add('meguru-site-loading', 'meguru-content-waiting')
   root.setAttribute('aria-busy', 'true')
 
+  // ---- 音の入口 ----
+  // iPhone などのブラウザは、画面にふれる前の音を許さない。音を出す設定なのに、まだ許されていないときは、読み込みがすんでも
+  // この画面を「入口」として残し、ふれたところで始める（曲・セリフ・効果音が、はじめからそろって鳴る）。
+  // 出すのは、サイトを開いて最初の画面だけ。音を消しているとき、もう音が許されているとき（パソコンや Android で、よく使う・
+  // ホーム画面に追加した など）、ほかの画面の中に開いた小窓、自分の入口を持つ画面（data-own-entrance）では出さない。
+  const ENTERED_KEY = 'meguru-entered-v1'
+  const host = window.MeguruSoundPage || null // 画面を移っても音が止まらない置き場（sound-page.js）の中にいるとき
+  const nested = window.parent !== window && !(host && host.top)
+  let probe = null // 音が許されているかを、読み込みのあいだに確かめておく
+  let inviting = false
+
+  function soundWanted() {
+    try { return JSON.parse(window.localStorage.getItem('meguru-echo-prototype-v1') || '{}')?.soundOn !== false } catch { return true }
+  }
+  function firstScreen() {
+    try { return !window.sessionStorage.getItem(ENTERED_KEY) || performance.getEntriesByType('navigation')[0]?.type === 'reload' } catch { return true }
+  }
+  const asks = !nested && soundWanted() && (host ? true : firstScreen())
+  if (asks && !host) {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext
+      probe = AudioContextClass ? new AudioContextClass() : null
+    } catch { probe = null }
+  }
+  function locked() {
+    if (!asks || document.querySelector('[data-own-entrance]')) return false
+    return host ? !host.unlocked() : Boolean(probe) && probe.state !== 'running'
+  }
+  function entered() {
+    try { if (!nested) window.sessionStorage.setItem(ENTERED_KEY, '1') } catch { /* 覚えられない端末では、次の画面でもたずねる */ }
+    probe?.close().catch(() => {})
+    probe = null
+  }
+
+  function invite() {
+    if (inviting) return
+    inviting = true
+    const look = document.createElement('style')
+    look.textContent = `
+      .meguru-site-loader.is-ready { touch-action: manipulation; transition: opacity 640ms ease-in-out, visibility 640ms ease-in-out; }
+      .meguru-site-loader.is-ready .meguru-site-loader__line { visibility: hidden; }
+      .meguru-site-loader__enter {
+        position: absolute; inset: 0; display: grid; align-content: end; justify-items: center; gap: 9px;
+        margin: 0; padding: 0 20px calc(max(env(safe-area-inset-bottom), 0px) + 15vh); border: 0; background: none; color: #f2ead2;
+        font-family: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif; cursor: pointer; -webkit-tap-highlight-color: transparent; outline: none;
+        animation: meguru-site-loader-enter 900ms ease-out both;
+      }
+      .meguru-site-loader__enter > span { display: flex; align-items: center; gap: 14px; font-size: 17px; line-height: 1.7; letter-spacing: .16em; text-indent: .16em; white-space: nowrap; animation: meguru-site-loader-breath 3.2s ease-in-out 900ms infinite; }
+      .meguru-site-loader__enter > span::before, .meguru-site-loader__enter > span::after { content: ""; width: 26px; height: 1px; background: linear-gradient(90deg, transparent, #f2d28a); }
+      .meguru-site-loader__enter > span::after { transform: scaleX(-1); }
+      .meguru-site-loader__enter > small { color: #a9c4bd; font-size: 12px; line-height: 1.6; letter-spacing: .14em; }
+      @keyframes meguru-site-loader-enter { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes meguru-site-loader-breath { 0%, 100% { opacity: 1; } 50% { opacity: .52; } }
+      @media (max-height: 520px) {
+        .meguru-site-loader.is-ready { gap: 8px; padding-bottom: 82px; }
+        .meguru-site-loader.is-ready .meguru-site-loader__mark { width: 84px; height: 84px; }
+        .meguru-site-loader__enter { gap: 2px; padding-bottom: calc(max(env(safe-area-inset-bottom), 0px) + 16px); }
+      }
+    `
+    const enter = document.createElement('button')
+    enter.type = 'button'
+    enter.className = 'meguru-site-loader__enter'
+    const say = document.createElement('span')
+    say.textContent = window.matchMedia('(hover: hover) and (pointer: fine)').matches ? 'クリックして、はじめる' : '画面にふれて、はじめる'
+    const note = document.createElement('small')
+    note.textContent = '♪ 音が流れます'
+    enter.append(say, note)
+    enter.addEventListener('click', leave)
+    loader.append(look, enter)
+    loader.classList.add('is-ready')
+    loader.setAttribute('aria-label', 'めぐるマネーサロン')
+    root.setAttribute('aria-busy', 'false')
+    enter.focus({ preventScroll: true }) // キーボードの Enter・スペースでも始められるように
+    // 待っているあいだに音が許されたら（確かめが、読み込みより遅れただけのとき）、そのまま始める
+    if (probe) probe.onstatechange = () => { if (!locked()) leave() }
+  }
+
   const startedAt = performance.now()
   let loaded = document.readyState === 'complete'
   let finishing = false
@@ -161,8 +238,20 @@
   }
 
   function finish() {
+    if (finishing || inviting) return
+    if (locked()) invite()
+    else leave()
+  }
+
+  function leave() {
     if (finishing) return
     finishing = true
+    entered()
+    // ふれた操作の中で知らせる（iPhone が音を許すのは、この操作の中だけ）。曲はここで鳴りはじめ、画面とセリフは、見えてから始まる
+    if (inviting) {
+      root.classList.add('meguru-entered')
+      window.dispatchEvent(new Event('meguru:site-entered'))
+    }
     loader.classList.add('is-leaving')
     root.classList.remove('meguru-site-loading')
     window.setTimeout(() => {
@@ -171,7 +260,7 @@
       root.classList.remove('meguru-content-waiting')
       root.setAttribute('aria-busy', 'false')
       window.dispatchEvent(new Event('meguru:site-loader-hidden'))
-    }, 270)
+    }, inviting && !root.classList.contains('motion-reduced') ? 670 : 270)
   }
 
   function evaluate() {
@@ -184,7 +273,7 @@
   }
 
   window.addEventListener('load', () => { loaded = true; evaluate() }, { once: true })
-  window.addEventListener('pageshow', (event) => { if (event.persisted) finish() }, { once: true })
+  window.addEventListener('pageshow', (event) => { if (event.persisted) leave() }, { once: true })
   const observer = new MutationObserver(evaluate)
   observer.observe(root, { attributes: true, childList: true, subtree: false, attributeFilter: ['class'] })
   const reactRoot = document.getElementById('root')

@@ -175,6 +175,7 @@ export default function PlayerNameRegistration({ initialName, error, onRegister,
     <main
       className={`player-name-registration${phase === 'entry' ? ' is-entry' : ' is-opening'}${joining ? ' is-joining' : ''}${departing ? ' is-dissolving-to-scene1' : ''}`}
       data-join-stage={joinStage}
+      data-own-entrance={phase === 'entry' ? '' : undefined}
       aria-busy={joining}
       aria-labelledby={phase === 'entry' ? 'player-name-entry-title' : undefined}
       aria-label={phase === 'entry' ? undefined : 'めぐるマネーサロンのオープニング'}

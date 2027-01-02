@@ -702,7 +702,8 @@ export function unlockBackgroundAudio() {
 }
 
 export function resumeBackgroundAudio() {
-  if (sharedContext?.state === 'suspended') void sharedContext.resume().catch(() => {})
+  // iPhone では、着信などで 'interrupted'（中断）になっていることもある
+  if (sharedContext && sharedContext.state !== 'running' && sharedContext.state !== 'closed') void sharedContext.resume().catch(() => {})
   unlockBackgroundAudio()
 }
 
