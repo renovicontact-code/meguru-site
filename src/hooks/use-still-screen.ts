@@ -38,13 +38,23 @@ export function useZoomMark() {
   }, [])
 }
 
+/** いま文字を打っている入力欄。チャットの小窓（同じサイトの iframe）の中で打っているときは、その中の入力欄 */
+const fieldInUse = () => {
+  let at = document.activeElement
+  for (let inner = at; inner; inner = (inner as HTMLIFrameElement).contentDocument?.activeElement ?? null) at = inner
+  return at?.matches(WRITES) ? at : null
+}
+
 export function useStillScreen() {
   useZoomMark()
   useLayoutEffect(() => {
     const root = document.documentElement
     const view = window.visualViewport
     const fit = () => {
-      const writing = document.activeElement?.matches(WRITES) ?? false
+      const field = fieldInUse()
+      const writing = field !== null
+      // 小窓の中で打ちおえたことは、ここまで届かないので、小窓のほうで聞く
+      if (field && field.ownerDocument !== document) field.ownerDocument.addEventListener('focusout', settle, { once: true })
       root.classList.toggle('is-writing', writing)
       // 拡大しているあいだは、見えている範囲が変わるので、測りなおさない
       if (isZoomed()) return
