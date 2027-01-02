@@ -5,6 +5,7 @@ import { joinedOn } from '@/lib/account'
 import { LearningBookOpening } from '@/components/OpeningStorybook'
 import type { SolidOpening } from '@/components/OpeningStorybook'
 import { OPENING_BOOK_ART, OPENING_BOOK_WORN_ART, OPENING_PAGE_SHAPE, OPENING_RAYS, chosenOpeningBookArt } from '@/lib/opening-assets'
+import type { OpeningBookArt } from '@/lib/opening-assets'
 import { loadSalonProfile } from '@/lib/salon-profile'
 import type { CompanionArt } from '@/lib/companion-art'
 import { holdPicture } from '@/lib/held-picture'
@@ -71,7 +72,7 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
   const opened = useMemo(() => (reduced ? undefined : { open: art.open, inside: art.inside }), [art, reduced])
   const landing = useCallback(() => document.querySelector('.opening-storybook.is-learning .opening-book-wrap')?.getBoundingClientRect() ?? null, [])
   // 開く演出の絵も、1 回だけ読んで手もとに置く。そろうまでは、立体の本が正面を向いたまま待つ（ひらいた瞬間に、表紙や紙が消えないように）
-  const [pictures, setPictures] = useState<{ cover: string; open: string; inside: string; shape: string } | null>(null)
+  const [pictures, setPictures] = useState<Pick<OpeningBookArt, 'cover' | 'open' | 'inside' | 'shape' | 'cuts'> | null>(null)
   const [rays, setRays] = useState<string>()
   const openArt = useMemo(() => ({ ...art, ...(pictures ?? { cover: BLANK, open: BLANK, inside: BLANK, shape: BLANK }), rays }), [art, pictures, rays])
   const openRef = useRef(false)
@@ -82,7 +83,7 @@ export default function BookOpeningIntro({ reduced, soundOn, soundVolume, pages,
   }, [])
   const readPictures = useCallback(() => Promise.all([art.cover, art.open, art.inside, OPENING_PAGE_SHAPE].map((path) => holdPicture(siteUrl(path), 'low'))).then(
     ([cover, open, inside, shape]) => {
-      if (!openRef.current && !goneRef.current) setPictures({ cover: cover.url, open: open.url, inside: inside.url, shape: shape.url })
+      if (!openRef.current && !goneRef.current) setPictures({ cover: cover.url, open: open.url, inside: inside.url, shape: shape.url, cuts: { cover: cover.cut, open: open.cut } })
       return true
     },
     () => false,

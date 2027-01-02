@@ -20,7 +20,7 @@ import type { SolidOpening } from '@/components/OpeningStorybook'
 import { CENTRED, openingSwing, standIn, swingPose } from '@/lib/book-swing'
 import type { Swing } from '@/lib/book-swing'
 import type { CompanionArt } from '@/lib/companion-art'
-import { holdPicture } from '@/lib/held-picture'
+import { holdPicture, type HeldPicture } from '@/lib/held-picture'
 import './book-turntable.css'
 
 // 手に取って回せる、立体の学びの書。学びの書を開く演出（BookOpeningIntro）の、閉じた本のところに置く。
@@ -322,7 +322,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   const [look, setLook] = useState<'solid' | 'paper' | null>(null)
   const cleanRef = useRef(false)
   // 手もとに置いた、表紙・裏表紙・背の絵（面を組み立てた本に貼る）
-  const [skins, setSkins] = useState<{ cover: string; back: string; spine: string } | null>(null)
+  const [skins, setSkins] = useState<{ cover: HeldPicture; back: HeldPicture; spine: HeldPicture } | null>(null)
   const missingRef = useRef(onMissing)
   const flatRef = useRef(onFlat)
   useEffect(() => { missingRef.current = onMissing; flatRef.current = onFlat })
@@ -341,7 +341,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     const lost = new Promise<false>((done) => { lose = done })
     // 絵は、描く部品（JS）と同時に読みはじめる。1 枚を 1 回だけ読んで手もとに置き、立体の本にも、面を組み立てた本にも、同じものを使う
     const hold = (paths: string[]) => Promise.all(paths.map((path) => holdPicture(siteUrl(path)).then(({ url }) => url)))
-    const faces = hold([cover, back, solid.spine])
+    const faces = Promise.all([cover, back, solid.spine].map((path) => holdPicture(siteUrl(path))))
     const bumps = hold([solid.frontRelief, solid.backRelief, solid.spineRelief])
     const wounds = hold(solid.scars ?? [])
     const paper = () => {
@@ -360,7 +360,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
     }, paper)
     void Promise.all([loadSolidBook(), faces, bumps, wounds]).then(([{ createSolidBook }, [front, rear, spine], [frontRelief, backRelief, spineRelief], scars]) => createSolidBook({
       canvas,
-      cover: front, back: rear, spine, frontRelief, backRelief, spineRelief,
+      cover: front.url, back: rear.url, spine: spine.url, frontRelief, backRelief, spineRelief,
       wear,
       scars: solid.scars && [scars[0], scars[1], scars[2]],
       fine: Math.min(window.innerWidth, window.innerHeight) >= 600,
@@ -1069,14 +1069,18 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
   // 小口の線は、1 ページに 1 本。1 本ずつ見分けられないほど細かくなったら、紙の目だけにする
   const line = total && blockDeep / total >= 1.6 ? blockDeep / total : 3.6
   const picture = (url?: string) => (url ? `url("${url}")` : 'none')
-  const coverUrl = picture(skins?.cover)
-  const backUrl = picture(skins?.back)
-  const coverMask: CSSProperties = { WebkitMaskImage: coverUrl, maskImage: coverUrl, WebkitMaskSize: `${w}px ${h}px`, maskSize: `${w}px ${h}px` }
+  const coverUrl = picture(skins?.cover.url)
+  const backUrl = picture(skins?.back.url)
+  // 型抜きには、同じ絵の、別の URL を使う（held-picture.ts の cut）。同じ URL だと、絵の本に代わったときに、表紙が少しのあいだ消える
+  const coverCut = picture(skins?.cover.cut)
+  const backCut = picture(skins?.back.cut)
+  const coverMask: CSSProperties = { WebkitMaskImage: coverCut, maskImage: coverCut, WebkitMaskSize: `${w}px ${h}px`, maskSize: `${w}px ${h}px` }
+  const backMask: CSSProperties = { WebkitMaskImage: backCut, maskImage: backCut, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' }
   const boardStyle = (z: number): CSSProperties => ({ left: spine, width: w - spine, height: h, backgroundImage: coverUrl, backgroundSize: `${w}px ${h}px`, transform: `translateZ(${z.toFixed(2)}px)` })
   const backStyle = (z: number): CSSProperties => ({ inset: 0, backgroundImage: backUrl, backgroundSize: '100% 100%', transform: `translateZ(${z.toFixed(2)}px) rotateY(180deg)` })
   // 背の絵は、つぶさずに、まん中から要るぶんだけ使う（革は端から端まで続き、羽根は背のまん中に置く）
   const [skin, sheet, leaf] = SKIN.map((px) => (px / 777) * w)
-  const skinUrl = picture(skins?.spine)
+  const skinUrl = picture(skins?.spine.url)
   const count = Math.round(clamp(deep / 7, 4, 13))
   const curve = Array.from({ length: count + 1 }, (_, k) => ({ x: bulge - bulge * Math.sin((Math.PI * k) / count), z: (deep / 2) * Math.cos((Math.PI * k) / count) }))
   const arc = curve.slice(1).reduce((sum, p, k) => sum + Math.hypot(p.x - curve[k].x, p.z - curve[k].z), 0)
@@ -1147,7 +1151,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
                 <i className="bt-endpaper" style={{ transform: `translateZ(${(-deep / 2 + board + 0.4).toFixed(2)}px)` }} />
                 <i className="bt-board" style={backStyle(-deep / 2 + board)} />
                 <i className="bt-board" style={backStyle(-deep / 2 + board / 2)} />
-                <div className="bt-board" data-normal="180" style={backStyle(-deep / 2)}><i className="bt-shade" style={{ WebkitMaskImage: backUrl, maskImage: backUrl, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' }} /><span className="bt-shine" style={{ WebkitMaskImage: backUrl, maskImage: backUrl, WebkitMaskSize: '100% 100%', maskSize: '100% 100%' }}><i /></span></div>
+                <div className="bt-board" data-normal="180" style={backStyle(-deep / 2)}><i className="bt-shade" style={backMask} /><span className="bt-shine" style={backMask}><i /></span></div>
               </div>
             </div>}
           </div>

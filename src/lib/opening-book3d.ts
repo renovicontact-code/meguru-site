@@ -41,10 +41,11 @@ let stopFetching: (() => void) | null = null
 // 描くのが間に合わない端末だった。物語のおわりには、もう作らない
 let refused = false
 
-// 絵の本でも使う絵（表紙・ひらいた本・見返し）のうち、立体の本のために読んだもの。その手もとの URL
-const lent = new Map<string, string>()
+// 絵の本でも使う絵（表紙・ひらいた本・見返し）のうち、立体の本のために読んだもの。手もとの URL を入れて、画面には置かずに持っておく
+// （URL だけだと、Chrome は、絵の本を置いてから読みはじめるので、はじめの 2〜3 コマは、絵のない表紙が見える）
+const lent = new Map<string, HTMLImageElement>()
 /** いま置く絵の本の、絵の置き場所。手もとにあれば、それを使う：途中で描けなくなって絵の本に入れかわるとき、読みなおしを待たずに、はじめのコマから出るように */
-export const openingPicture = (path: string): string => lent.get(path) ?? siteUrl(path)
+export const openingPicture = (path: string): string => lent.get(path)?.src ?? siteUrl(path)
 
 // 絵もプログラムも届いてから、組み立てにかかった時間（ミリ秒。止めていたあいだは数えない）。from：いま数えているなら、数えはじめた時刻
 const clock = { sum: 0, from: null as number | null }
@@ -118,7 +119,11 @@ async function make(ready: Promise<unknown>, mine: number, first: boolean, arriv
       return response.blob()
     })
     const lend = (path: string) => load(path).then((blob) => {
-      if (!lent.has(path)) lent.set(path, URL.createObjectURL(blob))
+      if (!lent.has(path)) {
+        const picture = new Image()
+        picture.src = URL.createObjectURL(blob)
+        lent.set(path, picture)
+      }
       return blob
     })
     const program = fetchSolidBook()

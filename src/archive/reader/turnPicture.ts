@@ -4,6 +4,7 @@
 // だから、付箋・罫線・かすれた文字まで、止まっているページと同じ姿・同じ位置になる（字ごとに描きなおすと、少しずつずれる）。
 // 大きさは CSS の zoom で変える。画像を引きのばすと、WebKit では回した影がずれるため。
 // 画像の中からは外のファイルを読めないので、使っている画像は data: に直してから入れる。
+import { isWebKit } from '@/lib/webkit'
 
 type Rule = { text: string; needs: string[][]; media: string[] }
 
@@ -208,7 +209,6 @@ async function sheetOf(source: HTMLElement, width: number, height: number, densi
 const FINE = /\b(Linux|CrOS)\b.*Chrome\//.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? '*{text-rendering:geometricPrecision!important}' : ''
 
 const pause = (ms: number) => new Promise((ok) => window.setTimeout(ok, ms))
-const isWebKit = () => 'GestureEvent' in window || /\bAppleWebKit\b(?!.*Chrom)/.test(navigator.userAgent)
 
 /** これより長くかかる絵は、あきらめる（通信が止まったときなどに、ずっと待たないように） */
 const TOO_LONG = 8000

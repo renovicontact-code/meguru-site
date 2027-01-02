@@ -25,6 +25,8 @@ export type OpeningBookArt = {
   // めくれる紙の形と、光の筋。手もとに置いた絵（held-picture.ts）を使うときだけ。なければ、いつもの絵
   shape?: string
   rays?: string
+  // 表紙とひらいた本を、影や光の型抜きに使うときの URL（held-picture.ts の cut）。なければ、絵と同じもの
+  cuts?: { cover: string; open: string }
 }
 export const OPENING_BOOK_ART: OpeningBookArt = {
   cover: OPENING_BOOK_COVER,

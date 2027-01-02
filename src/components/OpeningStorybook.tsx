@@ -1086,13 +1086,13 @@ function writeFrame(els: FrameEls, t: number, reduced: boolean, boost: number, f
 
 /* ---------- 飾りの配置（決まった値） ---------- */
 
-// 本の絵（表紙・ひらいた本）は、マスクや影にも使うので CSS の変数にも置く
+// 本の絵（表紙・ひらいた本）は、影や光の型抜きにも使うので、CSS の変数にも置く（背景には使わない）
 const bookRootStyle = (art: OpeningBookArt) => ({
   '--opening-grain': `url("${siteUrl(OPENING_PAPER_GRAIN)}")`,
   '--opening-page-shape': `url("${siteUrl(art.shape ?? OPENING_PAGE_SHAPE)}")`,
   '--opening-art-mask': `url("${siteUrl(OPENING_PAGE_ART_MASK)}")`,
-  '--opening-cover': `url("${siteUrl(art.cover)}")`,
-  '--opening-book-open': `url("${siteUrl(art.open)}")`,
+  '--opening-cover': `url("${siteUrl(art.cuts?.cover ?? art.cover)}")`,
+  '--opening-book-open': `url("${siteUrl(art.cuts?.open ?? art.open)}")`,
   ...(art.edge ? { '--opening-cover-edge': art.edge } : {}),
 } as CSSProperties)
 const ROOT_STYLE = bookRootStyle(OPENING_BOOK_ART)
