@@ -120,8 +120,11 @@ export function bringBook(stage: HTMLElement, { onPrint, onDone }: { onPrint: ()
   const night = [...film.root.querySelectorAll<HTMLElement>('.opening-backdrop, .opening-halo, .opening-rays')].map((item) => ({ item, fade: melt(item, COMING * NIGHT_GONE) }))
   for (const { fade } of night) fade.pause()
   const theirs = film.wraps.map(pieceOf)
-  const cut = (width: number) => { if (half) book.style.setProperty('--pt-cut', `${width}px`) }
-  const facing = (width: number) => { if (!spread) book.style.setProperty('--br-facing', `${width}px`) }
+  /** 左から切る幅を使う部品と、一枚ずつの本の、左のページ。本の箱（.pt-book）にまとめて書くと、毎コマ、ページの文字まで、見た目を計算しなおすことになる */
+  const trimmed = half ? [...book.querySelectorAll<HTMLElement>('.pt-cover, .pt-edge, .pt-bend')] : []
+  const facingPage = spread ? null : find('.pt-ground.is-left')
+  const cut = (width: number) => { for (const item of trimmed) item.style.setProperty('--pt-cut', `${width}px`) }
+  const facing = (width: number) => facingPage?.style.setProperty('--br-facing', `${width}px`)
   cut(0)
   const whole = pieceOf(book)
   const bed = pieceOf(find('.pt-bed'))
@@ -283,7 +286,8 @@ export function bringBook(stage: HTMLElement, { onPrint, onDone }: { onPrint: ()
     // ここで LearningBookOpening が、自分を片づける
     film.root.dataset.handed = 'gone'
     for (const { item } of own) for (const name of ['transform', 'transform-origin', 'will-change', 'transition', 'opacity']) item.style.removeProperty(name)
-    for (const name of ['--pt-cut', '--br-facing']) book.style.removeProperty(name)
+    for (const item of trimmed) item.style.removeProperty('--pt-cut')
+    facingPage?.removeAttribute('style')
   }
   // とちゅうで画面の大きさが変わったら、測った場所が合わなくなるので、すぐに着いたことにする
   const watch = new ResizeObserver(() => {

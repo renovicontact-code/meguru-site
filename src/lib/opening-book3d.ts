@@ -41,6 +41,11 @@ let stopFetching: (() => void) | null = null
 // 描くのが間に合わない端末だった。物語のおわりには、もう作らない
 let refused = false
 
+// 絵の本でも使う絵（表紙・ひらいた本・見返し）のうち、立体の本のために読んだもの。その手もとの URL
+const lent = new Map<string, string>()
+/** いま置く絵の本の、絵の置き場所。手もとにあれば、それを使う：途中で描けなくなって絵の本に入れかわるとき、読みなおしを待たずに、はじめのコマから出るように */
+export const openingPicture = (path: string): string => lent.get(path) ?? siteUrl(path)
+
 // 絵もプログラムも届いてから、組み立てにかかった時間（ミリ秒。止めていたあいだは数えない）。from：いま数えているなら、数えはじめた時刻
 const clock = { sum: 0, from: null as number | null }
 const spent = () => clock.sum + (clock.from === null ? 0 : performance.now() - clock.from)
@@ -112,12 +117,16 @@ async function make(ready: Promise<unknown>, mine: number, first: boolean, arriv
       if (!response.ok) throw new Error(`${path}: ${response.status}`)
       return response.blob()
     })
+    const lend = (path: string) => load(path).then((blob) => {
+      if (!lent.has(path)) lent.set(path, URL.createObjectURL(blob))
+      return blob
+    })
     const program = fetchSolidBook()
     const art = {
-      cover: load(OPENING_BOOK_COVER),
+      cover: lend(OPENING_BOOK_COVER),
       // ひらいた本の絵も、表紙と同じく、絵の本のためにもう読んである
-      open: load(OPENING_BOOK_OPEN),
-      inside: load(OPENING_BOOK_INSIDE),
+      open: lend(OPENING_BOOK_OPEN),
+      inside: lend(OPENING_BOOK_INSIDE),
       back: load(OPENING_SOLID_ART.back),
       frontRelief: load(OPENING_SOLID_ART.frontRelief),
       backRelief: load(OPENING_SOLID_ART.backRelief),

@@ -45,7 +45,7 @@ import {
   type OpeningEffect,
   type OpeningLine,
 } from '@/lib/opening-audio'
-import { dropOpeningBook, openingBook } from '@/lib/opening-book3d'
+import { dropOpeningBook, openingBook, openingPicture } from '@/lib/opening-book3d'
 import {
   OPENING_BOOK_ART,
   OPENING_BOOK_OPEN,
@@ -1099,6 +1099,12 @@ const ROOT_STYLE = bookRootStyle(OPENING_BOOK_ART)
 
 // 本の三枚の絵。物語では物語の本、学びのページを開く演出では、そのときの学びの書（古びた本など）
 const BookArtContext = createContext<OpeningBookArt>(OPENING_BOOK_ART)
+// とちゅうで立体の本と入れかわる、絵の本の三枚（置いてあるあいだは変えない）。<img> には decoding="sync" も付ける
+// （Safari は、置いたばかりの絵を、描けるようになるまで空のまま見せる。ふつうの絵のように待たせると、本が一瞬消える）
+function usePaintedArt(): OpeningBookArt {
+  const art = useContext(BookArtContext)
+  return useMemo(() => ({ ...art, cover: openingPicture(art.cover), open: openingPicture(art.open), inside: openingPicture(art.inside) }), [art])
+}
 
 const BACKDROP_MOTES: CSSProperties[] = Array.from({ length: 18 }, (_, index) => {
   const size = 2 + (index % 3)
@@ -1376,10 +1382,10 @@ function Sheet({ spread, live = false, camera, className = '', style }: SheetPro
 
 // 何も刷っていない紙（ひらいた本の紙そのもの）。ぱらぱらとめくれる紙に使う
 function Paper({ style }: { style: CSSProperties }) {
-  const art = useContext(BookArtContext)
+  const art = usePaintedArt()
   return (
     <div className="opening-sheet is-blank" style={style}>
-      <img className="opening-sheet-paper" src={siteUrl(art.open)} alt="" draggable={false} />
+      <img className="opening-sheet-paper" src={art.open} alt="" draggable={false} decoding="sync" />
     </div>
   )
 }
@@ -1574,7 +1580,7 @@ function writeGlint(el: HTMLElement, seconds: number) {
 // 表紙（背・回る板）と、閉じた本の影・すきまからもれる光・金の飾りのきらめき。
 // 板の裏は、ひらくときは表紙の裏の見返し。carry を渡すと、見返しのかわりにそれを運ぶ（歓迎で閉じるとき：最後の見開きの左ページ）
 function CoverBox({ reduced, carry }: { reduced: boolean; carry?: ReactNode }) {
-  const art = useContext(BookArtContext)
+  const art = usePaintedArt()
   const glintsRef = useRef<HTMLSpanElement>(null)
   // きらめきは CSS のアニメーションにせず、ここで毎フレーム書く。Safari では、テロップでタップを待って絵が止まっているあいだ、
   // 表紙の中の CSS のきらめきが光ったまま固まって見えることがあったため（ほかの光と同じく、時刻から明るさを計算して書く）。
@@ -1602,12 +1608,12 @@ function CoverBox({ reduced, carry }: { reduced: boolean; carry?: ReactNode }) {
       {!reduced && <span className="opening-cover-seam"><span><span><i /></span></span></span>}
       {!reduced && <span className="opening-cover-leak"><i /></span>}
       <div className="opening-cover-spine">
-        <img src={siteUrl(art.cover)} alt="" draggable={false} />
+        <img src={art.cover} alt="" draggable={false} decoding="sync" />
         <i className="opening-cover-spine-shade" />
       </div>
       <div className="opening-cover-hinge">
         <div className="opening-cover-front">
-          <img src={siteUrl(art.cover)} alt="" draggable={false} />
+          <img src={art.cover} alt="" draggable={false} decoding="sync" />
           <i className="opening-cover-shade" />
           <span className="opening-cover-shine"><i /></span>
           {!reduced && <Flare style={{ left: `${art.emblem.x}%`, top: `${art.emblem.y}%` }} />}
@@ -1615,8 +1621,8 @@ function CoverBox({ reduced, carry }: { reduced: boolean; carry?: ReactNode }) {
         <div className="opening-cover-back">
           <div className="opening-cover-back-book">
             <div className="opening-cover-back-clip">
-              <img className="opening-cover-back-paper" src={siteUrl(art.open)} alt="" draggable={false} />
-              {carry === undefined ? <img className="opening-cover-inside" src={siteUrl(art.inside)} alt="" draggable={false} /> : carry}
+              <img className="opening-cover-back-paper" src={art.open} alt="" draggable={false} decoding="sync" />
+              {carry === undefined ? <img className="opening-cover-inside" src={art.inside} alt="" draggable={false} decoding="sync" /> : carry}
               <i className="opening-cover-inside-light" />
               <i className="opening-cover-inside-shade" />
             </div>
@@ -2115,7 +2121,11 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
     const root = rootRef.current
     if (!root || !nearEnd) return
     forgetOpeningSpreads(last)
-    const closing = createClosingSolid(root, { ready: setSolidClose, picture: () => printedBook(root, last, 1) })
+    const closing = createClosingSolid(root, {
+      // とじるとちゅうで描けなくなったら、絵の本に、すぐに入れかえる
+      ready: (on) => { if (on) setSolidClose(true); else flushSync(() => setSolidClose(false)) },
+      picture: () => printedBook(root, last, 1),
+    })
     closingRef.current = closing
     return () => {
       closing.stop()
@@ -2396,7 +2406,7 @@ export default function OpeningStorybook({ revealed, preview, initialName, error
           )}
           {revealed && !reduced && fromTop && (stage === 'loading' || stage === 'movie') && view.cover && <FallSparkles />}
           <div className="opening-book">
-            <img className="opening-book-open" src={siteUrl(OPENING_BOOK_OPEN)} alt="" draggable={false} />
+            <img className="opening-book-open" src={siteUrl(OPENING_BOOK_OPEN)} alt="" draggable={false} decoding="sync" />
             <div className="opening-pages">
               {sheetIndices.map((index) => (
                 <Sheet
@@ -2747,7 +2757,7 @@ export function LearningBookOpening({ art, reduced, onReveal, onDone, onSkipButt
               </div>
             )}
             <div className="opening-book">
-              <img className="opening-book-open" src={siteUrl(art.open)} alt="" draggable={false} />
+              <img className="opening-book-open" src={siteUrl(art.open)} alt="" draggable={false} decoding="sync" />
               {painted && (
                 <>
                   {/* ひらいた本のページには何も刷らない（ページの光の切り抜きだけに使う） */}
