@@ -36,12 +36,22 @@ IMPORTED_AT = '2026-12-31'
 REFLECT_COLUMN = 'サイト反映'
 REFLECTED, NOT_REFLECTED = '反映済み', '未反映'
 # 付箋を貼る重要な言葉（{"<ページID>#<段階>": ["言葉", ...]}）。ドキュメントには書かれていないので、ここで持つ。
-# 取り込みなおしても残る。本文にない言葉（ドキュメントで本文を書きかえたとき）は外し、報告の notes に書く
+# 要点と本文の中の、その言葉が出てくる所すべてに付箋が貼られる（題には貼られない）。取り込みなおしても残る。
+# 要点にも本文にもない言葉（ドキュメントで文章を書きかえたとき）は外し、報告の notes に書く。言葉が一つもなくなった段階は、選びなおす
+#
+# 言葉の選び方（それらしい言葉を隠すだけでは意味がない。読み返したときに、大切なことを思い出せる所を隠す）:
+#   1. その段階で持ち帰ることを、一文にする（問いの「確認ポイント」も見る）。それを言い切っている文から選ぶ
+#   2. 隠す … 考え方や制度の名前、覚えておきたい数字・期限・条件、計算のしかた、結論の芯になる言葉。「あれ、なんだっけ？」と手が止まるもの
+#   3. 隠さない … 場面やたとえ話の言葉、どこにでも出てくる言葉（理由・目的・工夫など）、題や隠れていない所に答えが見えている言葉、
+#      読まなくても当てられる言葉、長い言葉の一部だけ。一つの文で、名前と説明の両方は隠さない
+#   4. 2〜14字（「」や句読点は入れない）、一段階に2〜4個（中身が濃い段階は5個まで）。数を合わせるために、弱い言葉を足さない
 KEY_TERMS_FILE = Path(__file__).with_name('key-terms.json')
 if not KEY_TERMS_FILE.exists():
     # ないまま取り込むと、すべてのページの付箋が消えてしまうので止める
     sys.exit(f'{KEY_TERMS_FILE.name} が見つかりません（付箋を貼る重要な言葉の一覧）。取り込みを止めました')
 KEY_TERMS = json.loads(KEY_TERMS_FILE.read_text(encoding='utf-8'))
+# 付箋の言葉が一つもない段階（新しいページや、文章が大きく変わったページ）。サイトに載せるページの分だけ、最後に一覧を出す
+WITHOUT_TERMS = []
 
 STAGES = {'初級': 1, '中級': 2, '上級': 3}
 STAGES_BY_NUMBER = {number: name for name, number in STAGES.items()}
@@ -627,15 +637,20 @@ def main():
                 entry['notes'].append(f'段階ごとの表示タイトル（{name}：「{base}」）')
             if len(volume.get('keyPoint', [])) > 1:
                 pass  # multi-paragraph key point is fine; joined with a newline
+            key_point = joined(volume.get('keyPoint', []), '\n')
             body_text = joined(volume.get('body', []))
             terms = [term for term in KEY_TERMS.get(f'{book_id}#{stage}', []) if isinstance(term, str) and term]
-            kept = [term for term in terms if term in body_text]
+            # 付箋は、要点にも本文にも貼られる（public/meguru/learning-pages.js の clozeSegments）
+            kept = [term for term in terms if term in key_point or term in body_text]
             if len(kept) != len(terms):
-                entry['notes'].append(f'{name}の付箋の言葉のうち、本文にない言葉を外しました（' + '・'.join(term for term in terms if term not in kept) + '）')
+                entry['notes'].append(f'{name}の付箋の言葉のうち、要点にも本文にもない言葉を外しました（' + '・'.join(term for term in terms if term not in kept) + '）')
+            if not kept:
+                entry['notes'].append(f'{name}に付箋の言葉が一つもありません。{KEY_TERMS_FILE.name} に選んでください')
+                WITHOUT_TERMS.append((book_id, stage))
             built_volumes.append({
                 'stage': stage,
                 'displayTitle': base or common_title,
-                'keyPoint': joined(volume.get('keyPoint', []), '\n'),
+                'keyPoint': key_point,
                 'body': body_text,
                 'example': '',
                 'supplement': '',
@@ -738,6 +753,7 @@ def main():
     json.dump(books, open(OUT / 'books.json', 'w'), ensure_ascii=False, indent=1)
     json.dump(report, open(OUT / 'report.json', 'w'), ensure_ascii=False, indent=1)
     json.dump(sheet_rows, open(OUT / 'sheet.json', 'w'), ensure_ascii=False, indent=1)
+    chosen = [book for book in books if sheet_rows.get(book['id'], {}).get(REFLECT_COLUMN) == REFLECTED]
     if SITE:
         # 初級・中級・上級とQ1〜Q5がそろっていないページは、サイトに書き出さない（書き出すと、その動画を完了できなくなる）
         incomplete = [b['id'] for b in books if len(b['volumes']) != 3 or len(b['questions']) != 5]
@@ -753,6 +769,13 @@ def main():
     print('quote-stripped books', len(set(QUOTE_STRIPPED)))
     print('quiz intros', len(QUIZ_INTROS), [text[:60] for text in QUIZ_INTROS][:3])
     print('books with full quiz', sum(1 for b in books if len(b['quiz']) == 3))
+    # 「未反映」のページの分は、数だけ（サイトに出ないので、選ばなくてよい。一覧は report.json の notes）
+    on_site = {book['id'] for book in chosen}
+    missing = [f'{book_id}#{stage}' for book_id, stage in WITHOUT_TERMS if book_id in on_site]
+    if missing:
+        print(f'付箋の言葉が一つもない段階 {len(missing)}（{KEY_TERMS_FILE.name} に選ぶ）：', '、'.join(missing))
+    if len(WITHOUT_TERMS) > len(missing):
+        print(f'（サイトに載せないページの、付箋の言葉がない段階 {len(WITHOUT_TERMS) - len(missing)}。載せるときに選ぶ）')
     print(f'books {len(books)}  docs-with-issues {len(with_issues)}  sheet-rows {len(sheet_rows)}')
     for r in with_issues[:40]:
         print(r['id'], '|', ' / '.join(r['issues'])[:300])

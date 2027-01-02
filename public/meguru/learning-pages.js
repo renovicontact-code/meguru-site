@@ -14,7 +14,7 @@
   // 正解の数にかかわらず、4問すべてに答えると、その級のページが手に入る（待ち時間はない）
   const STAGES_LOCKED_MESSAGE = '中級・上級のクイズは、物語のシーン5で「学びの書」の案内を最後まで終えると解放されます。'
   // 物語の最初の学びのページ（DEFAULT_BOOK）の中身の版。変えると、獲得済みの写しも新しい中身に置き換わる
-  const BUILT_IN_REV = '2026-12-31'
+  const BUILT_IN_REV = '2027-01-02'
   // サイトに載せる学びのページは、1つの動画に1枚だけ（管理表の「サイト反映」が「反映済み」のページ）。ふつうは、書IDの末尾が 01 のページ。
   // 01 以外のページを載せる動画だけ、ここに { '動画ID': '書ID' } で書く（tools/learning-pages/import_drive_docs.py が書き直す）
   const REFLECTED_PAGES = {}
@@ -104,12 +104,21 @@
     },
   ]
 
-  // 物語の最初のページで、付箋を貼る重要な言葉（文ではなく単語。tools/learning-pages/key-terms.json と同じ）
+  // 物語の最初のページで、付箋を貼る重要な言葉（tools/learning-pages/key-terms.json と同じ。選び方は import_drive_docs.py の KEY_TERMS_FILE のところ）
   const CLOZE_PHRASES = Object.freeze({
-    1: ['金融資産', '人的資産', '関係資産', '経験資産'],
-    2: ['つながり', '人的資産', '経験資産', '豊かさ'],
-    3: ['予算', '経験資産', '体調', '相手の都合'],
+    1: ['人的資産', '関係資産', '経験資産'],
+    2: ['関係資産', '人的資産', '経験資産', '家計簿には載っていない豊かさ'],
+    3: ['さらにお金を貯めるだけ', '経験資産', '人と比べる', '使い方を変えられるもの'],
   })
+  // 文章はいまと同じで、付箋の言葉だけが違う版（BUILT_IN_REV）と、そのときの言葉。この版の写しは、言葉だけを入れかえる（refreshBuiltIn）。
+  // 文章も変えたときは、ここを空にする（空なら、古い写しは中身ごと置き換わる）
+  const WORDS_BEFORE = {
+    '2026-12-31': {
+      1: ['金融資産', '人的資産', '関係資産', '経験資産'],
+      2: ['つながり', '人的資産', '経験資産', '豊かさ'],
+      3: ['予算', '経験資産', '体調', '相手の都合'],
+    },
+  }
 
   function clozeSegments(body, stage, customPhrases) {
     const text = String(body || '')
@@ -242,6 +251,15 @@
   function refreshBuiltIn(book) {
     if (!book || book.id !== INITIAL_LEARNING_BOOK_ID || book.catalog === 'drive' || book.builtInRev === BUILT_IN_REV) return book
     const next = { ...book, builtInRev: BUILT_IN_REV }
+    const before = WORDS_BEFORE[book.builtInRev]
+    if (before && Array.isArray(book.volumes)) {
+      // 管理画面で直した文章や、選びなおした言葉は、そのまま残す
+      next.volumes = book.volumes.map((volume) => {
+        if (!Array.isArray(volume?.clozePhrases) || volume.clozePhrases.join('\n') !== before[volume.stage]?.join('\n')) return volume
+        return { ...volume, clozePhrases: CLOZE_PHRASES[volume.stage].filter((phrase) => [volume.keyPoint, volume.body].some((text) => String(text || '').includes(phrase))) }
+      })
+      return next
+    }
     for (const key of BUILT_IN_CONTENT) next[key] = clone(DEFAULT_BOOK[key])
     return next
   }

@@ -3024,8 +3024,10 @@
   async function refreshOwnedPages() {
     const api = window.MeguruLearningPages
     if (!api?.refreshCatalogPages || typeof site.catalogEntry !== 'function') return
-    const stale = (readArchive().books || []).filter((book) => {
-      if (book.catalog !== 'drive') return false
+    const archive = readArchive()
+    const byHand = new Set((archive.catalogBooks || []).map((book) => book.id)) // 管理画面で直したページは、置き換えない（refreshCatalogPages）
+    const stale = (archive.books || []).filter((book) => {
+      if (book.catalog !== 'drive' || byHand.has(book.id)) return false
       const entry = site.catalogEntry(book.id)
       return entry && !entry.builtIn && entry.rev !== book.catalogRev
     })

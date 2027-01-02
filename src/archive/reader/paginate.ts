@@ -1,4 +1,4 @@
-import { blockSize, type Block, type BookSection, type SolidBlock, type TextRole } from './bookSections'
+import { blockSize, sourceText, type Block, type BookSection, type SolidBlock, type TextRole } from './bookSections'
 import { glyphsFor, type Glyphs } from './glyphs'
 import { emptyLines, entryLines, sourceLines, themeLines, titleLines, type GuideForm } from './headlines'
 import { setLines, type Line } from './lines'
@@ -23,8 +23,8 @@ export type SectionPages = {
   used: number[]
   /** 文章の行（かたまりの番号 → 行） */
   lines: ReadonlyMap<number, Line[]>
-  /** はじめのページの下に置く、動画の名前（行に分けたもの。置かないときは、空） */
-  source: string[]
+  /** はじめのページの下に、動画の名前を置くか */
+  source: boolean
 }
 
 /** 組んだひとかたまり。lines … 文章の行（見出しなどは、行を持たない） */
@@ -258,9 +258,10 @@ export function setSection(section: BookSection, typeset: Typeset, glyphs: Glyph
     lines.set(index, own)
     return { height: own.length * typeset.line, lines: own }
   })
-  // 動画の名前は、はじめのページの、いちばん下の行に置く（題だけでいっぱいの小さなページには、置かない）
-  const named = section.source ? sourceLines(section.source, typeset, glyphs) : []
-  const foot = Math.ceil((named.length * typeset.source.line + SOURCE_GAP - sourceDrop(typeset)) / typeset.line - 0.02)
-  const source = named.length && metrics[0].height + foot * typeset.line <= typeset.rows * typeset.line ? named : []
-  return { ...breakSection(section.blocks, metrics, typeset, source.length ? foot : 0), lines, source }
+  // 動画の名前は、はじめのページの、いちばん下の行に置く（題だけでいっぱいの小さなページには、置かない）。
+  // 付箋をはがすと、隠れていた言葉が出て、行がふえることがある。本文が動かないように、多いほうの行の数をあけておく
+  const named = section.source ? Math.max(...[false, true].map((lifted) => sourceLines(sourceText(section.source ?? [], () => lifted), typeset, glyphs).length)) : 0
+  const foot = Math.ceil((named * typeset.source.line + SOURCE_GAP - sourceDrop(typeset)) / typeset.line - 0.02)
+  const source = named > 0 && metrics[0].height + foot * typeset.line <= typeset.rows * typeset.line
+  return { ...breakSection(section.blocks, metrics, typeset, source ? foot : 0), lines, source }
 }

@@ -37,4 +37,7 @@ export function useLifted(notes: LiftedNotes, id: string): [boolean, () => void]
   return [lifted, toggle]
 }
 
+/** 付箋のはがしぐあいで変わる文字（動画の名前） */
+export const useNotesText = (notes: LiftedNotes, read: (lifted: LiftedNotes['has']) => string) => useSyncExternalStore(notes.subscribe, () => read(notes.has))
+
 export const useNotesUsed = (notes: LiftedNotes) => useSyncExternalStore(notes.subscribe, notes.used)

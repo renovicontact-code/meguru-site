@@ -10,11 +10,11 @@ import { VOLUME_LABELS } from '../learning'
 import { STAGE_MARKS } from '../stageRules'
 import type { VolumeStage } from '../types'
 import { stageSection } from './bookTypes'
-import type { Block, Imprint, Segment, SolidBlock, TextBlock } from './bookSections'
-import { emptyLines, entryEnd, entryLines, entryStages, guideAgain, guideLines, marksRoom, themeLines, titleLines, type GuideForm } from './headlines'
-import { useLifted, useNotesUsed } from './liftedNotes'
+import { sourceText, type Block, type Imprint, type Segment, type SolidBlock, type SourcePart, type TextBlock } from './bookSections'
+import { emptyLines, entryEnd, entryLines, entryStages, guideAgain, guideLines, marksRoom, sourceLines, themeLines, titleLines, type GuideForm } from './headlines'
+import { useLifted, useNotesText, useNotesUsed } from './liftedNotes'
 import { headlineMarks, type Line, type Mark } from './lines'
-import { GUIDE_GAP, TEXT_STYLE, guideForm, solidHeight, type Piece } from './paginate'
+import { GUIDE_GAP, TEXT_STYLE, guideForm, solidHeight, sourceDrop, type Piece } from './paginate'
 import { PrintContext } from './printContext'
 import { chapterStyle } from './printStyle'
 import { ENTRY_LEFT, type Typeset } from './typeset'
@@ -289,6 +289,13 @@ function Solid({ block }: { block: SolidBlock }) {
     case 'colophon':
       return <div className="bp-colophon"><div className="bt-colophon" style={{ zoom: colophonZoom(typeset) }}><ColophonText {...block.imprint} /></div></div>
   }
+}
+
+/** もとになった動画の名前。付箋に隠れている言葉は「○○」で、その付箋をはがすと、ここにも出る */
+export function SourceName({ source }: { source: SourcePart[] }) {
+  const { notes, typeset, glyphs } = useContext(PrintContext)
+  const text = useNotesText(notes, (lifted) => sourceText(source, lifted))
+  return <p className="bp-source" style={{ bottom: -sourceDrop(typeset) }}><Headline lines={sourceLines(text, typeset, glyphs)} /></p>
 }
 
 /** ページに置くひと切れ。lines … 文章のときの、このページに出す行 */

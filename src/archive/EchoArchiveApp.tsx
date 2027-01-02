@@ -795,13 +795,21 @@ export default function EchoArchiveApp({ onExit, onSoundOnChange, resumeBookId, 
     void loadCatalog().then(async () => {
       if (cancelled) return
       const entryOf = (id: string) => site.catalogEntry?.(id) ?? null
-      const stale = readArchiveState().books.filter((book) => {
-        const entry = book.catalog === 'drive' ? entryOf(book.id) : null
+      const { books: owned, catalogBooks: shared } = readArchiveState()
+      const byHand = new Set(shared.map((book) => book.id)) // 管理画面で直したページは、置き換えない（refreshCatalogPages）
+      const stale = owned.filter((book) => {
+        const entry = book.catalog === 'drive' && !byHand.has(book.id) ? entryOf(book.id) : null
         return Boolean(entry && !entry.builtIn && entry.rev !== book.catalogRev)
       })
       if (!stale.length) return
-      const results = await Promise.allSettled(stale.slice(0, 60).map((book) => site.loadCatalogPage!(entryOf(book.id)!)))
-      const fresh = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+      // 全部のページが新しくなることもある（付箋の言葉の選びなおしなど）。40枚ずつ読み込み、そろってから、一度に入れかえる
+      const fresh: Book[] = []
+      for (let from = 0; from < stale.length && !cancelled; from += 40) {
+        const results = await Promise.allSettled(stale.slice(from, from + 40).map((book) => site.loadCatalogPage!(entryOf(book.id)!)))
+        const loaded = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+        fresh.push(...loaded)
+        if (!loaded.length) break // 通信が切れている。残りは、次に開いたとき
+      }
       if (cancelled || !fresh.length) return
       setState((prev) => {
         const result = learningPages().refreshCatalogPages(prev, fresh)

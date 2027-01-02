@@ -2,11 +2,11 @@ import { memo, useMemo } from 'react'
 import { Sigil } from '../components/Artwork'
 import { GENRES } from '../data'
 import type { GenreId } from '../types'
-import { Headline, PrintBlock } from './BookPrint'
+import { PrintBlock, SourceName } from './BookPrint'
 import type { BookSnapshot } from './bookComposer'
 import type { BookSection } from './bookSections'
 import type { ReaderPage } from './bookTypes'
-import { sourceDrop, type Piece } from './paginate'
+import type { Piece } from './paginate'
 import { PrintContext, type PrintContextValue } from './printContext'
 import { pageClass, pageStyle, tabBox } from './printStyle'
 import './book-pages.css'
@@ -70,7 +70,7 @@ export const BookPage = memo(function BookPage({ page, snapshot, print, use }: B
         {!pieces ? <div className="bp-vignette" aria-hidden="true">{section.chapter && <Sigil genre={section.chapter} size={34} />}</div> : (
           <div className={plain ? 'bp-plate' : 'bp-text'} style={plain ? undefined : { left: page.side === 'left' ? text.outer : text.inner, top: text.top, width: text.width, height: text.height }}>
             {pieces.map((piece) => <PrintBlock key={`${piece.block}-${piece.from}`} block={section.blocks[piece.block]} piece={piece} lines={lines.get(piece.block)?.slice(piece.first, piece.first + piece.lines)} />)}
-            {opening && source.length > 0 && <p className="bp-source" style={{ bottom: -sourceDrop(typeset) }}><Headline lines={source} /></p>}
+            {opening && source && section.source && <SourceName source={section.source} />}
           </div>
         )}
         {!plain && <p className="bp-folio" aria-hidden="true">{page.side === 'single' && section.chapter && !headed && <small className="bp-one">{GENRES[section.chapter].label}</small>}<span className="bp-one">{page.folio}</span></p>}

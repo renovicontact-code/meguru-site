@@ -140,7 +140,9 @@
   // 動画サイトや各シーンは学びの書の catalogBooks を読むので、作っておかないと公開した内容が届かない。
   // 作るだけなので送信の印（dirty）は付けない。アプリが書き換えたときに、いつもどおり送られる
   // 学びの書が壊れていて読めないときは触らない → false（次のページで入れ直す）
-  function mergeBooks(books) {
+  // sameBooks … 同じ版の共通のページを、前にもこの学びの書に入れた。そのとき、サイトが物語の最初のページを新しい中身（builtInRev）に
+  //   直していたら、そのまま残す（古い共通のページで戻すと、開くたびに直しては、学びの書の全体を送り直すことになる）
+  function mergeBooks(books, sameBooks) {
     let archive
     if (!Array.isArray(books)) return true
     const raw = rawGet(ARCHIVE_KEY)
@@ -148,14 +150,16 @@
     try { archive = JSON.parse(raw) } catch { return false }
     if (!isObject(archive)) return false
     const local = Array.isArray(archive.catalogBooks) ? archive.catalogBooks : []
-    archive.catalogBooks = books.concat(local.filter(isOwnBook))
+    const isRenewed = (mine, source) => sameBooks === true && isObject(mine) && isObject(source) && mine.id === source.id
+      && typeof mine.builtInRev === 'string' && typeof source.builtInRev === 'string' && mine.builtInRev > source.builtInRev
+    archive.catalogBooks = books.map((book) => local.find((mine) => isRenewed(mine, book)) || book).concat(local.filter(isOwnBook))
     // すでに手に入れたページ（books）も、公開中の内容に直す。会員ごとの記録（手に入れた日・段階・メモなど）はそのまま
     if (Array.isArray(archive.books)) {
       const published = new Map()
       for (const book of books) if (isObject(book) && typeof book.id === 'string' && book.publicationStatus === 'published') published.set(book.id, book)
       archive.books = archive.books.map((owned) => {
         const source = isObject(owned) ? published.get(owned.id) : null
-        if (!source) return owned
+        if (!source || isRenewed(owned, source)) return owned
         const next = Object.assign({}, source, {
           discoveredAt: owned.discoveredAt,
           sharedAt: owned.sharedAt,
@@ -842,8 +846,9 @@
     const meta = ownMeta()
     if (!meta) return false
     const raw = rawGet(ARCHIVE_KEY)
-    if (!archiveReplaced && isRev(rev) && meta.booksRev === rev && raw !== null && meta.booksLen === raw.length) return true
-    if (!mergeBooks(books)) return false
+    const sameBooks = !archiveReplaced && isRev(rev) && meta.booksRev === rev
+    if (sameBooks && raw !== null && meta.booksLen === raw.length) return true
+    if (!mergeBooks(books, sameBooks)) return false
     archiveReplaced = false
     markBooks(meta, rev)
     saveMeta(meta)

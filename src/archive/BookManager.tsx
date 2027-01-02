@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   AlertCircle, ArrowRight, BookOpen, CheckCircle2, Eye, Feather, Highlighter,
   Link2, LockKeyhole, PenLine, Plus, Search, X,
@@ -120,10 +120,19 @@ function PreviewClozeSegment({ text, cloze }: { text: string; cloze: boolean }) 
   return <button type="button" className={`learning-cloze${revealed ? ' is-revealed' : ''}`} aria-expanded={revealed} onClick={() => setRevealed((value) => !value)}>{text}</button>
 }
 
+const paragraphsOf = (body: string) => body.split(/\n\s*\n/).map((item) => item.trim()).filter(Boolean)
+
+/** その言葉に付箋が貼られるか。付箋は、要点と本文の、その言葉が出てくる所すべてに貼られる（題には貼られない。段落をまたぐ言葉にも貼れない） */
+const clozeAppears = (volume: LearningVolume, phrase: string) => [volume.keyPoint, ...paragraphsOf(volume.body)].some((text) => text.includes(phrase))
+
+function ClozeText({ text, stage, phrases }: { text: string; stage: VolumeStage; phrases: string[] }) {
+  return <>{learningPages().clozeSegments(text, stage, phrases).map((segment, index) => <PreviewClozeSegment key={`${index}-${segment.text}`} {...segment} />)}</>
+}
+
 function ClozeBodyPreview({ body, stage, phrases }: { body: string; stage: VolumeStage; phrases: string[] }) {
-  const paragraphs = body.split(/\n\s*\n/).map((item) => item.trim()).filter(Boolean)
+  const paragraphs = paragraphsOf(body)
   if (!paragraphs.length) return <p>本文を入力すると、付箋の見た目をここで確認できます。</p>
-  return <>{paragraphs.map((paragraph, index) => <p key={index}>{learningPages().clozeSegments(paragraph, stage, phrases).map((segment, segmentIndex) => <PreviewClozeSegment key={`${segmentIndex}-${segment.text}`} {...segment} />)}</p>)}</>
+  return <>{paragraphs.map((paragraph, index) => <p key={index}><ClozeText text={paragraph} stage={stage} phrases={phrases} /></p>)}</>
 }
 
 function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
@@ -140,18 +149,16 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
   const [previewQuestion, setPreviewQuestion] = useState<QuestionNumber>(1)
   const [previewAnswered, setPreviewAnswered] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const bodyRefs = useRef<Partial<Record<VolumeStage, HTMLTextAreaElement | null>>>({})
-  const [bodySelection, setBodySelection] = useState<{ stage: VolumeStage; text: string } | null>(null)
+  // 要点か本文で選んでいる言葉
+  const [clozeSelection, setClozeSelection] = useState<{ stage: VolumeStage; text: string } | null>(null)
   const [clozeInputs, setClozeInputs] = useState<Record<VolumeStage, string>>({ 1: '', 2: '', 3: '' })
 
   const patch = (next: Partial<EditableBook>) => setDraft((current) => ({ ...current, ...next }))
   const updateVolume = (stage: VolumeStage, field: 'keyPoint' | 'body' | 'example' | 'supplement' | 'echoResponse', value: string) => setDraft((current) => ({ ...current, volumes: current.volumes.map((volume) => volume.stage === stage ? { ...volume, [field]: value } : volume) }))
   const setClozePhrases = (stage: VolumeStage, phrases: string[]) => setDraft((current) => ({ ...current, volumes: current.volumes.map((volume) => volume.stage === stage ? { ...volume, clozePhrases: phrases } : volume) }))
-  const captureBodySelection = (stage: VolumeStage) => {
-    const element = bodyRefs.current[stage]
-    if (!element) return
+  const captureSelection = (stage: VolumeStage, element: HTMLTextAreaElement) => {
     const text = element.value.slice(element.selectionStart, element.selectionEnd).trim()
-    setBodySelection(text ? { stage, text } : null)
+    setClozeSelection(text ? { stage, text } : null)
   }
   const addClozePhrase = (stage: VolumeStage, raw: string) => {
     const phrase = raw.trim()
@@ -159,13 +166,13 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
     const volume = draft.volumes.find((item) => item.stage === stage) ?? blankVolume(stage)
     const phrases = volume.clozePhrases ?? []
     let message = ''
-    if (!phrase) message = '付箋で隠す言葉を本文で選択するか、直接入力してください'
-    else if (!volume.body.includes(phrase)) message = '本文にある言葉と完全一致させてください。文字の途中からでも選択できます'
+    if (!phrase) message = '付箋で隠す言葉を、要点か本文で選択するか、直接入力してください'
+    else if (!clozeAppears(volume, phrase)) message = '要点か本文にある言葉と完全一致させてください（段落をまたぐ言葉は選べません）。文字の途中からでも選択できます'
     else if (phrases.includes(phrase)) message = 'この言葉はすでに付箋に指定されています'
     if (message) { setErrors((current) => ({ ...current, [key]: message })); return }
     setClozePhrases(stage, [...phrases, phrase])
     setClozeInputs((current) => ({ ...current, [stage]: '' }))
-    setBodySelection(null)
+    setClozeSelection(null)
     setErrors((current) => { const next = { ...current }; delete next[key]; return next })
   }
   const removeClozePhrase = (stage: VolumeStage, phrase: string) => {
@@ -214,7 +221,7 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
       const volume = draft.volumes.find((item) => item.stage === stage) ?? blankVolume(stage)
       if (!volume.keyPoint.trim()) next[`volume-${stage}-keyPoint`] = `${VOLUME_LABELS[stage]}の要点が未入力です`
       if (!volume.body.trim()) next[`volume-${stage}-body`] = `${VOLUME_LABELS[stage]}の解説本文が未入力です`
-      if ((volume.clozePhrases ?? []).some((phrase) => !volume.body.includes(phrase))) next[`volume-${stage}-cloze`] = '本文を編集したため、一致しなくなった付箋の言葉があります。一覧から削除するか、本文を戻してください'
+      if ((volume.clozePhrases ?? []).some((phrase) => !clozeAppears(volume, phrase))) next[`volume-${stage}-cloze`] = '要点か本文を編集したため、一致しなくなった付箋の言葉があります。一覧から削除するか、文章を戻してください'
       if (!volume.echoResponse.trim()) next[`volume-${stage}-echoResponse`] = `${VOLUME_LABELS[stage]}のエコーの反応が未入力です`
     }
     const questionIds = new Set<string>()
@@ -301,19 +308,19 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
             const volume = draft.volumes.find((item) => item.stage === stage) ?? blankVolume(stage)
             return <section className="manager-volume-editor" key={stage} aria-label={`${VOLUME_LABELS[stage]}の内容`}>
               <div className="manager-volume-heading"><div><span>{VOLUME_LABELS[stage]}ページ</span><h3>{draft.title || '学びの名称未入力'} {VOLUME_LABELS[stage]}</h3></div><small>{stage === 1 ? '動画を見て、初級のクイズ（4問）に答えると獲得' : `動画会員サイトで${VOLUME_LABELS[stage]}のクイズ（4問）に答えると獲得`}</small></div>
-              <label className="manager-field"><span>要点 <b>公開時に必須</b></span><textarea value={volume.keyPoint} onChange={(event) => updateVolume(stage, 'keyPoint', event.target.value)} rows={3} maxLength={600} /><FieldError id={`volume-${stage}-keypoint-error`} message={errors[`volume-${stage}-keyPoint`]} /></label>
-              <label className="manager-field"><span>解説本文 <b>公開時に必須</b></span><textarea ref={(element) => { bodyRefs.current[stage] = element }} className="manager-body-input" value={volume.body} onChange={(event) => { updateVolume(stage, 'body', event.target.value); setBodySelection((current) => current?.stage === stage ? null : current) }} onSelect={() => captureBodySelection(stage)} rows={13} maxLength={16000} /><small className="manager-character-count">{volume.body.length} / 16000</small><FieldError id={`volume-${stage}-body-error`} message={errors[`volume-${stage}-body`]} /></label>
+              <label className="manager-field"><span>要点 <b>公開時に必須</b></span><textarea value={volume.keyPoint} onChange={(event) => { updateVolume(stage, 'keyPoint', event.target.value); setClozeSelection((current) => current?.stage === stage ? null : current) }} onSelect={(event) => captureSelection(stage, event.currentTarget)} rows={3} maxLength={600} /><FieldError id={`volume-${stage}-keypoint-error`} message={errors[`volume-${stage}-keyPoint`]} /></label>
+              <label className="manager-field"><span>解説本文 <b>公開時に必須</b></span><textarea className="manager-body-input" value={volume.body} onChange={(event) => { updateVolume(stage, 'body', event.target.value); setClozeSelection((current) => current?.stage === stage ? null : current) }} onSelect={(event) => captureSelection(stage, event.currentTarget)} rows={13} maxLength={16000} /><small className="manager-character-count">{volume.body.length} / 16000</small><FieldError id={`volume-${stage}-body-error`} message={errors[`volume-${stage}-body`]} /></label>
               <fieldset className="manager-cloze-editor">
                 <legend><Highlighter size={18} />付箋で隠す重要な言葉 <span>{volume.clozePhrases?.length ?? 0}件</span></legend>
-                <p className="manager-cloze-help">重要な単語だけを、本文をドラッグまたは長押しで選択するか、直接入力してください（文全体ではなく、単語や短い言葉）。初級・中級・上級ごとに別々に指定できます。</p>
-                {bodySelection?.stage === stage && <div className="manager-cloze-selection"><span>選択中：<b>{bodySelection.text}</b></span><button type="button" className="primary-button ink" onClick={() => addClozePhrase(stage, bodySelection.text)}><Highlighter size={16} />選択した言葉を付箋にする</button></div>}
+                <p className="manager-cloze-help">大切なキーワードや、読み返したときに「あれ、なんだっけ？」と思い出したい情報を隠します（一段階に2〜4個、2〜14字が目安）。要点か本文をドラッグまたは長押しで選択するか、直接入力してください。初級・中級・上級ごとに別々に指定できます。</p>
+                {clozeSelection?.stage === stage && <div className="manager-cloze-selection"><span>選択中：<b>{clozeSelection.text}</b></span><button type="button" className="primary-button ink" onClick={() => addClozePhrase(stage, clozeSelection.text)}><Highlighter size={16} />選択した言葉を付箋にする</button></div>}
                 <form className="manager-cloze-add" onSubmit={(event) => { event.preventDefault(); addClozePhrase(stage, clozeInputs[stage]) }}>
                   <label htmlFor={`cloze-input-${stage}`}>語句を直接追加</label>
                   <div><input id={`cloze-input-${stage}`} value={clozeInputs[stage]} onChange={(event) => setClozeInputs((current) => ({ ...current, [stage]: event.target.value }))} placeholder="例：金融資産" maxLength={300} /><button type="submit" className="secondary-button"><Plus size={16} />追加</button></div>
                 </form>
-                {(volume.clozePhrases?.length ?? 0) > 0 ? <ul className="manager-cloze-list" aria-label={`${VOLUME_LABELS[stage]}の付箋の言葉の一覧`}>{(volume.clozePhrases ?? []).map((phrase, index) => <li key={phrase} className={!volume.body.includes(phrase) ? 'is-missing' : ''}><span><b>{index + 1}</b>{phrase}{!volume.body.includes(phrase) && <small>本文と一致しません</small>}</span><button type="button" onClick={() => removeClozePhrase(stage, phrase)} aria-label={`付箋の言葉「${phrase}」を削除`}><X size={15} /></button></li>)}</ul> : <p className="manager-cloze-empty">付箋はまだありません。重要な単語だけを選ぶと、読み返しやすくなります。</p>}
+                {(volume.clozePhrases?.length ?? 0) > 0 ? <ul className="manager-cloze-list" aria-label={`${VOLUME_LABELS[stage]}の付箋の言葉の一覧`}>{(volume.clozePhrases ?? []).map((phrase, index) => <li key={phrase} className={!clozeAppears(volume, phrase) ? 'is-missing' : ''}><span><b>{index + 1}</b>{phrase}{!clozeAppears(volume, phrase) && <small>要点にも本文にもありません</small>}</span><button type="button" onClick={() => removeClozePhrase(stage, phrase)} aria-label={`付箋の言葉「${phrase}」を削除`}><X size={15} /></button></li>)}</ul> : <p className="manager-cloze-empty">付箋はまだありません。思い出したい言葉だけを選ぶと、読み返しやすくなります。</p>}
                 <FieldError id={`volume-${stage}-cloze-error`} message={errors[`volume-${stage}-cloze`]} />
-                <div className="manager-cloze-preview"><div><Eye size={16} /><b>会員側のプレビュー</b><small>付箋を押すと、下の言葉が見えます（もう一度押すと貼りなおします）。</small></div><ClozeBodyPreview body={volume.body} stage={stage} phrases={volume.clozePhrases ?? []} /></div>
+                <div className="manager-cloze-preview"><div><Eye size={16} /><b>会員側のプレビュー</b><small>付箋を押すと、下の言葉が見えます（もう一度押すと貼りなおします）。</small></div>{volume.keyPoint.trim() && <p className="manager-preview-keypoint"><ClozeText text={volume.keyPoint.trim()} stage={stage} phrases={volume.clozePhrases ?? []} /></p>}<ClozeBodyPreview body={volume.body} stage={stage} phrases={volume.clozePhrases ?? []} /></div>
               </fieldset>
               <label className="manager-field"><span>具体例 <small>任意</small></span><textarea value={volume.example} onChange={(event) => updateVolume(stage, 'example', event.target.value)} rows={5} maxLength={6000} /></label>
               <label className="manager-field"><span>補足 <small>任意</small></span><textarea value={volume.supplement} onChange={(event) => updateVolume(stage, 'supplement', event.target.value)} rows={5} maxLength={6000} /></label>
@@ -339,7 +346,7 @@ function Editor({ book, initialGenre, existingIds, onCancel, onSave }: {
           {tab === 'preview' && <section className="manager-live-preview">
             <div className="manager-preview-note"><Eye size={18} /><p><b>会員表示のプレビュー</b>獲得段階・回答履歴は更新しません。回答前と回答後を切り替えて確認できます。</p></div>
             <div className="manager-preview-stage" role="group" aria-label="プレビューする段階">{stages.map((stage) => <button type="button" key={stage} className={previewStage === stage ? 'active' : ''} aria-pressed={previewStage === stage} onClick={() => { setPreviewStage(stage); setPreviewAnswered(false); const first = draft.questions.find((question) => question.number === 1); if (first) setPreviewQuestion(first.number) }}>{VOLUME_LABELS[stage]}<small>Q1〜Q{stage + 2}</small></button>)}</div>
-            <article className="manager-volume-preview"><span>{GENRES[draft.genre].label}・{VOLUME_LABELS[previewStage]}</span><h3>{volumeTitle(draft, previewStage)}</h3><p className="manager-preview-keypoint">{previewVolume.keyPoint || '要点がここに表示されます。'}</p><div className="manager-preview-body"><ClozeBodyPreview body={previewVolume.body} stage={previewStage} phrases={previewVolume.clozePhrases ?? []} /></div>{previewVolume.example && <section><h4>具体例</h4><p>{previewVolume.example}</p></section>}{previewVolume.supplement && <section><h4>補足</h4><p>{previewVolume.supplement}</p></section>}<blockquote>{previewVolume.echoResponse}</blockquote></article>
+            <article className="manager-volume-preview"><span>{GENRES[draft.genre].label}・{VOLUME_LABELS[previewStage]}</span><h3>{volumeTitle(draft, previewStage)}</h3><p className="manager-preview-keypoint">{previewVolume.keyPoint.trim() ? <ClozeText text={previewVolume.keyPoint.trim()} stage={previewStage} phrases={previewVolume.clozePhrases ?? []} /> : '要点がここに表示されます。'}</p><div className="manager-preview-body"><ClozeBodyPreview body={previewVolume.body} stage={previewStage} phrases={previewVolume.clozePhrases ?? []} /></div>{previewVolume.example && <section><h4>具体例</h4><p>{previewVolume.example}</p></section>}{previewVolume.supplement && <section><h4>補足</h4><p>{previewVolume.supplement}</p></section>}<blockquote>{previewVolume.echoResponse}</blockquote></article>
             <section className="manager-question-preview"><h4>{VOLUME_LABELS[previewStage]}獲得後の出題候補</h4><div className="manager-preview-question-list" role="group" aria-label="プレビューする質問">{previewQuestions.map((question) => <button type="button" key={question.id} className={currentPreviewQuestion?.id === question.id ? 'active' : ''} onClick={() => { setPreviewQuestion(question.number); setPreviewAnswered(false) }}>Q{question.number}</button>)}</div>{currentPreviewQuestion && <div className="manager-preview-answer"><span>Q{currentPreviewQuestion.number}・{EVALUATION_LABELS[currentPreviewQuestion.evaluationKind]}</span><h5>{currentPreviewQuestion.prompt || '問いの本文がここに表示されます。'}</h5><div className="manager-preview-answer-box">自分の言葉で答える記述欄（回答前は確認ポイントを表示しません）</div><button type="button" className="secondary-button" onClick={() => setPreviewAnswered((value) => !value)}>{previewAnswered ? '回答前の表示にもどす' : '回答後の表示を確認'}<ArrowRight size={15} /></button>{previewAnswered && <div className="manager-preview-after"><section><h6>確認ポイント・振り返りの観点</h6><p>{currentPreviewQuestion.confirmation || '未入力'}</p></section>{currentPreviewQuestion.answerExample && <section><h6>回答例</h6><p>{currentPreviewQuestion.answerExample}</p></section>}<section><h6>自己評価・4段階</h6><p>{currentPreviewQuestion.selfEvaluation || '未入力'}</p><div className="manager-preview-rating" aria-label="自己評価4段階">{ratingCodes.map((code) => <span key={code}>{currentPreviewQuestion.ratingLabels?.[code] || code}</span>)}</div></section>{currentPreviewQuestion.echoResponse && <blockquote>{currentPreviewQuestion.echoResponse}</blockquote>}</div>}</div>}</section>
           </section>}
         </div>

@@ -17,6 +17,9 @@ export const CHAPTERS = Object.keys(GENRES) as GenreId[]
 /** 文章のひと切れ。note … 付箋を貼る言葉（id は本の中でひとつ。tone は付箋の色 0〜3） */
 export type Segment = { text: string; note?: { id: string; tone: number } }
 
+/** 動画の名前のひと切れ。notes … 同じ級で付箋に隠れている言葉なら、その付箋の id（どれか一枚をはがすまで「○○」と刷る） */
+export type SourcePart = { text: string; notes?: string[] }
+
 /** 扉と奥付に刷るもの：著者（会員の名前）・入会日・本の名前（エコーが本の姿を選んだあと） */
 export type Imprint = { author: string; joined: string | null; bookName: string | null }
 
@@ -71,7 +74,7 @@ export type BookSection = {
   label: string
   blocks: Block[]
   /** はじめのページの下に小さく置く、もとになった動画の名前（テーマの、はじめの章だけ） */
-  source: string | null
+  source: SourcePart[] | null
   /** 中身の版：文章が変わったら、測り直す */
   rev: string
   /** そのテーマの最後の章か（見開きでは、次のテーマを左のページから始める） */
@@ -134,12 +137,18 @@ const ownLines = (text: string) => {
 
 const plain = (role: TextRole, text: string, spacing: Spacing): TextBlock => ({ kind: 'text', role, segments: [{ text }], text, ...spacing })
 
-/** もとになった動画の名前。題は、動画会員サイトにあるまま（題の中に『』があるときは、外を「」に） */
-function sourceOf(book: Book): string | null {
+/** もとになった動画の名前。題は、動画会員サイトにあるまま（題の中に『』があるときは、外を「」に）。
+ *  covered … 同じ級で付箋に隠れている言葉と、その付箋。題の中にあるときは、付箋をはがすまで、答えが見えないようにする（sourceText） */
+function sourceOf(book: Book, stage: VolumeStage, covered: Map<string, string[]>): SourcePart[] | null {
   const title = words(book.videoTitle)
   if (!title) return null
-  return title.includes('『') && !title.includes('「') ? `動画「${title}」より` : `動画『${title}』より`
+  const [open, close] = title.includes('『') && !title.includes('「') ? ['「', '」'] : ['『', '』']
+  const parts = learningPages().clozeSegments(title, stage, [...covered.keys()]).map(({ text, cloze }): SourcePart => (cloze ? { text, notes: covered.get(text) } : { text }))
+  return [{ text: `動画${open}` }, ...parts, { text: `${close}より` }]
 }
+
+/** 動画の名前の文字。lifted … その付箋が、いまはがしてあるか */
+export const sourceText = (source: SourcePart[], lifted: (note: string) => boolean) => source.map(({ text, notes }) => (notes && !notes.some(lifted) ? '○○' : text)).join('')
 
 function clozeText(role: TextRole, text: string, id: string, stage: VolumeStage, phrases: string[] | undefined, spacing: Spacing): TextBlock {
   let tone = 0
@@ -149,7 +158,7 @@ function clozeText(role: TextRole, text: string, id: string, stage: VolumeStage,
   return { kind: 'text', role, segments, text: segments.map((segment) => segment.text).join(''), ...spacing }
 }
 
-const revision = (blocks: Block[], source: string | null) => fingerprint([...blocks.map((block) => {
+const revision = (blocks: Block[], source: SourcePart[] | null) => fingerprint([...blocks.map((block) => {
   if (block.kind === 'text') return `${block.role}\u0001${block.segments.map((segment) => (segment.note ? `\u0002${segment.text}\u0003` : segment.text)).join('')}`
   if (block.shape === 'stage-head') return `${block.stage}\u0001${block.number}\u0001${block.title}\u0001${block.book.title}\u0001${block.guide}`
   if (block.shape === 'next') return `${block.shape}\u0001${block.next}\u0001${block.quizzable}`
@@ -158,7 +167,7 @@ const revision = (blocks: Block[], source: string | null) => fingerprint([...blo
   if (block.shape === 'entry') return `${block.shape}\u0001${block.book.title}\u0001${block.number}\u0001${block.quizzable}`
   if (block.shape === 'title' || block.shape === 'colophon') return `${block.shape}\u0001${JSON.stringify(block.imprint)}\u0001${echoPrintings().length}`
   return block.shape
-}), source ?? ''].join('\u0000'))
+}), ...(source ?? []).map((part) => (part.notes ? `\u0002${part.text}\u0003` : part.text))].join('\u0000'))
 
 const section = (kind: SectionKind, key: string, label: string, blocks: Block[], more: Partial<BookSection> = {}): BookSection => ({
   key, kind, label, blocks, rev: revision(blocks, more.source ?? null), chapter: null, book: null, number: 0, source: null, last: true, ...more,
@@ -179,14 +188,20 @@ function stageSectionOf(book: Book, stage: VolumeStage, number: number, owned: V
     blocks.push({ kind: 'solid', shape: 'extra-head', label, before: 1, tight: 0.5, keep: true })
     for (const paragraph of paragraphs(text)) blocks.push(plain('extra', paragraph, { before: 0 }))
   }
-  const guide = blocks.some((block) => block.kind === 'text' && block.segments.some((segment) => segment.note))
+  // 付箋に隠れている言葉と、その付箋（同じ言葉に何枚も貼ってあることがある）
+  const covered = new Map<string, string[]>()
+  for (const block of blocks) {
+    if (block.kind !== 'text') continue
+    for (const { text, note } of block.segments) if (note) covered.set(text, [...covered.get(text) ?? [], note.id])
+  }
+  const guide = covered.size > 0
   blocks.unshift({ kind: 'solid', shape: 'stage-head', book, stage, number, title, guide, before: 0 })
   // 獲得した最後の級のおわりに、次の級のこと。クイズのないテーマ（初級だけ）には、次の級がないので何も書かない
   const quizzable = hasQuiz(book)
   if (stage === owned && owned < 3 && quizzable) {
     blocks.push({ kind: 'solid', shape: 'next', book, owned, next: (owned + 1) as VolumeStage, quizzable, before: 1, tight: 0.5, tail: true })
   }
-  return section('stage', key, `${book.title}\u3000${VOLUME_LABELS[stage]}`, blocks, { chapter: book.genre, book, number, source: stage === 1 ? sourceOf(book) : null, last: false })
+  return section('stage', key, `${book.title}\u3000${VOLUME_LABELS[stage]}`, blocks, { chapter: book.genre, book, number, source: stage === 1 ? sourceOf(book, stage, covered) : null, last: false })
 }
 
 function mineSectionOf(book: Book, number: number, answers: AnswerRecord[]): BookSection | null {
