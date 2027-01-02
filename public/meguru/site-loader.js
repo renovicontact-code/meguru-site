@@ -216,6 +216,13 @@
     note.textContent = '♪ 音が流れます'
     enter.append(say, note)
     enter.addEventListener('click', leave)
+    // うしろで、もう窓がひらいていることがある（リンクで開いた「ホーム画面に追加」の案内など）。窓は、外にふれたり Esc を押したりすると
+    // 閉じるので、入口での操作は、窓へは伝えない
+    for (const type of ['pointerdown', 'mousedown', 'touchstart']) loader.addEventListener(type, (event) => event.stopPropagation(), { passive: true })
+    window.addEventListener('keydown', function keys(event) {
+      if (finishing) { window.removeEventListener('keydown', keys, true); return }
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); leave() } else event.stopPropagation()
+    }, true)
     loader.append(look, enter)
     loader.classList.add('is-ready')
     loader.setAttribute('aria-label', 'めぐるマネーサロン')
