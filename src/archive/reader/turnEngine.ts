@@ -235,8 +235,9 @@ export class TurnEngine {
       press: () => this.arm(),
       grab: (point, way) => this.grab(point, way),
       drag: (point) => this.drag(point),
-      drop: (speed) => this.drop(speed),
+      drop: (speed, swipe) => this.drop(speed, swipe),
       cancel: () => this.cancel(),
+      flick: (way) => this.turn(way),
       catch: (point) => this.catch(point),
       tap: (point) => this.tap(point),
       turns: (point) => this.wayAt(point) !== 0,
@@ -1088,16 +1089,16 @@ export class TurnEngine {
     return true
   }
 
-  /** 指をはなした。speed は指の速さ（右がプラス。px/ms） */
-  private drop(speed: number) {
-    if (this.flick) { const way = this.flick as 1 | -1; this.flick = 0; if (speed * way < 0.12) this.turn(way); return }
+  /** 指をはなした。speed は指の速さ（右がプラス。px/ms）。swipe は、はっきりはらった向き（紙は、そちらへ寝る。0 なら、紙のところと速さで決める） */
+  private drop(speed: number, swipe: 1 | -1 | 0) {
+    if (this.flick) { const way = this.flick as 1 | -1; this.flick = 0; if (swipe ? swipe === -way : speed * way < 0.12) this.turn(way); return }
     const leaf = this.held
     this.root?.classList.remove('is-holding')
     if (!leaf?.grip) return
     if (leaf.give) { this.hooks.onSound('end', 0.4, 300); this.launch(leaf, leaf.left, { span: 300, swell: 0 }); return }
     const v = leaf.mirror ? -speed : speed
     const from = this.side(leaf, leaf.left)
-    const over = willTurn(this.paper, leaf.bend, v, from)
+    const over = swipe ? (leaf.mirror ? swipe > 0 : swipe < 0) : willTurn(this.paper, leaf.bend, v, from)
     const left = over !== leaf.mirror
     const before = this.target
     this.target = left ? Math.max(this.target, leaf.n + 1) : Math.min(this.target, leaf.n)

@@ -8,22 +8,30 @@ import { useLayoutEffect } from 'react'
 const WRITES = 'textarea, select, [contenteditable=true], input:not([type=range], [type=checkbox], [type=radio], [type=button], [type=submit], [type=file], [type=color])'
 
 // 拡大は、画面ぜんたいのこと。チャットの小窓（同じサイトの iframe）の中でも、外の画面で見る
-const wholeView = () => { try { return window.parent.visualViewport } catch { return window.visualViewport } }
+const wholeWindow = (): Window => { try { return window.parent.visualViewport ? window.parent : window } catch { return window } }
 
-/** 二本指で拡大しているあいだか。このあいだの一本の指は、見るところを動かす（すべらせて閉じる動きなどは、始めない） */
-export const isZoomed = () => (wholeView()?.scale ?? 1) > 1.02
+/** 二本指で拡大しているあいだか。このあいだの一本の指は、見るところを動かす（すべらせて閉じる動きなどは、始めない）。
+ *  倍率（scale）ではなく、見えている幅が画面の幅よりせまいかで見る：Safari の「ページの拡大」（115% など）にしてある人では、
+ *  指で拡大していなくても倍率が 1 より大きく、いつも拡大しているあいだの扱いになってしまう */
+export const isZoomed = () => {
+  const whole = wholeWindow()
+  const view = whole.visualViewport
+  return view ? view.width * 1.02 < whole.document.documentElement.clientWidth : false
+}
 
 /** 拡大しているあいだ、html に is-zoomed を付ける（枠の中でも、一本の指で見るところを動かせるようにする。src/App.css） */
 export function useZoomMark() {
   useLayoutEffect(() => {
-    const view = wholeView()
+    const view = wholeWindow().visualViewport
     const mark = () => { document.documentElement.classList.toggle('is-zoomed', isZoomed()) }
     // 窓の部品（Radix）は、document まで上がってきた指の動きを止める。拡大しているあいだは、そこまで上げない
     const free = (event: TouchEvent) => { if (isZoomed()) event.stopPropagation() }
     mark()
+    window.addEventListener('resize', mark)
     view?.addEventListener('resize', mark)
     document.body.addEventListener('touchmove', free, { passive: true })
     return () => {
+      window.removeEventListener('resize', mark)
       view?.removeEventListener('resize', mark)
       document.body.removeEventListener('touchmove', free)
     }
