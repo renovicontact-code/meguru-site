@@ -664,6 +664,24 @@
         window.MeguruStory?.playOrbitTick?.()
       }
     })
+    // iPhone の Safari は、横への動きを自分の動き（前の画面へもどる、など）だと思うと、指をとちゅうで取り上げる（pointercancel）。
+    // 横へ動きだしたら、その前に止めておく。縦の動きは、いつもどおりページのスクロール
+    let finger = null
+    stage.addEventListener('touchstart', ({ touches }) => {
+      finger = touches.length === 1 ? { x: touches[0].clientX, y: touches[0].clientY, ours: false } : null
+    }, { passive: true })
+    stage.addEventListener('touchmove', (event) => {
+      const touch = event.touches[0]
+      if (!finger || !touch || event.touches.length > 1 || !event.cancelable) return
+      if (!finger.ours) {
+        const x = Math.abs(touch.clientX - finger.x)
+        const y = Math.abs(touch.clientY - finger.y)
+        if (Math.max(x, y) <= 7) return
+        if (x <= y) { finger = null; return }
+        finger.ours = true
+      }
+      event.preventDefault()
+    }, { passive: false })
     const finishDrag = (event) => {
       if (!drag || drag.id !== event.pointerId) return
       const distance = event.clientX - drag.startX

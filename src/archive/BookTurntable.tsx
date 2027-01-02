@@ -852,7 +852,7 @@ export default function BookTurntable({ cover, back, solid, edge, wear, reduced,
       from = { x: touches[0].clientX, y: touches[0].clientY }
     }
     const onMoved = (event: TouchEvent) => {
-      const [touch] = event.touches
+      const touch = event.touches[0]
       if (touch && from && Math.hypot(touch.clientX - from.x, touch.clientY - from.y) >= TAP_SLOP) moved = true
       if (moved && event.cancelable) event.preventDefault()
     }

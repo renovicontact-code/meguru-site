@@ -1,3 +1,4 @@
+import { keepFinger } from '@/lib/keep-finger'
 import { siteUrl } from '@/lib/site-root'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, Ref } from 'react'
@@ -970,6 +971,7 @@ export default function Quadrant2List({ onBack, soundOn = true }: { onBack: () =
                       >
                         <button
                           type="button"
+                          ref={keepFinger}
                           className="q2-task-handle"
                           aria-label={`${task.title}を並び替え（上下の矢印キーでも動かせます）`}
                           onPointerDown={(event) => onHandlePointerDown(event, task.id)}

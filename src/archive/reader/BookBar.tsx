@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { keepFinger } from '../../lib/keep-finger'
 import { ASSET_INK } from '../data'
 import type { ChapterMark } from './bookPages'
 import type { ReaderPage } from './bookTypes'
@@ -44,6 +45,7 @@ export default function BookBar({ pages, chapters, open, ribbon, onSeek, items }
   const dragging = useRef(false)
   const rest = useRef(0)
   useEffect(() => () => window.clearTimeout(rest.current), [])
+  useEffect(() => keepFinger(rail.current), [])
 
   const count = pages.length
   const [first, last] = open

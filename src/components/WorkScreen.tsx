@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
+import { keepFinger } from '@/lib/keep-finger'
 import { siteUrl } from '@/lib/site-root'
 import { useWorkTreasure } from '@/hooks/use-work-treasure'
 import { DEFAULT_BGM_VOLUME, playWorkScreenReturnSound, playWorkTreasureSound } from '@/lib/sound'
@@ -286,6 +287,7 @@ function VolumeSlider({ volume, muted, upright, onChange }: { volume: number; mu
   }
   return (
     <div
+      ref={keepFinger}
       className="ws-volume"
       role="slider"
       tabIndex={0}
